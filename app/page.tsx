@@ -613,7 +613,10 @@ function PageContent() {
 
   return (
     <ClinicalWorkspaceRoot>
-      {headerCollapsed ? (
+      {/* 精簡 (embed compact): the assistant around the frame already has the
+          sign-in, import and the rest of this row, so none of it is drawn —
+          not the buttons, not the collapse handle or its strip (#657). */}
+      {embedCompact ? null : headerCollapsed ? (
         // Slim strip — reclaims the full header height for the panels. The
         // whole strip is the expand affordance; the app icon + chevron make it
         // read as a clickable control rather than a stray divider.
@@ -631,7 +634,7 @@ function PageContent() {
       ) : (
       <header className="@container relative shrink-0 border-b border-border bg-card px-3 py-1.5 sm:px-4">
         <div className="flex min-w-0 items-center justify-between gap-2">
-          <div className={embedCompact ? "hidden" : "flex min-w-0 shrink-0 items-center gap-2 sm:gap-3"}>
+          <div className="flex min-w-0 shrink-0 items-center gap-2 sm:gap-3">
             <div className="flex h-8 w-8 items-center justify-center overflow-hidden max-[359px]:hidden">
               <img src={`${process.env.NEXT_PUBLIC_BASE_PATH || ''}/icon.svg?v=3`} alt="App Icon" className="h-full w-full object-contain" />
             </div>
@@ -645,7 +648,7 @@ function PageContent() {
               <span className="max-lg:hidden @max-[80rem]:hidden"> · SMART on FHIR</span>
             </h1>
           </div>
-          {embedCompact ? <div className="flex-1" /> : <ClinicalPatientContext patient={patient} />}
+          <ClinicalPatientContext patient={patient} />
           {/* Header right cluster — kept lean (v0.4.0).
               Less-used controls (theme, version, feedback, connection
               info) live inside HeaderOverflowMenu (kebab); audience +
