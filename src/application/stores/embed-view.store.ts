@@ -15,6 +15,11 @@ import { create } from 'zustand'
 interface EmbedViewState {
   compact: boolean
   setCompact: (compact: boolean) => void
+  /** An allowlisted page framing this app has handed it a record or asked it
+   *  for a view: the doctor is in that page's flow, which owns sign-in and the
+   *  audience, so this app opens no first-run dialog or tour of its own. */
+  framed: boolean
+  setFramed: () => void
   /** A clinical tab asked for from outside the left panel; `seq` re-fires it. */
   leftRequest: { tab: string; seq: number } | null
   requestLeftTab: (tab: string) => void
@@ -34,9 +39,11 @@ interface EmbedViewState {
   setDetailOpen: (detailOpen: boolean) => void
 }
 
-export const useEmbedViewStore = create<EmbedViewState>((set) => ({
+export const useEmbedViewStore = create<EmbedViewState>((set, get) => ({
   compact: false,
   setCompact: (compact) => set({ compact }),
+  framed: false,
+  setFramed: () => { if (!get().framed) set({ framed: true }) },
   leftRequest: null,
   requestLeftTab: (tab) => set((state) => ({ leftRequest: { tab, seq: (state.leftRequest?.seq ?? 0) + 1 } })),
   leftTab: null,
