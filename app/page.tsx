@@ -620,7 +620,10 @@ function PageContent() {
       {/* 精簡 (embed compact): the assistant around the frame already has the
           sign-in, import and the rest of this row, so none of it is drawn —
           not the buttons, not the collapse handle or its strip (#657). */}
-      {embedCompact ? null : headerCollapsed ? (
+      {/* The collapse is a wide-layout choice only: below 768px the patient
+          lives in this row (#657), so a header collapsed on a wide window
+          comes back in full once the window narrows. */}
+      {embedCompact ? null : headerCollapsed && isLargeScreen ? (
         // Slim strip — reclaims the full header height for the panels. The
         // whole strip is the expand affordance; the app icon + chevron make it
         // read as a clickable control rather than a stray divider.
