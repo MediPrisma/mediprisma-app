@@ -15,15 +15,18 @@
 //
 // The page can also ask which part of this app the frame shows
 // (mediprisma:embed-navigate): the clinical record as it was left, one of its
-// tabs (總覽, 上次門診, …), 醫療摘要's 標準摘要／自訂摘要, or 安全 (the hospital
-// drug-interaction check), so a tab on the page opens straight onto it. A view
+// tabs (總覽, 上次門診, …), 醫療摘要's 標準摘要／自訂摘要, 安全 (the hospital
+// drug-interaction check) or 醫療計算機, so a tab on the page opens straight
+// onto it. A view
 // this version does not know, or a tab this patient or this browser does not
 // have (上次門診 without a hospital visit; 安全 off the hospital network or in
 // a build without the check), is answered as not shown, and the page leaves
 // the frame where it was. With `compact: true` the frame leaves out what the
-// page already draws around it: the brand, the patient line and its own tab
-// rows (stores/embed-view.store.ts); `compact: false` brings them back, and a
-// message without it changes nothing.
+// page already draws around it: the whole header row (brand, patient line,
+// import, sign-in, menu) and its own tab rows (stores/embed-view.store.ts), and
+// shows the medical professional's view, which the page has no way to switch;
+// `compact: false` brings the rows back, and a message without it changes
+// nothing.
 //
 // Once a page has spoken to it, the frame tells that page which patient and
 // which view it shows whenever either changes (mediprisma:embed-shown), so
@@ -134,9 +137,13 @@ export function lentSignInReply(requestId: string, idToken: string | null) {
  * (`record`), one of its tabs by id, 醫療摘要's two views, or 安全.
  */
 export const EMBED_LEFT_VIEWS = ['overview', 'last-outpatient', 'patient', 'visits', 'reports', 'meds', 'documents'] as const
-export const EMBED_VIEWS = ['record', 'standard-summary', 'custom-summary', 'safety', ...EMBED_LEFT_VIEWS] as const
+export const EMBED_VIEWS = ['record', 'standard-summary', 'custom-summary', 'safety', 'calculator', ...EMBED_LEFT_VIEWS] as const
 /** The right-panel tab `safety` opens. */
 export const EMBED_SAFETY_TAB = 'medication-safety'
+/** The right-panel tabs a view of its own opens, and the view each is reported as. */
+export const EMBED_RIGHT_TAB_VIEWS = { safety: EMBED_SAFETY_TAB, calculator: 'medical-calculator' } as const
+export type EmbedRightTabView = keyof typeof EMBED_RIGHT_TAB_VIEWS
+export const isEmbedRightTabView = (view: string): view is EmbedRightTabView => Object.hasOwn(EMBED_RIGHT_TAB_VIEWS, view)
 export type EmbedView = typeof EMBED_VIEWS[number]
 export type EmbedLeftView = typeof EMBED_LEFT_VIEWS[number]
 
@@ -176,13 +183,25 @@ export function navigatedReply(
  * last asked for counts. A record detail drawn over the right panel belongs to
  * the clinical tab it was opened from, so that tab is what shows.
  */
-export function shownView(state: { panel: 'left' | 'right'; leftTab: string | null; rightTab: string | null; summaryView: 'standard' | 'custom'; detailOpen?: boolean }): EmbedLeftView | 'standard-summary' | 'custom-summary' | 'safety' | 'features' | null {
+export function shownView(state: { panel: 'left' | 'right'; leftTab: string | null; rightTab: string | null; summaryView: 'standard' | 'custom'; detailOpen?: boolean }): EmbedLeftView | EmbedRightTabView | 'standard-summary' | 'custom-summary' | 'features' | null {
   if (state.panel === 'right' && !state.detailOpen) {
-    if (state.rightTab === EMBED_SAFETY_TAB) return 'safety'
+    const own = (Object.keys(EMBED_RIGHT_TAB_VIEWS) as EmbedRightTabView[]).find((view) => EMBED_RIGHT_TAB_VIEWS[view] === state.rightTab)
+    if (own) return own
     if (state.rightTab !== 'medical-summary') return 'features'
     return state.summaryView === 'custom' ? 'custom-summary' : 'standard-summary'
   }
   return state.leftTab && isEmbedLeftView(state.leftTab) ? state.leftTab : null
+}
+
+/**
+ * The panel on screen. The phone layout shows the one last asked for; the
+ * split layout shows both, unless the reader collapsed one, which leaves only
+ * the other.
+ */
+export function visiblePanel(state: { isLargeScreen: boolean; collapsed: 'left' | 'right' | null; mobileView: 'left' | 'right' }): 'left' | 'right' {
+  if (state.isLargeScreen && state.collapsed === 'left') return 'right'
+  if (state.isLargeScreen && state.collapsed === 'right') return 'left'
+  return state.mobileView
 }
 
 export function shownMessage(view: ReturnType<typeof shownView>, patientIds: string[]) {

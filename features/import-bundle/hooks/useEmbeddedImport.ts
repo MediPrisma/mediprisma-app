@@ -3,12 +3,13 @@
 import { useEffect, useRef, useState } from 'react'
 import { useImportBundle } from './useImportBundle'
 import { useAuth } from '@/src/application/providers/auth.provider'
+import { useAudience } from '@/src/application/providers/audience.provider'
 import { useRightPanel } from '@/src/application/providers/right-panel.provider'
 import { usePatient } from '@/src/application/hooks/patient/use-patient-query.hook'
 import { useEmbedViewStore } from '@/src/application/stores/embed-view.store'
 import {
   EMBED_READY,
-  EMBED_SAFETY_TAB,
+  EMBED_RIGHT_TAB_VIEWS,
   EMBED_SOURCE_APP,
   EMBED_VERSION,
   importedReply,
@@ -17,6 +18,7 @@ import {
   isEmbedLeftView,
   isEmbedLendSignInMessage,
   isEmbedNavigateMessage,
+  isEmbedRightTabView,
   isEmbedSignInMessage,
   isEmbedView,
   lentSignInReply,
@@ -40,13 +42,14 @@ export function useEmbeddedImport() {
   const { importFile, loadedPatientIds } = useImportBundle()
   const { signInAsEmbeddingAccount, lendSignIn } = useAuth()
   const { revealTab, revealRecord, summaryView } = useRightPanel()
+  const { audience, setAudience } = useAudience()
   // The allowlisted parent that handed a record or asked for a view: the only
   // place the frame reports what it shows. Unset, it reports nothing.
   const [parentOrigin, setParentOrigin] = useState<string | null>(null)
-  const importRef = useRef({ importFile, loadedPatientIds, signInAsEmbeddingAccount, lendSignIn, revealTab, revealRecord })
+  const importRef = useRef({ importFile, loadedPatientIds, signInAsEmbeddingAccount, lendSignIn, revealTab, revealRecord, audience, setAudience })
   useEffect(() => {
-    importRef.current = { importFile, loadedPatientIds, signInAsEmbeddingAccount, lendSignIn, revealTab, revealRecord }
-  }, [importFile, loadedPatientIds, signInAsEmbeddingAccount, lendSignIn, revealTab, revealRecord])
+    importRef.current = { importFile, loadedPatientIds, signInAsEmbeddingAccount, lendSignIn, revealTab, revealRecord, audience, setAudience }
+  }, [importFile, loadedPatientIds, signInAsEmbeddingAccount, lendSignIn, revealTab, revealRecord, audience, setAudience])
 
   useEffect(() => {
     if (typeof window === 'undefined' || window.parent === window) return
@@ -81,7 +84,7 @@ export function useEmbeddedImport() {
         const listed = embed.listedLeftTabs
         const missing = isEmbedLeftView(view)
           ? (listed.length > 0 ? !listed.includes(view) : view === 'last-outpatient')
-          : view === 'safety' && !embed.listedRightTabs.includes(EMBED_SAFETY_TAB)
+          : isEmbedRightTabView(view) && !embed.listedRightTabs.includes(EMBED_RIGHT_TAB_VIEWS[view])
         if (missing) {
           window.parent.postMessage(navigatedReply(data.requestId, { ok: false, error: `這位病人沒有「${view}」這個畫面` }), event.origin)
           return
@@ -89,8 +92,11 @@ export function useEmbeddedImport() {
         // Only a request that is carried out changes the mode: one answered as
         // not shown leaves the frame exactly as it was.
         if (data.compact !== undefined) embed.setCompact(data.compact)
-        if (view === 'safety') {
-          importRef.current.revealTab(EMBED_SAFETY_TAB)
+        // The assistant is used by clinicians only, and 精簡 leaves no switch
+        // in the frame: the medical professional's view, always.
+        if (data.compact && importRef.current.audience !== 'medical') importRef.current.setAudience('medical')
+        if (isEmbedRightTabView(view)) {
+          importRef.current.revealTab(EMBED_RIGHT_TAB_VIEWS[view])
         } else if (view === 'custom-summary' || view === 'standard-summary') {
           importRef.current.revealTab('medical-summary', { summaryView: view === 'custom-summary' ? 'custom' : 'standard' })
         } else {
