@@ -28,6 +28,7 @@ import { usePatient } from "@/src/application/hooks/patient/use-patient-query.ho
 import { useResourceNavigationStore } from "@/src/application/stores/resource-navigation.store"
 import { useRightPanel } from "@/src/application/providers/right-panel.provider"
 import { useEmbedViewStore } from "@/src/application/stores/embed-view.store"
+import { visiblePanel } from "@/features/import-bundle/services/embedded-import"
 import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState, type MouseEvent as ReactMouseEvent, type UIEvent } from "react"
 import { ChevronUp, ChevronDown } from "lucide-react"
 import { AiDemographicsGateProvider } from "@/src/application/providers/ai-demographics-gate.provider"
@@ -240,7 +241,6 @@ function PageContent() {
   const embedCompact = useEmbedViewStore((state) => state.compact)
   const setEmbedPanel = useEmbedViewStore((state) => state.setPanel)
   const setEmbedDetailOpen = useEmbedViewStore((state) => state.setDetailOpen)
-  useEffect(() => { setEmbedPanel(mobileView) }, [mobileView, setEmbedPanel])
 
   // Header collapse: tuck the title/toolbar away into a slim strip so the
   // panels get the full viewport height. In-session only (same hydration
@@ -297,6 +297,10 @@ function PageContent() {
   const collapsed: 'left' | 'right' | null = collapseChosen
     ? chosenCollapse
     : (preferredWidthReachable === false && !detailVisible ? 'right' : chosenCollapse)
+
+  // The panel the framing page is told is on screen: a collapsed side is not.
+  const embedPanel = visiblePanel({ isLargeScreen, collapsed, mobileView })
+  useEffect(() => { setEmbedPanel(embedPanel) }, [embedPanel, setEmbedPanel])
 
   const summaryReady = collapsed === 'right'
     && hasUnseenSummary({ completedAt: summaryCompletedAt, acknowledgedAt: summaryAcknowledgedAt })

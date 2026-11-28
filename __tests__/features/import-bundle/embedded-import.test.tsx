@@ -22,11 +22,16 @@ const revealRecord = jest.fn()
 jest.mock('@/src/application/providers/right-panel.provider', () => ({
   useRightPanel: () => ({ revealTab: (...args: unknown[]) => revealTab(...args), revealRecord: () => revealRecord(), summaryView: 'standard' }),
 }))
+let audience: 'medical' | 'patient' = 'medical'
+const setAudience = jest.fn()
+jest.mock('@/src/application/providers/audience.provider', () => ({
+  useAudience: () => ({ audience, setAudience: (next: 'medical' | 'patient') => setAudience(next) }),
+}))
 jest.mock('@/src/application/hooks/patient/use-patient-query.hook', () => ({
   usePatient: () => ({ patient: { id: 'sim-v01' } }),
 }))
 
-import { isAllowedEmbedParent, isEmbedImportMessage, isEmbedNavigateMessage, patientIdsOf, shownView } from '@/features/import-bundle/services/embedded-import'
+import { isAllowedEmbedParent, isEmbedImportMessage, isEmbedNavigateMessage, patientIdsOf, shownView, visiblePanel } from '@/features/import-bundle/services/embedded-import'
 import { useEmbeddedImport } from '@/features/import-bundle/hooks/useEmbeddedImport'
 import { useEmbedViewStore } from '@/src/application/stores/embed-view.store'
 
@@ -66,9 +71,11 @@ describe('useEmbeddedImport', () => {
     importFile.mockReset().mockResolvedValue(undefined)
     signIn.mockReset().mockResolvedValue(undefined)
     revealTab.mockReset()
+    setAudience.mockReset()
     revealRecord.mockReset()
     load.mockReset().mockResolvedValue(['sim-v01'])
     parent.postMessage.mockReset()
+    audience = 'medical'
     useEmbedViewStore.setState({ compact: false, leftRequest: null, leftTab: null, listedLeftTabs: [], rightTab: null, listedRightTabs: [], panel: 'left', detailOpen: false })
     Object.defineProperty(window, 'parent', { configurable: true, value: parent })
   })
@@ -200,6 +207,31 @@ describe('useEmbeddedImport', () => {
     expect(parent.postMessage).toHaveBeenCalledWith(expect.objectContaining({ requestId: 'n10', ok: true, view: 'safety' }), ASSISTANT)
   })
 
+  it('opens 醫療計算機 and reports it as itself, not as one of the other features', async () => {
+    renderHook(() => useEmbeddedImport())
+    await send(navigateMessage('calculator', 'c1'), ASSISTANT)
+    expect(revealTab).not.toHaveBeenCalled()
+    expect(parent.postMessage).toHaveBeenLastCalledWith(expect.objectContaining({ requestId: 'c1', ok: false }), ASSISTANT)
+    useEmbedViewStore.setState({ listedRightTabs: ['medical-summary', 'medical-calculator'] })
+    await send(navigateMessage('calculator', 'c2'), ASSISTANT)
+    expect(revealTab).toHaveBeenCalledWith('medical-calculator')
+    expect(parent.postMessage).toHaveBeenCalledWith(expect.objectContaining({ requestId: 'c2', ok: true, view: 'calculator' }), ASSISTANT)
+    await act(async () => {
+      useEmbedViewStore.setState({ panel: 'right', rightTab: 'medical-calculator' })
+      await new Promise((resolve) => setTimeout(resolve, 0))
+    })
+    expect(parent.postMessage).toHaveBeenLastCalledWith(expect.objectContaining({ type: 'mediprisma:embed-shown', view: 'calculator' }), ASSISTANT)
+  })
+
+  it('shows the medical professional view in 精簡, and leaves the audience alone otherwise', async () => {
+    audience = 'patient'
+    renderHook(() => useEmbeddedImport())
+    await send(navigateMessage('overview', 'a1'), ASSISTANT)
+    expect(setAudience).not.toHaveBeenCalled()
+    await send({ ...navigateMessage('overview', 'a2'), compact: true }, ASSISTANT)
+    expect(setAudience).toHaveBeenCalledWith('medical')
+  })
+
   it('answers a tab this patient does not have as not shown, and moves nothing', async () => {
     useEmbedViewStore.setState({ listedLeftTabs: ['overview', 'patient'] })
     renderHook(() => useEmbeddedImport())
@@ -255,8 +287,21 @@ describe('shownView', () => {
     expect(shownView({ panel: 'right', leftTab: 'reports', rightTab: 'medical-summary', summaryView: 'standard' })).toBe('standard-summary')
     expect(shownView({ panel: 'right', leftTab: 'reports', rightTab: 'ips-export', summaryView: 'standard' })).toBe('features')
     expect(shownView({ panel: 'right', leftTab: 'reports', rightTab: 'medication-safety', summaryView: 'standard' })).toBe('safety')
+    expect(shownView({ panel: 'right', leftTab: 'reports', rightTab: 'medical-calculator', summaryView: 'standard' })).toBe('calculator')
     // A visit or trend detail drawn over the right panel is read as its clinical tab.
     expect(shownView({ panel: 'right', leftTab: 'visits', rightTab: 'medical-summary', summaryView: 'standard', detailOpen: true })).toBe('visits')
     expect(shownView({ panel: 'left', leftTab: null, rightTab: 'medical-summary', summaryView: 'standard' })).toBeNull()
+  })
+})
+
+describe('embedded import: which panel is on screen', () => {
+  it('is the asked one on the phone and while both show, and the other one once a side is collapsed', () => {
+    expect(visiblePanel({ isLargeScreen: false, collapsed: null, mobileView: 'right' })).toBe('right')
+    expect(visiblePanel({ isLargeScreen: true, collapsed: null, mobileView: 'left' })).toBe('left')
+    // Opened onto 用藥, then the reader collapses the left panel: only the right shows.
+    expect(visiblePanel({ isLargeScreen: true, collapsed: 'left', mobileView: 'left' })).toBe('right')
+    expect(visiblePanel({ isLargeScreen: true, collapsed: 'right', mobileView: 'right' })).toBe('left')
+    // The desktop collapse does not apply to the phone layout.
+    expect(visiblePanel({ isLargeScreen: false, collapsed: 'left', mobileView: 'left' })).toBe('left')
   })
 })
