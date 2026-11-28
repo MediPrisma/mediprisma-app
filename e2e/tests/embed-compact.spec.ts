@@ -1,0 +1,64 @@
+import fs from 'node:fs/promises'
+import http from 'node:http'
+import { test, expect } from '../fixtures/test'
+import { SYNTHETIC_BUNDLE } from '../fixtures/import'
+
+// The 門診助理 frames MediPrisma and, in 精簡 mode, already draws its own
+// sign-in, import and the rest of the header row around the frame — so the
+// frame draws no header at all (#657). Synthetic data throughout.
+//
+// The dev CSP lets only http://localhost:5001 frame the app locally, so the
+// test serves the parent page there itself — from a real server: a page
+// answered by page.route does not count as local, and Chromium then refuses
+// to load the localhost frame inside it.
+const PARENT = 'http://localhost:5001/'
+
+test('精簡 mode drops the whole header and the plain mode keeps it', async ({ page, baseURL }) => {
+  // A cold dev compile of the framed app plus the import can pass 30s.
+  test.setTimeout(180_000)
+  const bundle = await fs.readFile(SYNTHETIC_BUNDLE, 'utf8')
+  const app = `${baseURL}/`
+  const body = `<!doctype html><html><body style="margin:0">
+<iframe id="f" src="${app}" style="width:1200px;height:900px;border:0"></iframe>
+<script>
+const f = document.getElementById('f'); const origin = new URL(${JSON.stringify(app)}).origin
+window.log = []
+window.navigate = (requestId, compact) => f.contentWindow.postMessage({ source: 'mediprisma-ai-assistant', type: 'mediprisma:embed-navigate', version: 1, requestId, view: 'meds', compact }, origin)
+addEventListener('message', (e) => {
+  if (e.source !== f.contentWindow) return
+  window.log.push(e.data)
+  if (e.data?.type === 'mediprisma:embed-ready') {
+    f.contentWindow.postMessage({ source: 'mediprisma-ai-assistant', type: 'mediprisma:embed-import', version: 1, requestId: 'imp', bundle: ${JSON.stringify(bundle)}, filename: 'synthetic.json' }, origin)
+  }
+})
+</script></body></html>`
+  const server = http.createServer((_, res) => { res.setHeader('content-type', 'text/html; charset=utf-8'); res.end(body) })
+  await new Promise<void>((resolve) => server.listen(5001, resolve))
+  try {
+  await page.addInitScript(() => {
+    for (const [k, v] of [['medical-note-locale', 'zh-TW'], ['medical-note-audience', 'medical'], ['medical-note-audience-selected', '1'], ['medical-note-onboarding-v1', '1'], ['medical-note-left-browser-tour-v1', '1']]) localStorage.setItem(k, v)
+    localStorage.setItem('mediprisma-guided-tour-v2', JSON.stringify({ completed: [], seenNews: [], offered: true }))
+  })
+
+  await page.goto(PARENT)
+  await page.waitForFunction(() => (window as unknown as { log: { type: string, ok?: boolean }[] }).log.some((m) => m.type === 'mediprisma:embed-imported' && m.ok), null, { timeout: 120_000 })
+  const frame = page.frameLocator('#f')
+  const header = frame.locator('header')
+  await expect(header).toBeVisible()
+
+  const navigated = (requestId: string) => page.waitForFunction((id) => (window as unknown as { log: { type: string, requestId?: string }[] }).log.some((m) => m.type === 'mediprisma:embed-navigated' && m.requestId === id), requestId)
+
+  await page.evaluate(() => (window as unknown as { navigate: (id: string, compact: boolean) => void }).navigate('on', true))
+  await navigated('on')
+  // Neither the row nor its collapse strip: nothing above the clinical tabs.
+  await expect(header).toHaveCount(0)
+  await expect(frame.getByRole('button', { name: /展開頁首列|Expand header/ })).toHaveCount(0)
+  await expect(frame.getByRole('tab', { name: /用藥/ }).first()).toBeAttached()
+
+  await page.evaluate(() => (window as unknown as { navigate: (id: string, compact: boolean) => void }).navigate('off', false))
+  await navigated('off')
+  await expect(header).toBeVisible()
+  } finally {
+    server.close()
+  }
+})
