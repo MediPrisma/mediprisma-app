@@ -6,45 +6,9 @@ export {
   formatDate,
 } from './fhir-helpers'
 
-/**
- * Locale + audience-aware text resolution for a FHIR CodeableConcept.
- *
- * Used for clinician-vs-patient terminology choices like drug names and
- * billing-ICD descriptions.
- *
- * Bridge contract (NHI-FHIR-Bridge v0.6.10+):
- *   - `text`              localized (zh-TW) display string
- *   - `coding[].display`  canonical English label
- *
- * Resolution rules:
- *   locale === 'en'                  → always English (coding[].display)
- *   locale === 'zh-TW' & medical    → English (coding) — pharmacology habit
- *   locale === 'zh-TW' & patient    → 中文 (text) — friendlier for laypeople
- *
- * In other words: switching the UI language to English forces English
- * everywhere; only the Chinese UI lets audience decide.
- *
- * Returns '' when nothing usable is present.
- */
-export function pickLocalizedText(
-  concept: any,
-  audience: 'medical' | 'patient',
-  locale: string = 'zh-TW',
-): string {
-  if (!concept) return ''
-  const text = typeof concept.text === 'string' ? concept.text.trim() : ''
-  const coded = concept.coding?.[0]?.display
-  const codedStr = typeof coded === 'string' ? coded.trim() : ''
-  // English UI: force English regardless of audience.
-  if (locale === 'en') {
-    return codedStr || text || ''
-  }
-  // Non-English UI: audience selects technical (English) vs friendly (中文).
-  if (audience === 'patient') {
-    return text || codedStr || ''
-  }
-  return codedStr || text || ''
-}
+// Moved to @mediprisma/clinical-data (src/medication/localized-text.ts), shared with the outpatient
+// assistant's interaction prescan (mediprisma-ai-assistant#435).
+export { pickLocalizedText } from '@mediprisma/clinical-data'
 
 /**
  * Locale-aware text resolution for a FHIR CodeableConcept.
@@ -102,21 +66,5 @@ export {
   medicationClinicalIdentityKey,
 } from '@mediprisma/clinical-data'
 
-// Medication-specific helper
-export function extractFrequencyFromText(text?: string): string {
-  if (!text) return ""
-  const upper = text.toUpperCase()
-  // Hospital SIGs often concatenate meal timing with frequency (QDPC,
-  // BIDAC…). Keep that exact source code instead of shortening QDPC to QD.
-  const known = upper.match(
-    /(?:^|[^A-Z0-9])(QDAC|QDPC|BIDAC|BIDPC|TIDAC|TIDPC|QIDAC|QIDPC|QOD|QHS|QD|BID|TID|QID|HS|PRN|STAT)(?=$|[^A-Z0-9])/,
-  )
-  if (known) return known[1]
-  const every = upper.match(/Q(\d+)H/)
-  if (every) return `q${every[1]}h`
-  const everyHours = text.match(/every\s+(\d+)\s*hour/i)
-  if (everyHours) return `q${everyHours[1]}h`
-  const perDay = text.match(/(\d+)\s*(?:times|x)\s*(?:per|\/)?\s*day/i)
-  if (perDay) return `${perDay[1]}×/day`
-  return ""
-}
+// Moved to @mediprisma/clinical-data (src/medication/frequency-text.ts): the source-record matching compares frequencies by it.
+export { extractFrequencyFromText } from '@mediprisma/clinical-data'
