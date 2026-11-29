@@ -11,7 +11,6 @@
 // callable and unit-testable.
 
 import type { NhiDrugTerminologyEnrichmentResult } from './nhi-drug-terminology-enrichment.service'
-import { scheduleNhiDrugTerminologyRowStoreSeed } from './nhi-drug-terminology-row-store.seed'
 
 type WorkerSuccess = {
   type: 'success'
@@ -119,8 +118,6 @@ export async function enrichBundleWithNhiDrugTerminologyOffMainThread(
 ): Promise<NhiDrugTerminologyEnrichmentResult> {
   if (typeof Worker === 'undefined') return enrichOnMainThread(bundle, options)
 
-  // This worker ends with its answer, so the row store is filled from here.
-  scheduleNhiDrugTerminologyRowStoreSeed(bundle)
   try {
     return await enrichInWorker(bundle, options)
   } catch (error) {

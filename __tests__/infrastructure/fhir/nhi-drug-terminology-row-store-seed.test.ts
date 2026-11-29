@@ -81,3 +81,30 @@ describe('scheduling the row store seed', () => {
     expect(workers).toHaveLength(1)
   })
 })
+
+describe('restoring a stored chart', () => {
+  it('starts the seed worker for a chart that was enriched before the row store existed', async () => {
+    jest.useRealTimers()
+    const { LocalBundleService } = await import('@/src/infrastructure/fhir/services/local-bundle.service')
+    const { enrichBundleWithNhiDrugTerminology } = await import('@/src/infrastructure/fhir/services/nhi-drug-terminology-enrichment.service')
+    const enriched = await enrichBundleWithNhiDrugTerminology({
+      resourceType: 'Bundle',
+      type: 'collection',
+      entry: [
+        { resource: { resourceType: 'Patient', id: 'synthetic-patient' } },
+        { resource: {
+          resourceType: 'MedicationRequest', id: 'mr-1', status: 'active', intent: 'order', authoredOn: '2024-04-01',
+          subject: { reference: 'Patient/synthetic-patient' },
+          medicationCodeableConcept: { coding: [{ system: NHI, code: 'AC49322100' }] },
+        } },
+      ],
+    })
+    expect(enriched.report.status).toBe('enriched')
+    await LocalBundleService.save(enriched.bundle, { importId: 'restored-enriched-chart' })
+
+    expect(await LocalBundleService.parseStored()).not.toBeNull()
+    await new Promise((resolve) => setTimeout(resolve, 3_300))
+    // Only the seed worker: an enriched chart does not go back through the enrichment worker.
+    expect(workers.map((worker) => worker.url.split('/').pop())).toEqual(['nhi-drug-terminology-row-store.worker.ts'])
+  }, 15_000)
+})
