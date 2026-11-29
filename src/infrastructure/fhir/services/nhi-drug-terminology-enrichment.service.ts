@@ -14,6 +14,7 @@ import type {
   NhiDrugTerminologyEnrichmentResult,
 } from '@mediprisma/clinical-data/enrichment'
 import { isNhiDrugCodeSystem, isVghtpeSource } from '@mediprisma/clinical-data'
+import { loadNhiDrugTerminologyRows, storedNhiDrugTerminologySnapshotId } from './nhi-drug-terminology-row-store'
 
 export type {
   NhiDrugTerminologyEnrichmentReport,
@@ -34,7 +35,7 @@ const WHO_ATC_CODE_SYSTEM = 'http://www.whocc.no/atc'
  * code system or WHO ATC. Deliberately looser than the package's own candidate rules (code count,
  * prescription date, ATC format): anything it lets through gets the package's exact decision.
  */
-function mayNeedTerminology(bundle: Record<string, unknown>): boolean {
+export function mayNeedNhiDrugTerminology(bundle: Record<string, unknown>): boolean {
   const entries: any[] = Array.isArray(bundle.entry) ? bundle.entry : []
   // Same reading as the package: a coding that is not an array has no codes.
   const hasTerminologyCoding = (coding: unknown) => Array.isArray(coding) && coding.some((item: any) =>
@@ -56,7 +57,7 @@ export async function enrichBundleWithNhiDrugTerminology(
   bundle: Record<string, unknown>,
   options: { recordedAt?: string } = {},
 ): Promise<NhiDrugTerminologyEnrichmentResult> {
-  if (!mayNeedTerminology(bundle)) {
+  if (!mayNeedNhiDrugTerminology(bundle)) {
     const entries: any[] = Array.isArray(bundle.entry) ? bundle.entry : []
     const medicationRequestCount = entries.filter(
       (entry) => entry?.resource?.resourceType === 'MedicationRequest',
@@ -77,6 +78,41 @@ export async function enrichBundleWithNhiDrugTerminology(
       },
     }
   }
+  return await enrichFromRowStore(bundle, options) ?? enrichFromSnapshotModule(bundle, options)
+}
+
+async function enrichFromSnapshotModule(
+  bundle: Record<string, unknown>,
+  options: { recordedAt?: string },
+): Promise<NhiDrugTerminologyEnrichmentResult> {
   const { enrichBundleWithNhiDrugTerminology: enrich } = await import('@mediprisma/clinical-data/enrichment')
   return enrich(bundle, options)
+}
+
+/**
+ * The same enrichment from the rows kept in IndexedDB (#685), without the 12 MB snapshot module.
+ * Null whenever the store cannot answer for this build's snapshot — not filled yet, filled from
+ * another snapshot, unreadable, or no IndexedDB — and the caller reads the snapshot module instead.
+ */
+async function enrichFromRowStore(
+  bundle: Record<string, unknown>,
+  options: { recordedAt?: string },
+): Promise<NhiDrugTerminologyEnrichmentResult | null> {
+  try {
+    const storedId = await storedNhiDrugTerminologySnapshotId()
+    if (!storedId) return null
+    const { enrichBundleWithNhiDrugTerminologyFromRows, NHI_DRUG_TERMINOLOGY_MANIFEST } =
+      await import('@mediprisma/clinical-data/enrichment-rows')
+    const snapshotId = NHI_DRUG_TERMINOLOGY_MANIFEST.snapshotId
+    if (storedId !== snapshotId) return null
+    const result = await enrichBundleWithNhiDrugTerminologyFromRows(
+      bundle,
+      (codes) => loadNhiDrugTerminologyRows(snapshotId, codes),
+      options,
+    )
+    // 'unavailable' here includes a store that changed or failed mid-read.
+    return result.report.status === 'unavailable' ? null : result
+  } catch {
+    return null
+  }
 }
