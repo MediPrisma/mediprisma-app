@@ -5,12 +5,15 @@
  * interaction prescan (mediprisma-ai-assistant#435).
  *
  * The package entry carries the 12 MB terminology snapshot, so it is imported here only when a Bundle
- * is enriched: Next.js emits it as an async chunk (in the worker, see the worker client) instead of
- * adding it to the initial application JS, as the vendored snapshot was before.
+ * has a medication the enrichment could act on: Next.js emits it as an async chunk (in the worker, see
+ * the worker client) instead of adding it to the initial application JS, as the vendored snapshot was
+ * before. A stored chart without such a medication never carries the enrichment tags, so every reload
+ * asks again; the pre-check keeps that from loading and parsing the snapshot each time.
  */
 import type {
   NhiDrugTerminologyEnrichmentResult,
 } from '@mediprisma/clinical-data/enrichment'
+import { isNhiDrugCodeSystem, isVghtpeSource } from '@mediprisma/clinical-data'
 
 export type {
   NhiDrugTerminologyEnrichmentReport,
@@ -23,10 +26,57 @@ export {
   NHI_DRUG_ENRICHMENT_POLICY_VERSION,
 } from '@mediprisma/clinical-data'
 
+const WHO_ATC_CODE_SYSTEM = 'http://www.whocc.no/atc'
+
+/**
+ * Whether the package could act on this Bundle: a VGH hospital order (index marking), or a
+ * MedicationRequest/MedicationStatement — or the Medication it references — coded in an NHI drug
+ * code system or WHO ATC. Deliberately looser than the package's own candidate rules (code count,
+ * prescription date, ATC format): anything it lets through gets the package's exact decision.
+ */
+function mayNeedTerminology(bundle: Record<string, unknown>): boolean {
+  const entries: any[] = Array.isArray(bundle.entry) ? bundle.entry : []
+  // Same reading as the package: a coding that is not an array has no codes.
+  const hasTerminologyCoding = (coding: unknown) => Array.isArray(coding) && coding.some((item: any) =>
+    item?.system === WHO_ATC_CODE_SYSTEM || isNhiDrugCodeSystem(item?.system))
+  return entries.some((entry) => {
+    const resource = entry?.resource
+    if (resource?.resourceType === 'Medication') {
+      return hasTerminologyCoding(resource.code?.coding)
+    }
+    if (resource?.resourceType !== 'MedicationRequest' && resource?.resourceType !== 'MedicationStatement') {
+      return false
+    }
+    if (resource.resourceType === 'MedicationRequest' && isVghtpeSource(resource)) return true
+    return hasTerminologyCoding(resource.medicationCodeableConcept?.coding)
+  })
+}
+
 export async function enrichBundleWithNhiDrugTerminology(
   bundle: Record<string, unknown>,
   options: { recordedAt?: string } = {},
 ): Promise<NhiDrugTerminologyEnrichmentResult> {
+  if (!mayNeedTerminology(bundle)) {
+    const entries: any[] = Array.isArray(bundle.entry) ? bundle.entry : []
+    const medicationRequestCount = entries.filter(
+      (entry) => entry?.resource?.resourceType === 'MedicationRequest',
+    ).length
+    // The package's own not-applicable report for the same Bundle: no request has an NHI code.
+    return {
+      bundle,
+      report: {
+        status: 'not-applicable',
+        medicationRequestCount,
+        eligibleRequestCount: 0,
+        linkedRequestCount: 0,
+        knowledgeResourceCount: 0,
+        atcResolvedCount: 0,
+        sourceAtcFallbackCount: 0,
+        skipped: { missingNhiDrugCode: medicationRequestCount, ambiguousNhiDrugCode: 0, missingPrescriptionDate: 0 },
+        byResolutionStatus: {},
+      },
+    }
+  }
   const { enrichBundleWithNhiDrugTerminology: enrich } = await import('@mediprisma/clinical-data/enrichment')
   return enrich(bundle, options)
 }
