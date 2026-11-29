@@ -1,4 +1,4 @@
-// 交互作用 — the hospital interaction check in the 安全 tab. It never opens by
+// 交互作用 — the hospital interaction check in the DDI tab. It never opens by
 // itself and never blocks. Every cross-visit pair and every avoid pair is
 // listed; drugs the service could not check are named in the open, so "none
 // found" never hides "not checked". Only same-visit pairs below avoid (the

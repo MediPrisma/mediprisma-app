@@ -15,7 +15,7 @@ import hospitalCdss from '@/e2e/fixtures/hospital-cdss-bundle.json'
 
 // The outpatient assistant prescans a patient's medicines with @mediprisma/clinical-data's
 // medicationCheckRowsFromBundle (mediprisma-ai-assistant#435). It must send the hospital
-// interaction service the very request 醫析's 安全 tab sends for the same Bundle: the medication
+// interaction service the very request 醫析's DDI tab sends for the same Bundle: the medication
 // fixtures go through 醫析's whole pipeline (enrichment, LocalBundleService.parse, useMedicationRows)
 // and through the package, and the two requests and the rows they are read from must match.
 const NOW = Date.parse('2026-11-13T04:00:00Z')

@@ -49,7 +49,7 @@ async function mockInteractionService(page: Page) {
   return bodies
 }
 
-test('安全 counts cross-visit interactions, opens from the 用藥 line, and sends drug names and drug codes only', async ({ page }) => {
+test('DDI counts cross-visit interactions, opens from the 用藥 line, and sends drug names and drug codes only', async ({ page }) => {
   await page.clock.setFixedTime(new Date('2026-11-13T04:00:00Z'))
   const bodies = await mockInteractionService(page)
   await importBundle(page, { bundlePath })
@@ -57,11 +57,11 @@ test('安全 counts cross-visit interactions, opens from the 用藥 line, and se
 
   const line = panel.getByRole('button', { name: /交互作用：需注意 3 項（避免併用 1）/ })
   await expect(line).toBeVisible()
-  // An unmatched ingredient is ours to fix: only the 安全 tab names it.
+  // An unmatched ingredient is ours to fix: only the DDI tab names it.
   await expect(line).not.toContainText('未檢核')
   await line.click()
   // The tab carries the count; the unchecked drug behind the dot is in its name.
-  await expect(page.getByRole('tab', { name: '安全 · 需注意 3 項，另有 1 項未檢核' }).first()).toBeVisible()
+  await expect(page.getByRole('tab', { name: 'DDI · 需注意 3 項，另有 1 項未檢核' }).first()).toBeVisible()
 
   const section = page.locator('[data-tour="right-content-medication-safety"]').getByRole('region', { name: '交互作用' })
   await expect(section.getByText('需注意 3 項（避免併用 1） · 已檢核 6／7 項')).toBeVisible()
@@ -101,7 +101,7 @@ test('安全 counts cross-visit interactions, opens from the 用藥 line, and se
   }
 })
 
-test('安全 stays, greyed, and says why when the hospital service cannot be reached', async ({ page }) => {
+test('DDI stays, greyed, and says why when the hospital service cannot be reached', async ({ page }) => {
   await page.clock.setFixedTime(new Date('2026-11-13T04:00:00Z'))
   await page.route('https://ddi.e2e.test/**', route => route.abort('connectionrefused'))
   await importBundle(page, { bundlePath })
@@ -113,5 +113,5 @@ test('安全 stays, greyed, and says why when the hospital service cannot be rea
   const content = page.locator('[data-tour="right-content-medication-safety"]')
   await expect(content.getByText('連不上院內藥劑資料庫，交互作用未檢核')).toBeVisible()
   await expect(content.getByRole('button', { name: '重試' })).toBeVisible()
-  await expect(page.getByRole('tab', { name: '安全 · 未檢核：連不上院內服務' }).first()).toBeAttached()
+  await expect(page.getByRole('tab', { name: 'DDI · 未檢核：連不上院內服務' }).first()).toBeAttached()
 })
