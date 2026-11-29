@@ -1,7 +1,7 @@
 import {
   ATC_HIERARCHY,
   resolveAtcLevel4,
-} from '@/vendor/nhi-fhir-bridge-nhi-drug-terminology/src/atc-hierarchy'
+} from '@mediprisma/clinical-data/nhi-drug-terminology'
 
 describe('ATC level 4 Taiwan display terminology', () => {
   it('maintains a display label for every 2026 level 4 category', () => {
