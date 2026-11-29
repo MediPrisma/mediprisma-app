@@ -37,8 +37,8 @@ const review: InteractionReview = {
 describe('InteractionSummary', () => {
   it('credits the hospital pharmacy beside the heading, not a named database (#677)', () => {
     render(<InteractionSummary review={review} rows={rows} />)
-    const section = screen.getByRole('region', { name: '交互作用' })
-    expect(within(section).getByRole('heading', { name: '交互作用' })).toBeInTheDocument()
+    const section = screen.getByRole('region', { name: '藥物交互作用' })
+    expect(within(section).getByRole('heading', { name: '藥物交互作用' })).toBeInTheDocument()
     expect(within(section).getByText('感謝本院藥學部')).toBeInTheDocument()
     // The owner asked not to name 北榮藥劑部 here; per-finding 來源 lines are the service's own data.
     expect(within(section).queryByText(/北榮藥劑部資料庫/)).not.toBeInTheDocument()
@@ -49,10 +49,10 @@ describe('InteractionSummary', () => {
     expect(screen.getByText(/^外用藥不列入檢核：/)).toBeInTheDocument()
   })
 
-  it('lists the cross-visit pair with its action, names the unchecked drug, and folds same-visit pairs', () => {
+  it('lists every pair with its action, same visit or not, and names the unchecked drug (#678)', () => {
     render(<InteractionSummary review={review} rows={rows} />)
-    const section = screen.getByRole('region', { name: '交互作用' })
-    expect(within(section).getByText('需注意 1 項（避免併用 1） · 已檢核 4／5 項')).toBeInTheDocument()
+    const section = screen.getByRole('region', { name: '藥物交互作用' })
+    expect(within(section).getByText('需注意 2 項（避免併用 1） · 已檢核 4／5 項')).toBeInTheDocument()
     expect(within(section).getByText('避免併用')).toBeInTheDocument()
     // The service's own grade shows beside 避免併用, even when it reads 輕度.
     expect(within(section).getByText('輕度')).toBeInTheDocument()
@@ -60,7 +60,9 @@ describe('InteractionSummary', () => {
     expect(within(section).getByText('絕對不可併用。')).toBeInTheDocument()
     expect(within(section).getByText('未檢核 1 項（成分未對到）：')).toBeInTheDocument()
     expect(within(section).getByText('Dapoxetine · 雲端')).toBeInTheDocument()
-    expect(within(section).queryByText('Spironolactone × Enalapril')).not.toBeInTheDocument()
+    // A same-visit moderate pair is counted and listed like any other, with no 同次開立 mark or fold.
+    expect(within(section).getByText('Spironolactone × Enalapril')).toBeInTheDocument()
+    expect(within(section).queryByText(/同次開立/)).not.toBeInTheDocument()
     expect(within(section).queryByText('可能發生嚴重低血壓。')).not.toBeInTheDocument()
   })
 
@@ -70,13 +72,6 @@ describe('InteractionSummary', () => {
     expect(screen.getByText('可能發生嚴重低血壓。')).toBeInTheDocument()
     expect(screen.getByText('Sildenafil · 雲端 · 測試診所 · 2026/11/02')).toBeInTheDocument()
     expect(screen.getByText('Isosorbide dinitrate · 院內 · 臺北榮總 門診 · 2026/10/28')).toBeInTheDocument()
-  })
-
-  it('reveals same-visit pairs behind one disclosure', () => {
-    render(<InteractionSummary review={review} rows={rows} />)
-    fireEvent.click(screen.getByRole('button', { name: '同次開立 1 項' }))
-    expect(screen.getByText('Spironolactone × Enalapril')).toBeInTheDocument()
-    expect(screen.getByText('同次開立')).toBeInTheDocument()
   })
 
   it('keeps a same-visit avoid pair and a low cross-visit pair in the list', () => {
@@ -91,7 +86,7 @@ describe('InteractionSummary', () => {
     expect(screen.getByText('需注意 2 項（避免併用 1） · 已檢核 4／4 項')).toBeInTheDocument()
     expect(screen.getByText('Spironolactone × Enalapril')).toBeInTheDocument()
     expect(screen.getByText('Isosorbide dinitrate × Sildenafil')).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: /同次開立 \d+ 項/ })).not.toBeInTheDocument()
+    expect(screen.queryByText(/同次開立/)).not.toBeInTheDocument()
   })
 
   it('says which drugs ran out, and how far a chronic slip could still reach', () => {

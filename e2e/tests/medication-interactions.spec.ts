@@ -55,22 +55,24 @@ test('DDI counts cross-visit interactions, opens from the 用藥 line, and sends
   await importBundle(page, { bundlePath })
   const panel = await openLeftTab(page, /^用藥$/)
 
-  const line = panel.getByRole('button', { name: /交互作用：需注意 3 項（避免併用 1）/ })
+  const line = panel.getByRole('button', { name: /交互作用：需注意 4 項（避免併用 1）/ })
   await expect(line).toBeVisible()
   // An unmatched ingredient is ours to fix: only the DDI tab names it.
   await expect(line).not.toContainText('未檢核')
   await line.click()
   // The tab carries the count; the unchecked drug behind the dot is in its name.
-  await expect(page.getByRole('tab', { name: 'DDI · 需注意 3 項，另有 1 項未檢核' }).first()).toBeVisible()
+  await expect(page.getByRole('tab', { name: 'DDI · 需注意 4 項，另有 1 項未檢核' }).first()).toBeVisible()
 
-  const section = page.locator('[data-tour="right-content-medication-safety"]').getByRole('region', { name: '交互作用' })
-  await expect(section.getByText('需注意 3 項（避免併用 1） · 已檢核 6／7 項')).toBeVisible()
+  const section = page.locator('[data-tour="right-content-medication-safety"]').getByRole('region', { name: '藥物交互作用' })
+  await expect(section.getByText('需注意 4 項（避免併用 1） · 已檢核 6／7 項')).toBeVisible()
   // The drug the service could not place is named in the open, not folded.
   await expect(section.getByText('未檢核 1 項（成分未對到）：')).toBeVisible()
   const avoid = section.getByRole('button', { name: /TAMOXIFEN.* × PAROXETINE/ })
   await expect(avoid).toContainText('儘量避免併用')
   await expect(section.getByRole('button', { name: /CIPROFLOXACIN.* × WARFARIN/ })).toBeVisible()
-  await expect(section.getByText(/SPIRONOLACTONE.* × ENALAPRIL/)).toHaveCount(0)
+  // The same-visit pair is listed and counted like the others, with no 同次開立 mark (#678).
+  await expect(section.getByRole('button', { name: /SPIRONOLACTONE.* × ENALAPRIL/ })).toBeVisible()
+  await expect(section.getByText(/同次開立/)).toHaveCount(0)
   // The six checked drugs are named under the pairs, one per line, so 用藥 need not be opened (#671).
   const checked = section.getByRole('list', { name: '已檢核的藥' }).getByRole('listitem')
   await expect(checked).toHaveText([/TAMOXIFEN/i, /CIPROFLOXACIN/i, /PAROXETINE/i, /WARFARIN/i, /SPIRONOLACTONE/i, /ENALAPRIL/i])
@@ -80,8 +82,6 @@ test('DDI counts cross-visit interactions, opens from the 用藥 line, and sends
   await expect(section.getByText(/院內/).first()).toBeVisible()
   await expect(section.getByText(/合成範例診所/).first()).toBeVisible()
 
-  await section.getByRole('button', { name: '同次開立 1 項' }).click()
-  await expect(section.getByRole('button', { name: /SPIRONOLACTONE.* × ENALAPRIL/ })).toContainText('同次開立')
 
   // One request for the list, however many places show it. Each drug goes as
   // a name and, where recorded, its NHI drug code (#553); nothing about the

@@ -1,13 +1,12 @@
 // 交互作用 — the hospital interaction check in the DDI tab. It never opens by
-// itself and never blocks. Every cross-visit pair and every avoid pair is
-// listed; drugs the service could not check are named in the open, so "none
-// found" never hides "not checked". Only same-visit pairs below avoid (the
-// prescriber chose them) sit behind one disclosure. Each pair carries the
+// itself and never blocks. Every pair among the drugs in use is listed and
+// counted, whether one prescriber wrote both or not (owner 2026-11-29, #678);
+// drugs the service could not check are named in the open, so "none found"
+// never hides "not checked". Each pair carries the
 // service's own grade in its own colour (orange, yellow, blue — no red alarm
 // badges, the same restraint as 開藥注意), and 避免併用 as a separate solid tag
 // when the text says so, since the grade alone misses those.
 import { useState } from 'react'
-import { ChevronDown, ChevronRight } from 'lucide-react'
 import { useLanguage } from '@/src/application/providers/language.provider'
 import { cn } from '@/src/shared/utils/cn.utils'
 import type { MedicationRow } from '../types'
@@ -39,7 +38,6 @@ export function InteractionSummary({ review, rows }: InteractionSummaryProps) {
   const { locale } = useLanguage()
   const en = locale === 'en'
   const [openId, setOpenId] = useState<string | null>(null)
-  const [showRest, setShowRest] = useState(false)
   const byId = new Map(rows.map(row => [row.id, row]))
   const sides = (ids: string[]) => ids.map(id => byId.get(id)).filter((row): row is MedicationRow => !!row)
   const names = (ids: string[]) => [...new Set(sides(ids).map(row => row.title))].join('、')
@@ -47,8 +45,8 @@ export function InteractionSummary({ review, rows }: InteractionSummaryProps) {
     : row.dataOrigin === 'medcloud' ? (en ? 'MediCloud' : '雲端')
       : row.dataOrigin === 'integrated' ? (en ? 'Hospital + cloud' : '院內＋雲端') : ''
 
+  // Every pair among the drugs in use, same visit or not (owner 2026-11-29, #678).
   const primary = attentionFindings(review)
-  const rest = review.findings.filter(f => !primary.includes(f))
   const unchecked = sides(review.uncheckedRowIds)
   const avoid = primary.filter(f => f.tier === 'avoid').length
   const checked = review.checkedRowIds.length
@@ -74,7 +72,7 @@ export function InteractionSummary({ review, rows }: InteractionSummaryProps) {
       : (en ? `ran out ${day(row.endDateIso)}` : `${day(row.endDateIso)} 已用完`)
   }
 
-  const finding = (f: InteractionFinding, quiet: boolean) => {
+  const finding = (f: InteractionFinding) => {
     const open = openId === f.id
     return (
       <li key={f.id} className="border-t border-border/60">
@@ -89,16 +87,13 @@ export function InteractionSummary({ review, rows }: InteractionSummaryProps) {
             <span className={cn(tag, SEVERITY_TONE[f.severity])}>{SEVERITY_LABEL[f.severity][en ? 1 : 0]}</span>
           </span>
           <span className="min-w-0 flex-1">
-            <span className={cn('block break-words', text, quiet ? 'text-foreground/80' : 'font-medium text-foreground')}>
+            <span className={cn('block break-words', text, 'font-medium text-foreground')}>
               {names(f.rowIdsA)} × {names(f.rowIdsB)}
             </span>
             {f.action && <span className={cn('block text-foreground/80', text, open ? 'break-words' : 'truncate')}>{f.action}</span>}
           </span>
-          {(f.involvesEnded || f.samePrescription) && (
-            <span className={cn('shrink-0 text-right', meta)}>
-              {f.involvesEnded && <span className="block">{en ? 'Ran out' : '已用完'}</span>}
-              {f.samePrescription && <span className="block">{en ? 'Same visit' : '同次開立'}</span>}
-            </span>
+          {f.involvesEnded && (
+            <span className={cn('shrink-0 text-right', meta)}>{en ? 'Ran out' : '已用完'}</span>
           )}
         </button>
         {open && (
@@ -117,10 +112,10 @@ export function InteractionSummary({ review, rows }: InteractionSummaryProps) {
   }
 
   return (
-    <section aria-label={en ? 'Drug interactions' : '交互作用'} className="rounded-md border border-border/70">
+    <section aria-label={en ? 'Drug interactions' : '藥物交互作用'} className="rounded-md border border-border/70">
       <div className="px-2.5 py-1.5">
         <div className="flex items-baseline justify-between gap-2">
-          <h3 className={cn('font-medium text-foreground', text)}>{en ? 'Interactions' : '交互作用'}</h3>
+          <h3 className={cn('font-medium text-foreground', text)}>{en ? 'Drug interactions' : '藥物交互作用'}</h3>
           <span className={cn('shrink-0', meta)}>{en ? 'Thanks to our Department of Pharmacy' : '感謝本院藥學部'}</span>
         </div>
         <p className={cn('mt-0.5 tabular-nums text-foreground/80', text)}>{status}</p>
@@ -132,7 +127,7 @@ export function InteractionSummary({ review, rows }: InteractionSummaryProps) {
           </p>
         )}
       </div>
-      {primary.length > 0 && <ul>{primary.map(f => finding(f, false))}</ul>}
+      {primary.length > 0 && <ul>{primary.map(f => finding(f))}</ul>}
       {unchecked.length > 0 && (
         <div className={cn('mx-2.5 my-2 rounded-md border border-dashed border-border px-2.5 py-1.5', meta)}>
           <p className="text-foreground/80">
@@ -149,20 +144,6 @@ export function InteractionSummary({ review, rows }: InteractionSummaryProps) {
       )}
       <LocalPreparationNote rowIds={review.localRowIds} rows={rows} className="mx-2.5 my-2" />
       <CheckedDrugList rows={sides(review.checkedRowIds)} ended={ended} />
-      {rest.length > 0 && (
-        <div className="border-t border-border/60">
-          <button
-            type="button"
-            aria-expanded={showRest}
-            onClick={() => setShowRest(!showRest)}
-            className={cn('flex w-full items-center gap-1 px-2.5 py-1.5 text-left hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40 [@media(pointer:coarse)]:min-h-[44px]', meta)}
-          >
-            {showRest ? <ChevronDown aria-hidden className="h-3.5 w-3.5" /> : <ChevronRight aria-hidden className="h-3.5 w-3.5" />}
-            {en ? `Same visit: ${rest.length}` : `同次開立 ${rest.length} 項`}
-          </button>
-          {showRest && <ul>{rest.map(f => finding(f, true))}</ul>}
-        </div>
-      )}
     </section>
   )
 }
