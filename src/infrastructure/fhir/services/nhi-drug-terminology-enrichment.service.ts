@@ -36,18 +36,19 @@ const WHO_ATC_CODE_SYSTEM = 'http://www.whocc.no/atc'
  */
 function mayNeedTerminology(bundle: Record<string, unknown>): boolean {
   const entries: any[] = Array.isArray(bundle.entry) ? bundle.entry : []
-  const isTerminologyCoding = (coding: any) =>
-    coding?.system === WHO_ATC_CODE_SYSTEM || isNhiDrugCodeSystem(coding?.system)
+  // Same reading as the package: a coding that is not an array has no codes.
+  const hasTerminologyCoding = (coding: unknown) => Array.isArray(coding) && coding.some((item: any) =>
+    item?.system === WHO_ATC_CODE_SYSTEM || isNhiDrugCodeSystem(item?.system))
   return entries.some((entry) => {
     const resource = entry?.resource
     if (resource?.resourceType === 'Medication') {
-      return (resource.code?.coding ?? []).some(isTerminologyCoding)
+      return hasTerminologyCoding(resource.code?.coding)
     }
     if (resource?.resourceType !== 'MedicationRequest' && resource?.resourceType !== 'MedicationStatement') {
       return false
     }
     if (resource.resourceType === 'MedicationRequest' && isVghtpeSource(resource)) return true
-    return (resource.medicationCodeableConcept?.coding ?? []).some(isTerminologyCoding)
+    return hasTerminologyCoding(resource.medicationCodeableConcept?.coding)
   })
 }
 
