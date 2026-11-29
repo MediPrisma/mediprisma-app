@@ -85,6 +85,33 @@ describe('the 722 on the profile and on DP-03', () => {
     expect(carried.facts.homeBloodPressure?.zh).toBe('133/82 mmHg（居家 722）')
   })
 
+  it('a clinic reading typed in the room is the office one; the 722 stays the treatment reading', () => {
+    const typed = applyClinicVitals(build(), {
+      entries: {
+        systolic: { value: 128, measuredOn: '2026-11-20', modifiedAt: '2026-11-20T01:00:00.000Z' },
+        diastolic: { value: 78, measuredOn: '2026-11-20', modifiedAt: '2026-11-20T01:00:00.000Z' },
+        heartRate: { value: 80, measuredOn: '2026-11-20', modifiedAt: '2026-11-20T01:00:00.000Z' },
+      },
+    } as never)
+    expect(typed.facts.bloodPressure?.zh).toBe('133/82 mmHg（居家 722）')
+    expect(typed.facts.heartRate?.zh).toBe('69 bpm（居家 722）')
+    expect(typed.facts.homeBloodPressure?.zh).toBe('133/82 mmHg（居家 722）')
+    expect(typed.facts.officeBloodPressure?.zh).toMatch(/^128\/78 mmHg/)
+    expect(typed.facts.officeHeartRate?.numericValue).toBe(80)
+  })
+
+  it('without a 722, a clinic reading typed in the room is the treatment reading as before', () => {
+    const profile = createFhirCdssPatientProfile({ patient, conditions: [], encounters: [], observations: [], medications: [], allergies: [], carePlans: [], procedures: [], immunizations: [], diagnosticReports: [], documentReferences: [], now } as never)
+    const typed = applyClinicVitals(profile, {
+      entries: {
+        systolic: { value: 128, measuredOn: '2026-11-30', modifiedAt: '2026-11-30T01:00:00.000Z' },
+        diastolic: { value: 78, measuredOn: '2026-11-30', modifiedAt: '2026-11-30T01:00:00.000Z' },
+      },
+    } as never)
+    expect(typed.facts.bloodPressure?.zh).toMatch(/^128\/78 mmHg/)
+    expect(typed.facts.officeBloodPressure).toBeUndefined()
+  })
+
   it('DP-03 names the 722\'s week and amount; a typed pair keeps its own basis', () => {
     const facts = { homeBloodPressure: { home722: { notice: `${homeBp.notice.text}，資料不足` } } }
     const ask = (basis: string) => ({ id: 'home-bp', label: '居家血壓', answer: { systolic: 133, diastolic: 82, basis } })

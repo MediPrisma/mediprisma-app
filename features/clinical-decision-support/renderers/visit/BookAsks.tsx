@@ -144,7 +144,9 @@ function MeasureRow({ ask, answers, isEnglish, onMeasure, onAnswer, labelId, tra
     const trimmed = draft.trim()
     if (!explicit && trimmed === shown) return
     if (trimmed === '' && shown === '') return
-    if (trimmed === '') { onMeasure(ask.id, null); return }
+    // Clearing withdraws a typed pair; the field then shows what is in effect
+    // (a home 722 the pack read, or nothing), never a blank over a live value.
+    if (trimmed === '') { onMeasure(ask.id, null); setDraft(shown); return }
     const pair = parseBloodPressurePair(trimmed)
     if (!pair) return
     onMeasure(ask.id, pair)
