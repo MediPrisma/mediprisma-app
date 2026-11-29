@@ -1,7 +1,7 @@
 'use client'
 
 // One line above the 用藥 list: how the interaction check came out, opening
-// the right panel's 安全 tab for the detail. Shown wherever that tab exists.
+// the right panel's DDI tab for the detail. Shown wherever that tab exists.
 import { ChevronRight } from 'lucide-react'
 import { useLanguage } from '@/src/application/providers/language.provider'
 import { useRightPanel } from '@/src/application/providers/right-panel.provider'
@@ -19,7 +19,7 @@ function VisibleInteractionLine({ tab }: { tab: MedicationSafetyTab }) {
   const { revealTab } = useRightPanel()
 
   // Drugs whose ingredient could not be matched are a mapping gap for us to
-  // close, not something to pull the clinician's eye to here; the 安全 tab
+  // close, not something to pull the clinician's eye to here; the DDI tab
   // still names them.
   const text = tab.unreachable
     ? (en ? 'Interactions not checked: hospital drug database unreachable' : '交互作用未檢核：連不上院內藥劑資料庫')

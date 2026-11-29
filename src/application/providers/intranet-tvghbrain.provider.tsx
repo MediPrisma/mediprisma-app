@@ -16,7 +16,7 @@ import { localNetworkPermission } from '@/src/shared/utils/local-network-permiss
 
 const PROBE_TIMEOUT_MS = 8000
 
-/** Like the 安全 tab's interaction check: a public page cannot see that it is
+/** Like the DDI tab's interaction check: a public page cannot see that it is
  * on the hospital network, so reaching the hospital AI gateway is the sign.
  * `/health` needs no sign-in and carries no patient data. The probe runs only
  * when the browser reports local-network access as already granted, so it
