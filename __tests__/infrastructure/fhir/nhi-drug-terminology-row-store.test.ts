@@ -61,18 +61,29 @@ async function modules() {
   return { service, store }
 }
 
+// Writing 45,000 rows to fake-indexeddb takes seconds on a CI runner, so the
+// filled store is written once and shared by the tests that only read it.
+jest.setTimeout(60_000)
+let filledStore: IDBFactory
+beforeAll(async () => {
+  filledStore = globalThis.indexedDB = new IDBFactory()
+  const { store } = await modules()
+  await store.storeNhiDrugTerminologySnapshot(snapshot())
+})
+
 beforeEach(() => {
   globalThis.indexedDB = new IDBFactory()
   jest.resetModules()
   mockSnapshotEntryLoads = 0
 })
+afterEach(() => jest.restoreAllMocks())
 
 describe('enrichment from the IndexedDB row store', () => {
   it.each(Object.keys(charts) as (keyof typeof charts)[])(
     'gives the snapshot-module result for %s without loading the snapshot module',
     async (name) => {
-      const { service, store } = await modules()
-      await store.storeNhiDrugTerminologySnapshot(snapshot())
+      globalThis.indexedDB = filledStore
+      const { service } = await modules()
 
       const stored = await service.enrichBundleWithNhiDrugTerminology(charts[name](), { recordedAt })
       expect(mockSnapshotEntryLoads).toBe(0)
@@ -104,8 +115,8 @@ describe('enrichment from the IndexedDB row store', () => {
   })
 
   it('reads the snapshot module when the store cannot be read', async () => {
-    const { service, store } = await modules()
-    await store.storeNhiDrugTerminologySnapshot(snapshot())
+    globalThis.indexedDB = filledStore
+    const { service } = await modules()
     // The snapshot id is still readable; the rows are not.
     const open = indexedDB.open.bind(indexedDB)
     let opens = 0

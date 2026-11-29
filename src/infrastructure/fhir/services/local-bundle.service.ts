@@ -60,6 +60,7 @@ import {
   NHI_DRUG_ENRICHMENT_POLICY_VERSION,
 } from './nhi-drug-terminology-enrichment.service'
 import { enrichBundleWithNhiDrugTerminologyOffMainThread } from './nhi-drug-terminology-enrichment.worker-client'
+import { scheduleNhiDrugTerminologyRowStoreSeed } from './nhi-drug-terminology-row-store.seed'
 import { serializeLocalBundleMutation } from './local-bundle-mutation-queue'
 import {
   applyUserEnteredPatientProfile,
@@ -1828,6 +1829,9 @@ export const LocalBundleService = {
   async parseStored(): Promise<LocalBundleData | null> {
     let bundle = await this.load()
     if (!bundle) return null
+    // Every restored chart, enriched already or not: a chart imported before
+    // the row store existed, or closed before it was filled, fills it here.
+    scheduleNhiDrugTerminologyRowStoreSeed(bundle as Record<string, unknown>)
 
     // Bundles persisted before App-side drug terminology existed, or before
     // the current exact-code/latest-covered-date policy, do not carry the
