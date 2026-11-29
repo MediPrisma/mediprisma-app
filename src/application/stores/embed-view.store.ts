@@ -3,7 +3,8 @@
 //
 // `compact` is the frame's 精簡 mode: the page draws the patient and its own
 // tabs around the frame, so this app leaves out its brand, its patient line,
-// its 臨床摘要／功能 switch and its clinical tab row. Only an allowlisted
+// its 臨床摘要／功能 switch, its clinical tab row and the right panel's
+// tab row. Only an allowlisted
 // parent's message turns it on; it lasts for the frame's life, never persisted.
 //
 // The left panel owns its tab; the page asks for one through `requestLeftTab`

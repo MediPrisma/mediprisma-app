@@ -108,3 +108,61 @@ addEventListener('message', (e) => {
     server.close()
   }
 })
+
+// In 精簡 mode the assistant's own tabs pick the page, so the right panel
+// draws no tab row of its own on any page it is sent to — 醫療摘要, 安全 or
+// 計算機 (owner, 2026-11-29: 一律拿掉好了). Without 精簡 the row stays.
+test('精簡 mode drops the right panel tab row on every right-panel page', async ({ page, baseURL }) => {
+  test.setTimeout(180_000)
+  const bundle = await fs.readFile(SYNTHETIC_BUNDLE, 'utf8')
+  // 安全 exists only at the hospital; the assistant runs there, so frame the
+  // app as the 北榮 launcher opens it.
+  const app = `${baseURL}/?site=vghtpe`
+  const body = `<!doctype html><html><body style="margin:0">
+<iframe id="f" src="${app}" style="width:1200px;height:900px;border:0"></iframe>
+<script>
+const f = document.getElementById('f'); const origin = new URL(${JSON.stringify(app)}).origin
+window.log = []
+window.navigate = (requestId, view, compact) => f.contentWindow.postMessage({ source: 'mediprisma-ai-assistant', type: 'mediprisma:embed-navigate', version: 1, requestId, view, compact }, origin)
+addEventListener('message', (e) => {
+  if (e.source !== f.contentWindow) return
+  window.log.push(e.data)
+  if (e.data?.type === 'mediprisma:embed-ready') {
+    f.contentWindow.postMessage({ source: 'mediprisma-ai-assistant', type: 'mediprisma:embed-import', version: 1, requestId: 'imp', bundle: ${JSON.stringify(bundle)}, filename: 'synthetic.json' }, origin)
+  }
+})
+</script></body></html>`
+  const server = http.createServer((_, res) => { res.setHeader('content-type', 'text/html; charset=utf-8'); res.end(body) })
+  await new Promise<void>((resolve) => server.listen(5001, resolve))
+  try {
+    await page.addInitScript(() => {
+      for (const [k, v] of [['medical-note-locale', 'zh-TW'], ['medical-note-audience', 'medical'], ['medical-note-audience-selected', '1'], ['medical-note-onboarding-v1', '1'], ['medical-note-left-browser-tour-v1', '1']]) localStorage.setItem(k, v)
+      localStorage.setItem('mediprisma-guided-tour-v2', JSON.stringify({ completed: [], seenNews: [], offered: true }))
+    })
+    await page.goto(PARENT)
+    await page.waitForFunction(() => (window as unknown as { log: { type: string, ok?: boolean }[] }).log.some((m) => m.type === 'mediprisma:embed-imported' && m.ok), null, { timeout: 120_000 })
+    const frame = page.frameLocator('#f')
+    const rightTabs = frame.locator('[data-tour="right-tabs"]')
+    const go = async (requestId: string, view: string, compact: boolean) => {
+      await page.evaluate(([id, v, c]) => (window as unknown as { navigate: (id: string, view: string, compact: boolean) => void }).navigate(id as string, v as string, c as boolean), [requestId, view, compact] as const)
+      const reply = await page.waitForFunction((id) => (window as unknown as { log: { type: string, requestId?: string }[] }).log.find((m) => m.type === 'mediprisma:embed-navigated' && m.requestId === id), requestId)
+      expect(await reply.jsonValue()).toMatchObject({ ok: true, view })
+    }
+
+    await go('plain', 'standard-summary', false)
+    await expect(rightTabs.filter({ visible: true })).toHaveCount(1)
+    await expect(frame.getByRole('tab', { name: /臨床對話/ })).toBeVisible()
+
+    for (const [view, content] of [['standard-summary', 'medical-summary'], ['safety', 'medication-safety'], ['calculator', 'medical-calculator']] as const) {
+      await go(`compact-${view}`, view, true)
+      await expect(frame.locator(`[data-tour="right-content-${content}"]`)).toBeVisible()
+      await expect(rightTabs).toHaveCount(0)
+      await expect(frame.getByRole('tab', { name: /臨床對話|設定/ })).toHaveCount(0)
+    }
+
+    await go('restore', 'calculator', false)
+    await expect(rightTabs.filter({ visible: true })).toHaveCount(1)
+  } finally {
+    server.close()
+  }
+})
