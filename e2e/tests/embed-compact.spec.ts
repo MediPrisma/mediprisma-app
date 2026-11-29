@@ -12,6 +12,8 @@ import { SYNTHETIC_BUNDLE } from '../fixtures/import'
 // answered by page.route does not count as local, and Chromium then refuses
 // to load the localhost frame inside it.
 const PARENT = 'http://localhost:5001/'
+// Both tests serve their parent on that one port, so they take turns.
+test.describe.configure({ mode: 'serial' })
 
 test('精簡 mode drops the whole header and the plain mode keeps it', async ({ page, baseURL }) => {
   // A cold dev compile of the framed app plus the import can pass 30s.
@@ -58,6 +60,50 @@ addEventListener('message', (e) => {
   await page.evaluate(() => (window as unknown as { navigate: (id: string, compact: boolean) => void }).navigate('off', false))
   await navigated('off')
   await expect(header).toBeVisible()
+  } finally {
+    server.close()
+  }
+})
+
+// A clinic PC opening the frame for the first time has none of this app's
+// first-run state. The assistant hands the record first and asks for 精簡 after
+// it (mediprisma-ai-assistant's MediPrisma.tsx), so no welcome, audience
+// question, tour offer or what's-new hint may open in between, or after.
+test('a fresh browser framed by the assistant opens no dialog of its own', async ({ page, baseURL }) => {
+  test.setTimeout(180_000)
+  const bundle = await fs.readFile(SYNTHETIC_BUNDLE, 'utf8')
+  const app = `${baseURL}/`
+  const body = `<!doctype html><html><body style="margin:0">
+<iframe id="f" src="${app}" style="width:1200px;height:900px;border:0"></iframe>
+<script>
+const f = document.getElementById('f'); const origin = new URL(${JSON.stringify(app)}).origin
+window.log = []
+addEventListener('message', (e) => {
+  if (e.source !== f.contentWindow) return
+  window.log.push(e.data)
+  if (e.data?.type === 'mediprisma:embed-ready') {
+    f.contentWindow.postMessage({ source: 'mediprisma-ai-assistant', type: 'mediprisma:embed-import', version: 1, requestId: 'imp', bundle: ${JSON.stringify(bundle)}, filename: 'synthetic.json' }, origin)
+  }
+  if (e.data?.type === 'mediprisma:embed-imported') {
+    f.contentWindow.postMessage({ source: 'mediprisma-ai-assistant', type: 'mediprisma:embed-navigate', version: 1, requestId: 'nav', view: 'overview', compact: true }, origin)
+  }
+})
+</script></body></html>`
+  const server = http.createServer((_, res) => { res.setHeader('content-type', 'text/html; charset=utf-8'); res.end(body) })
+  await new Promise<void>((resolve) => server.listen(5001, resolve))
+  try {
+    // No seeded storage: a first visit, in this test's own fresh context.
+    await page.goto(PARENT)
+    const frame = page.frameLocator('#f')
+    await page.waitForFunction(() => (window as unknown as { log: { type: string, ok?: boolean }[] }).log.some((m) => m.type === 'mediprisma:embed-imported' && m.ok), null, { timeout: 120_000 })
+    // Watch the whole stretch from the record arriving past the tour offer's delay.
+    for (let waited = 0; waited < 6_000; waited += 250) {
+      await expect(frame.getByRole('dialog')).toHaveCount(0)
+      await expect(frame.getByRole('alertdialog')).toHaveCount(0)
+      await page.waitForTimeout(250)
+    }
+    await page.waitForFunction(() => (window as unknown as { log: { type: string, ok?: boolean }[] }).log.some((m) => m.type === 'mediprisma:embed-navigated' && m.ok))
+    await expect(frame.getByText('請問您的使用身份是')).toHaveCount(0)
   } finally {
     server.close()
   }

@@ -71,6 +71,7 @@ export function useEmbeddedImport() {
         window.parent.postMessage(lentSignInReply(data.requestId, idToken), event.origin)
         return
       }
+      if (isEmbedNavigateMessage(data) || isEmbedImportMessage(data)) useEmbedViewStore.getState().setFramed()
       if (isEmbedNavigateMessage(data)) {
         const { view } = data
         if (!isEmbedView(view)) {

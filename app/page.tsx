@@ -239,6 +239,7 @@ function PageContent() {
   // and patient line stand in for the brand, the patient line and the
   // 臨床摘要／功能 switch. It is told which panel is on screen.
   const embedCompact = useEmbedViewStore((state) => state.compact)
+  const embedFramed = useEmbedViewStore((state) => state.framed)
   const setEmbedPanel = useEmbedViewStore((state) => state.setPanel)
   const setEmbedDetailOpen = useEmbedViewStore((state) => state.setDetailOpen)
 
@@ -266,6 +267,8 @@ function PageContent() {
     && onboardingReady
     && onboardingCompleted
     && !isMedcloudLaunchRoute()
+    // Framed by the 門診助理: no tour offer, no what's-new hint.
+    && !embedFramed
 
   // Right-pane detail: a left-panel card can push its expanded detail here
   // instead of expanding downward (see RightDetailProvider). When set, the right

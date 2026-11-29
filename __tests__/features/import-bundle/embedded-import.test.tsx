@@ -76,7 +76,7 @@ describe('useEmbeddedImport', () => {
     load.mockReset().mockResolvedValue(['sim-v01'])
     parent.postMessage.mockReset()
     audience = 'medical'
-    useEmbedViewStore.setState({ compact: false, leftRequest: null, leftTab: null, listedLeftTabs: [], rightTab: null, listedRightTabs: [], panel: 'left', detailOpen: false })
+    useEmbedViewStore.setState({ compact: false, framed: false, leftRequest: null, leftTab: null, listedLeftTabs: [], rightTab: null, listedRightTabs: [], panel: 'left', detailOpen: false })
     Object.defineProperty(window, 'parent', { configurable: true, value: parent })
   })
   afterEach(() => Object.defineProperty(window, 'parent', original))
@@ -270,6 +270,15 @@ describe('useEmbeddedImport', () => {
       await new Promise((resolve) => setTimeout(resolve, 0))
     })
     expect(parent.postMessage).toHaveBeenLastCalledWith(expect.objectContaining({ type: 'mediprisma:embed-shown', view: 'meds' }), ASSISTANT)
+  })
+
+  it('counts as framed once the assistant hands a record or asks for a view, and not for anyone else', async () => {
+    renderHook(() => useEmbeddedImport())
+    await send(message('f1'), 'https://example.com')
+    await send(navigateMessage('overview', 'f2'), 'https://example.com')
+    expect(useEmbedViewStore.getState().framed).toBe(false)
+    await send(message('f3'), ASSISTANT)
+    expect(useEmbedViewStore.getState().framed).toBe(true)
   })
 
   it('does nothing when the app is not framed', async () => {
