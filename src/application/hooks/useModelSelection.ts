@@ -261,9 +261,11 @@ export function useModelSelection(
     if (definition.provider === 'custom') {
       const customProfile = customProfileForModel(definition.id)
       return isOpenAiCompatibleRuntimeReady(customProfile)
-        ? normalizeOpenAiCompatibleTransport(customProfile.transport) === 'mediprisma-gateway'
-          ? t.settings.openAiCompatibleGatewayStatus
-          : t.settings.openAiCompatibleDirectStatus
+        ? normalizeOpenAiCompatibleTransport(customProfile.transport) === 'intranet-ai-gateway'
+          ? '經北榮院內 AI gateway'
+          : normalizeOpenAiCompatibleTransport(customProfile.transport) === 'mediprisma-gateway'
+            ? t.settings.openAiCompatibleGatewayStatus
+            : t.settings.openAiCompatibleDirectStatus
         : t.settings.openAiCompatibleNotConfigured
     }
 
