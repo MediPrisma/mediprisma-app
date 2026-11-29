@@ -61,14 +61,18 @@ test('off the hospital network the option never appears and a saved choice falls
   expect(ids()).toEqual([])
 })
 
-test('never probes when local-network access is not yet granted, so no permission prompt is added', async () => {
+test('probes only when local-network access is already granted, so no permission prompt is added', async () => {
   const fetchImpl = jest.fn(async () => ({ ok: true }) as Response) as unknown as typeof fetch
-  for (const state of ['prompt', 'denied'] as const) {
+  for (const state of ['prompt', 'denied', null] as const) {
     setPermission(state)
     expect(await intranetAiGatewayReachable(origin, fetchImpl)).toBe(false)
   }
+  Object.defineProperty(navigator, 'permissions', {
+    configurable: true, value: { query: jest.fn(async () => { throw new Error('unsupported') }) },
+  })
+  expect(await intranetAiGatewayReachable(origin, fetchImpl)).toBe(false)
   expect(fetchImpl).not.toHaveBeenCalled()
-  setPermission(null)
+  setPermission('granted')
   expect(await intranetAiGatewayReachable(origin, fetchImpl)).toBe(true)
 })
 

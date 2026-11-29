@@ -19,14 +19,15 @@ const PROBE_TIMEOUT_MS = 8000
 /** Like the 安全 tab's interaction check: a public page cannot see that it is
  * on the hospital network, so reaching the hospital AI gateway is the sign.
  * `/health` needs no sign-in and carries no patient data. The probe runs only
- * when the browser already allows local-network requests, so it never adds a
- * permission prompt of its own. */
+ * when the browser reports local-network access as already granted, so it
+ * never adds a permission prompt of its own. */
 export async function intranetAiGatewayReachable(
   origin: string,
   fetchImpl: typeof fetch = globalThis.fetch.bind(globalThis),
 ): Promise<boolean> {
   const permission = await localNetworkPermission(origin)
-  if (permission && permission.state !== 'granted') return false
+  // Unknown (no permission API, or the query failed) is not consent either.
+  if (permission?.state !== 'granted') return false
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), PROBE_TIMEOUT_MS)
   try {
