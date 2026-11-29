@@ -2,12 +2,15 @@
 
 import { ReactNode, useCallback, useEffect, useMemo, useRef } from 'react'
 import {
+  createVghtpeTvghbrainGatewayRuntimeProfile,
   createVghtpeTvghbrainRuntimeProfile,
   decryptVghtpeMedcloudCredential,
   MEDCLOUD_LAUNCH_CONTEXT_ACK_TYPE,
   parseMedcloudLaunchOptions,
   parseMedcloudLaunchContext,
   type MedcloudLaunchContext,
+  VGTPE_TVGHBRAIN_GATEWAY_LOGICAL_MODEL_ID,
+  VGTPE_TVGHBRAIN_GATEWAY_PROFILE_ID,
   VGTPE_TVGHBRAIN_LOGICAL_MODEL_ID,
   VGTPE_TVGHBRAIN_PROFILE_ID,
 } from '@/src/application/launch/medcloud-launch-context'
@@ -24,7 +27,7 @@ import { SAFETY_ALERTS_MODEL_ID } from '@/src/core/use-cases/safety-alerts/gener
 import { BUNDLE_CHANGE_SETTLED_EVENT } from '@/src/shared/utils/reset-on-bundle-change'
 import { PROGRESSIVE_IMPORT_EVENT, isProgressiveAutoSummaryBlocked, isProgressiveSummaryRequestCurrent, useProgressiveImportStore } from '@/src/application/stores/progressive-import.store'
 import { LocalBundleService } from '@/src/infrastructure/fhir/services/local-bundle.service'
-import { INTRANET_LUNA_ID, intranetLunaIsLaunchDefault } from '@/src/infrastructure/ai/interceptors/intranet-fetch'
+import { INTRANET_LUNA_ID, intranetGatewayAvailable, intranetLunaIsLaunchDefault } from '@/src/infrastructure/ai/interceptors/intranet-fetch'
 
 interface MedcloudLaunchProviderProps {
   children: ReactNode
@@ -37,21 +40,32 @@ const MAX_PROCESSED_MESSAGE_IDS = 32
 /** A Medcloud model preference can outlive its runtime-only credential/profile
  * in persisted Zustand storage. Clear only that reserved profile id; ordinary
  * custom endpoints and user model choices remain untouched. */
+const VGTPE_RUNTIME_PROFILE_IDS = [VGTPE_TVGHBRAIN_PROFILE_ID, VGTPE_TVGHBRAIN_GATEWAY_PROFILE_ID]
+const VGTPE_RUNTIME_MODEL_IDS: readonly string[] = [
+  VGTPE_TVGHBRAIN_LOGICAL_MODEL_ID,
+  VGTPE_TVGHBRAIN_GATEWAY_LOGICAL_MODEL_ID,
+]
+
+function clearVghtpeRuntimeProfiles(): void {
+  const store = useAiConfigStore.getState()
+  for (const profileId of VGTPE_RUNTIME_PROFILE_IDS) store.clearRuntimeOpenAiCompatibleProfile(profileId)
+}
+
 function resetVghtpeRuntimeModelPreferences(): void {
   const modelPrefs = useModelPrefsStore.getState()
-  if (modelPrefs.prefs.chat === VGTPE_TVGHBRAIN_LOGICAL_MODEL_ID) {
+  if (VGTPE_RUNTIME_MODEL_IDS.includes(modelPrefs.prefs.chat)) {
     modelPrefs.setModelFor('chat', MODEL_PREF_DEFAULTS.chat)
   }
-  if (modelPrefs.prefs.insights === VGTPE_TVGHBRAIN_LOGICAL_MODEL_ID) {
+  if (VGTPE_RUNTIME_MODEL_IDS.includes(modelPrefs.prefs.insights)) {
     modelPrefs.setModelFor('insights', MODEL_PREF_DEFAULTS.insights)
   }
 
   const summaryPrefs = useSummaryPrefsStore.getState()
-  if (summaryPrefs.modelId === VGTPE_TVGHBRAIN_LOGICAL_MODEL_ID) {
+  if (VGTPE_RUNTIME_MODEL_IDS.includes(summaryPrefs.modelId)) {
     summaryPrefs.setModelId(MEDICAL_SUMMARY_MODEL_ID)
   }
   const safetyPrefs = useSafetyPrefsStore.getState()
-  if (safetyPrefs.modelId === VGTPE_TVGHBRAIN_LOGICAL_MODEL_ID) {
+  if (VGTPE_RUNTIME_MODEL_IDS.includes(safetyPrefs.modelId)) {
     safetyPrefs.setModelId(SAFETY_ALERTS_MODEL_ID)
   }
 }
@@ -141,9 +155,7 @@ export function MedcloudLaunchProvider({
       !launchOptions?.auto ||
       launchOptions.site !== null
     ) return
-    useAiConfigStore.getState().clearRuntimeOpenAiCompatibleProfile(
-      VGTPE_TVGHBRAIN_PROFILE_ID,
-    )
+    clearVghtpeRuntimeProfiles()
     useMedcloudLaunchStore.getState().setRuntimeModelId(MEDICAL_SUMMARY_MODEL_ID)
     launchSummaryModelIdRef.current = MEDICAL_SUMMARY_MODEL_ID
     queueAutoSummaryIfReady()
@@ -232,7 +244,18 @@ export function MedcloudLaunchProvider({
     let summaryModelId = MEDICAL_SUMMARY_MODEL_ID
     if (launchOptions.site === 'vghtpe') {
       if (!apiKey) return
-      useAiConfigStore.getState().setRuntimeOpenAiCompatibleProfile(
+      const intranetOrigin = process.env.NEXT_PUBLIC_INTRANET_AI_ORIGIN
+      const store = useAiConfigStore.getState()
+      // The gateway route is an extra choice; installed first so the direct
+      // profile stays at the head of the list and remains the default.
+      if (intranetOrigin && intranetGatewayAvailable(resolvedLaunchHref)) {
+        store.setRuntimeOpenAiCompatibleProfile(
+          createVghtpeTvghbrainGatewayRuntimeProfile(intranetOrigin),
+        )
+      } else {
+        store.clearRuntimeOpenAiCompatibleProfile(VGTPE_TVGHBRAIN_GATEWAY_PROFILE_ID)
+      }
+      store.setRuntimeOpenAiCompatibleProfile(
         createVghtpeTvghbrainRuntimeProfile(apiKey),
       )
       // tvghbrain stays installed and selectable either way; only the model
@@ -245,9 +268,7 @@ export function MedcloudLaunchProvider({
     } else {
       // The external-site route contains no VGH credential and must never
       // install or call the VGH local endpoint.
-      useAiConfigStore.getState().clearRuntimeOpenAiCompatibleProfile(
-        VGTPE_TVGHBRAIN_PROFILE_ID,
-      )
+      clearVghtpeRuntimeProfiles()
       useMedcloudLaunchStore.getState().setRuntimeModelId(MEDICAL_SUMMARY_MODEL_ID)
     }
 
@@ -286,9 +307,7 @@ export function MedcloudLaunchProvider({
       // Fail closed without exposing the credential through an exception or
       // leaving a partially installed runtime connection behind.
       useMedcloudLaunchStore.getState().clear()
-      useAiConfigStore.getState().clearRuntimeOpenAiCompatibleProfile(
-        VGTPE_TVGHBRAIN_PROFILE_ID,
-      )
+      clearVghtpeRuntimeProfiles()
       resetVghtpeRuntimeModelPreferences()
     } finally {
       processing.delete(context.messageId)
@@ -344,9 +363,7 @@ export function MedcloudLaunchProvider({
       processedMessageIds.clear()
       processingMessageIds.clear()
       useMedcloudLaunchStore.getState().clear()
-      useAiConfigStore.getState().clearRuntimeOpenAiCompatibleProfile(
-        VGTPE_TVGHBRAIN_PROFILE_ID,
-      )
+      clearVghtpeRuntimeProfiles()
       resetVghtpeRuntimeModelPreferences()
     }
     window.addEventListener('pagehide', clearSensitiveLaunchState)

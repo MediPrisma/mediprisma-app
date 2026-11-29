@@ -159,6 +159,7 @@ type CollectorModel = ReturnType<typeof collectorModelSchema.parse>
 // model each serves. They report this fixed code, whatever their profile says.
 export const INSTITUTION_ENDPOINT_MODELS: Readonly<Record<string, CollectorModel>> = Object.freeze({
   [customOpenAiModelIdForProfile('vghtpe-tvghbrain')]: 'tvghbrain3.5',
+  [customOpenAiModelIdForProfile('vghtpe-tvghbrain-gateway')]: 'tvghbrain3.5',
 })
 // Control characters dropped, whitespace collapsed, lengths bounded to the contract (id 128, title 200).
 // Unpaired surrogates, control characters (Cc) and bidi controls never leave the browser.

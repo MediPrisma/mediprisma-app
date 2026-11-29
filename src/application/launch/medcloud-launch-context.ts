@@ -18,6 +18,12 @@ export const VGTPE_TVGHBRAIN_AGENT_GENERATION = {
 export const VGTPE_TVGHBRAIN_LOGICAL_MODEL_ID = customOpenAiModelIdForProfile(
   VGTPE_TVGHBRAIN_PROFILE_ID,
 )
+/** The same model reached through the 北榮 VM AI gateway, which holds its own
+ * key. It sits beside the direct profile; the direct one stays the default. */
+export const VGTPE_TVGHBRAIN_GATEWAY_PROFILE_ID = 'vghtpe-tvghbrain-gateway'
+export const VGTPE_TVGHBRAIN_GATEWAY_LOGICAL_MODEL_ID = customOpenAiModelIdForProfile(
+  VGTPE_TVGHBRAIN_GATEWAY_PROFILE_ID,
+)
 
 export const MEDCLOUD_LAUNCH_CONTEXT_SOURCE = 'medcloud2-extension'
 export const MEDCLOUD_LAUNCH_CONTEXT_TYPE = 'MEDIPRISMA_LAUNCH_CONTEXT'
@@ -267,6 +273,18 @@ export function parseMedcloudLaunchContext(value: unknown): MedcloudLaunchContex
     messageId: candidate.messageId,
     site: 'vghtpe',
     credential,
+  }
+}
+
+export function createVghtpeTvghbrainGatewayRuntimeProfile(
+  intranetOrigin: string,
+): OpenAiCompatibleProfile {
+  return {
+    ...createVghtpeTvghbrainRuntimeProfile(''),
+    profileId: VGTPE_TVGHBRAIN_GATEWAY_PROFILE_ID,
+    baseUrl: `${new URL(intranetOrigin).origin}/v1`,
+    apiKey: null,
+    transport: 'intranet-ai-gateway',
   }
 }
 

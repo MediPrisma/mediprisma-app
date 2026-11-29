@@ -3,7 +3,9 @@
  * endpoint. `modelId` is the actual upstream model name sent to the
  * hospital/local server; a profile's separate stable id owns UI selection.
  */
-export type OpenAiCompatibleTransport = 'direct' | 'mediprisma-gateway'
+/** `intranet-ai-gateway` is launch-provisioned only: the 北榮 VM gateway holds
+ * the upstream key and the browser sends a Firebase ID token instead. */
+export type OpenAiCompatibleTransport = 'direct' | 'mediprisma-gateway' | 'intranet-ai-gateway'
 export type OpenAiCompatibleContextWindowSource = 'suggested' | 'detected' | 'manual'
 export type OpenAiCompatibleAgentMode = 'auto' | 'standard'
 export type OpenAiCompatibleAgentCapability = 'unknown' | 'verified' | 'unsupported'
@@ -141,7 +143,7 @@ export function normalizeOpenAiCompatibleAgentCapabilityTestedAt(
 export function normalizeOpenAiCompatibleTransport(
   value: unknown,
 ): OpenAiCompatibleTransport {
-  return value === 'mediprisma-gateway' ? value : 'direct'
+  return value === 'mediprisma-gateway' || value === 'intranet-ai-gateway' ? value : 'direct'
 }
 
 export function createEmptyOpenAiCompatibleConfig(): OpenAiCompatibleConfig {

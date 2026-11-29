@@ -25,9 +25,14 @@ export function intranetLunaIsLaunchDefault(href: string): boolean {
   return pathname === '/app-hmc' || pathname.startsWith('/app-hmc/')
 }
 
+/** The one path each intranet caller may reach: Luna uses the Responses API,
+ * the hospital-hosted TVGHBrain only Chat Completions. */
+export type IntranetApiPath = '/v1/responses' | '/v1/chat/completions'
+
 export function createIntranetFetch(
   origin: string,
   fetchImpl: typeof fetch = globalThis.fetch.bind(globalThis),
+  path: IntranetApiPath = '/v1/responses',
 ): typeof fetch {
   const base = new URL(origin)
   if (base.protocol !== 'https:' || base.origin !== origin || base.username || base.password) {
@@ -37,7 +42,7 @@ export function createIntranetFetch(
     if (!intranetGatewayAvailable()) throw new Error('院內 GPT 僅供北榮院內入口使用')
     const request = typeof Request !== 'undefined' && input instanceof Request ? input : undefined
     const url = new URL(request?.url ?? String(input))
-    if (url.origin !== base.origin || url.pathname !== '/v1/responses' || url.search || url.hash) {
+    if (url.origin !== base.origin || url.pathname !== path || url.search || url.hash) {
       throw new Error('院內 AI 請求路徑不符')
     }
     const token = await getProxyIdToken()
