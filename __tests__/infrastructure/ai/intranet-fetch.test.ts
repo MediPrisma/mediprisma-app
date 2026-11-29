@@ -229,5 +229,13 @@ test('tvghbrain through the intranet gateway sends Chat Completions with the Fir
   // The profile's own base URL is never a destination, nor is any other gateway path.
   await expect(send('https://attacker.example/v1/chat/completions', { method: 'POST', body: '{}' })).rejects.toThrow()
   await expect(send(`${origin}/v1/responses`, { method: 'POST', body: '{}' })).rejects.toThrow()
+  // The unbilled chat path never carries a billed model, from any entry.
+  await expect(send(`${origin}/v1/chat/completions`, {
+    method: 'POST', body: JSON.stringify({ model: 'gpt-6-luna', messages: [] }),
+  })).rejects.toThrow()
   expect(calls).toHaveLength(1)
+  // Unlike Luna, TVGHBrain is not limited to the staging/HMC entries.
+  Object.defineProperty(globalThis, 'window', { value: { location: { href: 'https://mediprisma.tw/app/' } }, configurable: true })
+  await send(`${origin}/v1/chat/completions`, { method: 'POST', body: JSON.stringify({ model: 'tvghbrain3.5', messages: [] }) })
+  expect(calls).toHaveLength(2)
 })

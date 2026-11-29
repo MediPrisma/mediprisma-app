@@ -69,7 +69,9 @@ interface AiConfigState {
   deleteOpenAiCompatibleConfig: (profileId: string) => void
   setOpenAiCompatibleConfig: (config: OpenAiCompatibleConfig) => Promise<void>
   setOpenAiCompatibleEnabled: (enabled: boolean) => Promise<void>
-  setRuntimeOpenAiCompatibleProfile: (profile: OpenAiCompatibleProfile) => void
+  /** `append` keeps an extra runtime choice after the existing profiles, so
+   * it never displaces the launch-provisioned default at the head. */
+  setRuntimeOpenAiCompatibleProfile: (profile: OpenAiCompatibleProfile, options?: { append?: boolean }) => void
   clearRuntimeOpenAiCompatibleProfile: (profileId: string) => void
   clearOpenAiCompatibleConfig: () => void
   setStorageType: (type: StorageType) => Promise<void>
@@ -798,7 +800,7 @@ export const useAiConfigStore = create<AiConfigState>()(
         await get().setOpenAiCompatibleProfileEnabled(target.profileId, enabled)
       },
 
-      setRuntimeOpenAiCompatibleProfile: (profile) => {
+      setRuntimeOpenAiCompatibleProfile: (profile, options) => {
         const normalized = {
           ...toOpenAiCompatibleProfile(profile.profileId, profile),
           runtimeOnly: true,
@@ -807,14 +809,15 @@ export const useAiConfigStore = create<AiConfigState>()(
             : {}),
         }
         const current = get().openAiCompatibleProfiles
-        if (
+        if (options?.append) {
+          const existing = current.find((candidate) => candidate.profileId === normalized.profileId)
+          if (existing && openAiCompatibleProfilesEqual(existing, normalized)) return
+        } else if (
           current[0]?.profileId === normalized.profileId &&
           openAiCompatibleProfilesEqual(current[0], normalized)
         ) return
-        const next = [
-          normalized,
-          ...current.filter((candidate) => candidate.profileId !== normalized.profileId),
-        ]
+        const others = current.filter((candidate) => candidate.profileId !== normalized.profileId)
+        const next = options?.append ? [...others, normalized] : [normalized, ...others]
         set({
           openAiCompatibleProfiles: next,
           openAiCompatible: compatibilityOpenAiCompatibleConfig(next),

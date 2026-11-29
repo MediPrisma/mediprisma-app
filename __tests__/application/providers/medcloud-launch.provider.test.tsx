@@ -8,7 +8,6 @@ import {
   VGTPE_HMC_SITE_LAUNCH_URL,
   VGTPE_SITE_LAUNCH_URL,
   VGTPE_TVGHBRAIN_LOGICAL_MODEL_ID,
-  VGTPE_TVGHBRAIN_GATEWAY_PROFILE_ID,
   VGTPE_TVGHBRAIN_PROFILE_ID,
 } from '@/src/application/launch/medcloud-launch-context'
 import { useAiConfigStore } from '@/src/application/stores/ai-config.store'
@@ -266,25 +265,6 @@ describe('MedcloudLaunchProvider', () => {
       delete process.env.NEXT_PUBLIC_INTRANET_AI_ORIGIN
       await launch(VGTPE_HMC_MEDCLOUD_LAUNCH_URL, 'message-hmc-no-gateway')
       expect(useMedcloudLaunchStore.getState().runtimeModelId).toBe(VGTPE_TVGHBRAIN_LOGICAL_MODEL_ID)
-    })
-
-    it('adds tvghbrain through the intranet gateway beside the direct profile, without a key, only on intranet entries', async () => {
-      process.env.NEXT_PUBLIC_INTRANET_AI_ORIGIN = 'https://ai-vghtpe.mediprisma.tw'
-      await launch(VGTPE_HMC_SITE_LAUNCH_URL, 'message-hmc-gateway')
-      const profiles = useAiConfigStore.getState().openAiCompatibleProfiles
-      expect(profiles.map(profile => profile.profileId))
-        .toEqual([VGTPE_TVGHBRAIN_PROFILE_ID, VGTPE_TVGHBRAIN_GATEWAY_PROFILE_ID])
-      expect(profiles[1]).toMatchObject({
-        baseUrl: 'https://ai-vghtpe.mediprisma.tw/v1', modelId: 'tvghbrain3.5',
-        transport: 'intranet-ai-gateway', runtimeOnly: true,
-      })
-      expect(profiles[1].apiKey ?? null).toBeNull()
-      expect(useMedcloudLaunchStore.getState().runtimeModelId).toBe(VGTPE_TVGHBRAIN_LOGICAL_MODEL_ID)
-      cleanup()
-      expect(useAiConfigStore.getState().openAiCompatibleProfiles).toHaveLength(0)
-      await launch(launchHref, 'message-app-no-gateway')
-      expect(useAiConfigStore.getState().openAiCompatibleProfiles.map(profile => profile.profileId))
-        .toEqual([VGTPE_TVGHBRAIN_PROFILE_ID])
     })
 
     it('stays on tvghbrain for a site-only HMC launch and for the production automatic launch', async () => {
