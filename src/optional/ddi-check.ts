@@ -1,5 +1,5 @@
 // Public fallback for clones without private package access: the names and
-// types of @mediprisma/vghtpe-ddi-check 0.1.0, so the app compiles. The
+// types of @mediprisma/vghtpe-ddi-check 0.1.1, so the app compiles. The
 // interaction check is off in such a build (DDI_CHECK_AVAILABLE is false, and
 // next.config refuses a build that sets NEXT_PUBLIC_DDI_SERVICE_ORIGIN without
 // the package). Nothing here checks anything: every row comes back unchecked,
