@@ -71,10 +71,9 @@ test('安全 counts cross-visit interactions, opens from the 用藥 line, and se
   await expect(avoid).toContainText('儘量避免併用')
   await expect(section.getByRole('button', { name: /CIPROFLOXACIN.* × WARFARIN/ })).toBeVisible()
   await expect(section.getByText(/SPIRONOLACTONE.* × ENALAPRIL/)).toHaveCount(0)
-  // The six checked drugs are named under the pairs, so 用藥 need not be opened (#671).
-  const checked = section.getByText('已檢核：', { exact: true }).locator('..')
-  await expect(checked).toContainText(/TAMOXIFEN.*CIPROFLOXACIN.*PAROXETINE.*WARFARIN.*SPIRONOLACTONE.*ENALAPRIL/i)
-  await expect(checked).not.toContainText(/未收載/)
+  // The six checked drugs are named under the pairs, one per line, so 用藥 need not be opened (#671).
+  const checked = section.getByRole('list', { name: '已檢核的藥' }).getByRole('listitem')
+  await expect(checked).toHaveText([/TAMOXIFEN/i, /CIPROFLOXACIN/i, /PAROXETINE/i, /WARFARIN/i, /SPIRONOLACTONE/i, /ENALAPRIL/i])
 
   await avoid.click()
   await expect(section.getByText(/減少tamoxifen活性代謝物/)).toBeVisible()

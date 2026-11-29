@@ -108,16 +108,16 @@ describe('InteractionSummary', () => {
     expect(screen.getByText('已檢核的 2 項之間未發現，1 項未檢核')).toBeInTheDocument()
   })
 
-  const listed = () => screen.getByText('已檢核：').parentElement?.textContent
+  const listed = () => within(screen.getByRole('list', { name: '已檢核的藥' })).getAllByRole('listitem').map(li => li.textContent)
 
   it('names the checked drugs when none interact', () => {
     render(<InteractionSummary review={{ findings: [], checkedRowIds: ['isdn', 'sild'], uncheckedRowIds: [], localRowIds: [], endedRowIds: [], coveredUntil: {} }} rows={rows} />)
-    expect(listed()).toBe('已檢核：Isosorbide dinitrate、Sildenafil')
+    expect(listed()).toEqual(['Isosorbide dinitrate', 'Sildenafil'])
   })
 
   it('names the checked drugs below the pairs and the unchecked box, which keeps its own drug', () => {
     render(<InteractionSummary review={review} rows={rows} />)
-    expect(listed()).toBe('已檢核：Isosorbide dinitrate、Sildenafil、Spironolactone、Enalapril')
+    expect(listed()).toEqual(['Isosorbide dinitrate', 'Sildenafil', 'Spironolactone', 'Enalapril'])
     const after = (el: Element) => !!(el.compareDocumentPosition(screen.getByText('已檢核：')) & Node.DOCUMENT_POSITION_FOLLOWING)
     expect(after(screen.getByRole('button', { name: /Sildenafil × Isosorbide dinitrate/ }))).toBe(true)
     expect(after(screen.getByText('Dapoxetine · 雲端'))).toBe(true)
@@ -127,27 +127,27 @@ describe('InteractionSummary', () => {
     const list = [...rows, row('sild2', 'Sildenafil', { dataOrigin: 'hospital' })]
     render(<InteractionSummary review={{ findings: [], checkedRowIds: ['isdn', 'sild', 'sild2'], uncheckedRowIds: [], localRowIds: [], endedRowIds: [], coveredUntil: {} }} rows={list} />)
     expect(screen.getByText('已檢核 3／3 項，未發現需注意的交互作用')).toBeInTheDocument()
-    expect(listed()).toBe('已檢核：Isosorbide dinitrate、Sildenafil ×2')
+    expect(listed()).toEqual(['Isosorbide dinitrate', 'Sildenafil ×2'])
   })
 
   it('marks a long-term drug that ran out', () => {
     const list = [...rows, row('val', 'Valsartan', { isInactive: true, isChronic: true, endDateIso: '2026-09-04' })]
     render(<InteractionSummary review={{ findings: [], checkedRowIds: ['val', 'spiro'], uncheckedRowIds: [], localRowIds: [], endedRowIds: ['val'], coveredUntil: {} }} rows={list} />)
-    expect(listed()).toBe('已檢核：Valsartan（已用完）、Spironolactone')
+    expect(listed()).toEqual(['Valsartan（已用完）', 'Spironolactone'])
   })
 
   it('keeps a ran-out row apart from a current row of the same drug', () => {
     const list = [...rows, row('val', 'Valsartan', { endDateIso: '2026-09-04' }), row('val2', 'Valsartan')]
     render(<InteractionSummary review={{ findings: [], checkedRowIds: ['val', 'val2'], uncheckedRowIds: [], localRowIds: [], endedRowIds: ['val'], coveredUntil: {} }} rows={list} />)
-    expect(listed()).toBe('已檢核：Valsartan（已用完）、Valsartan')
+    expect(listed()).toEqual(['Valsartan（已用完）', 'Valsartan'])
   })
 
-  it('shows eight of a long list and opens the rest on 另 N 項', () => {
+  it('shows eight lines of a long list and opens the rest on 另 N 項', () => {
     const many = Array.from({ length: 13 }, (_, i) => row(`d${i}`, `Drug ${i + 1}`))
     render(<InteractionSummary review={{ findings: [], checkedRowIds: many.map(r => r.id), uncheckedRowIds: [], localRowIds: [], endedRowIds: [], coveredUntil: {} }} rows={many} />)
-    expect(listed()).toBe(`已檢核：${many.slice(0, 8).map(r => r.title).join('、')}另 5 項`)
+    expect(listed()).toEqual(many.slice(0, 8).map(r => r.title))
     fireEvent.click(screen.getByRole('button', { name: '另 5 項' }))
-    expect(listed()).toBe(`已檢核：${many.map(r => r.title).join('、')}`)
+    expect(listed()).toEqual(many.map(r => r.title))
     expect(screen.queryByRole('button', { name: /另 \d+ 項/ })).not.toBeInTheDocument()
   })
 })

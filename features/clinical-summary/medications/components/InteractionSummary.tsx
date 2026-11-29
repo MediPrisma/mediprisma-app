@@ -170,8 +170,8 @@ export function InteractionSummary({ review, rows }: InteractionSummaryProps) {
 const LIST_LIMIT = 10
 const LIST_HEAD = 8
 
-/** The drugs this check covered, named in one quiet run below the pairs and
- *  the gaps, so the clinician need not open 用藥 to see what was compared. A
+/** The drugs this check covered, one per line below the pairs and the gaps
+ *  (the owner asked for a line each, not one run-on line), so the clinician need not open 用藥 to see what was compared. A
  *  drug that ran out is marked with the same 已用完 as its pairs; a name on
  *  several rows carries ×N, so the names add up to the count above. Past ten,
  *  the first eight show and the rest sit behind 另 N 項. */
@@ -194,19 +194,21 @@ function CheckedDrugList({ rows, ended }: { rows: MedicationRow[]; ended: Set<st
   const folded = !all && items.length > LIST_LIMIT
   const shown = folded ? items.slice(0, LIST_HEAD) : items
   return (
-    <p className={cn('mx-2.5 my-2 break-words', meta)}>
-      <span className="text-foreground/80">{en ? 'Checked: ' : '已檢核：'}</span>
-      {shown.join(en ? ', ' : '、')}
+    <div className={cn('mx-2.5 my-2', meta)}>
+      <p className="text-foreground/80">{en ? 'Checked:' : '已檢核：'}</p>
+      <ul aria-label={en ? 'Checked drugs' : '已檢核的藥'}>
+        {shown.map(item => <li key={item} className="break-words">{item}</li>)}
+      </ul>
       {folded && (
         <button
           type="button"
           onClick={() => setAll(true)}
-          className="ml-1 text-foreground/80 underline underline-offset-2 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
+          className="text-foreground/80 underline underline-offset-2 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40 [@media(pointer:coarse)]:min-h-[44px]"
         >
           {en ? `+${items.length - LIST_HEAD} more` : `另 ${items.length - LIST_HEAD} 項`}
         </button>
       )}
-    </p>
+    </div>
   )
 }
 
