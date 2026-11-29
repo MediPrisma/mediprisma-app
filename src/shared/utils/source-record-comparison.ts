@@ -1,12 +1,9 @@
 /** App-only provenance. A contextual candidate is not proof of one event. */
 export const SOURCE_EVIDENCE_FIELDS = new Set(['_sourceRecordComparison', '_sourcePrescriptionRecords', '_sourceEncounterRecords', '_reconciledSourceReferences', '_resolvedMedicationCodeableConcept'])
 
-export interface SourceRecordComparison {
-  status: 'candidate' | 'ambiguous' | 'confirmed'
-  references: string[]
-  warnings?: string[]
-  sourceStatuses?: Array<{ reference: string; origin: 'hospital' | 'medcloud'; status: string; basis: 'source-status' | 'coverage-estimate' }>
-}
+// The comparison record shape is shared through @mediprisma/clinical-data.
+import type { SourceRecordComparison } from '@mediprisma/clinical-data'
+export type { SourceRecordComparison }
 
 export function sourceComparisonNarrative(record: { _sourceRecordComparison?: SourceRecordComparison }): string | undefined {
   const comparison = record._sourceRecordComparison
