@@ -142,13 +142,11 @@ describe('InteractionSummary', () => {
     expect(listed()).toEqual(['Valsartan（已用完）', 'Valsartan'])
   })
 
-  it('shows eight lines of a long list and opens the rest on 另 N 項', () => {
-    const many = Array.from({ length: 13 }, (_, i) => row(`d${i}`, `Drug ${i + 1}`))
+  it('lists every drug of a long list, one per line, with nothing folded', () => {
+    const many = Array.from({ length: 20 }, (_, i) => row(`d${i}`, `Drug ${i + 1}`))
     render(<InteractionSummary review={{ findings: [], checkedRowIds: many.map(r => r.id), uncheckedRowIds: [], localRowIds: [], endedRowIds: [], coveredUntil: {} }} rows={many} />)
-    expect(listed()).toEqual(many.slice(0, 8).map(r => r.title))
-    fireEvent.click(screen.getByRole('button', { name: '另 5 項' }))
     expect(listed()).toEqual(many.map(r => r.title))
-    expect(screen.queryByRole('button', { name: /另 \d+ 項/ })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button')).not.toBeInTheDocument()
   })
 })
 
