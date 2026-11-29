@@ -119,10 +119,10 @@ export function InteractionSummary({ review, rows }: InteractionSummaryProps) {
   return (
     <section aria-label={en ? 'Drug interactions' : '交互作用'} className="rounded-md border border-border/70">
       <div className="px-2.5 py-1.5">
-        <h3 className={cn('font-medium text-foreground', text)}>
-          {en ? 'Interactions' : '交互作用'}
-          <span className={cn('font-normal', meta)}>{en ? ' · VGH pharmacy database' : ' · 北榮藥劑部資料庫'}</span>
-        </h3>
+        <div className="flex items-baseline justify-between gap-2">
+          <h3 className={cn('font-medium text-foreground', text)}>{en ? 'Interactions' : '交互作用'}</h3>
+          <span className={cn('shrink-0', meta)}>{en ? 'Thanks to our Department of Pharmacy' : '感謝本院藥學部'}</span>
+        </div>
         <p className={cn('mt-0.5 tabular-nums text-foreground/80', text)}>{status}</p>
         {ended.size > 0 && (
           <p className={cn('mt-0.5', meta)}>

@@ -35,6 +35,15 @@ const review: InteractionReview = {
 }
 
 describe('InteractionSummary', () => {
+  it('credits the hospital pharmacy beside the heading, not a named database (#677)', () => {
+    render(<InteractionSummary review={review} rows={rows} />)
+    const section = screen.getByRole('region', { name: '交互作用' })
+    expect(within(section).getByRole('heading', { name: '交互作用' })).toBeInTheDocument()
+    expect(within(section).getByText('感謝本院藥學部')).toBeInTheDocument()
+    // The owner asked not to name 北榮藥劑部 here; per-finding 來源 lines are the service's own data.
+    expect(within(section).queryByText(/北榮藥劑部資料庫/)).not.toBeInTheDocument()
+  })
+
   it('names skin and ear preparations left out of the check, once each', () => {
     render(<InteractionSummary review={{ ...review, localRowIds: ['isdn', 'isdn'] }} rows={rows} />)
     expect(screen.getByText(/^外用藥不列入檢核：/)).toBeInTheDocument()
