@@ -37,8 +37,8 @@ const review: InteractionReview = {
 describe('InteractionSummary', () => {
   it('credits the hospital pharmacy beside the heading, not a named database (#677)', () => {
     render(<InteractionSummary review={review} rows={rows} />)
-    const section = screen.getByRole('region', { name: '交互作用' })
-    expect(within(section).getByRole('heading', { name: '交互作用' })).toBeInTheDocument()
+    const section = screen.getByRole('region', { name: '藥物交互作用' })
+    expect(within(section).getByRole('heading', { name: '藥物交互作用' })).toBeInTheDocument()
     expect(within(section).getByText('感謝本院藥學部')).toBeInTheDocument()
     // The owner asked not to name 北榮藥劑部 here; per-finding 來源 lines are the service's own data.
     expect(within(section).queryByText(/北榮藥劑部資料庫/)).not.toBeInTheDocument()
@@ -51,7 +51,7 @@ describe('InteractionSummary', () => {
 
   it('lists every pair with its action, same visit or not, and names the unchecked drug (#678)', () => {
     render(<InteractionSummary review={review} rows={rows} />)
-    const section = screen.getByRole('region', { name: '交互作用' })
+    const section = screen.getByRole('region', { name: '藥物交互作用' })
     expect(within(section).getByText('需注意 2 項（避免併用 1） · 已檢核 4／5 項')).toBeInTheDocument()
     expect(within(section).getByText('避免併用')).toBeInTheDocument()
     // The service's own grade shows beside 避免併用, even when it reads 輕度.

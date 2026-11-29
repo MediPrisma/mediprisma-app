@@ -63,7 +63,7 @@ test('DDI counts cross-visit interactions, opens from the 用藥 line, and sends
   // The tab carries the count; the unchecked drug behind the dot is in its name.
   await expect(page.getByRole('tab', { name: 'DDI · 需注意 4 項，另有 1 項未檢核' }).first()).toBeVisible()
 
-  const section = page.locator('[data-tour="right-content-medication-safety"]').getByRole('region', { name: '交互作用' })
+  const section = page.locator('[data-tour="right-content-medication-safety"]').getByRole('region', { name: '藥物交互作用' })
   await expect(section.getByText('需注意 4 項（避免併用 1） · 已檢核 6／7 項')).toBeVisible()
   // The drug the service could not place is named in the open, not folded.
   await expect(section.getByText('未檢核 1 項（成分未對到）：')).toBeVisible()
