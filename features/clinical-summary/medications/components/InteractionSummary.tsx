@@ -148,6 +148,7 @@ export function InteractionSummary({ review, rows }: InteractionSummaryProps) {
         </div>
       )}
       <LocalPreparationNote rowIds={review.localRowIds} rows={rows} className="mx-2.5 my-2" />
+      <CheckedDrugList rows={sides(review.checkedRowIds)} ended={ended} />
       {rest.length > 0 && (
         <div className="border-t border-border/60">
           <button
@@ -163,6 +164,49 @@ export function InteractionSummary({ review, rows }: InteractionSummaryProps) {
         </div>
       )}
     </section>
+  )
+}
+
+const LIST_LIMIT = 10
+const LIST_HEAD = 8
+
+/** The drugs this check covered, named in one quiet run below the pairs and
+ *  the gaps, so the clinician need not open 用藥 to see what was compared. A
+ *  drug that ran out is marked with the same 已用完 as its pairs; a name on
+ *  several rows carries ×N, so the names add up to the count above. Past ten,
+ *  the first eight show and the rest sit behind 另 N 項. */
+function CheckedDrugList({ rows, ended }: { rows: MedicationRow[]; ended: Set<string> }) {
+  const { locale } = useLanguage()
+  const en = locale === 'en'
+  const [all, setAll] = useState(false)
+  // A name is grouped apart by whether it ran out, so a current and a
+  // ran-out row of one drug both show, and every 已用完 above is found here.
+  const groups = new Map<string, { title: string; ran: boolean; count: number }>()
+  for (const row of rows) {
+    const ran = ended.has(row.id)
+    const key = `${ran ? 1 : 0}${row.title}`
+    const seen = groups.get(key)
+    groups.set(key, { title: row.title, ran, count: (seen?.count ?? 0) + 1 })
+  }
+  const items = [...groups.values()].map(({ title, count, ran }) =>
+    `${title}${count > 1 ? ` ×${count}` : ''}${ran ? (en ? ' (ran out)' : '（已用完）') : ''}`)
+  if (!items.length) return null
+  const folded = !all && items.length > LIST_LIMIT
+  const shown = folded ? items.slice(0, LIST_HEAD) : items
+  return (
+    <p className={cn('mx-2.5 my-2 break-words', meta)}>
+      <span className="text-foreground/80">{en ? 'Checked: ' : '已檢核：'}</span>
+      {shown.join(en ? ', ' : '、')}
+      {folded && (
+        <button
+          type="button"
+          onClick={() => setAll(true)}
+          className="ml-1 text-foreground/80 underline underline-offset-2 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
+        >
+          {en ? `+${items.length - LIST_HEAD} more` : `另 ${items.length - LIST_HEAD} 項`}
+        </button>
+      )}
+    </p>
   )
 }
 
