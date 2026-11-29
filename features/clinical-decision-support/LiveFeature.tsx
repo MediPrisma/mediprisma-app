@@ -83,6 +83,7 @@ import type { CdssLocale, CdssResult, ClinicalGuidelinePack } from './types'
 import { CdssStorageActions } from './renderers/CdssStorageActions'
 import { carryableAnswers, carryForwardCdss, carrySavedWeight } from './telemetry/cdss-carry-forward'
 import { carriedFrom, staleCarriedKeys, useCarriedAnswers, useCarriedAnswersStore } from './stores/carried-answers.store'
+import { useCdssHomeBp722 } from './hooks/useCdssHomeBp722'
 import { CarriedAnswerContext, type CarriedLookup } from './renderers/visit/carried-answer-context'
 import { cdssSourceRecords } from './telemetry/source-records'
 import { useCdssGateway } from './telemetry/use-cdss-gateway'
@@ -243,6 +244,7 @@ export default function LiveClinicalDecisionSupportFeature({
   const [nhiPageResetKey, setNhiPageResetKey] = useState(0)
 
   const patientId = patient?.id
+  const homeBp722 = useCdssHomeBp722(patient)
   const nhiLipidReview = useNhiLipidReview(patientId)
   const nhiLipidReviewProvenance = useNhiLipidReviewProvenance(patientId)
   const preventInputs = usePreventInputs(patientId)
@@ -377,6 +379,9 @@ export default function LiveClinicalDecisionSupportFeature({
       // structured record does not otherwise carry.
       diagnosticReports: clinicalData.diagnosticReports,
       documentReferences: clinicalData.documentReferences,
+      // The home 722 from the home-measurement service: DP-03's home blood
+      // pressure, and the treatment rules' blood pressure and heart rate.
+      ...(homeBp722 ? { homeBp722 } : {}),
     })
     // The local day invalidates the clock; every rebuild takes a fresh instant.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -392,6 +397,7 @@ export default function LiveClinicalDecisionSupportFeature({
     clinicalData.immunizations,
     clinicalData.diagnosticReports,
     clinicalData.documentReferences,
+    homeBp722,
     patient,
   ])
 

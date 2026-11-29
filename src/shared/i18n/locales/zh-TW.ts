@@ -1080,7 +1080,7 @@ export const zhTW = {
     homeMeasurementHint: '在院內居家量測服務開啟這位病人的居家血壓（限院內網路）',
     homeMeasurementNoReadings: '居家量測服務近 90 天沒有這位病人的血壓（仍可開啟查看）',
     homeBp: '居家血壓 722',
-    homeBpHint: '居家量測服務依 722 規則算出的一週居家血壓平均；只顯示，不列入臨床決策提示',
+    homeBpHint: '居家量測服務依 722 規則算出的一週居家血壓平均；臨床決策提示也會帶入',
     homeBpCounts: '{days} 天 {sessions}/14 時段',
     homeBpInsufficient: '資料不足',
     homeBpIncomplete: '資料可能不完整',

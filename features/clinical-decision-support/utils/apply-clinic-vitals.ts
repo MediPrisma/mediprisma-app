@@ -169,10 +169,18 @@ export function applyClinicVitals(
 
   const homeSystolic = entry('homeSystolic')
   const homeDiastolic = entry('homeDiastolic')
-  if (homeSystolic && homeDiastolic) {
+  const homeDate = homeSystolic && homeDiastolic
+    ? (homeSystolic.measuredOn > homeDiastolic.measuredOn ? homeSystolic.measuredOn : homeDiastolic.measuredOn)
+    : undefined
+  // The home-measurement service's 722 (`home722`) yields to a pair typed on
+  // or after its last day, and stands over an older one — a pair carried from
+  // the last visit does not hide this week's readings.
+  const recordHome = profile.facts.homeBloodPressure
+  const home722End = recordHome?.home722 ? recordHome.date?.slice(0, 10) : undefined
+  if (homeSystolic && homeDiastolic && homeDate && !(home722End && homeDate < home722End)) {
     // The patient's home average, typed in the room: its own fact, so no
     // module mistakes it for the clinic reading or averages the two.
-    const date = homeSystolic.measuredOn > homeDiastolic.measuredOn ? homeSystolic.measuredOn : homeDiastolic.measuredOn
+    const date = homeDate
     facts.homeBloodPressure = {
       zh: `${homeSystolic.value}/${homeDiastolic.value} mmHg（居家，${date} ${CLINIC_ENTRY_NOTE.zh}）`,
       en: `${homeSystolic.value}/${homeDiastolic.value} mmHg (home, ${date}, ${CLINIC_ENTRY_NOTE.en})`,

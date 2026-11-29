@@ -91,6 +91,7 @@ import type {
 import type { CdssLayout } from '../stores/layout-preference.store'
 import type { CdssPatientProfile } from '../types'
 import { statusStyle, StatusIcon } from './status-presentation'
+import { withHome722Notice } from '../utils/home-bp-722'
 import { VisitDecisionScreen } from './visit/VisitDecisionScreen'
 import type { VisitAnswers, VisitAsk, VisitDecisionModel } from '../types'
 import { afAnswersForInput, coronaryPhaseForInput, phenotypeAnswerForInput } from './visit/physician-input'
@@ -2210,6 +2211,7 @@ export function ClinicalDecisionSupportView({
   // The decision map replaces every other face of the page while it is chosen,
   // and exists only when the pack produced a model for it.
   const isMap = layout === 'map' && Boolean(visitModel)
+  const shownVisitModel = useMemo(() => visitModel && withHome722Notice(visitModel, profileFacts), [visitModel, profileFacts])
   const afBoard = useMemo(() => layout === 'classic' ? undefined : buildDiseaseBoard(result, AF_BOARD_CONFIG, locale, profileFacts), [result, locale, profileFacts, layout])
   // The visit flow is the heart-failure default. Every other pack, and the
   // original board, take the paths they always took — not a line of them moves.
@@ -2389,7 +2391,7 @@ export function ClinicalDecisionSupportView({
   // Every card a decision point reads: this pack's (completed checks restored,
   // as the sections show them) and its companions' — on the heart-failure
   // page, the atrial-fibrillation cards behind DP-14 and DP-28.
-  if (isMap && visitModel) {
+  if (isMap && shownVisitModel) {
     const companionModules = (companionResults ?? []).flatMap((companion) => restoreCompletedModules(companion).recommendations)
     const htnValues = htnCalculatorValues(profileFacts, isEnglish)
     // As the pack reads it (`applyHfpefReading`): not on an LVEF known below 50%.
@@ -2403,7 +2405,7 @@ export function ClinicalDecisionSupportView({
       <div className="space-y-3" data-testid="clinical-decision-support-view">
         <VisitDecisionScreen
           key={`${patientId ?? 'no-patient'}:${result.packId}`}
-          model={visitModel}
+          model={shownVisitModel}
           isEnglish={isEnglish}
           now={now}
           packVersion={result.packVersion}
