@@ -5,7 +5,7 @@ import { cn } from '@/src/shared/utils/cn.utils'
 import type { RightPanelTabState } from '@/src/shared/config/right-panel-tab-state'
 import { useMedicationSafetyTab, type MedicationSafetyTab } from './useMedicationSafetyTab'
 
-/** The 安全 tab as the right panel shows it: absent away from the hospital,
+/** The DDI tab as the right panel shows it: absent away from the hospital,
  *  greyed when the service cannot be reached, otherwise the count. */
 export function useMedicationSafetyTabState(): RightPanelTabState {
   const { locale } = useLanguage()

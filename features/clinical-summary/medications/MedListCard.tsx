@@ -436,7 +436,7 @@ export function MedListCard() {
           )}
           {/* 交互作用 covers the whole current list, whatever the view, search
               or 藥理類別 filter shows — a hidden drug still interacts. The
-              detail lives in the right panel's 安全 tab. */}
+              detail lives in the right panel's DDI tab. */}
           <InteractionLine />
           {hasMedicationFilters && (
             view === 'remaining'

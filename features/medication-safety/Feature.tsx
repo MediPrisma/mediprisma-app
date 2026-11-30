@@ -25,7 +25,7 @@ export default function MedicationSafetyFeature() {
         ? (en ? 'The hospital service did not answer in time.' : '院內服務逾時未回應。')
         : (en ? 'Use the hospital network; the service may also be down.' : '請確認在院內網路；也可能是服務暫時無回應。')
     return (
-      <section aria-label={en ? 'Drug interactions' : '交互作用'} className="rounded-md border border-border/70 bg-muted/30 p-3">
+      <section aria-label={en ? 'Drug interactions' : '藥物交互作用'} className="rounded-md border border-border/70 bg-muted/30 p-3">
         <p className="text-[max(13px,0.8125rem)] font-medium text-foreground">
           {en ? 'Cannot reach the hospital drug database — interactions not checked' : '連不上院內藥劑資料庫，交互作用未檢核'}
         </p>

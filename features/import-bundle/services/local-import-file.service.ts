@@ -1,6 +1,7 @@
 import { SDK_IMPORT_AVAILABLE } from '@/src/shared/config/optional-capabilities'
 import type { PreparedLocalImport } from './sdk-import-converter'
 import { enrichLocalFhirImport } from '@/src/application/services/local-fhir-import-enrichment.service'
+import { prepareNextLocalFhirImport } from '@/src/application/services/local-fhir-import-cache.service'
 export type { PreparedLocalImport } from './sdk-import-converter'
 
 type WorkerSuccess = {
@@ -102,6 +103,12 @@ function convertInWorker(bytes: ArrayBuffer): Promise<PreparedLocalImport> {
 }
 
 export async function prepareLocalImportFile(file: File): Promise<PreparedLocalImport> {
+  const prepared = await convertLocalImportFile(file)
+  prepareNextLocalFhirImport(prepared.bundle)
+  return prepared
+}
+
+async function convertLocalImportFile(file: File): Promise<PreparedLocalImport> {
   const bytes = await file.arrayBuffer()
   if (typeof Worker === 'undefined' || process.env.NODE_ENV === 'development') {
     return convertOnMainThread(bytes)

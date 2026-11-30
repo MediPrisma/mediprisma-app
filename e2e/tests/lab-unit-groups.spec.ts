@@ -1,6 +1,18 @@
 import { test, expect } from '../fixtures/test'
 import { importBundle, SYNTHETIC_BUNDLE } from '../fixtures/import'
 import { readFileSync, writeFileSync } from 'node:fs'
+import type { Page } from '@playwright/test'
+
+// Below 768px the 臨床摘要／功能 switch sits right under the top-center toast
+// (#660 moved the patient into the header row). This tiny bundle triggers the
+// 「資料量少，已自動帶入全部資料」 notice, and the pointer resting on it pauses
+// sonner's timer, so it would keep intercepting the click. Close it the way a
+// user would before switching panels.
+async function closeToasts(page: Page) {
+  await page.locator('[data-sonner-toast] [data-close-button]')
+    .evaluateAll(buttons => buttons.forEach(button => (button as HTMLButtonElement).click()))
+  await expect(page.locator('[data-sonner-toast]')).toHaveCount(0)
+}
 
 test('eGFR charts its comparable group and retains a formula-labelled singleton', async ({ page }, testInfo) => {
   const bundle = JSON.parse(readFileSync(SYNTHETIC_BUNDLE, 'utf8'))
@@ -24,7 +36,10 @@ test('eGFR charts its comparable group and retains a formula-labelled singleton'
   for (const width of [320, 390, 430, 768, 1024, 1440]) {
     await page.setViewportSize({ width, height: 900 })
     const functionButton = page.getByRole('button', { name: '功能', exact: true })
-    if (await functionButton.isVisible()) await functionButton.click()
+    if (await functionButton.isVisible()) {
+      await closeToasts(page)
+      await functionButton.click()
+    }
     await expect(detail).toBeVisible()
     await expect(detail.getByRole('status')).toBeVisible()
     await page.screenshot({ path: testInfo.outputPath(`egfr-${width}.png`) })
@@ -60,7 +75,10 @@ test('non-eGFR unit groups switch chart, latest value and delta without losing h
   for (const width of [320, 390, 430, 768, 1024, 1440]) {
     await page.setViewportSize({ width, height: 900 })
     const functionButton = page.getByRole('button', { name: '功能', exact: true })
-    if (await functionButton.isVisible()) await functionButton.click()
+    if (await functionButton.isVisible()) {
+      await closeToasts(page)
+      await functionButton.click()
+    }
     await expect(picker).toBeVisible()
     await page.screenshot({ path: testInfo.outputPath(`unit-groups-${width}.png`) })
   }

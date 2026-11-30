@@ -11,6 +11,7 @@ import { ENV_CONFIG } from '@/src/shared/config/env.config'
 import { getAppCheckToken } from '@/src/infrastructure/ai/utils/app-check'
 import { getProxyIdToken } from '@/src/infrastructure/ai/utils/proxy-auth'
 import { createFhirTools } from '@/src/infrastructure/ai/tools/fhir-tools'
+import { createIntranetFetch } from '@/src/infrastructure/ai/interceptors/intranet-fetch'
 import {
   isOpenAiCompatibleReady,
   isOpenRouterApiEndpoint,
@@ -249,14 +250,26 @@ export function createOpenAiCompatibleGatewayFetch(
   }
 }
 
+/** Chat Completions through the 北榮 VM gateway. The profile's base URL is
+ * never trusted for the destination: only the build-time intranet origin is. */
+function createIntranetOpenAiCompatibleFetch(): typeof fetch {
+  const origin = process.env.NEXT_PUBLIC_INTRANET_AI_ORIGIN
+  if (!origin) {
+    return async () => { throw new Error('院內 AI 入口未設定') }
+  }
+  return createIntranetFetch(origin, undefined, '/v1/chat/completions')
+}
+
 export function createConfiguredOpenAiCompatibleFetch(
   config: OpenAiCompatibleConfig,
   options: { hiddenReasoning?: 'off' } = {},
 ): typeof fetch {
-  const transportFetch = normalizeOpenAiCompatibleTransport(config.transport) ===
-    'mediprisma-gateway'
-    ? createOpenAiCompatibleGatewayFetch(config)
-    : createOpenAiCompatibleFetch(config.apiKey)
+  const transport = normalizeOpenAiCompatibleTransport(config.transport)
+  const transportFetch = transport === 'intranet-ai-gateway'
+    ? createIntranetOpenAiCompatibleFetch()
+    : transport === 'mediprisma-gateway'
+      ? createOpenAiCompatibleGatewayFetch(config)
+      : createOpenAiCompatibleFetch(config.apiKey)
   const nemotronFetch = createNvidiaNemotronRequestFetch(config, transportFetch)
   return options.hiddenReasoning === 'off'
     ? createHiddenReasoningOffFetch(config, nemotronFetch)
