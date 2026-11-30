@@ -36,6 +36,19 @@ describe('LV mass and RWT: stated in the report vs estimated', () => {
     // Stated in the report: both keys carry the report's value.
     expect(parseCalculatorEcho(`${text} LV mass 180 g RWT 0.40`)).toMatchObject({ lvMass: 180, lvMassStated: 180, rwt: 0.4, rwtStated: 0.4 })
   })
+  test('an indexed mass (g/m²) is never read as the absolute LV mass', () => {
+    // A stated LV mass index must not land in lvMass / lvMassStated, whatever
+    // spelling the report uses for grams. If this fails, make the unit match
+    // consume the whole unit word before rejecting a "/m²" denominator.
+    for (const unit of ['grams/m2', 'gram/m2', 'gm/m2', 'g/m2', 'g / m²']) {
+      const parsed = parseCalculatorEcho(`LV mass: 93.1 ${unit}`)
+      expect(parsed.lvMass).toBeUndefined()
+      expect(parsed.lvMassStated).toBeUndefined()
+    }
+    for (const unit of ['grams', 'gram', 'gm', 'g']) {
+      expect(parseCalculatorEcho(`LV mass: 180 ${unit}`)).toMatchObject({ lvMass: 180, lvMassStated: 180 })
+    }
+  })
   test('ASE linear mass and RWT from dimensions in mm', () => {
     // 0.832 × (7.2³ − 4.8³) + 0.6 = 0.832 × 262.656 + 0.6 = 219.13
     expect(aseLvMass(48, 13, 11)).toBeCloseTo(219.13, 2)

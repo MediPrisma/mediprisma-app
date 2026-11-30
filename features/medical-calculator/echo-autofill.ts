@@ -113,7 +113,7 @@ function parseEcho(raw: string): { values: EchoValues; derived: EchoDerivations 
   // Raw values behind LAVI and LVMI, which the calculator indexes to BSA.
   const laVolume = text.match(/\bLA\s*(?:volume|vol\.?)\s*(?:\([^()]{1,20}\)\s*)?[:=]?\s*(\d+(?:\.\d+)?)\s*ml(?!\s*\/)/i)
   if (laVolume && Number(laVolume[1]) > 0) values.laVolume = Number(laVolume[1])
-  const lvMass = text.match(/\b(?:LV\s*mass|LVM)\s*(?:\([^()]{1,20}\)\s*)?[:=]?\s*(\d+(?:\.\d+)?)\s*g(?!\s*\/)/i)
+  const lvMass = text.match(/\b(?:LV\s*mass|LVM)\s*(?:\([^()]{1,20}\)\s*)?[:=]?\s*(\d+(?:\.\d+)?)\s*(?:grams?|gm|g)\b(?!\s*\/)/i)
   if (lvMass && Number(lvMass[1]) > 0) values.lvMass = values.lvMassStated = Number(lvMass[1])
   else if (ivs !== undefined && pw !== undefined && lvid !== undefined && lvid > 0) {
     // ASE cube formula, dimensions in cm.
