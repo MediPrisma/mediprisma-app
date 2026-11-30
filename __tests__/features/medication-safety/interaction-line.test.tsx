@@ -20,7 +20,7 @@ describe('InteractionLine', () => {
     expect(screen.getByRole('button')).not.toHaveTextContent('未發現')
   })
 
-  it('leaves unmatched drugs to the 安全 tab once the check ran', () => {
+  it('leaves unmatched drugs to the DDI tab once the check ran', () => {
     tab = { ...base, unchecked: 1 }
     render(<InteractionLine />)
     expect(screen.getByRole('button')).toHaveTextContent('交互作用：未發現需注意的組合')

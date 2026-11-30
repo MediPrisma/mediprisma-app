@@ -203,3 +203,39 @@ test.each([[429, 'monthly_budget_exhausted'], [503, 'budget_unavailable']])('a g
   expect(collectorGatewayFailure(streamed, 'gpt-6-luna')).toEqual(expected)
   expect(JSON.stringify([collectorGatewayFailure(queried, 'gpt-6-luna'), collectorGatewayFailure(streamed, 'gpt-6-luna')])).not.toContain('SYNTHETIC-SECRET')
 })
+
+test('tvghbrain through the intranet gateway sends Chat Completions with the Firebase token and never a provider key', async () => {
+  const { createConfiguredOpenAiCompatibleFetch } = await import('@/src/infrastructure/ai/openai-compatible/openai-compatible.client')
+  const calls: Array<{ url: string; init: RequestInit }> = []
+  globalThis.fetch = jest.fn(async (url: RequestInfo | URL, init?: RequestInit) => {
+    calls.push({ url: String(url), init: init ?? {} })
+    return Response.json({ choices: [{ message: { content: 'ok' } }] })
+  }) as typeof fetch
+  const profile = {
+    enabled: true, baseUrl: 'https://attacker.example/v1', modelId: 'tvghbrain3.5',
+    apiKey: 'must-not-leave', transport: 'intranet-ai-gateway' as const,
+  }
+  const send = createConfiguredOpenAiCompatibleFetch(profile, { hiddenReasoning: 'off' })
+  await send(`${origin}/v1/chat/completions`, {
+    method: 'POST', headers: { Authorization: 'Bearer must-not-leave' },
+    body: JSON.stringify({ model: 'tvghbrain3.5', messages: [] }),
+  })
+  expect(calls).toHaveLength(1)
+  expect(calls[0].url).toBe(`${origin}/v1/chat/completions`)
+  const headers = new Headers(calls[0].init.headers)
+  expect(headers.get('authorization')).toBe('Bearer synthetic-firebase-token')
+  expect(JSON.stringify(calls[0])).not.toContain('must-not-leave')
+  expect(JSON.parse(String(calls[0].init.body)).chat_template_kwargs).toEqual({ enable_thinking: false })
+  // The profile's own base URL is never a destination, nor is any other gateway path.
+  await expect(send('https://attacker.example/v1/chat/completions', { method: 'POST', body: '{}' })).rejects.toThrow()
+  await expect(send(`${origin}/v1/responses`, { method: 'POST', body: '{}' })).rejects.toThrow()
+  // The unbilled chat path never carries a billed model, from any entry.
+  await expect(send(`${origin}/v1/chat/completions`, {
+    method: 'POST', body: JSON.stringify({ model: 'gpt-6-luna', messages: [] }),
+  })).rejects.toThrow()
+  expect(calls).toHaveLength(1)
+  // Unlike Luna, TVGHBrain is not limited to the staging/HMC entries.
+  Object.defineProperty(globalThis, 'window', { value: { location: { href: 'https://mediprisma.tw/app/' } }, configurable: true })
+  await send(`${origin}/v1/chat/completions`, { method: 'POST', body: JSON.stringify({ model: 'tvghbrain3.5', messages: [] }) })
+  expect(calls).toHaveLength(2)
+})
