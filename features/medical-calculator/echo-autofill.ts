@@ -21,7 +21,7 @@ export type EchoDerivations = Partial<Record<EchoKey, string>>
 
 // 3 decimals for display, with more kept when rounding would cross HFA-PEFF's
 // rwt > 0.42 cut-off (0.42004 must not become 0.42).
-function roundRwt(exact: number): number {
+export function roundRwt(exact: number): number {
   for (let digits = 3; digits < 10; digits++) {
     const rounded = Number(exact.toFixed(digits))
     if ((rounded > 0.42) === (exact > 0.42)) return rounded

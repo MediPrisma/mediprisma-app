@@ -173,3 +173,25 @@ describe('echo chamber calculator', () => {
     expect(calc.compute({ lvidd: '0', ivsd: '-3' })).toBeNull()
   })
 })
+
+describe('mistyped LVEF and RWT at the 0.42 cut-off', () => {
+  const echoCalc = CALCULATORS.find(c => c.id === 'echo-chamber')!
+  const row = (values: CalcValues, name: string) => echoCalc.compute(values)!.extra!.find(e => String(e.label.zh).includes(name))!
+  test('LVEF over 100 % is flagged and never counted; 100 % itself is graded', () => {
+    const over = echoCalc.compute({ lvef: '125' })!
+    expect(over.value).toBe('—')
+    expect(over.interpretation?.zh).not.toContain('皆在參考範圍內')
+    expect(row({ lvef: '125' }, 'LVEF').label.zh).toBe('▲ LVEF · 超過 100%，請確認，未分級')
+    expect(echoCalc.compute({ lvef: '100' })!.value).toBe('0 / 1')
+  })
+  test('a derived RWT just over 0.42 shows enough decimals to read as over', () => {
+    // 2 × 10.4 ÷ 49.5 = 0.420202…: graded abnormal, so it must not read as 0.420.
+    expect(row({ lvidd: '49.5', lvpwd: '10.4' }, 'RWT')).toMatchObject({ label: { zh: '▲ RWT · 異常' }, value: '0.4202 (≤0.42)' })
+    expect(row({ lvidd: '48', lvpwd: '11' }, 'RWT').value).toBe('0.458 (≤0.42)')
+  })
+  test('the LVEF caveat covers every value the mildly-reduced band grades', () => {
+    const caveat = getCalcInfo('echo-chamber')!.caveats!
+    expect(caveat.zh).toContain('大於 40 且小於 50 輕度降低')
+    expect(caveat.en).toContain('above 40 and below 50 mildly reduced')
+  })
+})

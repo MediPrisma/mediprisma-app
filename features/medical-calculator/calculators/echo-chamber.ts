@@ -1,6 +1,6 @@
 import type { CalculatorDef, CalcResult, NumberInput, L } from '../types'
 import { SEX_INPUT, n, round, HEIGHT_LOINC, WEIGHT_LOINC } from './_shared'
-import type { EchoKey } from '../echo-autofill'
+import { roundRwt, type EchoKey } from '../echo-autofill'
 import { aseLvMass, duBoisBsa, indexToBsa, relativeWallThickness } from '../echo-derived'
 import { ECHO_CHAMBER_REFERENCES, classifyLvGeometry, gradeEchoMetric, type EchoChamberMetric, type EchoGrade, type EchoSex, type LvGeometry } from '../echo-chamber-grading'
 
@@ -46,6 +46,13 @@ const lvefCategory = (lvef: number): L | undefined =>
   lvef <= 40 ? label('Reduced', '降低') : lvef < 50 ? label('Mildly reduced', '輕度降低') : undefined
 
 const fmt = (value: number, dp: number) => round(value, dp).toFixed(dp)
+// RWT shows 3 decimals, more when 3 would put it on the other side of 0.42 than the graded value (0.4202 → "0.4202").
+const fmtRwt = (value: number) => {
+  const kept = roundRwt(value)
+  return kept.toFixed(Math.max(3, (String(kept).split('.')[1] ?? '').length))
+}
+// An LVEF over 100 % is a mistyped value: shown, flagged, never graded or counted.
+const LVEF_INVALID = label('Over 100 %: check, not graded', '超過 100%，請確認，未分級')
 
 function rangeText(metric: EchoChamberMetric, dp: number, sex?: EchoSex): string {
   const one = (s: EchoSex) => {
@@ -108,8 +115,12 @@ export const ECHO_CHAMBER: CalculatorDef = {
       if (row.key === 'lavi' && values.lavi === undefined && laVolume !== undefined) extra.push({ label: label('LA volume'), value: `${fmt(laVolume, 1)} mL` })
       const value = values[row.key]
       if (value === undefined || (row.key === 'lvMass' && values.lvmi !== undefined)) continue
-      const shown = `${fmt(value, row.dp)}${row.unit ? ` ${row.unit}` : ''}`
+      const shown = `${row.key === 'rwt' ? fmtRwt(value) : fmt(value, row.dp)}${row.unit ? ` ${row.unit}` : ''}`
       if (row.key === 'lvef') {
+        if (value > 100) {
+          extra.push({ label: withGrade(row.name, LVEF_INVALID, true), value: shown })
+          continue
+        }
         const category = lvefCategory(value)
         graded++
         if (category) abnormal.push(row.name)
