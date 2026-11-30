@@ -57,7 +57,7 @@ const response = {
   expect(review.uncheckedRowIds).toEqual(['h-isdn', 'c-sild'])
 })
 
-;(missingDdi ? it : it.skip)('without the package, the 安全 tab is off even with a service configured', () => {
+;(missingDdi ? it : it.skip)('without the package, the DDI tab is off even with a service configured', () => {
   process.env.NEXT_PUBLIC_DDI_SERVICE_ORIGIN = 'https://ddi.example.test'
   process.env.NEXT_PUBLIC_DDI_CHECK_AVAILABLE = 'false'
   try {
