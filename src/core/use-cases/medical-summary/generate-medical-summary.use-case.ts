@@ -1405,6 +1405,26 @@ const moduleBlockStart = (moduleId: MedicalSummaryModuleId) =>
 const moduleBlockEnd = (moduleId: MedicalSummaryModuleId) =>
   `<<<END_MEDIPRISMA_MODULE:${moduleId}>>>`
 
+/** The last line of every user message: the output format, restated after the
+ * records. A model that weighs its final instruction most (tvghbrain3.5 from
+ * 2026-11-27) otherwise answers the closing language reminder with a markdown
+ * summary and no block markers, although the system message holds the
+ * contract. The block ids are read from that contract, so registered cards
+ * (safety) and summary modules are named alike. */
+const finalOutputFormatLine = (outputInstruction: string): string => {
+  const ids = [...outputInstruction.matchAll(/<<<MEDIPRISMA_MODULE:([a-z-]+)>>>/g)].map((match) => match[1])
+  const between = (id: string) =>
+    `between its exact <<<MEDIPRISMA_MODULE:${id}>>> and <<<END_MEDIPRISMA_MODULE:${id}>>> markers`
+  const what = ids.length === 0
+    ? 'return ONLY one JSON object matching the schema in the output contract.'
+    : ids.length === 1
+      ? `return ONLY the JSON object ${between(ids[0])}, as the output contract states.`
+      : 'return ONLY these blocks, in this order: ' +
+        ids.map((id) => `the ${id} JSON object ${between(id)}`).join(', then ') +
+        ', as the output contract states.'
+  return `OUTPUT FORMAT (MANDATORY): ${what} No markdown, no headings, no prose.`
+}
+
 const BATCH_OUTPUT_INSTRUCTION = (
   audience: GenerateMedicalSummaryInput['audience'],
   moduleIds: readonly MedicalSummaryModuleId[],
@@ -2314,7 +2334,8 @@ export class GenerateMedicalSummaryUseCase {
           (input.referenceDate ? referenceDateLine(input.referenceDate) : '') +
           `Patient clinical data:\n${input.clinicalContext}\n\n` +
           `SOURCE LIST (cite these keys in the source fields of the schema):\n${catalogBlock}\n\n` +
-          `FINAL OUTPUT CHECK: ${finalChecklist}${languageContract}`,
+          `FINAL OUTPUT CHECK: ${finalChecklist}${languageContract}\n\n` +
+          finalOutputFormatLine(outputInstruction),
           input.piiLiterals,
         ),
       },
@@ -2413,7 +2434,8 @@ export class GenerateMedicalSummaryUseCase {
         role: 'user',
         content: scrubFreeText(
           `Reports (${input.reportCount}):\n\n${input.reportsText}\n\n` +
-          `FINAL OUTPUT CHECK: ${languageContract}`,
+          `FINAL OUTPUT CHECK: ${languageContract}\n\n` +
+          finalOutputFormatLine(block),
           input.piiLiterals,
         ),
       },

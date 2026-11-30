@@ -1863,3 +1863,53 @@ describe('problems module tolerates a medication list array', () => {
     expect(parsed?.problems[0].medications).toBe('Drug A 10mg、Drug B 80mg')
   })
 })
+
+// Guard (2026-11-30): tvghbrain3.5 began answering the last instruction of the
+// user message. With only the language reminder there, it wrote a markdown
+// summary and every card failed to parse. Every summary request must END with
+// the output format. If this fails after adding a builder or a closing line,
+// keep `finalOutputFormatLine(...)` as the last text of the user message.
+describe('summary requests end with the output format', () => {
+  const input = {
+    clinicalContext: '[E1] 內分泌科門診',
+    catalog: buildSourceCatalog(CATALOG_INPUT),
+    locale: 'zh-TW' as const,
+    audience: 'medical' as const,
+  }
+  const lastLine = (messages: { content: string }[]) => messages[1].content.split('\n').pop() ?? ''
+  const between = (id: string) =>
+    `between its exact <<<MEDIPRISMA_MODULE:${id}>>> and <<<END_MEDIPRISMA_MODULE:${id}>>> markers`
+
+  it('names every block of a card batch, in order, on both harnesses', () => {
+    for (const harnessProfile of [undefined, 'local-small'] as const) {
+      const profiled = { ...input, harnessProfile }
+      const cards = registeredMedicalSummaryCards(profiled).filter((card) => card.id === 'problems' || card.id === 'safety')
+      const line = lastLine(useCase.buildRegisteredCardBatchMessages(
+        profiled, cards.map((card) => card.buildBatchInstruction(profiled)), ['problems'],
+      ))
+      expect(line).toBe(
+        'OUTPUT FORMAT (MANDATORY): return ONLY these blocks, in this order: ' +
+        `the problems JSON object ${between('problems')}, then the safety JSON object ${between('safety')}, ` +
+        'as the output contract states. No markdown, no headings, no prose.',
+      )
+    }
+  })
+
+  it('names the one block of a single-card batch and of the reports request', () => {
+    const expected = (id: string) =>
+      `OUTPUT FORMAT (MANDATORY): return ONLY the JSON object ${between(id)}, ` +
+      'as the output contract states. No markdown, no headings, no prose.'
+    expect(lastLine(useCase.buildBatchModuleMessages({ ...input, singleLanguageContract: true }, ['overview'])))
+      .toBe(expected('overview'))
+    expect(lastLine(useCase.buildReportHighlightMessages({
+      locale: 'zh-TW', reportsText: '[L1] CT chest\nImpression: nodule.', reportCount: 1, piiLiterals: [],
+    }))).toBe(expected('reports'))
+  })
+
+  it('asks a single-module retry, which has no markers, for one JSON object', () => {
+    expect(lastLine(useCase.buildModuleMessages(input, 'problems'))).toBe(
+      'OUTPUT FORMAT (MANDATORY): return ONLY one JSON object matching the schema in the output contract. ' +
+      'No markdown, no headings, no prose.',
+    )
+  })
+})
