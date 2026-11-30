@@ -3,7 +3,7 @@ import { InteractionSummary } from '@/features/clinical-summary/medications/comp
 import { useRunInteractionCheck } from '@/features/clinical-summary/medications/hooks/useInteractionCheck'
 import { resetServiceReach } from '@/features/clinical-summary/medications/hooks/hospital-service-reach'
 import type { MedicationRow } from '@/features/clinical-summary/medications/types'
-import type { InteractionReview } from '@/features/clinical-summary/medications/utils/interaction-check'
+import type { InteractionReview } from '@mediprisma/vghtpe-ddi-check'
 
 jest.mock('@/src/application/providers/language.provider', () => ({
   useLanguage: () => ({ locale: 'zh-TW', t: { medications: {} } }),
@@ -35,15 +35,24 @@ const review: InteractionReview = {
 }
 
 describe('InteractionSummary', () => {
+  it('credits the hospital pharmacy beside the heading, not a named database (#677)', () => {
+    render(<InteractionSummary review={review} rows={rows} />)
+    const section = screen.getByRole('region', { name: '藥物交互作用' })
+    expect(within(section).getByRole('heading', { name: '藥物交互作用' })).toBeInTheDocument()
+    expect(within(section).getByText('感謝本院藥學部')).toBeInTheDocument()
+    // The owner asked not to name 北榮藥劑部 here; per-finding 來源 lines are the service's own data.
+    expect(within(section).queryByText(/北榮藥劑部資料庫/)).not.toBeInTheDocument()
+  })
+
   it('names skin and ear preparations left out of the check, once each', () => {
     render(<InteractionSummary review={{ ...review, localRowIds: ['isdn', 'isdn'] }} rows={rows} />)
     expect(screen.getByText(/^外用藥不列入檢核：/)).toBeInTheDocument()
   })
 
-  it('lists the cross-visit pair with its action, names the unchecked drug, and folds same-visit pairs', () => {
+  it('lists every pair with its action, same visit or not, and names the unchecked drug (#678)', () => {
     render(<InteractionSummary review={review} rows={rows} />)
-    const section = screen.getByRole('region', { name: '交互作用' })
-    expect(within(section).getByText('需注意 1 項（避免併用 1） · 已檢核 4／5 項')).toBeInTheDocument()
+    const section = screen.getByRole('region', { name: '藥物交互作用' })
+    expect(within(section).getByText('需注意 2 項（避免併用 1） · 已檢核 4／5 項')).toBeInTheDocument()
     expect(within(section).getByText('避免併用')).toBeInTheDocument()
     // The service's own grade shows beside 避免併用, even when it reads 輕度.
     expect(within(section).getByText('輕度')).toBeInTheDocument()
@@ -51,7 +60,9 @@ describe('InteractionSummary', () => {
     expect(within(section).getByText('絕對不可併用。')).toBeInTheDocument()
     expect(within(section).getByText('未檢核 1 項（成分未對到）：')).toBeInTheDocument()
     expect(within(section).getByText('Dapoxetine · 雲端')).toBeInTheDocument()
-    expect(within(section).queryByText('Spironolactone × Enalapril')).not.toBeInTheDocument()
+    // A same-visit moderate pair is counted and listed like any other, with no 同次開立 mark or fold.
+    expect(within(section).getByText('Spironolactone × Enalapril')).toBeInTheDocument()
+    expect(within(section).queryByText(/同次開立/)).not.toBeInTheDocument()
     expect(within(section).queryByText('可能發生嚴重低血壓。')).not.toBeInTheDocument()
   })
 
@@ -61,13 +72,6 @@ describe('InteractionSummary', () => {
     expect(screen.getByText('可能發生嚴重低血壓。')).toBeInTheDocument()
     expect(screen.getByText('Sildenafil · 雲端 · 測試診所 · 2026/11/02')).toBeInTheDocument()
     expect(screen.getByText('Isosorbide dinitrate · 院內 · 臺北榮總 門診 · 2026/10/28')).toBeInTheDocument()
-  })
-
-  it('reveals same-visit pairs behind one disclosure', () => {
-    render(<InteractionSummary review={review} rows={rows} />)
-    fireEvent.click(screen.getByRole('button', { name: '同次開立 1 項' }))
-    expect(screen.getByText('Spironolactone × Enalapril')).toBeInTheDocument()
-    expect(screen.getByText('同次開立')).toBeInTheDocument()
   })
 
   it('keeps a same-visit avoid pair and a low cross-visit pair in the list', () => {
@@ -82,7 +86,7 @@ describe('InteractionSummary', () => {
     expect(screen.getByText('需注意 2 項（避免併用 1） · 已檢核 4／4 項')).toBeInTheDocument()
     expect(screen.getByText('Spironolactone × Enalapril')).toBeInTheDocument()
     expect(screen.getByText('Isosorbide dinitrate × Sildenafil')).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: /同次開立 \d+ 項/ })).not.toBeInTheDocument()
+    expect(screen.queryByText(/同次開立/)).not.toBeInTheDocument()
   })
 
   it('says which drugs ran out, and how far a chronic slip could still reach', () => {
@@ -106,6 +110,47 @@ describe('InteractionSummary', () => {
     expect(screen.queryByRole('button')).not.toBeInTheDocument()
     rerender(<InteractionSummary review={{ findings: [], checkedRowIds: ['isdn', 'sild'], uncheckedRowIds: ['dapo'], localRowIds: [], endedRowIds: [], coveredUntil: {} }} rows={rows} />)
     expect(screen.getByText('已檢核的 2 項之間未發現，1 項未檢核')).toBeInTheDocument()
+  })
+
+  const listed = () => within(screen.getByRole('list', { name: '已檢核的藥' })).getAllByRole('listitem').map(li => li.textContent)
+
+  it('names the checked drugs when none interact', () => {
+    render(<InteractionSummary review={{ findings: [], checkedRowIds: ['isdn', 'sild'], uncheckedRowIds: [], localRowIds: [], endedRowIds: [], coveredUntil: {} }} rows={rows} />)
+    expect(listed()).toEqual(['Isosorbide dinitrate', 'Sildenafil'])
+  })
+
+  it('names the checked drugs below the pairs and the unchecked box, which keeps its own drug', () => {
+    render(<InteractionSummary review={review} rows={rows} />)
+    expect(listed()).toEqual(['Isosorbide dinitrate', 'Sildenafil', 'Spironolactone', 'Enalapril'])
+    const after = (el: Element) => !!(el.compareDocumentPosition(screen.getByText('已檢核：')) & Node.DOCUMENT_POSITION_FOLLOWING)
+    expect(after(screen.getByRole('button', { name: /Sildenafil × Isosorbide dinitrate/ }))).toBe(true)
+    expect(after(screen.getByText('Dapoxetine · 雲端'))).toBe(true)
+  })
+
+  it('counts a name that sits on several rows, so the names add up to the count above', () => {
+    const list = [...rows, row('sild2', 'Sildenafil', { dataOrigin: 'hospital' })]
+    render(<InteractionSummary review={{ findings: [], checkedRowIds: ['isdn', 'sild', 'sild2'], uncheckedRowIds: [], localRowIds: [], endedRowIds: [], coveredUntil: {} }} rows={list} />)
+    expect(screen.getByText('已檢核 3／3 項，未發現需注意的交互作用')).toBeInTheDocument()
+    expect(listed()).toEqual(['Isosorbide dinitrate', 'Sildenafil ×2'])
+  })
+
+  it('marks a long-term drug that ran out', () => {
+    const list = [...rows, row('val', 'Valsartan', { isInactive: true, isChronic: true, endDateIso: '2026-09-04' })]
+    render(<InteractionSummary review={{ findings: [], checkedRowIds: ['val', 'spiro'], uncheckedRowIds: [], localRowIds: [], endedRowIds: ['val'], coveredUntil: {} }} rows={list} />)
+    expect(listed()).toEqual(['Valsartan（已用完）', 'Spironolactone'])
+  })
+
+  it('keeps a ran-out row apart from a current row of the same drug', () => {
+    const list = [...rows, row('val', 'Valsartan', { endDateIso: '2026-09-04' }), row('val2', 'Valsartan')]
+    render(<InteractionSummary review={{ findings: [], checkedRowIds: ['val', 'val2'], uncheckedRowIds: [], localRowIds: [], endedRowIds: ['val'], coveredUntil: {} }} rows={list} />)
+    expect(listed()).toEqual(['Valsartan（已用完）', 'Valsartan'])
+  })
+
+  it('lists every drug of a long list, one per line, with nothing folded', () => {
+    const many = Array.from({ length: 20 }, (_, i) => row(`d${i}`, `Drug ${i + 1}`))
+    render(<InteractionSummary review={{ findings: [], checkedRowIds: many.map(r => r.id), uncheckedRowIds: [], localRowIds: [], endedRowIds: [], coveredUntil: {} }} rows={many} />)
+    expect(listed()).toEqual(many.map(r => r.title))
+    expect(screen.queryByRole('button')).not.toBeInTheDocument()
   })
 })
 

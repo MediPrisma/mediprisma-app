@@ -27,6 +27,8 @@ import { useBackDismissibleLayer } from "@/src/shared/hooks/layout/use-back-dism
 import { usePatient } from "@/src/application/hooks/patient/use-patient-query.hook"
 import { useResourceNavigationStore } from "@/src/application/stores/resource-navigation.store"
 import { useRightPanel } from "@/src/application/providers/right-panel.provider"
+import { useEmbedViewStore } from "@/src/application/stores/embed-view.store"
+import { visiblePanel } from "@/features/import-bundle/services/embedded-import"
 import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState, type MouseEvent as ReactMouseEvent, type UIEvent } from "react"
 import { ChevronUp, ChevronDown } from "lucide-react"
 import { AiDemographicsGateProvider } from "@/src/application/providers/ai-demographics-gate.provider"
@@ -233,6 +235,14 @@ function PageContent() {
     setChosenCollapse((c) => (c === 'left' ? null : c))
   }, [recordSeq, setMobileView])
 
+  // The 精簡 mode of a framing page (stores/embed-view.store.ts): its own tabs
+  // and patient line stand in for the brand, the patient line and the
+  // 臨床摘要／功能 switch. It is told which panel is on screen.
+  const embedCompact = useEmbedViewStore((state) => state.compact)
+  const embedFramed = useEmbedViewStore((state) => state.framed)
+  const setEmbedPanel = useEmbedViewStore((state) => state.setPanel)
+  const setEmbedDetailOpen = useEmbedViewStore((state) => state.setDetailOpen)
+
   // Header collapse: tuck the title/toolbar away into a slim strip so the
   // panels get the full viewport height. In-session only (same hydration
   // reasoning as `collapsed`). The less-used header controls (匯入資料 /
@@ -257,6 +267,8 @@ function PageContent() {
     && onboardingReady
     && onboardingCompleted
     && !isMedcloudLaunchRoute()
+    // Framed by the 門診助理: no tour offer, no what's-new hint.
+    && !embedFramed
 
   // Right-pane detail: a left-panel card can push its expanded detail here
   // instead of expanding downward (see RightDetailProvider). When set, the right
@@ -267,6 +279,7 @@ function PageContent() {
   const deferredDetailClearFrameRef = useRef<number | null>(null)
   const deferredDetailClearTimerRef = useRef<number | null>(null)
   const detailVisible = !!detail && detail.sourceId !== closingDetailSourceId
+  useEffect(() => { setEmbedDetailOpen(detailVisible) }, [detailVisible, setEmbedDetailOpen])
 
   // A record detail (a trend, a visit) is drawn over the 功能 panel. When a
   // right-panel task is asked for (revealTab), it is underneath that detail,
@@ -287,6 +300,10 @@ function PageContent() {
   const collapsed: 'left' | 'right' | null = collapseChosen
     ? chosenCollapse
     : (preferredWidthReachable === false && !detailVisible ? 'right' : chosenCollapse)
+
+  // The panel the framing page is told is on screen: a collapsed side is not.
+  const embedPanel = visiblePanel({ isLargeScreen, collapsed, mobileView })
+  useEffect(() => { setEmbedPanel(embedPanel) }, [embedPanel, setEmbedPanel])
 
   const summaryReady = collapsed === 'right'
     && hasUnseenSummary({ completedAt: summaryCompletedAt, acknowledgedAt: summaryAcknowledgedAt })
@@ -603,7 +620,13 @@ function PageContent() {
 
   return (
     <ClinicalWorkspaceRoot>
-      {headerCollapsed ? (
+      {/* 精簡 (embed compact): the assistant around the frame already has the
+          sign-in, import and the rest of this row, so none of it is drawn —
+          not the buttons, not the collapse handle or its strip (#657). */}
+      {/* The collapse is a wide-layout choice only: below 768px the patient
+          lives in this row (#657), so a header collapsed on a wide window
+          comes back in full once the window narrows. */}
+      {embedCompact ? null : headerCollapsed && isLargeScreen ? (
         // Slim strip — reclaims the full header height for the panels. The
         // whole strip is the expand affordance; the app icon + chevron make it
         // read as a clickable control rather than a stray divider.
@@ -625,7 +648,12 @@ function PageContent() {
             <div className="flex h-8 w-8 items-center justify-center overflow-hidden max-[359px]:hidden">
               <img src={`${process.env.NEXT_PUBLIC_BASE_PATH || ''}/icon.svg?v=3`} alt="App Icon" className="h-full w-full object-contain" />
             </div>
-            <h1 className="min-w-0 truncate text-sm font-semibold tracking-tight text-foreground sm:text-base">
+            {/* Below 768px the patient takes the brand's place in this row
+                (the logo stays), so the name, age and sex no longer need a
+                row of their own (#657). */}
+            <h1 className={patient
+              ? "min-w-0 truncate text-sm font-semibold tracking-tight text-foreground max-md:hidden sm:text-base"
+              : "min-w-0 truncate text-sm font-semibold tracking-tight text-foreground sm:text-base"}>
               <span>MediPrisma</span>
               <span className="max-lg:hidden @max-[80rem]:hidden"> · SMART on FHIR</span>
             </h1>
@@ -667,7 +695,6 @@ function PageContent() {
       </header>
       )}
 
-      <ClinicalPatientContext patient={patient} variant="mobile" />
       
       {/* Email Verification Banner */}
       <div className="px-3 sm:px-6">
@@ -684,12 +711,14 @@ function PageContent() {
         </main>
       ) : (
       <>
-      <ClinicalMobilePanelSwitcher
-        activePanel={mobileView}
-        leftLabel={t.header.clinicalSummary}
-        rightLabel={t.header.features}
-        onChange={setMobileView}
-      />
+      {!embedCompact && (
+        <ClinicalMobilePanelSwitcher
+          activePanel={mobileView}
+          leftLabel={t.header.clinicalSummary}
+          rightLabel={t.header.features}
+          onChange={setMobileView}
+        />
+      )}
 
       <WorkspacePanelsProvider collapsed={collapsed} setCollapsed={setCollapsedByUser}>
       <ClinicalWorkspaceMain ref={containerRef}>

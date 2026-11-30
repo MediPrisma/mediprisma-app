@@ -246,11 +246,16 @@ export function resolveOpenAiCompatibleProfile(
 
 /** Deterministic custom profile for AI features that do not expose a model
  * picker (currently IPS problem inference). Only a
- * runtime-ready profile is eligible; array order is the persisted user order. */
+ * runtime-ready profile is eligible; array order is the persisted user order.
+ * The intranet-gateway TVGHBrain is an extra choice for pickers only: being on
+ * the hospital network must not change a feature's default model. */
 export function resolveDefaultOpenAiCompatibleProfile(
   profiles: readonly OpenAiCompatibleProfile[] | null | undefined,
 ): OpenAiCompatibleProfile | null {
-  return profiles?.find((profile) => isOpenAiCompatibleRuntimeReady(profile)) ?? null
+  return profiles?.find((profile) =>
+    isOpenAiCompatibleRuntimeReady(profile) &&
+    normalizeOpenAiCompatibleTransport(profile.transport) !== 'intranet-ai-gateway',
+  ) ?? null
 }
 
 /**
