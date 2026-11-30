@@ -105,7 +105,7 @@ export const ECHO_CHAMBER: CalculatorDef = {
 
     const extra: CalcResult['extra'] = []
     const abnormal: string[] = [], needsSex: string[] = []
-    let graded = 0, severe = false
+    let graded = 0, severe = false, lvefInvalid = false
     // The raw value its index came from rides on the index row; it gets a row of its own only without the index.
     const raw: Partial<Record<EchoChamberMetric, string>> = {
       lvmi: lvMass !== undefined ? ` [${fmt(lvMass, 1)} g]` : '',
@@ -118,6 +118,7 @@ export const ECHO_CHAMBER: CalculatorDef = {
       const shown = `${row.key === 'rwt' ? fmtRwt(value) : fmt(value, row.dp)}${row.unit ? ` ${row.unit}` : ''}`
       if (row.key === 'lvef') {
         if (value > 100) {
+          lvefInvalid = true
           extra.push({ label: withGrade(row.name, LVEF_INVALID, true), value: shown })
           continue
         }
@@ -151,11 +152,15 @@ export const ECHO_CHAMBER: CalculatorDef = {
     // An abnormal LV geometry leads the summary line; a normal one adds nothing to read.
     const geometry = classifyLvGeometry(values.lvmi, values.rwt, sex)?.geometry
     const shape = geometry && geometry !== 'normal' && geometry !== 'needsSex' ? label(`${GEOMETRY[geometry].en} | `, `${GEOMETRY[geometry].zh}｜`) : label('')
-    const sexNote = needsSex.length ? label(`; ${needsSex.length} need sex`, `；${needsSex.length} 項需性別`) : label('')
+    // Rows left ungraded (no sex yet, or a mistyped LVEF) stay named in the summary, so it never reads "all within range".
+    const pending = label(
+      `${needsSex.length ? `; ${needsSex.length} need sex` : ''}${lvefInvalid ? '; LVEF to check' : ''}`,
+      `${needsSex.length ? `；${needsSex.length} 項需性別` : ''}${lvefInvalid ? '；LVEF 待確認' : ''}`,
+    )
     const summary = !graded
-      ? (needsSex.length ? label(`${needsSex.length} need sex`, `${needsSex.length} 項需性別`) : label('No measurement to grade', '無可分級的量測'))
-      : abnormal.length ? label(`${shape.en}Outside range: ${abnormal.join(', ')}${sexNote.en}`, `${shape.zh}超出範圍：${abnormal.join('、')}${sexNote.zh}`)
-      : needsSex.length ? label(`None outside range${sexNote.en}`, `未超出範圍${sexNote.zh}`)
+      ? (pending.zh ? label(pending.en.slice(2), pending.zh.slice(1)) : label('No measurement to grade', '無可分級的量測'))
+      : abnormal.length ? label(`${shape.en}Outside range: ${abnormal.join(', ')}${pending.en}`, `${shape.zh}超出範圍：${abnormal.join('、')}${pending.zh}`)
+      : pending.zh ? label(`None outside range${pending.en}`, `未超出範圍${pending.zh}`)
       : label('All within reference range', '皆在參考範圍內')
     const interpretation = label(`${summary.en}${missing.en}`, `${summary.zh}${missing.zh}`)
     const notes = label('For reference only; the clinical reading prevails.', '僅供參考，以臨床判讀為準。')
@@ -164,7 +169,7 @@ export const ECHO_CHAMBER: CalculatorDef = {
       // ▲ ties the count to the flagged rows, so it does not read as a score.
       value: !graded ? '—' : abnormal.length ? `▲ ${abnormal.length} / ${graded}` : `0 / ${graded}`,
       interpretation,
-      severity: !graded || (needsSex.length && !abnormal.length) ? undefined : severe ? 'high' : abnormal.length ? 'moderate' : 'normal',
+      severity: !graded || ((needsSex.length || lvefInvalid) && !abnormal.length) ? undefined : severe ? 'high' : abnormal.length ? 'moderate' : 'normal',
       extra, notes,
     }
   },

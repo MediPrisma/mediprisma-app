@@ -184,6 +184,15 @@ describe('mistyped LVEF and RWT at the 0.42 cut-off', () => {
     expect(row({ lvef: '125' }, 'LVEF').label.zh).toBe('▲ LVEF · 超過 100%，請確認，未分級')
     expect(echoCalc.compute({ lvef: '100' })!.value).toBe('0 / 1')
   })
+  test('a mistyped LVEF beside normal rows keeps the summary from reading all normal', () => {
+    // If this fails, name the ungraded LVEF in the summary line instead of "皆在參考範圍內".
+    const mixed = echoCalc.compute({ lvef: '125', trv: '2.0' })!
+    expect(mixed.value).toBe('0 / 1')
+    expect(mixed.interpretation?.zh).toBe('未超出範圍；LVEF 待確認')
+    expect(mixed.severity).toBeUndefined()
+    expect(echoCalc.compute({ lvef: '125' })!.interpretation?.zh).toBe('LVEF 待確認')
+    expect(echoCalc.compute({ lvef: '60', trv: '2.0' })!.interpretation?.zh).toBe('皆在參考範圍內')
+  })
   test('a derived RWT just over 0.42 shows enough decimals to read as over', () => {
     // 2 × 10.4 ÷ 49.5 = 0.420202…: graded abnormal, so it must not read as 0.420.
     expect(row({ lvidd: '49.5', lvpwd: '10.4' }, 'RWT')).toMatchObject({ label: { zh: '▲ RWT · 異常' }, value: '0.4202 (≤0.42)' })
