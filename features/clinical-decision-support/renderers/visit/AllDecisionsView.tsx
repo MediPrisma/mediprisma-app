@@ -86,11 +86,14 @@ export function AllDecisionsView({ all, missing = [], modules = new Map(), isEng
   const [whyOpen, setWhyOpen] = useState<string | null>(null)
   // A decision just taken: its row folds to its one line once nothing is left on it, and stays
   // open on the next step where the chain goes on (AF 開始抗凝 → which DOAC).
-  const [justDecided, setJustDecided] = useState<string | null>(null)
+  // Kept until the decision reaches the list: the step it answered is then no longer the row's current one.
+  const [justDecided, setJustDecided] = useState<{ key: string; step: string } | null>(null)
   if (justDecided) {
-    const decided = all.items.find((item) => item.key === justDecided)
-    setJustDecided(null)
-    if (decided && !decided.row.current) setOpenKey(null)
+    const decided = all.items.find((item) => item.key === justDecided.key)
+    if (!decided || decided.row.current?.key !== justDecided.step) {
+      setJustDecided(null)
+      if (decided && !decided.row.current) setOpenKey(null)
+    }
   }
   const pages = (sources: readonly { packId: string }[]) => sources.map(({ packId }) => packLabel(packId)).join('・')
   // One line per sentence: two points that read the same (AF's 「已確診：篩檢收起供回顧」 on two
@@ -208,7 +211,17 @@ export function AllDecisionsView({ all, missing = [], modules = new Map(), isEng
                               isEnglish={isEnglish}
                               safety={item.row.safety}
                               plainPrimary
-                              {...(onDecide ? { onDecide: (action: VisitAction) => { setOpenKey(item.key); setJustDecided(item.key); onDecide(item, current, action) } } : {})}
+                              {...(onDecide ? { onDecide: (action: VisitAction) => {
+                                setOpenKey(item.key)
+                                setJustDecided({ key: item.key, step: current.key })
+                                onDecide(item, current, action)
+                                // A row folded by its last decision takes the button that had focus with it:
+                                // focus goes to the row's line, which now says what was chosen.
+                                requestAnimationFrame(() => {
+                                  if (document.activeElement && document.activeElement !== document.body) return
+                                  document.querySelector<HTMLElement>(`[data-all-row="${CSS.escape(item.key)}"] > button`)?.focus()
+                                })
+                              } } : {})}
                             />
                           ) : null}
                           <p className={styles.allPages}>

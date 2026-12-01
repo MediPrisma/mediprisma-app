@@ -3,7 +3,7 @@
  * keeps the list from reading as complete; a decision carried in from a saved
  * record keeps its 「帶入 · 日期」 there too.
  */
-import { fireEvent, render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { AllDecisionsView, unclipped } from '@/features/clinical-decision-support/renderers/visit/AllDecisionsView'
 import { buildAllDecisions } from '@/features/clinical-decision-support/renderers/visit/all-decisions'
 import { CarriedAnswerContext } from '@/features/clinical-decision-support/renderers/visit/carried-answer-context'
@@ -120,5 +120,21 @@ describe('folded line sources', () => {
     render(<AllDecisionsView all={all} isEnglish={false} packLabel={label} onJump={onJump} onOpen={jest.fn()} />)
     fireEvent.click(screen.getByRole('button', { name: '心房顫動' }))
     expect(onJump).toHaveBeenCalledWith('atrial-fibrillation', waitAf)
+  })
+})
+
+describe('focus', () => {
+  it('moves focus to the row’s line when its last decision folds it', async () => {
+    let decisions = {}
+    const onDecide = jest.fn()
+    const view = render(<AllDecisionsView all={buildAllDecisions([{ packId: 'heart-failure', packVersion: '1', model: hf }], decisions, NOW)} isEnglish={false} packLabel={label} onJump={jest.fn()} onOpen={jest.fn()} onDecide={onDecide} />)
+    const decide = screen.getByRole('button', { name: '開始 MRA' })
+    decide.focus()
+    fireEvent.click(decide)
+    decisions = decided
+    view.rerender(<AllDecisionsView all={buildAllDecisions([{ packId: 'heart-failure', packVersion: '1', model: hf }], decisions, NOW)} isEnglish={false} packLabel={label} onJump={jest.fn()} onOpen={jest.fn()} onDecide={onDecide} />)
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: /^DP-08/ })))
+    expect(document.activeElement).toHaveAttribute('aria-expanded', 'false')
+    expect(document.activeElement).toHaveTextContent('開始 MRA')
   })
 })
