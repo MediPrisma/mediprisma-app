@@ -51,6 +51,8 @@ describe('AllDecisionsView', () => {
         <AllDecisionsView all={all} isEnglish={false} packLabel={label} onJump={jest.fn()} onOpen={jest.fn()} />
       </CarriedAnswerContext.Provider>,
     )
+    // A decided row is its one line until opened.
+    fireEvent.click(document.querySelector<HTMLElement>('[data-all-row] > button')!)
     expect(document.querySelector('[data-carried-from="2026-11-20"]')).not.toBeNull()
   })
 })
@@ -88,5 +90,19 @@ describe('folded lines', () => {
     expect(folded.querySelector('summary')).toHaveTextContent('目前不需處理 1')
     expect(folded.querySelectorAll('li')).toHaveLength(1)
     expect(folded.querySelector('li')).toHaveTextContent('已確診：篩檢收起供回顧')
+  })
+})
+
+describe('rows', () => {
+  it('shows each decision as one line, the first undecided open with its controls, another opened by its line', () => {
+    const second = point({ dp: 'DP-09', label: 'SGLT2i', state: 'act', headline: '開始 SGLT2i？', actions: [action('start2', '開始 SGLT2i', 'prescribed', { primary: true })] })
+    const two: VisitDecisionModel = { ...hf, queue: ['DP-08', 'DP-09'], points: [mra, second] }
+    const all = buildAllDecisions([{ packId: 'heart-failure', packVersion: '1', model: two }], {}, NOW)
+    render(<AllDecisionsView all={all} isEnglish={false} packLabel={label} onJump={jest.fn()} onOpen={jest.fn()} />)
+    expect(screen.getByRole('button', { name: '開始 MRA' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: '開始 SGLT2i' })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: /DP-09/ }))
+    expect(screen.getByRole('button', { name: '開始 SGLT2i' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: '開始 MRA' })).toBeNull()
   })
 })

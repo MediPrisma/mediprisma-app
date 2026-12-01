@@ -915,24 +915,20 @@
 .windowToggle:hover { background: var(--thead); }
 .windowToggle:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
 
-/* 「全部」 (#695): every disease page's decisions for today, one list. */
-.allSection { padding-top: 14px; }
-.allHead { display: flex; align-items: center; gap: 8px; margin: 0 0 6px; font-family: var(--serif); font-size: 17px; font-weight: 700; }
-.allCount { min-width: 22px; padding: 0 6px; border-radius: 999px; background: var(--amber-pill); color: var(--amber-ink); font-family: var(--sans); font-size: 12px; text-align: center; }
-.allRow { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border-bottom: 1px solid var(--line-soft); }
-.allRow[data-tone='safety'] { background: var(--row-safety); }
-.allRow[data-tone='act'] { background: var(--row-act); }
-.allLine { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; font-size: 14px; }
-.allLine > .allText { flex: 1 1 12rem; }
-.allHeadline { font-weight: 700; }
-.allTag { min-height: 28px; padding: 0 6px; border: 1px solid var(--line); border-radius: 4px; background: var(--sheet); color: var(--blue-ink); font: inherit; font-size: 12px; font-weight: 700; cursor: pointer; }
-.allTag:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
-@media (pointer: coarse) { .allTag { min-height: 36px; } }
-.allEmpty { margin: 12px 0 0; font-size: 14px; color: var(--green); font-weight: 700; }
-.allFolded { margin-top: 12px; font-size: 13px; color: var(--ink-3); }
-.allFolded summary { cursor: pointer; min-height: 32px; display: flex; align-items: center; }
-.allFolded ul { margin: 4px 0 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 4px; }
-.allFolded li { display: flex; align-items: baseline; gap: 6px; }
-/* The sentence wraps beside its tags rather than dropping under them and leaving the tags on a line alone. */
+/* 「全部」 (#695): every disease page's decisions for today, drawn as the map's rail —
+   the same lines, marks and pills; only what the rail has no need of is added here. */
+.allBook { padding-bottom: 0; background: transparent; }
+.allHead { cursor: default; margin: 0; }
+summary.allHead { cursor: pointer; list-style: none; }
+.allSrc { margin-left: auto; font-size: 11px; font-weight: 400; color: var(--ink-4); white-space: nowrap; flex-shrink: 0; }
+.allSrc + .mapNote { margin-left: 8px; }
+.allWrap { align-items: baseline; padding-top: 4px; padding-bottom: 4px; }
 .allText { flex: 1 1 0; min-width: 0; }
-.allMissing { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 12px 0 0; font-size: 13px; color: var(--warn-ink); }
+.allDetail { display: flex; flex-direction: column; gap: 6px; padding: 6px 8px 10px 32px; font-size: 14px; }
+.allDetail .question { margin: 0; }
+.allWhy, .allWhyOpen { padding: 0; border: 0; background: transparent; font: inherit; font-size: 13px; color: var(--ink-3); text-align: left; cursor: pointer; }
+.allWhy { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.allPages { display: flex; flex-wrap: wrap; gap: 0 4px; margin: 0; }
+.allPages .change { margin-left: 0; padding: 0 4px; font-size: 13px; min-height: 28px; }
+.allEmpty { margin: 8px 8px 0; font-size: 13px; color: var(--green); font-weight: 700; }
+.allMissing { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; margin: 8px 8px 0; font-size: 13px; color: var(--warn-ink); }

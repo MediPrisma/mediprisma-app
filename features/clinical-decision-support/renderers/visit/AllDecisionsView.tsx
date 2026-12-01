@@ -3,6 +3,7 @@
 import { useState } from 'react'
 import type { DecisionPointView, VisitAction } from '../../types'
 import { BookChainDone, BookDecisionControls } from './BookDecisionControls'
+import { MARK_WORDS, Mark, type BookMark } from './VisitBookLayout'
 import styles from './VisitBookLayout.module.css'
 import { ALL_DECISIONS_SECTIONS, type AllDecisions, type AllDecisionsItem, type AllDecisionsLine, type AllDecisionsSection } from './all-decisions'
 import type { QueueStep } from './visit-decisions'
@@ -44,10 +45,18 @@ function sectionTitle(section: AllDecisionsSection, isEnglish: boolean): string 
   }
 }
 
+/** The map's mark for a row: what its section says until it is decided, then 已定. */
+function markOf(item: AllDecisionsItem, section: AllDecisionsSection): BookMark {
+  if (!item.row.current) return 'done'
+  return section === 'safety' ? 'safety' : section === 'confirm' ? 'ask' : 'act'
+}
+
 /**
- * Every disease page's decisions for today in one list (#695): the page's own
- * buttons, recorded under the page's own key, so a disease page shows the same
- * decision. A decided row folds to its line in place, with 「改」.
+ * Every disease page's decisions for today in one list (#695), drawn as the
+ * decision map draws its rail (owner 2026-12-02: the CDSS pages' own look): one
+ * line per decision — its mark, DP, name, the pages it comes from, its state —
+ * opened in place to the page's own controls, recorded under the page's own
+ * key. A decided row stays where it is, marked 已定, with 「改」 inside.
  */
 export function AllDecisionsView({ all, missing = [], modules = new Map(), isEnglish, packLabel, onDecide, onClear, onJump, onOpen }: {
   all: AllDecisions
@@ -66,22 +75,20 @@ export function AllDecisionsView({ all, missing = [], modules = new Map(), isEng
 }) {
   const open = all.items.filter((item) => item.row.current).length
   // A row stays in the group it was first shown in: an answer can take a point out of its
-  // pack's queue (AF DP-01's diagnosis), and the decided row folds in place rather than moving.
+  // pack's queue (AF DP-01's diagnosis), and the decided row stays rather than moving.
   const [placed, setPlaced] = useState<Readonly<Record<string, AllDecisionsSection>>>({})
   const unplaced = all.items.filter((item) => !placed[item.key])
   if (unplaced.length) setPlaced({ ...placed, ...Object.fromEntries(unplaced.map((item) => [item.key, item.section])) })
   const sectionOf = (item: AllDecisionsItem) => placed[item.key] ?? item.section
-  const sections = new Map(all.items.map((item) => [item.key, sectionOf(item)]))
-  const tags = (sources: readonly { packId: string; point: DecisionPointView }[]) => sources.map(({ packId, point }) => (
-    <button key={packId} type="button" className={styles.allTag} onClick={() => onJump(packId, point)} data-all-jump={packId}>
-      {packLabel(packId)}
-    </button>
-  ))
-  // A waiting line names its own point: the pack's sentence says only what it waits for (「等 DP-07」).
+  // One row open at a time, the first undecided to begin with; a decision leaves it open on its 已定 line.
+  const [openKey, setOpenKey] = useState<string | null | undefined>(undefined)
+  const shownKey = openKey === undefined ? all.items.find((item) => item.row.current)?.key ?? null : openKey
+  const [whyOpen, setWhyOpen] = useState<string | null>(null)
+  const pages = (sources: readonly { packId: string }[]) => sources.map(({ packId }) => packLabel(packId)).join('・')
   // One line per sentence: two points that read the same (AF's 「已確診：篩檢收起供回顧」 on two
-  // points) are one line with their pages' tags, and a point with nothing to say is left out.
-  const folded = (lines: readonly AllDecisionsLine[], title: string, id: string, named = false) => {
-    const said = new Map<string, { key: string; label?: string; text: string; sources: { packId: string; point: DecisionPointView }[] }>()
+  // points) are one line with their pages, and a point with nothing to say is left out.
+  const folded = (lines: readonly AllDecisionsLine[], title: string, id: string, mark: BookMark, named = false) => {
+    const said = new Map<string, { key: string; dp: string; label?: string; text: string; sources: { packId: string; point: DecisionPointView }[] }>()
     for (const line of lines) {
       const point = line.sources[0].point
       const text = (unclipped(point.headline, point, modules, isEnglish) ?? point.label ?? '').trim()
@@ -90,30 +97,47 @@ export function AllDecisionsView({ all, missing = [], modules = new Map(), isEng
       const seen = said.get(`${label ?? ''}|${text}`)
       if (seen) {
         for (const source of line.sources) if (!seen.sources.some((item) => item.packId === source.packId)) seen.sources.push(source)
-      } else said.set(`${label ?? ''}|${text}`, { key: line.key, ...(label ? { label } : {}), text, sources: [...line.sources] })
+      } else said.set(`${label ?? ''}|${text}`, { key: line.key, dp: point.dp, ...(label ? { label } : {}), text, sources: [...line.sources] })
     }
     return said.size ? (
-      <details className={styles.allFolded} data-all-folded={id}>
-        <summary>{title} {said.size}</summary>
-        <ul>
+      <details className={styles.mapSection} data-all-folded={id}>
+        <summary className={`${styles.mapSectionHead} ${styles.allHead}`}>
+          <span className={styles.mapName}>{title} {said.size}</span>
+        </summary>
+        <ul className={styles.mapLines}>
           {[...said.values()].map((line) => (
             <li key={line.key}>
-              {tags(line.sources)}
-              <span className={styles.allText}>{line.label ? <b>{line.label} </b> : null}{line.text}</span>
+              <button type="button" className={`${styles.mapLine} ${styles.allWrap}`} data-book-mark={mark} onClick={() => onJump(line.sources[0].packId, line.sources[0].point)}>
+                <Mark mark={mark} />
+                <span className={styles.mapDp}>{line.dp}</span>
+                <span className={styles.allText}>{line.label ? <b>{line.label} </b> : null}{line.text}</span>
+                <span className={styles.allSrc}>{pages(line.sources)}</span>
+              </button>
             </li>
           ))}
         </ul>
       </details>
     ) : null
   }
+  const sections = new Map(all.items.map((item) => [item.key, sectionOf(item)]))
   return (
-    <div className={`${styles.book} ${styles.inline}`} data-testid="cdss-all-decisions">
-      <div className={styles.sheet}>
+    <div className={`${styles.book} ${styles.inline} ${styles.allBook}`} data-testid="cdss-all-decisions">
+      <nav className={styles.map} aria-label={isEnglish ? 'Every page’s decisions today' : '各疾病今天待決定'}>
+        <div className={styles.mapHead}>
+          <span className={styles.mapTitle}>{isEnglish ? 'To decide today' : '今天待決定'}</span>
+          <span className={styles.mapCount}>{isEnglish ? `${open} open` : `${open} 待處理`}</span>
+        </div>
+        <div className={styles.legend} aria-hidden="true">
+          <span><span className={styles.markSafety} />{isEnglish ? 'Safety' : '安全'}</span>
+          <span><span className={styles.markAct} />{isEnglish ? 'To decide' : '待決定'}</span>
+          <span><span className={styles.markAsk} />{isEnglish ? 'To confirm' : '待確認'}</span>
+          <span><Mark mark="done" />{isEnglish ? 'Settled' : '已定'}</span>
+        </div>
         {missing.length ? (
           <p className={styles.allMissing} data-all-missing="">
             {isEnglish ? 'Not built: ' : '未能整理：'}
             {missing.map((packId) => (
-              <button key={packId} type="button" className={styles.allTag} onClick={() => onOpen(packId)} data-all-open={packId}>{packLabel(packId)}</button>
+              <button key={packId} type="button" className={styles.change} onClick={() => onOpen(packId)} data-all-open={packId}>{packLabel(packId)}</button>
             ))}
           </p>
         ) : null}
@@ -123,42 +147,74 @@ export function AllDecisionsView({ all, missing = [], modules = new Map(), isEng
           if (!items.length) return null
           const left = items.filter((item) => item.row.current).length
           return (
-            <section key={section} className={styles.allSection} data-all-section={section}>
-              <h3 className={styles.allHead}>{sectionTitle(section, isEnglish)}{left ? <span className={styles.allCount}>{left}</span> : null}</h3>
-              {items.map((item) => {
-                const current = item.row.current
-                const done = item.row.steps.filter((step) => step.decision)
-                const point = (current ?? item.row.steps[0]).point
-                return (
-                  <div key={item.key} className={styles.allRow} data-all-row={item.key} data-tone={current ? section : undefined}>
-                    <div className={styles.allLine}>
-                      {tags(item.sources)}
-                      <span className={current ? `${styles.allText} ${styles.allHeadline}` : styles.allText}>{unclipped(point.headline, point, modules, isEnglish) ?? point.label}</span>
-                    </div>
-                    {done.length ? <BookChainDone steps={done} isEnglish={isEnglish} {...(onClear ? { onClear: (step: QueueStep) => onClear(item, step) } : {})} /> : null}
-                    {current ? (
-                      <>
-                        {current.point.why ? <p className={styles.why}>{unclipped(current.point.why, current.point, modules, isEnglish)}</p> : null}
-                        <BookDecisionControls
-                          point={current.point}
-                          isEnglish={isEnglish}
-                          safety={item.row.safety}
-                          plainPrimary
-                          {...(onDecide ? { onDecide: (action: VisitAction) => onDecide(item, current, action) } : {})}
-                        />
-                      </>
-                    ) : null}
-                  </div>
-                )
-              })}
+            <section key={section} className={styles.mapSection} data-all-section={section}>
+              <h3 className={`${styles.mapSectionHead} ${styles.allHead}`}>
+                <span className={styles.mapName}>{sectionTitle(section, isEnglish)}</span>
+                {left ? <span className={styles.mapPending}>{isEnglish ? `${left} open` : `${left} 待`}</span> : null}
+              </h3>
+              <ul className={styles.mapLines}>
+                {items.map((item) => {
+                  const current = item.row.current
+                  const done = item.row.steps.filter((step) => step.decision)
+                  const point = (current ?? item.row.steps[0]).point
+                  const mark = markOf(item, section)
+                  const expanded = shownKey === item.key
+                  const headline = unclipped(point.headline, point, modules, isEnglish)
+                  const why = current?.point.why ? unclipped(current.point.why, current.point, modules, isEnglish) : undefined
+                  return (
+                    <li key={item.key} data-all-row={item.key}>
+                      <button
+                        type="button"
+                        className={styles.mapLine}
+                        data-book-mark={mark}
+                        aria-expanded={expanded}
+                        onClick={() => setOpenKey(expanded ? null : item.key)}
+                      >
+                        <Mark mark={mark} />
+                        <span className={styles.mapDp}>{point.dp}</span>
+                        <span className={styles.mapLabel}>{point.label}</span>
+                        <span className={styles.allSrc}>{pages(item.sources)}</span>
+                        <span className={styles.mapNote}>{isEnglish ? MARK_WORDS[mark].en : MARK_WORDS[mark].zh}</span>
+                      </button>
+                      {expanded ? (
+                        <div className={styles.allDetail}>
+                          {headline ? <p className={styles.question}>{headline}</p> : null}
+                          {why ? (
+                            <button type="button" className={whyOpen === item.key ? styles.allWhyOpen : styles.allWhy} onClick={() => setWhyOpen(whyOpen === item.key ? null : item.key)} aria-expanded={whyOpen === item.key}>
+                              {why}
+                            </button>
+                          ) : null}
+                          {done.length ? <BookChainDone steps={done} isEnglish={isEnglish} {...(onClear ? { onClear: (step: QueueStep) => onClear(item, step) } : {})} /> : null}
+                          {current ? (
+                            <BookDecisionControls
+                              point={current.point}
+                              isEnglish={isEnglish}
+                              safety={item.row.safety}
+                              plainPrimary
+                              {...(onDecide ? { onDecide: (action: VisitAction) => { setOpenKey(item.key); onDecide(item, current, action) } } : {})}
+                            />
+                          ) : null}
+                          <p className={styles.allPages}>
+                            {item.sources.map(({ packId, point: source }) => (
+                              <button key={packId} type="button" className={styles.change} onClick={() => onJump(packId, source)} data-all-jump={packId}>
+                                {packLabel(packId)}
+                              </button>
+                            ))}
+                          </p>
+                        </div>
+                      ) : null}
+                    </li>
+                  )
+                })}
+              </ul>
             </section>
           )
         })}
-        {folded(all.waiting, isEnglish ? 'Waiting for data' : '等資料', 'waiting', true)}
+        {folded(all.waiting, isEnglish ? 'Waiting for data' : '等資料', 'waiting', 'wait', true)}
         {/* The pack's own `done`: what it found needs nothing today, not a decision anyone recorded —
             today's decisions are rows above (owner 2026-12-02: 「目前不需處理」). */}
-        {folded(all.done, isEnglish ? 'No action needed now' : '目前不需處理', 'done')}
-      </div>
+        {folded(all.done, isEnglish ? 'No action needed now' : '目前不需處理', 'done', 'info')}
+      </nav>
     </div>
   )
 }
