@@ -122,6 +122,9 @@ describe('buildAllDecisions', () => {
     const after = buildAllDecisions([pack('atrial-fibrillation', 'af', [], [answered])], decided(visitDecisionKey(diagnosis), 'af', 'AF'), NOW)
     expect(after.items).toHaveLength(1)
     expect(after.items[0].row.current).toBeUndefined()
+    // Not a safety row: the view keeps it in the group it was shown in.
+    expect(after.items[0].row.safety).toBe(false)
+    expect(after.items[0].section).not.toBe('safety')
     expect(after.items[0].row.steps[0].decision?.record.actionLabel).toBe('AF')
     expect(after.done).toEqual([])
     expect(after.open).toEqual({ 'atrial-fibrillation': 0 })

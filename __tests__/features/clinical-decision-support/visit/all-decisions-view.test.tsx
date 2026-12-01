@@ -33,6 +33,17 @@ describe('AllDecisionsView', () => {
     expect(screen.getByText('今天沒有待決定的項目')).toBeInTheDocument()
   })
 
+  it('keeps a row in the group it was first shown in when an answer moves it', () => {
+    const all = buildAllDecisions([{ packId: 'heart-failure', packVersion: '1', model: hf }], {}, NOW)
+    const view = render(<AllDecisionsView all={all} isEnglish={false} packLabel={label} onJump={jest.fn()} onOpen={jest.fn()} />)
+    expect(document.querySelector('[data-all-section="act"] [data-all-row]')).not.toBeNull()
+    // The answer takes the point out of the queue; rebuilt, it would read as another group.
+    const moved = { ...all, items: all.items.map((item) => ({ ...item, section: 'confirm' as const })) }
+    view.rerender(<AllDecisionsView all={moved} isEnglish={false} packLabel={label} onJump={jest.fn()} onOpen={jest.fn()} />)
+    expect(document.querySelector('[data-all-section="act"] [data-all-row]')).not.toBeNull()
+    expect(document.querySelector('[data-all-section="confirm"]')).toBeNull()
+  })
+
   it('marks a decision carried in from a saved record', () => {
     const all = buildAllDecisions([{ packId: 'heart-failure', packVersion: '1', model: hf }], decided, NOW)
     render(

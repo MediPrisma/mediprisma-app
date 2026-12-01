@@ -67,7 +67,7 @@ function rowsOf(model: VisitDecisionModel, decisions: PhysicianDecisionMap | und
     if (point.state !== 'safety' && !pointSteps(point, decisions, now).some((step) => step.decision)) continue
     const steps = pointSteps(point, decisions, now)
     const current = steps.find((step) => !step.decision)
-    rows.push({ key: visitDecisionKey(point), steps, ...(current ? { current } : {}), safety: true })
+    rows.push({ key: visitDecisionKey(point), steps, ...(current ? { current } : {}), safety: point.state === 'safety' })
   }
   return rows
 }

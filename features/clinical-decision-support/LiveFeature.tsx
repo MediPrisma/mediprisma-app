@@ -761,8 +761,9 @@ export default function LiveClinicalDecisionSupportFeature({
         {allBuilt.results.map((packResult, index) => (
           <CdssAutoCarry key={`${patientId}:${packResult.packId}`} english={cdssLocale === 'en'}
             autoCarryReady={Boolean(recordProfile) && answersHydrated && carriedHydrated}
-            onCarryForward={(record, choices) => { if (!recordProfile) throw new Error('cdss_carry_forward_unavailable'); return carryForwardCdss(patientId, record, packResult.packId, packResult.packVersion, recordProfile, choices) }}
-            // The weight comes from the newest record of any disease, once: one page asks for it.
+            onCarryForward={(record, choices) => { if (!recordProfile) throw new Error('cdss_carry_forward_unavailable'); return carryForwardCdss(patientId, record, packResult.packId, packResult.packVersion, recordProfile, { ...choices, weight: false }) }}
+            // The weight comes from the newest record of any disease, once, within its limit: one page asks for
+            // it, and no page's own record carries one (`weight: false` above).
             onCarryWeight={index === 0 && recordProfile ? record => carrySavedWeight(patientId, record, recordProfile) : undefined}
             input={{ patient, packId: packResult.packId, profile: profile!, result: packResult,
               physicianInputs: { clinicVitals, hfpefInputs, phenotypeAnswer, evidenceOverrides, afAnswers, coronaryPhaseAnswer,

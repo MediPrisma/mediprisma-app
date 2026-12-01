@@ -1,5 +1,6 @@
 "use client"
 
+import { useState } from 'react'
 import type { DecisionPointView, VisitAction } from '../../types'
 import { BookChainDone, BookDecisionControls } from './BookDecisionControls'
 import styles from './VisitBookLayout.module.css'
@@ -64,6 +65,13 @@ export function AllDecisionsView({ all, missing = [], modules = new Map(), isEng
   onOpen: (packId: string) => void
 }) {
   const open = all.items.filter((item) => item.row.current).length
+  // A row stays in the group it was first shown in: an answer can take a point out of its
+  // pack's queue (AF DP-01's diagnosis), and the decided row folds in place rather than moving.
+  const [placed, setPlaced] = useState<Readonly<Record<string, AllDecisionsSection>>>({})
+  const unplaced = all.items.filter((item) => !placed[item.key])
+  if (unplaced.length) setPlaced({ ...placed, ...Object.fromEntries(unplaced.map((item) => [item.key, item.section])) })
+  const sectionOf = (item: AllDecisionsItem) => placed[item.key] ?? item.section
+  const sections = new Map(all.items.map((item) => [item.key, sectionOf(item)]))
   const tags = (sources: readonly { packId: string; point: DecisionPointView }[]) => sources.map(({ packId, point }) => (
     <button key={packId} type="button" className={styles.allTag} onClick={() => onJump(packId, point)} data-all-jump={packId}>
       {packLabel(packId)}
@@ -97,7 +105,7 @@ export function AllDecisionsView({ all, missing = [], modules = new Map(), isEng
         ) : null}
         {open === 0 && !missing.length ? <p className={styles.allEmpty}>{isEnglish ? 'Nothing left to decide today' : '今天沒有待決定的項目'}</p> : null}
         {ALL_DECISIONS_SECTIONS.map((section) => {
-          const items = all.items.filter((item) => item.section === section)
+          const items = all.items.filter((item) => sections.get(item.key) === section)
           if (!items.length) return null
           const left = items.filter((item) => item.row.current).length
           return (

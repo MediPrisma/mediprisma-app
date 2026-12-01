@@ -43,6 +43,18 @@ jest.mock('@/features/clinical-decision-support/renderers/visit/visit-model.sour
   applyPreviousVisit: (profile: CdssPatientProfile) => profile,
 }))
 
+// 「全部」 brings in each page's saved record; what it hands the carry is what is checked here.
+const mockAutoCarry = jest.fn()
+const mockCarryForward = jest.fn((...args: unknown[]) => { void args; return 0 })
+jest.mock('@/features/clinical-decision-support/renderers/CdssStorageActions', () => ({
+  ...jest.requireActual('@/features/clinical-decision-support/renderers/CdssStorageActions'),
+  CdssAutoCarry: (props: unknown) => { mockAutoCarry(props); return null },
+}))
+jest.mock('@/features/clinical-decision-support/telemetry/cdss-carry-forward', () => ({
+  ...jest.requireActual('@/features/clinical-decision-support/telemetry/cdss-carry-forward'),
+  carryForwardCdss: (...args: unknown[]) => mockCarryForward(...args),
+}))
+
 jest.mock('@/features/clinical-decision-support/hooks/use-nhi-lipid-ai-assist.hook', () => ({
   useNhiLipidAiAssist: () => ({
     suggestions: {}, decisions: {}, isRunning: false, isDataReady: false, error: null,
@@ -200,6 +212,17 @@ describe('decision map wiring', () => {
     expect(within(list).getByText('今天沒有待決定的項目')).toBeInTheDocument()
     fireEvent.click(within(list).getByRole('button', { name: /^改 DP-14/ }))
     expect(usePhysicianDecisionsStore.getState().byPatientId[PATIENT_ID]?.['visit:af-oac-whether']).toBeUndefined()
+
+    // Each page's record is brought in, none of them with a weight of its own: the weight comes
+    // once, from the newest record of any disease, within its limit.
+    const carries = new Map(mockAutoCarry.mock.calls.map(([props]) => [(props as { input: { packId: string } }).input.packId, props as {
+      onCarryForward: (record: unknown, choices: { inputs: boolean; decisions: boolean }) => number
+      onCarryWeight?: unknown
+    }]))
+    expect([...carries.keys()]).toEqual(expect.arrayContaining(['atrial-fibrillation-cdss', 'heart-failure-cdss']))
+    expect([...carries.values()].filter((props) => props.onCarryWeight)).toHaveLength(1)
+    for (const props of carries.values()) props.onCarryForward({}, { inputs: true, decisions: true })
+    expect(mockCarryForward.mock.calls.map((call) => call[5])).toEqual([...carries.keys()].map(() => ({ inputs: true, decisions: true, weight: false })))
 
     // A source tag opens that page.
     fireEvent.click(within(list).getByRole('button', { name: /^心房顫動/ }))
