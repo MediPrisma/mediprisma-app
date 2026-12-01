@@ -4,7 +4,7 @@
  * record keeps its 「帶入 · 日期」 there too.
  */
 import { fireEvent, render, screen } from '@testing-library/react'
-import { AllDecisionsView } from '@/features/clinical-decision-support/renderers/visit/AllDecisionsView'
+import { AllDecisionsView, unclipped } from '@/features/clinical-decision-support/renderers/visit/AllDecisionsView'
 import { buildAllDecisions } from '@/features/clinical-decision-support/renderers/visit/all-decisions'
 import { CarriedAnswerContext } from '@/features/clinical-decision-support/renderers/visit/carried-answer-context'
 import { visitDecisionKey } from '@/features/clinical-decision-support/renderers/visit/visit-decisions'
@@ -41,5 +41,27 @@ describe('AllDecisionsView', () => {
       </CarriedAnswerContext.Provider>,
     )
     expect(document.querySelector('[data-carried-from="2026-11-20"]')).not.toBeNull()
+  })
+})
+
+describe('unclipped', () => {
+  const cad = point({ dp: 'DP-05', label: 'ACEI', state: 'act', source: 'cad', moduleIds: ['cad-acei'] })
+  const modules = new Map([['cad-acei', {
+    title: '有 Class 1 適應症（高血壓、CKD、心衰竭）但無 ACEI／ARB',
+    evidenceTables: [{ items: [
+      { label: { zh: '高血壓', en: 'Hypertension' }, direction: 'supports', value: '高血壓：I10' },
+      { label: { zh: '年齡 ≥65 歲', en: 'Age ≥65' }, direction: 'supports', value: '80 歲' },
+      { label: { zh: '糖尿病', en: 'Diabetes' }, direction: 'against' },
+    ] }],
+  }]])
+
+  it('reads back the whole sentence the pack clipped, from the module behind the point', () => {
+    expect(unclipped('有 Class 1 適應症（高血壓、CKD、心衰竭）但無 A…', cad, modules, false)).toBe('有 Class 1 適應症（高血壓、CKD、心衰竭）但無 ACEI／ARB')
+    expect(unclipped('高血壓 I10、年齡…', cad, modules, false)).toBe('高血壓 I10、年齡 ≥65 歲 80 歲')
+  })
+
+  it('leaves a sentence that was not clipped, or that no module starts with, as it is', () => {
+    expect(unclipped('開始 MRA？', cad, modules, false)).toBe('開始 MRA？')
+    expect(unclipped('別的句子…', cad, modules, false)).toBe('別的句子…')
   })
 })

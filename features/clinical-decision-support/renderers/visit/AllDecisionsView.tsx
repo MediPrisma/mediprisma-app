@@ -6,6 +6,35 @@ import styles from './VisitBookLayout.module.css'
 import { ALL_DECISIONS_SECTIONS, type AllDecisions, type AllDecisionsItem, type AllDecisionsLine, type AllDecisionsSection } from './all-decisions'
 import type { QueueStep } from './visit-decisions'
 
+/** What a module offers to lengthen a line the pack clipped: its title, and what the record supports. */
+export interface AllDecisionsModule {
+  title: string
+  evidenceTables?: readonly { items: readonly { label: { zh: string; en: string }; direction: string; value?: string }[] }[]
+}
+
+/**
+ * The pack clips a point's headline to 24 and its line to 40 characters, with
+ * 「…」, for the map's narrow cells. The list has room, and a clipped drug or
+ * condition cannot be decided on (#695): the sentence the pack clipped is read
+ * back whole from the module behind the point — its title, or what the record
+ * supports — only where the clipped text is its start; otherwise left as is.
+ */
+export function unclipped(text: string | undefined, point: DecisionPointView, modules: ReadonlyMap<string, AllDecisionsModule>, isEnglish: boolean): string | undefined {
+  if (!text?.endsWith('…')) return text
+  const start = text.slice(0, -1)
+  const candidates = point.moduleIds.flatMap((id) => {
+    const module = modules.get(id)
+    if (!module) return []
+    const supports = (module.evidenceTables ?? []).flatMap((table) => table.items).filter((item) => item.direction === 'supports').map((item) => {
+      const label = isEnglish ? item.label.en : item.label.zh
+      const value = item.value?.includes('：') ? item.value.slice(item.value.lastIndexOf('：') + 1).trim() : item.value
+      return value ? `${label} ${value}` : label
+    })
+    return [module.title, supports.join(isEnglish ? ', ' : '、')]
+  })
+  return candidates.find((candidate) => candidate.length > start.length && candidate.startsWith(start)) ?? text
+}
+
 function sectionTitle(section: AllDecisionsSection, isEnglish: boolean): string {
   switch (section) {
     case 'safety': return isEnglish ? 'Safety' : '安全'
@@ -19,8 +48,10 @@ function sectionTitle(section: AllDecisionsSection, isEnglish: boolean): string 
  * buttons, recorded under the page's own key, so a disease page shows the same
  * decision. A decided row folds to its line in place, with 「改」.
  */
-export function AllDecisionsView({ all, missing = [], isEnglish, packLabel, onDecide, onClear, onJump, onOpen }: {
+export function AllDecisionsView({ all, missing = [], modules = new Map(), isEnglish, packLabel, onDecide, onClear, onJump, onOpen }: {
   all: AllDecisions
+  /** The modules behind the points, by id, to read back what the pack clipped. */
+  modules?: ReadonlyMap<string, AllDecisionsModule>
   /** Pages whose map could not be built: named, so the list never reads as complete without them. */
   missing?: readonly string[]
   isEnglish: boolean
@@ -45,7 +76,7 @@ export function AllDecisionsView({ all, missing = [], isEnglish, packLabel, onDe
         {lines.map((line) => (
           <li key={line.key}>
             {tags(line.sources)}
-            <span>{line.sources[0].point.headline ?? line.sources[0].point.label}</span>
+            <span>{unclipped(line.sources[0].point.headline, line.sources[0].point, modules, isEnglish) ?? line.sources[0].point.label}</span>
           </li>
         ))}
       </ul>
@@ -78,12 +109,12 @@ export function AllDecisionsView({ all, missing = [], isEnglish, packLabel, onDe
                   <div key={item.key} className={styles.allRow} data-all-row={item.key} data-tone={current ? section : undefined}>
                     <div className={styles.allLine}>
                       {tags(item.sources)}
-                      <span className={current ? styles.allHeadline : undefined}>{point.headline ?? point.label}</span>
+                      <span className={current ? styles.allHeadline : undefined}>{unclipped(point.headline, point, modules, isEnglish) ?? point.label}</span>
                     </div>
                     {done.length ? <BookChainDone steps={done} isEnglish={isEnglish} {...(onClear ? { onClear: (step: QueueStep) => onClear(item, step) } : {})} /> : null}
                     {current ? (
                       <>
-                        {current.point.why ? <p className={styles.why}>{current.point.why}</p> : null}
+                        {current.point.why ? <p className={styles.why}>{unclipped(current.point.why, current.point, modules, isEnglish)}</p> : null}
                         <BookDecisionControls
                           point={current.point}
                           isEnglish={isEnglish}

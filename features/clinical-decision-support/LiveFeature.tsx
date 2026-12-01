@@ -773,6 +773,10 @@ export default function LiveClinicalDecisionSupportFeature({
         <AllDecisionsView
           all={allDecisions}
           missing={allBuilt.missing}
+          modules={new Map(allBuilt.results.flatMap((built) => [
+            ...built.recommendations,
+            ...(built.automatedChecks ?? []).flatMap((check) => check.recommendation ? [check.recommendation] : []),
+          ]).map((item) => [item.id, item]))}
           isEnglish={cdssLocale === 'en'}
           packLabel={(id) => guidelinePacks.find((pack) => pack.id === id)?.label[cdssLocale === 'en' ? 'en' : 'zh'] ?? id}
           onDecide={(item: AllDecisionsItem, step: QueueStep, action: VisitAction) => {
