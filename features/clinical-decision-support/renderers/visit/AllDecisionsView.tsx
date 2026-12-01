@@ -69,13 +69,15 @@ export function AllDecisionsView({ all, missing = [], modules = new Map(), isEng
       {packLabel(packId)}
     </button>
   ))
-  const folded = (lines: readonly AllDecisionsLine[], title: string, id: string) => lines.length ? (
+  // A waiting line names its own point: the pack's sentence says only what it waits for (「等 DP-07」).
+  const folded = (lines: readonly AllDecisionsLine[], title: string, id: string, named = false) => lines.length ? (
     <details className={styles.allFolded} data-all-folded={id}>
       <summary>{title} {lines.length}</summary>
       <ul>
         {lines.map((line) => (
           <li key={line.key}>
             {tags(line.sources)}
+            {named ? <b>{line.sources[0].point.label}</b> : null}
             <span>{unclipped(line.sources[0].point.headline, line.sources[0].point, modules, isEnglish) ?? line.sources[0].point.label}</span>
           </li>
         ))}
@@ -130,7 +132,7 @@ export function AllDecisionsView({ all, missing = [], modules = new Map(), isEng
             </section>
           )
         })}
-        {folded(all.waiting, isEnglish ? 'Waiting for data' : '等資料', 'waiting')}
+        {folded(all.waiting, isEnglish ? 'Waiting for data' : '等資料', 'waiting', true)}
         {folded(all.done, isEnglish ? 'Decided before' : '先前已決定', 'done')}
       </div>
     </div>
