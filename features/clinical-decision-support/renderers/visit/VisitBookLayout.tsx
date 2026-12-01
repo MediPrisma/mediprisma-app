@@ -218,7 +218,7 @@ export function bookAnchor(point: Pick<DecisionPointView, 'source' | 'dp'>): str
 
 const PLAN_ANCHOR = 'cdss-book-plan'
 
-function Mark({ mark }: { mark: BookMark }) {
+export function Mark({ mark }: { mark: BookMark }) {
   return (
     <span className={styles.markSlot} aria-hidden="true">
       {mark === 'done' ? (
@@ -233,7 +233,7 @@ function Mark({ mark }: { mark: BookMark }) {
   )
 }
 
-const MARK_WORDS: Record<BookMark, { zh: string; en: string }> = {
+export const MARK_WORDS: Record<BookMark, { zh: string; en: string }> = {
   safety: { zh: '安全', en: 'Safety' },
   act: { zh: '待決定', en: 'To decide' },
   ask: { zh: '待答', en: 'To answer' },
