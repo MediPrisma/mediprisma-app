@@ -230,7 +230,7 @@ describe('decision map wiring', () => {
     expect(screen.getByTestId('cdss-disease-switch-all')).toHaveAttribute('aria-pressed', 'false')
   })
 
-  it('changes an answer the record keeps (AF DP-01’s diagnosis) on its page, not by clearing it in 「全部」', () => {
+  it('changes an answer the record keeps (AF DP-01’s diagnosis) on its page, leaving no decision behind', () => {
     const diagnosis = { dp: 'DP-01', semanticId: 'af-diagnosis', block: 'status' as const, group: 'diagnosis', label: '診斷', state: 'confirm' as const, source: 'af', moduleIds: [],
       headline: 'AF 還是 AFL？', actions: [
         { id: 'af-dx-af', label: 'AF', decisionKind: 'reviewed' as const, physicianInput: { request: 'af-diagnosis' as const, optionId: 'af' } },
@@ -246,9 +246,10 @@ describe('decision map wiring', () => {
     const key = 'visit:af:DP-01'
     expect(usePhysicianDecisionsStore.getState().byPatientId[PATIENT_ID]?.[key]).toMatchObject({ actionId: 'af-dx-af' })
     fireEvent.click(within(screen.getByTestId('cdss-all-decisions')).getByRole('button', { name: /^改 DP-01/ }))
-    // The answer is changed in the AF page's table; the decision stands until it is.
+    // The answer is changed in the AF page's table, which keeps the answer alone: no decision
+    // is left behind to disagree with what is chosen there.
     expect(view()).toHaveAttribute('data-pack', 'atrial-fibrillation-cdss')
-    expect(usePhysicianDecisionsStore.getState().byPatientId[PATIENT_ID]?.[key]).toMatchObject({ actionId: 'af-dx-af' })
+    expect(usePhysicianDecisionsStore.getState().byPatientId[PATIENT_ID]?.[key]).toBeUndefined()
   })
 
   it('ignores the three sections a browser chose before they were removed', () => {
