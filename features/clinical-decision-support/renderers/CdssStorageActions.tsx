@@ -273,12 +273,17 @@ export function CdssAutoCarry({ inputs, onCarryForward, onCarryWeight, autoCarry
         const readOnce = async (saveId: string) => read.get(saveId) ?? read.set(saveId, await readCdssHistory(patient, saveId, request.signal, ownerUid)).get(saveId)!
         // Every page's newest record, read before any is brought in.
         const records: { packId: string; record: CdssHistoryRecord; receivedAt: string }[] = []
+        // Each page's newest record of this rules version: the list names the disease only, so a newer
+        // record of another version is read and passed over for the next.
         for (const input of current.current.inputs) {
-          const item = newestFirst.find((candidate) => candidate.packId === input.packId)
-          if (!item || wasAutoCarried(item.saveId)) continue
-          const record = await readOnce(item.saveId)
-          if (stale()) return
-          if (record.save.pack_id === input.packId && record.save.result.packVersion === input.result.packVersion) records.push({ packId: input.packId, record, receivedAt: item.receivedAt })
+          for (const item of newestFirst.filter((candidate) => candidate.packId === input.packId)) {
+            if (wasAutoCarried(item.saveId)) break
+            const record = await readOnce(item.saveId)
+            if (stale()) return
+            if (record.save.pack_id !== input.packId || record.save.result.packVersion !== input.result.packVersion) continue
+            records.push({ packId: input.packId, record, receivedAt: item.receivedAt })
+            break
+          }
         }
         // Newest first: the carry fills only what is empty.
         records.sort((a, b) => Date.parse(b.receivedAt) - Date.parse(a.receivedAt))
