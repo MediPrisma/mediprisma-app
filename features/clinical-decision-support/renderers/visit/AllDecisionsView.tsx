@@ -155,7 +155,9 @@ export function AllDecisionsView({ all, missing = [], modules = new Map(), isEng
           )
         })}
         {folded(all.waiting, isEnglish ? 'Waiting for data' : '等資料', 'waiting', true)}
-        {folded(all.done, isEnglish ? 'Decided before' : '先前已決定', 'done')}
+        {/* The pack's own `done`: what it found needs nothing today, not a decision anyone recorded —
+            today's decisions are rows above (owner 2026-12-02: 「目前不需處理」). */}
+        {folded(all.done, isEnglish ? 'No action needed now' : '目前不需處理', 'done')}
       </div>
     </div>
   )

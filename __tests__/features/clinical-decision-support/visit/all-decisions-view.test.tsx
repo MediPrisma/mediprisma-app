@@ -85,7 +85,7 @@ describe('folded lines', () => {
     const all = buildAllDecisions([{ packId: 'atrial-fibrillation', packVersion: '1', model: af }], {}, NOW)
     render(<AllDecisionsView all={all} isEnglish={false} packLabel={label} onJump={jest.fn()} onOpen={jest.fn()} />)
     const folded = document.querySelector('[data-all-folded="done"]')!
-    expect(folded.querySelector('summary')).toHaveTextContent('先前已決定 1')
+    expect(folded.querySelector('summary')).toHaveTextContent('目前不需處理 1')
     expect(folded.querySelectorAll('li')).toHaveLength(1)
     expect(folded.querySelector('li')).toHaveTextContent('已確診：篩檢收起供回顧')
   })

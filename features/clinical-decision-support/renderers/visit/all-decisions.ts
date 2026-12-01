@@ -39,7 +39,7 @@ export interface AllDecisionsItem {
   sources: readonly { packId: string; point: DecisionPointView }[]
 }
 
-/** A point folded into the 「等資料」 or 「先前已決定」 line, with each page's own copy. */
+/** A point folded into the 「等資料」 or 「目前不需處理」 line, with each page's own copy. */
 export interface AllDecisionsLine {
   key: string
   sources: readonly { packId: string; point: DecisionPointView }[]
