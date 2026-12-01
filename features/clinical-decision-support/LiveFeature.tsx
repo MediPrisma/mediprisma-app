@@ -529,11 +529,13 @@ export default function LiveClinicalDecisionSupportFeature({
   // profile, so a single disease page builds no other page's model until then.
   const [allSeen, setAllSeen] = useState(false)
   if (selectedIsAll && !allSeen) setAllSeen(true)
+  // Once wanted, kept: switching between 「全部」 and a page does not rebuild every map. With one
+  // map, its page is open and its one model is cheap, so the switch counts it from the start.
+  const allWanted = selectedIsAll || allSeen || mapPacks.length === 1
   // Each page's model, its result (for the record carried in on opening), and the pages whose
   // map could not be built, which 「全部」 names rather than reading as nothing to decide.
   const allBuilt = useMemo((): { packs: AllDecisionsPack[]; results: CdssResult[]; missing: string[] } => {
-    // With one map, its page is open and its one model is cheap: the switch counts it from the start.
-    if (!profile || !(selectedIsAll || allSeen || mapPacks.length === 1)) return { packs: [], results: [], missing: [] }
+    if (!profile || !allWanted) return { packs: [], results: [], missing: [] }
     const results = new Map<string, CdssResult | null>()
     const resultOf = (pack: ClinicalGuidelinePack): CdssResult | null => {
       if (!results.has(pack.id)) {
@@ -564,7 +566,7 @@ export default function LiveClinicalDecisionSupportFeature({
       } else built.missing.push(pack.id)
     }
     return built
-  }, [allSeen, cdssLocale, guidelinePacks, mapPacks, profile, selectedIsAll])
+  }, [allWanted, cdssLocale, guidelinePacks, mapPacks, profile])
   const allPackModels = allBuilt.packs
   const allDecisions = useMemo(() => (
     allPackModels.length ? buildAllDecisions(allPackModels, physicianDecisions, new Date()) : undefined

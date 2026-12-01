@@ -267,6 +267,16 @@ describe('decision map wiring', () => {
     expect(screen.getByTestId('cdss-disease-switch-all')).toHaveTextContent('1')
   })
 
+  it('builds each map once for 「全部」, not again on every switch between it and a page', () => {
+    render(<LiveClinicalDecisionSupportFeature />)
+    const afBuilds = () => mockBuildVisitModel.mock.calls.filter(([input]) => input.packId === 'atrial-fibrillation-cdss').length
+    const before = afBuilds()
+    expect(before).toBeGreaterThan(0)
+    fireEvent.click(screen.getByTestId('cdss-disease-switch-heart-failure-cdss'))
+    fireEvent.click(screen.getByTestId('cdss-disease-switch-all'))
+    expect(afBuilds()).toBe(before)
+  })
+
   it('ignores the three sections a browser chose before they were removed', () => {
     window.localStorage.setItem('cdss-layout-preference', JSON.stringify({ state: { layout: 'sections' }, version: 0 }))
     render(<LiveClinicalDecisionSupportFeature />)
