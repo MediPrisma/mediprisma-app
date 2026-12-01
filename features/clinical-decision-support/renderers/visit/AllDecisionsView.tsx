@@ -23,14 +23,14 @@ export function unclipped(text: string | undefined, point: DecisionPointView, mo
   if (!text?.endsWith('…')) return text
   const start = text.slice(0, -1)
   const candidates = point.moduleIds.flatMap((id) => {
-    const module = modules.get(id)
-    if (!module) return []
-    const supports = (module.evidenceTables ?? []).flatMap((table) => table.items).filter((item) => item.direction === 'supports').map((item) => {
+    const card = modules.get(id)
+    if (!card) return []
+    const supports = (card.evidenceTables ?? []).flatMap((table) => table.items).filter((item) => item.direction === 'supports').map((item) => {
       const label = isEnglish ? item.label.en : item.label.zh
       const value = item.value?.includes('：') ? item.value.slice(item.value.lastIndexOf('：') + 1).trim() : item.value
       return value ? `${label} ${value}` : label
     })
-    return [module.title, supports.join(isEnglish ? ', ' : '、')]
+    return [card.title, supports.join(isEnglish ? ', ' : '、')]
   })
   return candidates.find((candidate) => candidate.length > start.length && candidate.startsWith(start)) ?? text
 }
