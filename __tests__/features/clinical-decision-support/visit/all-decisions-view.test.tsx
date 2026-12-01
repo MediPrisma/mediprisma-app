@@ -1,0 +1,45 @@
+/**
+ * The 「全部」 list (#695): a page whose map could not be built is named and
+ * keeps the list from reading as complete; a decision carried in from a saved
+ * record keeps its 「帶入 · 日期」 there too.
+ */
+import { fireEvent, render, screen } from '@testing-library/react'
+import { AllDecisionsView } from '@/features/clinical-decision-support/renderers/visit/AllDecisionsView'
+import { buildAllDecisions } from '@/features/clinical-decision-support/renderers/visit/all-decisions'
+import { CarriedAnswerContext } from '@/features/clinical-decision-support/renderers/visit/carried-answer-context'
+import { visitDecisionKey } from '@/features/clinical-decision-support/renderers/visit/visit-decisions'
+import type { VisitDecisionModel } from '@/features/clinical-decision-support/types'
+import { action, point } from './visit-model.fixtures'
+
+const NOW = new Date()
+const mra = point({ dp: 'DP-08', label: 'MRA', state: 'act', headline: '開始 MRA？', actions: [action('start', '開始 MRA', 'prescribed', { primary: true })] })
+const hf: VisitDecisionModel = { packId: 'heart-failure', source: 'hf', stage: 'follow-up', triggers: [], headline: '', keyValues: [], asks: [], queue: ['DP-08'], points: [mra], coverage: { total: 1, included: 1 } }
+const label = (packId: string) => (packId === 'heart-failure' ? '心衰竭' : '心房顫動')
+const decided = { [visitDecisionKey(mra)]: { decision: 'prescribed' as const, reasons: [], recordedAt: NOW.toISOString(), packVersion: '1', actionId: 'start', actionLabel: '開始 MRA' } }
+
+describe('AllDecisionsView', () => {
+  it('names a page whose map could not be built instead of saying nothing is left', () => {
+    const onOpen = jest.fn()
+    const all = buildAllDecisions([{ packId: 'heart-failure', packVersion: '1', model: hf }], decided, NOW)
+    render(<AllDecisionsView all={all} missing={['atrial-fibrillation']} isEnglish={false} packLabel={label} onJump={jest.fn()} onOpen={onOpen} />)
+    expect(screen.queryByText('今天沒有待決定的項目')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: '心房顫動' }))
+    expect(onOpen).toHaveBeenCalledWith('atrial-fibrillation')
+  })
+
+  it('says nothing is left only when every page was built', () => {
+    const all = buildAllDecisions([{ packId: 'heart-failure', packVersion: '1', model: hf }], decided, NOW)
+    render(<AllDecisionsView all={all} isEnglish={false} packLabel={label} onJump={jest.fn()} onOpen={jest.fn()} />)
+    expect(screen.getByText('今天沒有待決定的項目')).toBeInTheDocument()
+  })
+
+  it('marks a decision carried in from a saved record', () => {
+    const all = buildAllDecisions([{ packId: 'heart-failure', packVersion: '1', model: hf }], decided, NOW)
+    render(
+      <CarriedAnswerContext.Provider value={(key) => (key === `decision:${visitDecisionKey(mra)}` ? '2026-11-20' : null)}>
+        <AllDecisionsView all={all} isEnglish={false} packLabel={label} onJump={jest.fn()} onOpen={jest.fn()} />
+      </CarriedAnswerContext.Provider>,
+    )
+    expect(document.querySelector('[data-carried-from="2026-11-20"]')).not.toBeNull()
+  })
+})

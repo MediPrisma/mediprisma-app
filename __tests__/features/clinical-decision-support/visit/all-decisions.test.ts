@@ -3,7 +3,7 @@
  * safety, then what to confirm, then what to decide; a question two pages
  * show once; a decided row kept in place.
  */
-import { buildAllDecisions, type AllDecisionsPack } from '@/features/clinical-decision-support/renderers/visit/all-decisions'
+import { buildAllDecisions, type AllDecisionsLine, type AllDecisionsPack } from '@/features/clinical-decision-support/renderers/visit/all-decisions'
 import { visitDecisionKey } from '@/features/clinical-decision-support/renderers/visit/visit-decisions'
 import type { PhysicianDecisionMap } from '@/features/clinical-decision-support/stores/physician-decisions.store'
 import type { DecisionPointView, VisitDecisionModel } from '@/features/clinical-decision-support/types'
@@ -94,7 +94,36 @@ describe('buildAllDecisions', () => {
 
   it('folds what waits and what was settled before into their own lines', () => {
     const all = buildAllDecisions(packs(), {}, NOW)
-    expect(all.waiting.map((line) => [line.point.dp, line.packIds])).toEqual([['DP-09', ['heart-failure']]])
-    expect(all.done.map((line) => [line.point.dp, line.packIds])).toEqual([['DP-10', ['heart-failure']]])
+    const shown = (line: AllDecisionsLine) => line.sources.map((source) => [source.packId, source.point.dp])
+    expect(all.waiting.map(shown)).toEqual([[['heart-failure', 'DP-09']]])
+    expect(all.done.map(shown)).toEqual([[['heart-failure', 'DP-10']]])
+  })
+
+  it('keeps each page’s own point on a folded line two pages share, for its tag to lead there', () => {
+    const waitHf = point({ dp: 'DP-20', label: '劑量', state: 'waiting', source: 'af', decisionId: 'af-oac-dose', headline: '等上一步' })
+    const waitAf = point({ dp: 'DP-09', label: '劑量', state: 'waiting', source: 'af', decisionId: 'af-oac-dose', headline: '等上一步' })
+    const [hf, af] = packs()
+    const all = buildAllDecisions([
+      { ...hf, model: { ...hf.model, points: [...hf.model.points.filter((item) => item.dp !== 'DP-09'), waitHf] } },
+      { ...af, model: { ...af.model, points: [...af.model.points, waitAf] } },
+    ], {}, NOW)
+    expect(all.waiting.map((line) => line.sources.map((source) => [source.packId, source.point.dp]))).toEqual([
+      [['heart-failure', 'DP-20'], ['atrial-fibrillation', 'DP-09']],
+    ])
+  })
+
+  it('keeps a row its decision took out of the queue, decided, so it can still be changed', () => {
+    // AF DP-01: the diagnosis answered, the pack no longer queues it.
+    const diagnosis = point({ dp: 'DP-01', label: '診斷', state: 'confirm', source: 'af', headline: 'AF 還是 AFL？', actions: [action('af', 'AF', 'reviewed'), action('afl', 'AFL', 'reviewed')] })
+    const before = buildAllDecisions([pack('atrial-fibrillation', 'af', ['DP-01'], [diagnosis])], {}, NOW)
+    expect(before.items.map((item) => [item.section, item.key, Boolean(item.row.current)])).toEqual([['confirm', visitDecisionKey(diagnosis), true]])
+
+    const answered = { ...diagnosis, state: 'done' as const }
+    const after = buildAllDecisions([pack('atrial-fibrillation', 'af', [], [answered])], decided(visitDecisionKey(diagnosis), 'af', 'AF'), NOW)
+    expect(after.items).toHaveLength(1)
+    expect(after.items[0].row.current).toBeUndefined()
+    expect(after.items[0].row.steps[0].decision?.record.actionLabel).toBe('AF')
+    expect(after.done).toEqual([])
+    expect(after.open).toEqual({ 'atrial-fibrillation': 0 })
   })
 })

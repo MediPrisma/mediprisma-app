@@ -19,14 +19,18 @@ function sectionTitle(section: AllDecisionsSection, isEnglish: boolean): string 
  * buttons, recorded under the page's own key, so a disease page shows the same
  * decision. A decided row folds to its line in place, with 「改」.
  */
-export function AllDecisionsView({ all, isEnglish, packLabel, onDecide, onClear, onJump }: {
+export function AllDecisionsView({ all, missing = [], isEnglish, packLabel, onDecide, onClear, onJump, onOpen }: {
   all: AllDecisions
+  /** Pages whose map could not be built: named, so the list never reads as complete without them. */
+  missing?: readonly string[]
   isEnglish: boolean
   packLabel: (packId: string) => string
   onDecide?: (item: AllDecisionsItem, step: QueueStep, action: VisitAction) => void
   onClear?: (item: AllDecisionsItem, step: QueueStep) => void
   /** Opens that disease's page at the point. */
   onJump: (packId: string, point: DecisionPointView) => void
+  /** Opens that disease's page. */
+  onOpen: (packId: string) => void
 }) {
   const open = all.items.filter((item) => item.row.current).length
   const tags = (sources: readonly { packId: string; point: DecisionPointView }[]) => sources.map(({ packId, point }) => (
@@ -40,8 +44,8 @@ export function AllDecisionsView({ all, isEnglish, packLabel, onDecide, onClear,
       <ul>
         {lines.map((line) => (
           <li key={line.key}>
-            {tags(line.packIds.map((packId) => ({ packId, point: line.point })))}
-            <span>{line.point.headline ?? line.point.label}</span>
+            {tags(line.sources)}
+            <span>{line.sources[0].point.headline ?? line.sources[0].point.label}</span>
           </li>
         ))}
       </ul>
@@ -50,7 +54,15 @@ export function AllDecisionsView({ all, isEnglish, packLabel, onDecide, onClear,
   return (
     <div className={`${styles.book} ${styles.inline}`} data-testid="cdss-all-decisions">
       <div className={styles.sheet}>
-        {open === 0 ? <p className={styles.allEmpty}>{isEnglish ? 'Nothing left to decide today' : '今天沒有待決定的項目'}</p> : null}
+        {missing.length ? (
+          <p className={styles.allMissing} data-all-missing="">
+            {isEnglish ? 'Not built: ' : '未能整理：'}
+            {missing.map((packId) => (
+              <button key={packId} type="button" className={styles.allTag} onClick={() => onOpen(packId)} data-all-open={packId}>{packLabel(packId)}</button>
+            ))}
+          </p>
+        ) : null}
+        {open === 0 && !missing.length ? <p className={styles.allEmpty}>{isEnglish ? 'Nothing left to decide today' : '今天沒有待決定的項目'}</p> : null}
         {ALL_DECISIONS_SECTIONS.map((section) => {
           const items = all.items.filter((item) => item.section === section)
           if (!items.length) return null

@@ -932,3 +932,4 @@
 .allFolded summary { cursor: pointer; min-height: 32px; display: flex; align-items: center; }
 .allFolded ul { margin: 4px 0 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 4px; }
 .allFolded li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; }
+.allMissing { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 12px 0 0; font-size: 13px; color: var(--warn-ink); }

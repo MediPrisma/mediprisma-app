@@ -85,7 +85,7 @@ import { applyPhenotypeAnswer } from './utils/apply-phenotype-answer'
 import { applyAfCalculatorResults } from './utils/af-calculators'
 import { applyHfpefReading, buildHfpefReading } from './utils/hfpef-scores'
 import type { CdssLocale, CdssResult, ClinicalGuidelinePack } from './types'
-import { CdssStorageActions } from './renderers/CdssStorageActions'
+import { CdssAutoCarry, CdssStorageActions } from './renderers/CdssStorageActions'
 import { carryableAnswers, carryForwardCdss, carrySavedWeight } from './telemetry/cdss-carry-forward'
 import { carriedFrom, staleCarriedKeys, useCarriedAnswers, useCarriedAnswersStore } from './stores/carried-answers.store'
 import { CarriedAnswerContext, type CarriedLookup } from './renderers/visit/carried-answer-context'
@@ -529,8 +529,10 @@ export default function LiveClinicalDecisionSupportFeature({
   // disease page builds no other page's model until then.
   const [allSeen, setAllSeen] = useState(false)
   if (selectedIsAll && !allSeen) setAllSeen(true)
-  const allPackModels = useMemo((): AllDecisionsPack[] => {
-    if (!profile || !(selectedIsAll || allSeen)) return []
+  // Each page's model, its result (for the record carried in on opening), and the pages whose
+  // map could not be built, which 「全部」 names rather than reading as nothing to decide.
+  const allBuilt = useMemo((): { packs: AllDecisionsPack[]; results: CdssResult[]; missing: string[] } => {
+    if (!profile || !(selectedIsAll || allSeen)) return { packs: [], results: [], missing: [] }
     const results = new Map<string, CdssResult | null>()
     const resultOf = (pack: ClinicalGuidelinePack): CdssResult | null => {
       if (!results.has(pack.id)) {
@@ -542,18 +544,27 @@ export default function LiveClinicalDecisionSupportFeature({
       }
       return results.get(pack.id) ?? null
     }
-    return mapPacks.flatMap((pack): AllDecisionsPack[] => {
+    const built = { packs: [] as AllDecisionsPack[], results: [] as CdssResult[], missing: [] as string[] }
+    for (const pack of mapPacks) {
       const result = resultOf(pack)
-      if (!result) return []
+      if (!result) {
+        built.missing.push(pack.id)
+        continue
+      }
       const companions = Object.fromEntries((visitMapOf(pack.id)?.companions ?? []).flatMap((id) => {
         const companion = guidelinePacks.find((candidate) => candidate.id === id)
         const companionResult = companion ? resultOf(companion) : null
         return companionResult ? [[id, companionResult] as const] : []
       }))
       const model = buildVisitModel({ packId: pack.id, result, profile, companions, locale: cdssLocale })
-      return model ? [{ packId: pack.id, packVersion: result.packVersion, model }] : []
-    })
+      if (model) {
+        built.packs.push({ packId: pack.id, packVersion: result.packVersion, model })
+        built.results.push(result)
+      } else built.missing.push(pack.id)
+    }
+    return built
   }, [allSeen, cdssLocale, guidelinePacks, mapPacks, profile, selectedIsAll])
+  const allPackModels = allBuilt.packs
   const allDecisions = useMemo(() => (
     allPackModels.length ? buildAllDecisions(allPackModels, physicianDecisions, new Date()) : undefined
     // A new local day re-reads which decisions are today's.
@@ -746,8 +757,22 @@ export default function LiveClinicalDecisionSupportFeature({
           <DiseaseSwitcher locale={cdssLocale} packs={guidelinePacks} applicablePackIds={applicablePackIds} selectedPackId={switcherSelected} onSelect={selectPack} all={allSwitch} />
           <HospitalMedicationReview evidence={recordProfile?.hospitalMedicationEvidence} locale={cdssLocale} />
         </header>
+        {/* Each page's newest saved record is brought in here as its own page would (#695). */}
+        {allBuilt.results.map((packResult, index) => (
+          <CdssAutoCarry key={`${patientId}:${packResult.packId}`} english={cdssLocale === 'en'}
+            autoCarryReady={Boolean(recordProfile) && answersHydrated && carriedHydrated}
+            onCarryForward={(record, choices) => { if (!recordProfile) throw new Error('cdss_carry_forward_unavailable'); return carryForwardCdss(patientId, record, packResult.packId, packResult.packVersion, recordProfile, choices) }}
+            // The weight comes from the newest record of any disease, once: one page asks for it.
+            onCarryWeight={index === 0 && recordProfile ? record => carrySavedWeight(patientId, record, recordProfile) : undefined}
+            input={{ patient, packId: packResult.packId, profile: profile!, result: packResult,
+              physicianInputs: { clinicVitals, hfpefInputs, phenotypeAnswer, evidenceOverrides, afAnswers, coronaryPhaseAnswer,
+                nhiLipidReview, nhiLipidReviewProvenance, preventInputs, visitAnswers },
+              physicianDecisions: { ...physicianDecisions } }} />
+        ))}
+        <CarriedAnswerContext.Provider value={carriedLookup}>
         <AllDecisionsView
           all={allDecisions}
+          missing={allBuilt.missing}
           isEnglish={cdssLocale === 'en'}
           packLabel={(id) => guidelinePacks.find((pack) => pack.id === id)?.label[cdssLocale === 'en' ? 'en' : 'zh'] ?? id}
           onDecide={(item: AllDecisionsItem, step: QueueStep, action: VisitAction) => {
@@ -770,7 +795,9 @@ export default function LiveClinicalDecisionSupportFeature({
             selectPack(packId)
             setJumpTo(bookAnchor(point))
           }}
+          onOpen={selectPack}
         />
+        </CarriedAnswerContext.Provider>
       </div>
     )
   }

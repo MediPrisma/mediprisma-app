@@ -39,11 +39,10 @@ export interface AllDecisionsItem {
   sources: readonly { packId: string; point: DecisionPointView }[]
 }
 
-/** A point folded into the 「等資料」 or 「先前已決定」 line. */
+/** A point folded into the 「等資料」 or 「先前已決定」 line, with each page's own copy. */
 export interface AllDecisionsLine {
   key: string
-  point: DecisionPointView
-  packIds: readonly string[]
+  sources: readonly { packId: string; point: DecisionPointView }[]
 }
 
 export interface AllDecisions {
@@ -56,13 +55,16 @@ export interface AllDecisions {
 
 /**
  * A page's rows: its queue, then any safety point the queue left out — a
- * safety item is never held back by the queue's limit.
+ * safety item is never held back by the queue's limit — and any point decided
+ * today that its decision took out of the queue (AF DP-01 once the diagnosis
+ * is answered), so the row keeps its decision and its 「改」.
  */
 function rowsOf(model: VisitDecisionModel, decisions: PhysicianDecisionMap | undefined, now: Date): QueueRow[] {
   const rows = buildQueueRows(model, decisions, now)
   const queued = queuedPointDps(rows)
   for (const point of model.points) {
-    if (point.state !== 'safety' || point.actions.length === 0 || queued.has(point.dp)) continue
+    if (point.actions.length === 0 || queued.has(point.dp)) continue
+    if (point.state !== 'safety' && !pointSteps(point, decisions, now).some((step) => step.decision)) continue
     const steps = pointSteps(point, decisions, now)
     const current = steps.find((step) => !step.decision)
     rows.push({ key: visitDecisionKey(point), steps, ...(current ? { current } : {}), safety: true })
@@ -105,9 +107,10 @@ export function buildAllDecisions(
         const key = visitDecisionKey(point)
         if (point.state !== state || covered.has(`${pack.packId}|${point.dp}`) || items.has(key)) continue
         const seen = found.get(key)
+        const source = { packId: pack.packId, point }
         found.set(key, seen
-          ? { ...seen, packIds: seen.packIds.includes(pack.packId) ? seen.packIds : [...seen.packIds, pack.packId] }
-          : { key, point, packIds: [pack.packId] })
+          ? { ...seen, sources: seen.sources.some((item) => item.packId === pack.packId) ? seen.sources : [...seen.sources, source] }
+          : { key, sources: [source] })
       }
     }
     return [...found.values()]
