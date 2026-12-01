@@ -252,6 +252,21 @@ describe('decision map wiring', () => {
     expect(usePhysicianDecisionsStore.getState().byPatientId[PATIENT_ID]?.[key]).toBeUndefined()
   })
 
+  it('counts the one map page’s open decisions on the switch from the start, as 「全部」 does', () => {
+    const { visitMapOf } = jest.requireActual<typeof import('@/features/clinical-decision-support/renderers/visit/visit-model.source')>('@/features/clinical-decision-support/renderers/visit/visit-model.source')
+    mockVisitMapOf.mockImplementation((packId) => (packId === 'heart-failure-cdss' ? { ...visitMapOf(packId)!, companions: [] } : undefined))
+    const mra = { dp: 'DP-08', semanticId: 'mra', block: 'treatment' as const, group: 'fmt', label: 'MRA', state: 'act' as const, source: 'hf', moduleIds: [],
+      headline: '開始 MRA？', actions: [{ id: 'start', label: '開始 MRA', decisionKind: 'prescribed' as const, primary: true }] }
+    mockBuildVisitModel.mockImplementation((input) => ({ ...model(input.packId), queue: ['DP-08'], points: [mra] }))
+    render(<LiveClinicalDecisionSupportFeature />)
+    expect(view()).toHaveAttribute('data-pack', 'heart-failure-cdss')
+    expect(screen.getByTestId('cdss-disease-switch-heart-failure-cdss')).toHaveTextContent('1')
+    expect(screen.getByTestId('cdss-disease-switch-all')).toHaveTextContent('1')
+    fireEvent.click(screen.getByTestId('cdss-disease-switch-all'))
+    expect(screen.getByTestId('cdss-disease-switch-heart-failure-cdss')).toHaveTextContent('1')
+    expect(screen.getByTestId('cdss-disease-switch-all')).toHaveTextContent('1')
+  })
+
   it('ignores the three sections a browser chose before they were removed', () => {
     window.localStorage.setItem('cdss-layout-preference', JSON.stringify({ state: { layout: 'sections' }, version: 0 }))
     render(<LiveClinicalDecisionSupportFeature />)

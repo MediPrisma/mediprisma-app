@@ -525,14 +525,15 @@ export default function LiveClinicalDecisionSupportFeature({
   )), [applicablePackIds, guidelinePacks])
   const allOffered = mapPacks.length > 0 && !urlBookMode
   const selectedIsAll = allOffered && (requestedPackId === ALL_PACKS_ID || (requestedPackId === null && mapPacks.length > 1))
-  // Built only once 「全部」 is opened, then kept with the profile, so a single
-  // disease page builds no other page's model until then.
+  // Built only once 「全部」 is opened (or when one page has a map), then kept with the
+  // profile, so a single disease page builds no other page's model until then.
   const [allSeen, setAllSeen] = useState(false)
   if (selectedIsAll && !allSeen) setAllSeen(true)
   // Each page's model, its result (for the record carried in on opening), and the pages whose
   // map could not be built, which 「全部」 names rather than reading as nothing to decide.
   const allBuilt = useMemo((): { packs: AllDecisionsPack[]; results: CdssResult[]; missing: string[] } => {
-    if (!profile || !(selectedIsAll || allSeen)) return { packs: [], results: [], missing: [] }
+    // With one map, its page is open and its one model is cheap: the switch counts it from the start.
+    if (!profile || !(selectedIsAll || allSeen || mapPacks.length === 1)) return { packs: [], results: [], missing: [] }
     const results = new Map<string, CdssResult | null>()
     const resultOf = (pack: ClinicalGuidelinePack): CdssResult | null => {
       if (!results.has(pack.id)) {
