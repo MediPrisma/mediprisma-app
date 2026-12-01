@@ -238,20 +238,79 @@ function useAutoCarry({ active, ownerUid, input, context, onCarryForward, onCarr
 }
 
 /**
- * Only the automatic carry of one disease's newest record, with no buttons: 「全部」 shows every
- * decision-map page at once, so each page's record is brought in as its own page would (#695).
+ * The automatic carry for 「全部」 (#695), which shows every decision-map page at once: each page's
+ * newest record of this rules version, read first and then brought in newest first. The carry
+ * only fills what is empty, so the newest record's answers win the fields the pages share (the
+ * NYHA grade, the visit answers), whichever record arrives first (#696 review). The weight comes
+ * from the newest record of any disease, once, as on a page. No buttons.
  */
-export function CdssAutoCarry(props: Pick<StorageProps, 'input' | 'onCarryForward' | 'onCarryWeight' | 'autoCarryReady' | 'english'>) {
+export function CdssAutoCarry({ inputs, onCarryForward, onCarryWeight, autoCarryReady = false, english = false }: {
+  /** One per page, as its page would save it. */
+  inputs: readonly StorageProps['input'][]
+  onCarryForward: (packId: string, record: CdssHistoryRecord, choices: CarryForwardChoices) => number
+  onCarryWeight?: StorageProps['onCarryWeight']
+  autoCarryReady?: boolean
+  english?: boolean
+}) {
   const { user } = useAuth()
   const ownerUid = user?.uid
   const enabled = useSyncExternalStore(subscribeSite, () => cdssGatewayStatus().enabled, () => false)
   const authorized = useSyncExternalStore(subscribeFhirAuth, () => fhirAuthStatus(ownerUid), () => false)
-  const { input } = props
-  const context = JSON.stringify([input.patient.name, input.patient.birthDate, input.patient.identifier, input.packId, input.result.packVersion, ownerUid])
-  useAutoCarry({
-    active: Boolean(enabled && props.autoCarryReady && ownerUid && props.onCarryForward && (!fhirOAuthEnabled() || authorized)),
-    ownerUid, input, context, onCarryForward: props.onCarryForward, onCarryWeight: props.onCarryWeight, english: props.english ?? false,
-  })
+  const active = Boolean(enabled && autoCarryReady && ownerUid && inputs.length && (!fhirOAuthEnabled() || authorized))
+  const current = useRef({ inputs, onCarryForward, onCarryWeight })
+  useEffect(() => { current.current = { inputs, onCarryForward, onCarryWeight } })
+  const patient = inputs[0]?.patient
+  const context = JSON.stringify([patient?.name, patient?.birthDate, patient?.identifier, inputs.map((input) => [input.packId, input.result.packVersion]), ownerUid])
+  useEffect(() => {
+    if (!active || !ownerUid || !patient) return
+    const request = new AbortController()
+    const stale = () => request.signal.aborted || !cdssGatewayStatus().enabled
+    void (async () => {
+      try {
+        const listed = await listCdssHistory(patient, request.signal, ownerUid)
+        const newestFirst = [...listed.records].sort((a, b) => Date.parse(b.receivedAt) - Date.parse(a.receivedAt))
+        const read = new Map<string, CdssHistoryRecord>()
+        const readOnce = async (saveId: string) => read.get(saveId) ?? read.set(saveId, await readCdssHistory(patient, saveId, request.signal, ownerUid)).get(saveId)!
+        // Every page's newest record, read before any is brought in.
+        const records: { packId: string; record: CdssHistoryRecord; receivedAt: string }[] = []
+        for (const input of current.current.inputs) {
+          const item = newestFirst.find((candidate) => candidate.packId === input.packId)
+          if (!item || wasAutoCarried(item.saveId)) continue
+          const record = await readOnce(item.saveId)
+          if (stale()) return
+          if (record.save.pack_id === input.packId && record.save.result.packVersion === input.result.packVersion) records.push({ packId: input.packId, record, receivedAt: item.receivedAt })
+        }
+        // Newest first: the carry fills only what is empty.
+        records.sort((a, b) => Date.parse(b.receivedAt) - Date.parse(a.receivedAt))
+        let count = 0
+        let latestDay: string | undefined
+        for (const { packId, record } of records) {
+          const latest = current.current.inputs.find((input) => input.packId === packId)
+          if (stale() || !latest || latest.result.packVersion !== record.save.result.packVersion) continue
+          const applied = current.current.onCarryForward(packId, record, { inputs: true, decisions: true, weight: false })
+          rememberAutoCarried(record.saveId)
+          if (applied) {
+            count += applied
+            latestDay ??= dayOf(storedTimestampForDisplay(record.savedAt), english)
+          }
+        }
+        if (count) toast.info(english ? `Brought in ${count} answer(s) from your ${latestDay} record automatically.` : `已自動帶入您 ${latestDay} 儲存的紀錄，共 ${count} 項。`,
+          { description: english ? 'Each is marked "Carried · date". Please check them; change any that no longer applies.' : '帶入的答案都標示「帶入 · 日期」，請核對；不適用的可直接改答。', duration: 12000 })
+        const newest = newestFirst[0]
+        if (!newest || stale() || !current.current.onCarryWeight || wasAutoCarried(`weight:${newest.saveId}`)) return
+        const holder = await readOnce(newest.saveId)
+        if (stale()) return
+        const weight = current.current.onCarryWeight?.(holder)
+        rememberAutoCarried(`weight:${newest.saveId}`)
+        if (weight) toast.info(english
+          ? `Brought in the saved weight: ${weight.value} kg, measured ${weight.measuredOn}.`
+          : `已帶入上次儲存的體重 ${weight.value} kg（${weight.measuredOn} 量測）。`)
+      } catch { /* Nothing was brought in and nothing is shown; each page's records button still opens them by hand. */ }
+    })()
+    return () => request.abort()
+    // The patient, pages and rules versions are the context; the rest is read when the records arrive.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [active, context, ownerUid])
   return null
 }
 
