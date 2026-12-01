@@ -50,6 +50,7 @@ export function BookDecisionControls({
   onDecide,
   onClear,
   safety,
+  plainPrimary = false,
 }: {
   point: DecisionPointView
   decision?: PointDecision
@@ -62,6 +63,12 @@ export function BookDecisionControls({
    * own state is safety. Without a row, the point's own state decides.
    */
   safety?: boolean
+  /**
+   * The first action is filled only where the pack marks it `primary` (or a
+   * safety row): the 「全部」 list, where a question to confirm is not one
+   * with an obvious answer (#695).
+   */
+  plainPrimary?: boolean
 }) {
   const otherId = useId()
   const [otherOpen, setOtherOpen] = useState(false)
@@ -149,7 +156,7 @@ export function BookDecisionControls({
       <div className={styles.controls}>
         <button
           type="button"
-          className={(safety ?? point.state === 'safety') ? styles.priSafety : styles.pri}
+          className={(safety ?? point.state === 'safety') ? styles.priSafety : plainPrimary && !primary.primary ? styles.btn : styles.pri}
           disabled={readOnly}
           onClick={() => decide(primary)}
           data-visit-primary={point.dp}

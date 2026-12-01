@@ -68,7 +68,12 @@ import {
   visitAnswersOf,
 } from './stores/visit-answers.store'
 import { applyFmtIntolerance, applyHtnDiagnosis, applyPreviousVisit, applyVisitAnswers, buildVisitModel, hasVisitMap, visitMapOf } from './renderers/visit/visit-model.source'
-import { htnDiagnosisConfirmed, intolerantPillars } from './renderers/visit/visit-decisions'
+import { decisionInputFor, dependentDecisionKeys, htnDiagnosisConfirmed, intolerantPillars, type QueueStep } from './renderers/visit/visit-decisions'
+import { buildAllDecisions, type AllDecisionsItem, type AllDecisionsPack } from './renderers/visit/all-decisions'
+import { AllDecisionsView } from './renderers/visit/AllDecisionsView'
+import { bookAnchor } from './renderers/visit/VisitBookLayout'
+import { routePhysicianInput } from './renderers/visit/physician-input'
+import type { DecisionPointView, VisitAction } from './types'
 import type { VisitAnswerProvenance } from './renderers/visit/VisitAsks'
 import { useAfAnswers, useAfAnswersHydrated, useAfAnswersStore } from './stores/af-answers.store'
 import { useCoronaryPhaseAnswer, useCoronaryPhaseHydrated, useCoronaryPhaseStore } from './stores/coronary-phase.store'
@@ -89,6 +94,8 @@ import { useCdssGateway } from './telemetry/use-cdss-gateway'
 import { recordCdssEvent } from './telemetry/cdss-gateway'
 
 const LIPID_PACK_ID = 'hyperlipidemia-cdss'
+/** The switcher's 「全部」: every decision-map page's decisions for today (#695). */
+const ALL_PACKS_ID = 'all'
 
 function LoadingState({ locale }: { locale: CdssLocale }) {
   return (
@@ -142,14 +149,18 @@ function DiseaseSwitcher({
   applicablePackIds,
   selectedPackId,
   onSelect,
+  all,
 }: {
   locale: CdssLocale
   packs: readonly ClinicalGuidelinePack[]
   applicablePackIds: ReadonlySet<string>
   selectedPackId: string
   onSelect: (packId: string) => void
+  /** 「全部」 first, and each page's undecided count, once the pages' lists are built. */
+  all?: { open: Readonly<Record<string, number>>; total: number }
 }) {
   const isEnglish = locale === 'en'
+  const count = (n: number | undefined) => n ? <span className="tabular-nums text-[0.9em] text-amber-700 dark:text-amber-400">{n}</span> : null
   return (
     <div
       className="flex flex-wrap items-center gap-2"
@@ -167,6 +178,21 @@ function DiseaseSwitcher({
         role="group"
         aria-label={isEnglish ? 'Select disease guidance' : '選擇疾病指引'}
       >
+        {all ? (
+          <button
+            type="button"
+            className={[
+              'inline-flex items-center gap-1 rounded px-2.5 py-1 text-xs font-medium transition-colors',
+              selectedPackId === ALL_PACKS_ID ? 'bg-background text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground',
+            ].join(' ')}
+            aria-pressed={selectedPackId === ALL_PACKS_ID}
+            data-testid="cdss-disease-switch-all"
+            onClick={() => onSelect(ALL_PACKS_ID)}
+          >
+            {isEnglish ? 'All' : '全部'}
+            {count(all.total)}
+          </button>
+        ) : null}
         {packs.map((pack) => {
           const selected = pack.id === selectedPackId
           // Non-applicable pathways stay reachable but are dimmed, so the
@@ -201,6 +227,7 @@ function DiseaseSwitcher({
               onClick={() => onSelect(pack.id)}
             >
               {pack.label[isEnglish ? 'en' : 'zh']}
+              {count(all?.open[pack.id])}
               {pilot && (
                 <span
                   className="rounded-sm bg-amber-500/15 px-1 py-px text-[0.9em] font-normal text-amber-700 dark:text-amber-400"
@@ -491,6 +518,65 @@ export default function LiveClinicalDecisionSupportFeature({
     [applicablePacks],
   )
 
+  // 「全部」 gathers every decision-map page this record activates (#695). It
+  // opens first where two or more do; with one, that page is the list.
+  const mapPacks = useMemo(() => guidelinePacks.filter((pack) => (
+    applicablePackIds.has(pack.id) && layoutFor(pack.id) === 'map' && hasVisitMap(pack.id)
+  )), [applicablePackIds, guidelinePacks])
+  const allOffered = mapPacks.length > 0 && !urlBookMode
+  const selectedIsAll = allOffered && (requestedPackId === ALL_PACKS_ID || (requestedPackId === null && mapPacks.length > 1))
+  // Built only once 「全部」 is opened, then kept with the profile, so a single
+  // disease page builds no other page's model until then.
+  const [allSeen, setAllSeen] = useState(false)
+  if (selectedIsAll && !allSeen) setAllSeen(true)
+  const allPackModels = useMemo((): AllDecisionsPack[] => {
+    if (!profile || !(selectedIsAll || allSeen)) return []
+    const results = new Map<string, CdssResult | null>()
+    const resultOf = (pack: ClinicalGuidelinePack): CdssResult | null => {
+      if (!results.has(pack.id)) {
+        try {
+          results.set(pack.id, pack.applies(profile) ? buildHospitalAwareCdssResult(pack, profile, cdssLocale) : null)
+        } catch {
+          results.set(pack.id, null)
+        }
+      }
+      return results.get(pack.id) ?? null
+    }
+    return mapPacks.flatMap((pack): AllDecisionsPack[] => {
+      const result = resultOf(pack)
+      if (!result) return []
+      const companions = Object.fromEntries((visitMapOf(pack.id)?.companions ?? []).flatMap((id) => {
+        const companion = guidelinePacks.find((candidate) => candidate.id === id)
+        const companionResult = companion ? resultOf(companion) : null
+        return companionResult ? [[id, companionResult] as const] : []
+      }))
+      const model = buildVisitModel({ packId: pack.id, result, profile, companions, locale: cdssLocale })
+      return model ? [{ packId: pack.id, packVersion: result.packVersion, model }] : []
+    })
+  }, [allSeen, cdssLocale, guidelinePacks, mapPacks, profile, selectedIsAll])
+  const allDecisions = useMemo(() => (
+    allPackModels.length ? buildAllDecisions(allPackModels, physicianDecisions, new Date()) : undefined
+    // A new local day re-reads which decisions are today's.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  ), [allPackModels, physicianDecisions, today])
+  const showAll = selectedIsAll && Boolean(allDecisions)
+  const allSwitch = allOffered ? {
+    open: allDecisions?.open ?? {},
+    total: allDecisions ? allDecisions.items.filter((item) => item.row.current).length : 0,
+  } : undefined
+  // A source tag on 「全部」 opens that page at the point.
+  const [jumpTo, setJumpTo] = useState<string | null>(null)
+  useEffect(() => {
+    if (!jumpTo || showAll) return
+    const frame = requestAnimationFrame(() => {
+      const target = document.getElementById(jumpTo)
+      if (!target) return
+      target.scrollIntoView?.({ block: 'start' })
+      setJumpTo(null)
+    })
+    return () => cancelAnimationFrame(frame)
+  })
+
   // Opening on a pathway this record cannot activate made the clinician click
   // through every disease to find the ones that apply, so the first applicable
   // pack wins until a disease is chosen explicitly.
@@ -500,20 +586,20 @@ export default function LiveClinicalDecisionSupportFeature({
     ?? applicablePacks[0]
     ?? getDefaultClinicalGuidelinePack()
 
-  useCdssGateway({ patientId, packId: selectedPack?.id ?? 'unknown', ready: answersHydrated })
+  useCdssGateway({ patientId, packId: showAll ? ALL_PACKS_ID : selectedPack?.id ?? 'unknown', ready: answersHydrated })
 
   const result = useMemo(() => {
-    if (!profile) return null
+    if (!profile || showAll) return null
     return selectedPack.applies(profile)
       ? buildHospitalAwareCdssResult(selectedPack, profile, cdssLocale)
       : null
-  }, [cdssLocale, profile, selectedPack])
+  }, [cdssLocale, profile, selectedPack, showAll])
 
   const englishResult = useMemo(() => {
     if (cdssLocale === 'en') return result
-    return profile && selectedPack.applies(profile)
+    return profile && !showAll && selectedPack.applies(profile)
       ? buildHospitalAwareCdssResult(selectedPack, profile, 'en') : null
-  }, [cdssLocale, profile, result, selectedPack])
+  }, [cdssLocale, profile, result, selectedPack, showAll])
 
   // Each pack has one face, with no switch: Table 1 for dyslipidemia, the
   // decision map for every pack that declares one.
@@ -643,6 +729,52 @@ export default function LiveClinicalDecisionSupportFeature({
     )
   }
 
+  const selectPack = (id: string) => {
+    if (patientId) recordCdssEvent(patientId, id, { kind: 'interaction', action: 'disease_selected' })
+    setJumpTo(null)
+    setRequestedPackId(id)
+  }
+  const switcherSelected = showAll ? ALL_PACKS_ID : selectedPack.id
+
+  if (showAll && allDecisions && patientId) {
+    const clearFollowing = (item: AllDecisionsItem, key: string) => {
+      for (const dependent of dependentDecisionKeys(key, item.rows, physicianDecisions)) clearPhysicianDecision(patientId, dependent)
+    }
+    return (
+      <div className="@container mx-auto w-full max-w-[84rem] space-y-3 py-1" data-testid="live-clinical-decision-support">
+        <header className="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-border pb-2">
+          <DiseaseSwitcher locale={cdssLocale} packs={guidelinePacks} applicablePackIds={applicablePackIds} selectedPackId={switcherSelected} onSelect={selectPack} all={allSwitch} />
+          <HospitalMedicationReview evidence={recordProfile?.hospitalMedicationEvidence} locale={cdssLocale} />
+        </header>
+        <AllDecisionsView
+          all={allDecisions}
+          isEnglish={cdssLocale === 'en'}
+          packLabel={(id) => guidelinePacks.find((pack) => pack.id === id)?.label[cdssLocale === 'en' ? 'en' : 'zh'] ?? id}
+          onDecide={(item: AllDecisionsItem, step: QueueStep, action: VisitAction) => {
+            clearFollowing(item, step.key)
+            recordPhysicianDecision(patientId, step.key, decisionInputFor(step.point, action, item.pack.packVersion))
+            if (action.physicianInput) {
+              routePhysicianInput(action.physicianInput, {
+                phenotypeAnswer,
+                onCoronaryPhase: (answer) => useCoronaryPhaseStore.getState().setAnswer(patientId, answer),
+                onAfAnswer: (id, value) => useAfAnswersStore.getState().answer(patientId, id, value),
+                onAnswerPhenotype: (answer) => setPhenotypeAnswer(patientId, answer),
+              })
+            }
+          }}
+          onClear={(item: AllDecisionsItem, step: QueueStep) => {
+            clearFollowing(item, step.key)
+            clearPhysicianDecision(patientId, step.key)
+          }}
+          onJump={(packId: string, point: DecisionPointView) => {
+            selectPack(packId)
+            setJumpTo(bookAnchor(point))
+          }}
+        />
+      </div>
+    )
+  }
+
   if (!profile || !result) {
     // Why a pathway did not activate is governed clinical language, so the pack
     // that owns the eligibility rule owns the wording too.
@@ -657,8 +789,9 @@ export default function LiveClinicalDecisionSupportFeature({
           locale={cdssLocale}
           packs={guidelinePacks}
           applicablePackIds={applicablePackIds}
-          selectedPackId={selectedPack.id}
-          onSelect={setRequestedPackId}
+          selectedPackId={switcherSelected}
+          onSelect={selectPack}
+          all={allSwitch}
         />
         <StateMessage
           locale={cdssLocale}
@@ -727,8 +860,9 @@ export default function LiveClinicalDecisionSupportFeature({
             locale={cdssLocale}
             packs={guidelinePacks}
             applicablePackIds={applicablePackIds}
-            selectedPackId={selectedPack.id}
-            onSelect={id => { if (patientId) recordCdssEvent(patientId, id, { kind: 'interaction', action: 'disease_selected' }); setRequestedPackId(id) }}
+            selectedPackId={switcherSelected}
+            onSelect={selectPack}
+            all={allSwitch}
           />
           {/* Beside the diseases (owner request 2026-10-07). */}
           <CdssStorageActions key={patientId} english={cdssLocale === 'en'} saveTarget={bookSaveTarget}

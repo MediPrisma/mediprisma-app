@@ -25,6 +25,12 @@ async function openBook(page: Page, { scenario, locale, width, where }: { scenar
     await page.goto(`/dev/cdss-scenarios/view?w=${width}&visit=book`)
   } else {
     await page.goto(`/dev/cdss-scenarios/view?w=${width}`)
+    // Where two decision-map pages apply the panel opens on 「全部」 (#695); these cases read a disease page.
+    await expect(page.getByTestId('cdss-disease-switch')).toBeVisible({ timeout: 90_000 })
+    const all = page.getByTestId('cdss-disease-switch-all')
+    if (await all.count() && await all.getAttribute('aria-pressed') === 'true') {
+      await page.getByTestId('cdss-disease-switch-heart-failure-cdss').click()
+    }
   }
   await expect(page.getByTestId('cdss-visit-book')).toBeVisible({ timeout: 90_000 })
 }
