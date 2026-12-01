@@ -76,3 +76,17 @@ describe('unclipped', () => {
     expect(unclipped('別的句子…', cad, modules, false)).toBe('別的句子…')
   })
 })
+
+describe('folded lines', () => {
+  it('shows a sentence two points share once, with every page’s tag, and leaves out a point with nothing to say', () => {
+    const settled = (dp: string, headline: string) => point({ dp, label: '', state: 'done', source: 'af', headline })
+    const af: VisitDecisionModel = { packId: 'atrial-fibrillation', source: 'af', stage: 'follow-up', triggers: [], headline: '', keyValues: [], asks: [], queue: [],
+      points: [settled('DP-02', '已確診：篩檢收起供回顧'), settled('DP-03', '已確診：篩檢收起供回顧'), settled('DP-04', '  ')], coverage: { total: 3, included: 3 } }
+    const all = buildAllDecisions([{ packId: 'atrial-fibrillation', packVersion: '1', model: af }], {}, NOW)
+    render(<AllDecisionsView all={all} isEnglish={false} packLabel={label} onJump={jest.fn()} onOpen={jest.fn()} />)
+    const folded = document.querySelector('[data-all-folded="done"]')!
+    expect(folded.querySelector('summary')).toHaveTextContent('先前已決定 1')
+    expect(folded.querySelectorAll('li')).toHaveLength(1)
+    expect(folded.querySelector('li')).toHaveTextContent('已確診：篩檢收起供回顧')
+  })
+})

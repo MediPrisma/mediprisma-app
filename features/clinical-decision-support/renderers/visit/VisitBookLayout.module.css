@@ -923,6 +923,7 @@
 .allRow[data-tone='safety'] { background: var(--row-safety); }
 .allRow[data-tone='act'] { background: var(--row-act); }
 .allLine { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; font-size: 14px; }
+.allLine > .allText { flex: 1 1 12rem; }
 .allHeadline { font-weight: 700; }
 .allTag { min-height: 28px; padding: 0 6px; border: 1px solid var(--line); border-radius: 4px; background: var(--sheet); color: var(--blue-ink); font: inherit; font-size: 12px; font-weight: 700; cursor: pointer; }
 .allTag:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
@@ -931,5 +932,7 @@
 .allFolded { margin-top: 12px; font-size: 13px; color: var(--ink-3); }
 .allFolded summary { cursor: pointer; min-height: 32px; display: flex; align-items: center; }
 .allFolded ul { margin: 4px 0 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 4px; }
-.allFolded li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; }
+.allFolded li { display: flex; align-items: baseline; gap: 6px; }
+/* The sentence wraps beside its tags rather than dropping under them and leaving the tags on a line alone. */
+.allText { flex: 1 1 0; min-width: 0; }
 .allMissing { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 12px 0 0; font-size: 13px; color: var(--warn-ink); }

@@ -78,20 +78,34 @@ export function AllDecisionsView({ all, missing = [], modules = new Map(), isEng
     </button>
   ))
   // A waiting line names its own point: the pack's sentence says only what it waits for (「等 DP-07」).
-  const folded = (lines: readonly AllDecisionsLine[], title: string, id: string, named = false) => lines.length ? (
-    <details className={styles.allFolded} data-all-folded={id}>
-      <summary>{title} {lines.length}</summary>
-      <ul>
-        {lines.map((line) => (
-          <li key={line.key}>
-            {tags(line.sources)}
-            {named ? <b>{line.sources[0].point.label}</b> : null}
-            <span>{unclipped(line.sources[0].point.headline, line.sources[0].point, modules, isEnglish) ?? line.sources[0].point.label}</span>
-          </li>
-        ))}
-      </ul>
-    </details>
-  ) : null
+  // One line per sentence: two points that read the same (AF's 「已確診：篩檢收起供回顧」 on two
+  // points) are one line with their pages' tags, and a point with nothing to say is left out.
+  const folded = (lines: readonly AllDecisionsLine[], title: string, id: string, named = false) => {
+    const said = new Map<string, { key: string; label?: string; text: string; sources: { packId: string; point: DecisionPointView }[] }>()
+    for (const line of lines) {
+      const point = line.sources[0].point
+      const text = (unclipped(point.headline, point, modules, isEnglish) ?? point.label ?? '').trim()
+      if (!text) continue
+      const label = named ? point.label : undefined
+      const seen = said.get(`${label ?? ''}|${text}`)
+      if (seen) {
+        for (const source of line.sources) if (!seen.sources.some((item) => item.packId === source.packId)) seen.sources.push(source)
+      } else said.set(`${label ?? ''}|${text}`, { key: line.key, ...(label ? { label } : {}), text, sources: [...line.sources] })
+    }
+    return said.size ? (
+      <details className={styles.allFolded} data-all-folded={id}>
+        <summary>{title} {said.size}</summary>
+        <ul>
+          {[...said.values()].map((line) => (
+            <li key={line.key}>
+              {tags(line.sources)}
+              <span className={styles.allText}>{line.label ? <b>{line.label} </b> : null}{line.text}</span>
+            </li>
+          ))}
+        </ul>
+      </details>
+    ) : null
+  }
   return (
     <div className={`${styles.book} ${styles.inline}`} data-testid="cdss-all-decisions">
       <div className={styles.sheet}>
@@ -119,7 +133,7 @@ export function AllDecisionsView({ all, missing = [], modules = new Map(), isEng
                   <div key={item.key} className={styles.allRow} data-all-row={item.key} data-tone={current ? section : undefined}>
                     <div className={styles.allLine}>
                       {tags(item.sources)}
-                      <span className={current ? styles.allHeadline : undefined}>{unclipped(point.headline, point, modules, isEnglish) ?? point.label}</span>
+                      <span className={current ? `${styles.allText} ${styles.allHeadline}` : styles.allText}>{unclipped(point.headline, point, modules, isEnglish) ?? point.label}</span>
                     </div>
                     {done.length ? <BookChainDone steps={done} isEnglish={isEnglish} {...(onClear ? { onClear: (step: QueueStep) => onClear(item, step) } : {})} /> : null}
                     {current ? (
