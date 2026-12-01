@@ -230,6 +230,27 @@ describe('decision map wiring', () => {
     expect(screen.getByTestId('cdss-disease-switch-all')).toHaveAttribute('aria-pressed', 'false')
   })
 
+  it('changes an answer the record keeps (AF DP-01’s diagnosis) on its page, not by clearing it in 「全部」', () => {
+    const diagnosis = { dp: 'DP-01', semanticId: 'af-diagnosis', block: 'status' as const, group: 'diagnosis', label: '診斷', state: 'confirm' as const, source: 'af', moduleIds: [],
+      headline: 'AF 還是 AFL？', actions: [
+        { id: 'af-dx-af', label: 'AF', decisionKind: 'reviewed' as const, physicianInput: { request: 'af-diagnosis' as const, optionId: 'af' } },
+        { id: 'af-dx-afl', label: 'AFL', decisionKind: 'reviewed' as const, physicianInput: { request: 'af-diagnosis' as const, optionId: 'flutter' } },
+      ] }
+    mockBuildVisitModel.mockImplementation((input) => ({
+      ...model(input.packId),
+      ...(input.packId === 'atrial-fibrillation-cdss' ? { queue: ['DP-01'], points: [diagnosis] } : {}),
+    }))
+    render(<LiveClinicalDecisionSupportFeature />)
+    const list = screen.getByTestId('cdss-all-decisions')
+    fireEvent.click(within(list).getByRole('button', { name: 'AF' }))
+    const key = 'visit:af:DP-01'
+    expect(usePhysicianDecisionsStore.getState().byPatientId[PATIENT_ID]?.[key]).toMatchObject({ actionId: 'af-dx-af' })
+    fireEvent.click(within(screen.getByTestId('cdss-all-decisions')).getByRole('button', { name: /^改 DP-01/ }))
+    // The answer is changed in the AF page's table; the decision stands until it is.
+    expect(view()).toHaveAttribute('data-pack', 'atrial-fibrillation-cdss')
+    expect(usePhysicianDecisionsStore.getState().byPatientId[PATIENT_ID]?.[key]).toMatchObject({ actionId: 'af-dx-af' })
+  })
+
   it('ignores the three sections a browser chose before they were removed', () => {
     window.localStorage.setItem('cdss-layout-preference', JSON.stringify({ state: { layout: 'sections' }, version: 0 }))
     render(<LiveClinicalDecisionSupportFeature />)

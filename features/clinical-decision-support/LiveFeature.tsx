@@ -793,6 +793,14 @@ export default function LiveClinicalDecisionSupportFeature({
             }
           }}
           onClear={(item: AllDecisionsItem, step: QueueStep) => {
+            // A decision that also answered the record's question (AF DP-01's diagnosis, CAD DP-01's
+            // phase, HF's phenotype) is changed where that answer is kept, the page's own table:
+            // clearing the record here would leave the answer standing and the row gone.
+            if (step.decision?.action.physicianInput) {
+              selectPack(item.pack.packId)
+              setJumpTo(bookAnchor(step.point))
+              return
+            }
             clearFollowing(item, step.key)
             clearPhysicianDecision(patientId, step.key)
           }}
