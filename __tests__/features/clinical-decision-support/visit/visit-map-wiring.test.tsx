@@ -219,14 +219,16 @@ describe('decision map wiring', () => {
 
     // Each page's record is brought in, none of them with a weight of its own: the weight comes
     // once, from the newest record of any disease, within its limit.
-    const carries = new Map(mockAutoCarry.mock.calls.map(([props]) => [(props as { input: { packId: string } }).input.packId, props as {
-      onCarryForward: (record: unknown, choices: { inputs: boolean; decisions: boolean }) => number
+    const carry = mockAutoCarry.mock.calls.at(-1)![0] as {
+      inputs: { packId: string }[]
+      onCarryForward: (packId: string, record: unknown, choices: { inputs: boolean; decisions: boolean; weight?: boolean }) => number
       onCarryWeight?: unknown
-    }]))
-    expect([...carries.keys()]).toEqual(expect.arrayContaining(['atrial-fibrillation-cdss', 'heart-failure-cdss']))
-    expect([...carries.values()].filter((props) => props.onCarryWeight)).toHaveLength(1)
-    for (const props of carries.values()) props.onCarryForward({}, { inputs: true, decisions: true })
-    expect(mockCarryForward.mock.calls.map((call) => call[5])).toEqual([...carries.keys()].map(() => ({ inputs: true, decisions: true, weight: false })))
+    }
+    const packIds = carry.inputs.map((item) => item.packId)
+    expect(packIds).toEqual(expect.arrayContaining(['atrial-fibrillation-cdss', 'heart-failure-cdss']))
+    expect(carry.onCarryWeight).toBeDefined()
+    for (const packId of packIds) carry.onCarryForward(packId, {}, { inputs: true, decisions: true })
+    expect(mockCarryForward.mock.calls.map((call) => [call[2], call[5]])).toEqual(packIds.map((packId) => [packId, { inputs: true, decisions: true, weight: false }]))
 
     // A source tag opens that page.
     fireEvent.click(within(list).getByRole('button', { name: /^心房顫動/ }))

@@ -760,19 +760,20 @@ export default function LiveClinicalDecisionSupportFeature({
           <DiseaseSwitcher locale={cdssLocale} packs={guidelinePacks} applicablePackIds={applicablePackIds} selectedPackId={switcherSelected} onSelect={selectPack} all={allSwitch} />
           <HospitalMedicationReview evidence={recordProfile?.hospitalMedicationEvidence} locale={cdssLocale} />
         </header>
-        {/* Each page's newest saved record is brought in here as its own page would (#695). */}
-        {allBuilt.results.map((packResult, index) => (
-          <CdssAutoCarry key={`${patientId}:${packResult.packId}`} english={cdssLocale === 'en'}
-            autoCarryReady={Boolean(recordProfile) && answersHydrated && carriedHydrated}
-            onCarryForward={(record, choices) => { if (!recordProfile) throw new Error('cdss_carry_forward_unavailable'); return carryForwardCdss(patientId, record, packResult.packId, packResult.packVersion, recordProfile, { ...choices, weight: false }) }}
-            // The weight comes from the newest record of any disease, once, within its limit: one page asks for
-            // it, and no page's own record carries one (`weight: false` above).
-            onCarryWeight={index === 0 && recordProfile ? record => carrySavedWeight(patientId, record, recordProfile) : undefined}
-            input={{ patient, packId: packResult.packId, profile: profile!, result: packResult,
-              physicianInputs: { clinicVitals, hfpefInputs, phenotypeAnswer, evidenceOverrides, afAnswers, coronaryPhaseAnswer,
-                nhiLipidReview, nhiLipidReviewProvenance, preventInputs, visitAnswers },
-              physicianDecisions: { ...physicianDecisions } }} />
-        ))}
+        {/* Each page's newest saved record is brought in here, newest first, as its own page would (#695). */}
+        <CdssAutoCarry key={patientId} english={cdssLocale === 'en'}
+          autoCarryReady={Boolean(recordProfile) && answersHydrated && carriedHydrated}
+          onCarryForward={(packId, record, choices) => {
+            const packResult = allBuilt.results.find((built) => built.packId === packId)
+            if (!recordProfile || !packResult) throw new Error('cdss_carry_forward_unavailable')
+            return carryForwardCdss(patientId, record, packId, packResult.packVersion, recordProfile, { ...choices, weight: false })
+          }}
+          // The weight comes from the newest record of any disease, once, within its limit; no page's own record carries one.
+          onCarryWeight={recordProfile ? record => carrySavedWeight(patientId, record, recordProfile) : undefined}
+          inputs={allBuilt.results.map((packResult) => ({ patient, packId: packResult.packId, profile: profile!, result: packResult,
+            physicianInputs: { clinicVitals, hfpefInputs, phenotypeAnswer, evidenceOverrides, afAnswers, coronaryPhaseAnswer,
+              nhiLipidReview, nhiLipidReviewProvenance, preventInputs, visitAnswers },
+            physicianDecisions: { ...physicianDecisions } }))} />
         <CarriedAnswerContext.Provider value={carriedLookup}>
         <AllDecisionsView
           all={allDecisions}
