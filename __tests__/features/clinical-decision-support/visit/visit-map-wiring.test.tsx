@@ -207,9 +207,13 @@ describe('decision map wiring', () => {
 
     fireEvent.click(within(list).getByRole('button', { name: '開始抗凝' }))
     expect(usePhysicianDecisionsStore.getState().byPatientId[PATIENT_ID]?.['visit:af-oac-whether']).toMatchObject({ actionId: 'start', dp: 'DP-14' })
-    // Folded in place, with 改 to take it back.
+    // Folded in place to its one line, saying what was chosen; opened, 改 takes it back.
     expect(within(list).queryByRole('button', { name: '開始抗凝' })).toBeNull()
     expect(within(list).getByText('今天沒有待決定的項目')).toBeInTheDocument()
+    const line = within(list).getByRole('button', { name: /^DP-14/ })
+    expect(line).toHaveAttribute('aria-expanded', 'false')
+    expect(line).toHaveTextContent('開始抗凝')
+    fireEvent.click(line)
     fireEvent.click(within(list).getByRole('button', { name: /^改 DP-14/ }))
     expect(usePhysicianDecisionsStore.getState().byPatientId[PATIENT_ID]?.['visit:af-oac-whether']).toBeUndefined()
 
@@ -245,6 +249,7 @@ describe('decision map wiring', () => {
     fireEvent.click(within(list).getByRole('button', { name: 'AF' }))
     const key = 'visit:af:DP-01'
     expect(usePhysicianDecisionsStore.getState().byPatientId[PATIENT_ID]?.[key]).toMatchObject({ actionId: 'af-dx-af' })
+    fireEvent.click(within(screen.getByTestId('cdss-all-decisions')).getByRole('button', { name: /^DP-01/ }))
     fireEvent.click(within(screen.getByTestId('cdss-all-decisions')).getByRole('button', { name: /^改 DP-01/ }))
     // The answer is changed in the AF page's table, which keeps the answer alone: no decision
     // is left behind to disagree with what is chosen there.

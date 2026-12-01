@@ -84,6 +84,14 @@ export function AllDecisionsView({ all, missing = [], modules = new Map(), isEng
   const [openKey, setOpenKey] = useState<string | null | undefined>(undefined)
   const shownKey = openKey === undefined ? all.items.find((item) => item.row.current)?.key ?? null : openKey
   const [whyOpen, setWhyOpen] = useState<string | null>(null)
+  // A decision just taken: its row folds to its one line once nothing is left on it, and stays
+  // open on the next step where the chain goes on (AF 開始抗凝 → which DOAC).
+  const [justDecided, setJustDecided] = useState<string | null>(null)
+  if (justDecided) {
+    const decided = all.items.find((item) => item.key === justDecided)
+    setJustDecided(null)
+    if (decided && !decided.row.current) setOpenKey(null)
+  }
   const pages = (sources: readonly { packId: string }[]) => sources.map(({ packId }) => packLabel(packId)).join('・')
   // One line per sentence: two points that read the same (AF's 「已確診：篩檢收起供回顧」 on two
   // points) are one line with their pages, and a point with nothing to say is left out.
@@ -107,12 +115,17 @@ export function AllDecisionsView({ all, missing = [], modules = new Map(), isEng
         <ul className={styles.mapLines}>
           {[...said.values()].map((line) => (
             <li key={line.key}>
-              <button type="button" className={`${styles.mapLine} ${styles.allWrap}`} data-book-mark={mark} onClick={() => onJump(line.sources[0].packId, line.sources[0].point)}>
+              <div className={`${styles.mapLine} ${styles.allWrap}`} data-book-mark={mark}>
                 <Mark mark={mark} />
                 <span className={styles.mapDp}>{line.dp}</span>
                 <span className={styles.allText}>{line.label ? <b>{line.label} </b> : null}{line.text}</span>
-                <span className={styles.allSrc}>{pages(line.sources)}</span>
-              </button>
+                {/* Each page's name leads to its own copy of the point. */}
+                <span className={styles.allSrc}>
+                  {line.sources.map(({ packId, point }) => (
+                    <button key={packId} type="button" className={styles.allSrcLink} onClick={() => onJump(packId, point)} data-all-jump={packId}>{packLabel(packId)}</button>
+                  ))}
+                </span>
+              </div>
             </li>
           ))}
         </ul>
@@ -174,7 +187,11 @@ export function AllDecisionsView({ all, missing = [], modules = new Map(), isEng
                         <span className={styles.mapDp}>{point.dp}</span>
                         <span className={styles.mapLabel}>{point.label}</span>
                         <span className={styles.allSrc}>{pages(item.sources)}</span>
-                        <span className={styles.mapNote}>{isEnglish ? MARK_WORDS[mark].en : MARK_WORDS[mark].zh}</span>
+                        <span className={styles.mapNote}>{
+                          // A decided row says what was chosen.
+                          !current && done.length ? done[done.length - 1].decision?.record.actionLabel ?? (isEnglish ? MARK_WORDS.done.en : MARK_WORDS.done.zh)
+                            : isEnglish ? MARK_WORDS[mark].en : MARK_WORDS[mark].zh
+                        }</span>
                       </button>
                       {expanded ? (
                         <div className={styles.allDetail}>
@@ -191,7 +208,7 @@ export function AllDecisionsView({ all, missing = [], modules = new Map(), isEng
                               isEnglish={isEnglish}
                               safety={item.row.safety}
                               plainPrimary
-                              {...(onDecide ? { onDecide: (action: VisitAction) => { setOpenKey(item.key); onDecide(item, current, action) } } : {})}
+                              {...(onDecide ? { onDecide: (action: VisitAction) => { setOpenKey(item.key); setJustDecided(item.key); onDecide(item, current, action) } } : {})}
                             />
                           ) : null}
                           <p className={styles.allPages}>

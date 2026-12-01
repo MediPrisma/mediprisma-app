@@ -922,6 +922,10 @@
 summary.allHead { cursor: pointer; list-style: none; }
 .allSrc { margin-left: auto; font-size: 11px; font-weight: 400; color: var(--ink-4); white-space: nowrap; flex-shrink: 0; }
 .allSrc + .mapNote { margin-left: 8px; }
+div.mapLine { cursor: default; }
+div.mapLine:hover { background: transparent; }
+.allSrcLink { padding: 0 2px; border: 0; background: transparent; font: inherit; color: var(--blue-ink); text-decoration: underline; cursor: pointer; min-height: 24px; }
+.allSrcLink + .allSrcLink::before { content: '・'; color: var(--ink-4); text-decoration: none; display: inline-block; }
 .allWrap { align-items: baseline; padding-top: 4px; padding-bottom: 4px; }
 .allText { flex: 1 1 0; min-width: 0; }
 .allDetail { display: flex; flex-direction: column; gap: 6px; padding: 6px 8px 10px 32px; font-size: 14px; }

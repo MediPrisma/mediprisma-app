@@ -106,3 +106,19 @@ describe('rows', () => {
     expect(screen.queryByRole('button', { name: '開始 MRA' })).toBeNull()
   })
 })
+
+describe('folded line sources', () => {
+  it('leads each page’s name on a shared line to that page’s own point', () => {
+    const waitHf = point({ dp: 'DP-20', label: '劑量', state: 'waiting', source: 'af', decisionId: 'af-oac-dose', headline: '等上一步' })
+    const waitAf = point({ dp: 'DP-09', label: '劑量', state: 'waiting', source: 'af', decisionId: 'af-oac-dose', headline: '等上一步' })
+    const model = (packId: string, points: VisitDecisionModel['points']): VisitDecisionModel => ({ ...hf, packId, queue: [], points })
+    const all = buildAllDecisions([
+      { packId: 'heart-failure', packVersion: '1', model: model('heart-failure', [waitHf]) },
+      { packId: 'atrial-fibrillation', packVersion: '1', model: model('atrial-fibrillation', [waitAf]) },
+    ], {}, NOW)
+    const onJump = jest.fn()
+    render(<AllDecisionsView all={all} isEnglish={false} packLabel={label} onJump={onJump} onOpen={jest.fn()} />)
+    fireEvent.click(screen.getByRole('button', { name: '心房顫動' }))
+    expect(onJump).toHaveBeenCalledWith('atrial-fibrillation', waitAf)
+  })
+})
