@@ -216,6 +216,9 @@ export function bookAnchor(point: Pick<DecisionPointView, 'source' | 'dp'>): str
   return `cdss-book-${point.source}-${point.dp}`
 }
 
+/** How many of a point's record clues (`evidenceRows`) are listed; the rest are counted. */
+const EVIDENCE_SHOWN = 5
+
 const PLAN_ANCHOR = 'cdss-book-plan'
 
 function Mark({ mark }: { mark: BookMark }) {
@@ -1274,6 +1277,7 @@ export function VisitBookLayout({
     const table = drawn.table ? undefined : optionTableOf(shown) ?? optionTableOf(head.next) ?? optionTableOf(head)
     const startDoses = startDosesOf(shown) ?? startDosesOf(head)
     const checklist = shown.checklist ?? head.checklist ?? []
+    const evidence = shown.evidenceRows ?? head.evidenceRows ?? []
     // What the record lacks, where no checklist line already says it.
     const missing = (shown.needsData ?? []).filter((need) => !checklist.some((item) => !item.present && item.label === need))
     return (
@@ -1308,6 +1312,23 @@ export function VisitBookLayout({
                 </li>
               ))}
             </ul>
+          </div>
+        ) : null}
+        {evidence.length ? (
+          // Why the point asks (cdss#165): the record's sentences, newest first, the first few and how many in all.
+          <div data-testid="cdss-book-evidence-rows">
+            <span className={styles.panelLabel}>{isEnglish ? `In the record (${evidence.length})` : `紀錄中的線索（共 ${evidence.length} 筆）`}</span>
+            <ul className={styles.panelPlain}>
+              {evidence.slice(0, EVIDENCE_SHOWN).map((row) => (
+                <li key={`${row.source.resourceType}/${row.source.resourceId}|${row.text}`}>
+                  <b>{row.label}</b>
+                  {row.date ? <> <span className={styles.date}>{row.date}</span></> : null}
+                  {isEnglish ? ': ' : '：'}{row.text}
+                  {row.certainty === 'suspected' ? (isEnglish ? ' (suspected)' : '（疑似）') : null}
+                </li>
+              ))}
+            </ul>
+            {evidence.length > EVIDENCE_SHOWN ? <p className={styles.date}>{isEnglish ? `${evidence.length - EVIDENCE_SHOWN} more` : `另 ${evidence.length - EVIDENCE_SHOWN} 筆`}</p> : null}
           </div>
         ) : null}
         {missing.length ? (
