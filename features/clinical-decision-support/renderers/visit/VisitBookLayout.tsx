@@ -1650,6 +1650,8 @@ export function VisitBookLayout({
       data-book-dp={point.dp}
       data-book-mark={marks.get(point)}
     >
+      {/* The point this table stands for too (HF DP-34 in DP-01's) keeps an anchor, so a link to it lands here. */}
+      {merged ? <span id={bookAnchor(merged)} aria-hidden="true" /> : null}
       {/* A point answered in its table has no heading of its own, as the
           Artifact prototype: the table's tag names it (「DP-01 · DP-34」) and
           the chapter's heading says where it stands. */}
