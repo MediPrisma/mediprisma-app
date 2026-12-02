@@ -3,7 +3,8 @@
 import { useState } from 'react'
 import type { DecisionPointView, VisitAction } from '../../types'
 import { BookChainDone, BookDecisionControls } from './BookDecisionControls'
-import { MARK_WORDS, Mark, type BookMark } from './VisitBookLayout'
+import type { ResourceNavTarget } from '@/src/application/stores/resource-navigation.store'
+import { EvidenceRows, MARK_WORDS, Mark, type BookMark } from './VisitBookLayout'
 import styles from './VisitBookLayout.module.css'
 import { ALL_DECISIONS_SECTIONS, type AllDecisions, type AllDecisionsItem, type AllDecisionsLine, type AllDecisionsSection } from './all-decisions'
 import type { QueueStep } from './visit-decisions'
@@ -58,7 +59,7 @@ function markOf(item: AllDecisionsItem, section: AllDecisionsSection): BookMark 
  * opened in place to the page's own controls, recorded under the page's own
  * key. A decided row stays where it is, marked 已定, with 「改」 inside.
  */
-export function AllDecisionsView({ all, missing = [], modules = new Map(), isEnglish, packLabel, onDecide, onClear, onJump, onOpen }: {
+export function AllDecisionsView({ all, missing = [], modules = new Map(), isEnglish, packLabel, onDecide, onClear, onJump, onOpen, onNavigate, now = new Date() }: {
   all: AllDecisions
   /** The modules behind the points, by id, to read back what the pack clipped. */
   modules?: ReadonlyMap<string, AllDecisionsModule>
@@ -72,6 +73,9 @@ export function AllDecisionsView({ all, missing = [], modules = new Map(), isEng
   onJump: (packId: string, point: DecisionPointView) => void
   /** Opens that disease's page. */
   onOpen: (packId: string) => void
+  /** Opens a clue's record in the left panel. */
+  onNavigate?: (target: ResourceNavTarget) => void
+  now?: Date
 }) {
   const open = all.items.filter((item) => item.row.current).length
   // A row stays in the group it was first shown in: an answer can take a point out of its
@@ -80,21 +84,11 @@ export function AllDecisionsView({ all, missing = [], modules = new Map(), isEng
   const unplaced = all.items.filter((item) => !placed[item.key])
   if (unplaced.length) setPlaced({ ...placed, ...Object.fromEntries(unplaced.map((item) => [item.key, item.section])) })
   const sectionOf = (item: AllDecisionsItem) => placed[item.key] ?? item.section
-  // One row open at a time, the first undecided to begin with; a decision leaves it open on its 已定 line.
-  const [openKey, setOpenKey] = useState<string | null | undefined>(undefined)
-  const shownKey = openKey === undefined ? all.items.find((item) => item.row.current)?.key ?? null : openKey
+  // Every row still to decide is open, as the clinic assistant lists them (owner 2026-12-02, #706: 「都展開不要自己一個
+  // 一個點」); a decided row folds to its one line, which says what was chosen. A click on a line opens or folds it.
+  const [toggled, setToggled] = useState<Readonly<Record<string, boolean>>>({})
+  const isOpen = (item: AllDecisionsItem) => toggled[item.key] ?? Boolean(item.row.current)
   const [whyOpen, setWhyOpen] = useState<string | null>(null)
-  // A decision just taken: its row folds to its one line once nothing is left on it, and stays
-  // open on the next step where the chain goes on (AF 開始抗凝 → which DOAC).
-  // Kept until the decision reaches the list: the step it answered is then no longer the row's current one.
-  const [justDecided, setJustDecided] = useState<{ key: string; step: string } | null>(null)
-  if (justDecided) {
-    const decided = all.items.find((item) => item.key === justDecided.key)
-    if (!decided || decided.row.current?.key !== justDecided.step) {
-      setJustDecided(null)
-      if (decided && !decided.row.current) setOpenKey(null)
-    }
-  }
   const pages = (sources: readonly { packId: string }[]) => sources.map(({ packId }) => packLabel(packId)).join('・')
   // One line per sentence: two points that read the same (AF's 「已確診：篩檢收起供回顧」 on two
   // points) are one line with their pages, and a point with nothing to say is left out.
@@ -174,7 +168,7 @@ export function AllDecisionsView({ all, missing = [], modules = new Map(), isEng
                   const done = item.row.steps.filter((step) => step.decision)
                   const point = (current ?? item.row.steps[0]).point
                   const mark = markOf(item, section)
-                  const expanded = shownKey === item.key
+                  const expanded = isOpen(item)
                   const headline = unclipped(point.headline, point, modules, isEnglish)
                   const why = current?.point.why ? unclipped(current.point.why, current.point, modules, isEnglish) : undefined
                   return (
@@ -184,7 +178,7 @@ export function AllDecisionsView({ all, missing = [], modules = new Map(), isEng
                         className={styles.mapLine}
                         data-book-mark={mark}
                         aria-expanded={expanded}
-                        onClick={() => setOpenKey(expanded ? null : item.key)}
+                        onClick={() => setToggled({ ...toggled, [item.key]: !expanded })}
                       >
                         <Mark mark={mark} />
                         <span className={styles.mapDp}>{point.dp}</span>
@@ -204,6 +198,7 @@ export function AllDecisionsView({ all, missing = [], modules = new Map(), isEng
                               {why}
                             </button>
                           ) : null}
+                          {current?.point.evidenceRows?.length ? <EvidenceRows rows={current.point.evidenceRows} isEnglish={isEnglish} now={now} onNavigate={onNavigate} /> : null}
                           {done.length ? <BookChainDone steps={done} isEnglish={isEnglish} {...(onClear ? { onClear: (step: QueueStep) => onClear(item, step) } : {})} /> : null}
                           {current ? (
                             <BookDecisionControls
@@ -212,8 +207,8 @@ export function AllDecisionsView({ all, missing = [], modules = new Map(), isEng
                               safety={item.row.safety}
                               plainPrimary
                               {...(onDecide ? { onDecide: (action: VisitAction) => {
-                                setOpenKey(item.key)
-                                setJustDecided({ key: item.key, step: current.key })
+                                // The row follows its decision: open on the next step, folded once nothing is left.
+                                setToggled(Object.fromEntries(Object.entries(toggled).filter(([key]) => key !== item.key)))
                                 onDecide(item, current, action)
                                 // A row folded by its last decision takes the button that had focus with it:
                                 // focus goes to the row's line, which now says what was chosen.

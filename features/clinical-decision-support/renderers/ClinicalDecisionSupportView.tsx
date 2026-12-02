@@ -1,6 +1,6 @@
 "use client"
 
-import { type ReactNode, useCallback, useMemo, useRef, useState } from 'react'
+import { type ReactNode, useMemo, useRef, useState } from 'react'
 import {
   ArrowRight,
   BookOpenCheck,
@@ -24,10 +24,9 @@ import { cn } from '@/src/shared/utils/cn.utils'
 import { GROUP_TONES } from '@/src/shared/constants/group-tones'
 import {
   leftTabForResourceType,
-  NAV_CLAIM_TIMEOUT_MS,
   type ResourceNavTarget,
-  useResourceNavigationStore,
 } from '@/src/application/stores/resource-navigation.store'
+import { useCdssResourceNavigation } from './use-cdss-resource-navigation'
 import type {
   CdssFactSource,
   CdssAutomatedCheck,
@@ -2276,22 +2275,7 @@ export function ClinicalDecisionSupportView({
     startY: number
     dragged: boolean
   } | null>(null)
-  const navigateToResource = useCallback((target: ResourceNavTarget) => {
-    const store = useResourceNavigationStore.getState()
-    store.navigate(target)
-    const requestSequence = useResourceNavigationStore.getState().seq
-    window.setTimeout(() => {
-      const latest = useResourceNavigationStore.getState()
-      if (!latest.pending || latest.seq !== requestSequence) return
-      latest.consume()
-      toast.warning(
-        isEnglish
-          ? 'The data section opened, but the exact record could not be located.'
-          : '已切換至左側資料，但目前無法定位到確切紀錄。',
-        { duration: 5000 },
-      )
-    }, NAV_CLAIM_TIMEOUT_MS)
-  }, [isEnglish])
+  const navigateToResource = useCdssResourceNavigation(isEnglish)
   const restoredModules = restoreCompletedModules(result)
   const displayRecommendations = [...restoredModules.recommendations].sort((a, b) => (
     (a.moduleOrder ?? Number.MAX_SAFE_INTEGER)
