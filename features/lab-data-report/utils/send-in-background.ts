@@ -108,9 +108,13 @@ export function sendLabDataReportInBackground(
       return result?.ok ? [receipt(destination, result.reportId)] : []
     })
     const failed = destinations.filter((destination) => outcome[destination]?.ok === false)
-    if (failed.length === 0) {
+    // The institution holding the report is what the clinic needs: a team
+    // miss alongside it is a note on the success, not an error to retry.
+    const teamMissed = outcome.institution?.ok === true && failed.length === 1 && failed[0] === 'team'
+    if (failed.length === 0 || teamMissed) {
       const copyable = outcome.team?.ok ? outcome.team.reportId : outcome.institution?.ok ? outcome.institution.reportId : undefined
       const notes = report.institutionSkipped && strings.institutionSkipped ? [strings.institutionSkipped] : []
+      if (teamMissed) notes.push(named('team', strings.failure(outcome.team as Exclude<LabDataReportSubmitResult, { ok: true }>)))
       toast.success(strings.successTitle, {
         id,
         description: [...receipts, ...notes].join('\n'),

@@ -105,6 +105,8 @@ describe('sendLabDataReportInBackground', () => {
       const [message, options] = (toast.error as jest.Mock).mock.calls[0]
       expect(message).toBe('institution: failed')
       expect(options.description).toBe('id LDR-1')
+      expect(options.duration).toBe(Number.POSITIVE_INFINITY)
+      expect(toast.success).not.toHaveBeenCalled()
 
       answer({ institution: { ok: true, reportId: 'GW-8' } })
       await options.action.onClick({ preventDefault: jest.fn() })
@@ -115,10 +117,43 @@ describe('sendLabDataReportInBackground', () => {
       expect(toast.success).toHaveBeenCalledWith('done', expect.objectContaining({ description: 'id LDR-1\nhospital GW-8' }))
     })
 
+    it('counts the institution receipt as sent when only the team missed it', async () => {
+      answer({ team: { ok: false, status: 'network' }, institution: { ok: true, reportId: 'GW-5' } })
+      const writeText = jest.fn(() => Promise.resolve())
+      Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true })
+      try {
+        const result = await sendLabDataReportInBackground({ base, destinations: ['team', 'institution'] }, both)
+        expect(result).toEqual({ team: { ok: false, status: 'network' }, institution: { ok: true, reportId: 'GW-5' } })
+        expect(toast.error).not.toHaveBeenCalled()
+        const [title, options] = (toast.success as jest.Mock).mock.calls[0]
+        expect(title).toBe('done')
+        expect(options.description).toBe('hospital GW-5\nteam: failed')
+        expect(options.duration).toBe(12_000)
+        expect(options.action.label).toBe('copy')
+        options.action.onClick({ preventDefault: jest.fn() })
+        expect(writeText).toHaveBeenCalledWith('GW-5')
+        expect(submitLabDataReport).toHaveBeenCalledTimes(2)
+      } finally {
+        delete (navigator as { clipboard?: unknown }).clipboard
+      }
+    })
+
+    it('still asks for a retry when the team alone was asked and failed', async () => {
+      answer({ team: { ok: false, status: 'network' } })
+      await sendLabDataReportInBackground({ base, destinations: ['team'] }, both)
+      expect(toast.success).not.toHaveBeenCalled()
+      const [message, options] = (toast.error as jest.Mock).mock.calls[0]
+      expect(message).toBe('failed')
+      expect(options.action.label).toBe('retry')
+    })
+
     it('names both destinations when both fail', async () => {
       answer({ team: { ok: false, status: 500 }, institution: { ok: false, status: 'timeout' } })
       await sendLabDataReportInBackground({ base, destinations: ['team', 'institution'] }, both)
-      expect((toast.error as jest.Mock).mock.calls[0][0]).toBe('team: failed\ninstitution: failed')
+      const [message, options] = (toast.error as jest.Mock).mock.calls[0]
+      expect(message).toBe('team: failed\ninstitution: failed')
+      expect(options.action.label).toBe('retry')
+      expect(toast.success).not.toHaveBeenCalled()
     })
 
     it('says the institution was left out when it has no Gateway', async () => {
