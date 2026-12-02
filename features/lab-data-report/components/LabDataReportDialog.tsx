@@ -88,6 +88,8 @@ export interface LabDataReportDialogProps {
   panels: readonly LabDataReportPanel[]
   observations: readonly any[]
   nameMode: AnalyteNameMode
+  /** From the header's 回報 panel only. */
+  screenshot?: LabDataReportPayload['screenshot']
 }
 
 type Strings = Record<string, any>
@@ -154,6 +156,7 @@ export function useLabDataReportDraft({
   panels,
   observations,
   nameMode,
+  screenshot,
 }: LabDataReportDialogProps) {
   const { t, locale } = useLanguage()
   const strings = ((t as any).labDataReport ?? {}) as Strings
@@ -325,7 +328,8 @@ export function useLabDataReportDraft({
     description: description.trim(),
     ...(rawSource && { rawSource }),
     ...(wantsRaw && raw.status === 'failed' && { rawSourceError: raw.code }),
-  }), [built.payload, description, problemType, raw, rawSource, wantsRaw])
+    ...(screenshot && { screenshot }),
+  }), [built.payload, description, problemType, raw, rawSource, screenshot, wantsRaw])
 
   const rowCount = payload.rows.length
   const descriptionIssues = useMemo(() => findDescriptionIdentifiers(description), [description])

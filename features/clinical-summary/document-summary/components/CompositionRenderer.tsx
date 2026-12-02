@@ -215,7 +215,7 @@ export function CompositionRenderer({
                 <div
                   data-composition-narrative="true"
                   className={`${PREVENTIVE_NARRATIVE_CLASSNAME} px-3 py-2 text-xs leading-normal [&_p]:!my-0.5 [&_p]:!leading-normal`}
-                  dangerouslySetInnerHTML={{ __html: compositionNarrative }}
+                  data-report-mask-media dangerouslySetInnerHTML={{ __html: compositionNarrative }}
                 />
               )}
               {renderableSections.length > 0 && (
@@ -239,7 +239,7 @@ export function CompositionRenderer({
                         <h3 className="mb-1.5 text-sm font-semibold text-foreground">{title}</h3>
                         <div
                           className={PREVENTIVE_NARRATIVE_CLASSNAME}
-                          dangerouslySetInnerHTML={{ __html: sanitized }}
+                          data-report-mask-media dangerouslySetInnerHTML={{ __html: sanitized }}
                         />
                       </section>
                     )
@@ -282,7 +282,7 @@ export function CompositionRenderer({
                   <div
                     className="prose prose-sm dark:prose-invert max-w-none [&_table]:text-xs [&_th]:font-medium"
                      
-                    dangerouslySetInnerHTML={{ __html: sanitized }}
+                    data-report-mask-media dangerouslySetInnerHTML={{ __html: sanitized }}
                   />
                 </AccordionContent>
               </AccordionItem>

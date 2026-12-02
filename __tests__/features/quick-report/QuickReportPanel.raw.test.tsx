@@ -56,7 +56,7 @@ const extract = extractRawLabRows(JSON.stringify({
 }))!
 
 async function openConfirm() {
-  render(<QuickReportPanel open onOpenChange={() => {}} />)
+  render(<QuickReportPanel open onOpenChange={() => {}} screenshot={{ status: "removed" }} onRemoveScreenshot={() => {}} />)
   await act(async () => {})
   fireEvent.click(screen.getByRole('button', { name: '資料錯誤' }))
   await act(async () => { fireEvent.click(screen.getByRole('button', { name: '送出' })) })
@@ -88,7 +88,7 @@ describe('QuickReportPanel 資料錯誤 confirmation', () => {
   })
 
   it('lets the raw rows be left out, as the original dialog does', async () => {
-    render(<QuickReportPanel open onOpenChange={() => {}} />)
+    render(<QuickReportPanel open onOpenChange={() => {}} screenshot={{ status: "removed" }} onRemoveScreenshot={() => {}} />)
     await act(async () => {})
     fireEvent.click(screen.getByRole('button', { name: '資料錯誤' }))
     fireEvent.click(screen.getByRole('checkbox', { name: '附上雲端病歷原始檢驗列' }))

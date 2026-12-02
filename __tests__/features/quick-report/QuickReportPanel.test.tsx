@@ -67,7 +67,7 @@ const NOTE = 'LDL 欄出現別的項目'
 const LONG_NOTE = '按下產生之後畫面一直轉圈，等了很久都沒有出現結果'
 
 async function renderPanel() {
-  render(<QuickReportPanel open onOpenChange={onOpenChange} />)
+  render(<QuickReportPanel open onOpenChange={onOpenChange} screenshot={{ status: "removed" }} onRemoveScreenshot={() => {}} />)
   await act(async () => {})
 }
 
