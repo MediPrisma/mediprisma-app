@@ -281,7 +281,7 @@ export function WelcomeOnboarding() {
             <WelcomeSourceOption
               icon={FlaskConical}
               title={w.demoTitle ?? 'Demo data (My Health Bank)'}
-              description={w.demoDesc ?? 'Load an anonymised sample patient — explore without importing anything.'}
+              description={w.demoDesc ?? 'Load a synthetic sample patient — explore without importing anything.'}
               tone="featured"
               onClick={() => handleLoadDemo('health-bank')}
               disabled={loading}
