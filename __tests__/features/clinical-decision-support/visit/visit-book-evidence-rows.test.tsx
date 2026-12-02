@@ -53,15 +53,14 @@ const reasoningOfDp01 = () => {
 }
 
 describe('a point\'s record clues under 看依據 (cdss#165)', () => {
-  it('lists the first five, with what the record is, its date and its sentence, and says how many more', () => {
+  it('lists the first five, with what the record is, its date and its sentence, and says how many in all', () => {
     render(<BookPage rows={ROWS} />)
     const clues = reasoningOfDp01()
-    expect(clues).toHaveTextContent('紀錄中的線索（共 6 筆）')
+    expect(clues).toHaveTextContent('病歷紀錄（前 5／共 6 筆）')
     const items = within(clues).getAllByRole('listitem')
     expect(items).toHaveLength(5)
-    expect(items[0]).toHaveTextContent('心電圖 2026-09-20：AF with RVR')
+    expect(items[0]).toHaveTextContent(/^心電圖 (2026-)?09-20：AF with RVR$/)
     expect(items[2]).toHaveTextContent('Possible atrial flutter（疑似）')
-    expect(clues).toHaveTextContent('另 1 筆')
   })
 
   it('opens the record in the left panel, with the sentence to show', () => {

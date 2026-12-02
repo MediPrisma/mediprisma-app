@@ -1321,29 +1321,39 @@ export function VisitBookLayout({
         {evidence.length ? (
           // Why the point asks (cdss#165): the record's sentences, newest first, the first few and how many in all.
           <div data-testid="cdss-book-evidence-rows">
-            <span className={styles.panelLabel}>{isEnglish ? `In the record (${evidence.length})` : `紀錄中的線索（共 ${evidence.length} 筆）`}</span>
+            <span className={styles.panelLabel}>
+              {evidence.length > EVIDENCE_SHOWN
+                ? (isEnglish ? `In the record (first ${EVIDENCE_SHOWN} of ${evidence.length})` : `病歷紀錄（前 ${EVIDENCE_SHOWN}／共 ${evidence.length} 筆）`)
+                : (isEnglish ? `In the record (${evidence.length})` : `病歷紀錄（${evidence.length}）`)}
+            </span>
             <ul className={styles.panelPlain}>
-              {evidence.slice(0, EVIDENCE_SHOWN).map((row) => (
-                <li key={`${row.source.resourceType}/${row.source.resourceId}|${row.text}`}>
-                  {onNavigate ? (
-                    // The record itself, opened in the left panel with this sentence shown (「我是 user 找好久證據」).
-                    <button
-                      type="button"
-                      className={styles.evidenceLink}
-                      data-testid="cdss-book-evidence-open"
-                      onClick={() => onNavigate({ resourceType: row.source.resourceType, resourceId: row.source.resourceId, display: row.label, ...(row.date ? { date: row.date } : {}), evidenceQuote: row.text })}
-                      title={isEnglish ? 'Open this record in the left panel' : '在左側開啟這筆紀錄'}
-                    >
-                      <b>{row.label}</b>
-                    </button>
-                  ) : <b>{row.label}</b>}
-                  {row.date ? <> <span className={styles.date}>{row.date}</span></> : null}
-                  {isEnglish ? ': ' : '：'}{row.text}
-                  {row.certainty === 'suspected' ? (isEnglish ? ' (suspected)' : '（疑似）') : null}
-                </li>
-              ))}
+              {evidence.slice(0, EVIDENCE_SHOWN).map((row) => {
+                const words = (
+                  <>
+                    <b>{row.label}</b>
+                    {row.date ? <> <span className={styles.date}>{displayDate(row.date, now) ?? row.date}</span></> : null}
+                    {isEnglish ? ': ' : '：'}{row.text}
+                    {row.certainty === 'suspected' ? (isEnglish ? ' (suspected)' : '（疑似）') : null}
+                  </>
+                )
+                return (
+                  <li key={`${row.source.resourceType}/${row.source.resourceId}|${row.text}`}>
+                    {onNavigate ? (
+                      // The whole row opens the record in the left panel, with this sentence shown (「我是 user 找好久證據」).
+                      <button
+                        type="button"
+                        className={styles.evidenceLink}
+                        data-testid="cdss-book-evidence-open"
+                        onClick={() => onNavigate({ resourceType: row.source.resourceType, resourceId: row.source.resourceId, display: row.label, ...(row.date ? { date: row.date } : {}), evidenceQuote: row.text })}
+                        title={isEnglish ? 'Open this record in the left panel' : '在左側開啟這筆紀錄'}
+                      >
+                        {words}
+                      </button>
+                    ) : words}
+                  </li>
+                )
+              })}
             </ul>
-            {evidence.length > EVIDENCE_SHOWN ? <p className={styles.date}>{isEnglish ? `${evidence.length - EVIDENCE_SHOWN} more` : `另 ${evidence.length - EVIDENCE_SHOWN} 筆`}</p> : null}
           </div>
         ) : null}
         {missing.length ? (
