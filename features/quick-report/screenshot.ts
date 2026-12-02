@@ -36,23 +36,39 @@ export function patientSecrets(patient: PatientEntity | null): string[] {
   return [...new Set([...names, ...ids, ...birth])].filter((value): value is string => !!value && value.trim().length >= 2)
 }
 
-/** Viewport rectangles to black out. */
-export function maskRects(secrets: readonly string[], root: ParentNode = document): DOMRect[] {
-  const rects = Array.from(root.querySelectorAll("[data-report-mask]"), (element) => element.getBoundingClientRect())
-  const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT)
+// Images whose pixels cannot be checked (a scanned report may carry a name):
+// inside a clinical-content container marked `data-report-mask-media`, every
+// one is blacked out whole. App icons and charts sit outside such containers.
+const MEDIA = "img, picture, canvas, svg, video, iframe, object, embed"
+
+/** Rectangles to black out, in `doc`'s viewport (the copy being drawn). Only
+ *  an element the browser says is hidden is skipped. */
+export function maskRects(secrets: readonly string[], doc: Document = document): DOMRect[] {
+  const view = doc.defaultView ?? window
+  const shown = (element: Element | null | undefined) =>
+    !!element && (typeof element.checkVisibility !== "function" || element.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true }))
+  const identifies = (text: string) => !!text.trim() && (secrets.some((secret) => text.includes(secret))
+    || findDescriptionIdentifiers(text).some((kind) => MASKED_KINDS.has(kind)))
+  const boxes = (elements: Iterable<Element>) => Array.from(elements, (element) => element.getBoundingClientRect())
+
+  const media = Array.from(doc.querySelectorAll("[data-report-mask-media]")).flatMap((container) => [
+    ...(container.matches(MEDIA) ? [container] : []),
+    ...Array.from(container.querySelectorAll(MEDIA)),
+    ...Array.from(container.querySelectorAll("*")).filter((element) => view.getComputedStyle(element).backgroundImage.includes("url(")),
+  ])
+  const fields = Array.from(doc.querySelectorAll<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>("input, textarea, select"))
+    .filter((field) => identifies(field instanceof view.HTMLSelectElement ? field.selectedOptions[0]?.text ?? "" : field.value))
+  const rects = [...boxes(doc.querySelectorAll("[data-report-mask]")), ...boxes(media), ...boxes(fields)]
+
+  const walker = doc.createTreeWalker(doc.body, NodeFilter.SHOW_TEXT)
   for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-    const text = node.textContent ?? ""
-    if (!text.trim()) continue
-    const hit = secrets.some((secret) => text.includes(secret))
-      || findDescriptionIdentifiers(text).some((kind) => MASKED_KINDS.has(kind))
-    if (!hit) continue
-    if (!node.parentElement?.checkVisibility?.({ checkOpacity: true, checkVisibilityCSS: true })) continue
-    const range = document.createRange()
+    if (!identifies(node.textContent ?? "") || !shown(node.parentElement)) continue
+    const range = doc.createRange()
     range.selectNodeContents(node)
     rects.push(...Array.from(range.getClientRects()))
   }
   return rects.filter((rect) => rect.width > 0 && rect.height > 0
-    && rect.bottom > 0 && rect.right > 0 && rect.top < window.innerHeight && rect.left < window.innerWidth)
+    && rect.bottom > 0 && rect.right > 0 && rect.top < view.innerHeight && rect.left < view.innerWidth)
 }
 
 const toJpeg = (canvas: HTMLCanvasElement, quality: number) =>
@@ -82,8 +98,13 @@ export async function encodeScreenshot(source: HTMLCanvasElement): Promise<Blob 
   return null
 }
 
+/** Loads the renderer ahead of a click (hover / focus); never required. */
+export const preloadScreenshot = () => { void import("html2canvas-pro").catch(() => undefined) }
+
 /** Takes the screenshot. `onCloned` runs once the page has been copied (or
- *  the attempt failed), so the panel opens without appearing in the shot. */
+ *  the attempt failed), so the panel opens without appearing in the shot.
+ *  What to black out is found in that same copy, so the boxes match what is
+ *  drawn; if that step did not run, no image is returned. */
 export async function captureReportScreenshot(
   secrets: readonly string[],
   onCloned: () => void,
@@ -91,29 +112,32 @@ export async function captureReportScreenshot(
   let cloned = false
   const release = () => { if (!cloned) { cloned = true; onCloned() } }
   try {
-    const rects = maskRects(secrets)
     const { default: html2canvas } = await import("html2canvas-pro")
     const scale = Math.min(window.devicePixelRatio || 1, 2)
+    const x = window.scrollX
+    const y = window.scrollY
+    const masked: { rects?: DOMRect[] } = {}
     const rendering = html2canvas(document.body, {
-      x: window.scrollX,
-      y: window.scrollY,
-      width: window.innerWidth,
-      height: window.innerHeight,
-      scale,
-      logging: false,
-      // The marked fields' text is also dropped from the copy, so nothing
-      // shows even if a black box below lands a few pixels off.
-      onclone: (copy) => copy.querySelectorAll<HTMLElement>("[data-report-mask]").forEach((element) => {
-        element.style.setProperty("color", "transparent", "important")
-      }),
+      x, y, width: window.innerWidth, height: window.innerHeight, scale, logging: false,
+      onclone: (copy) => {
+        // The marked fields' text is dropped from the copy as well.
+        copy.querySelectorAll<HTMLElement>("[data-report-mask]").forEach((element) => {
+          element.style.setProperty("color", "transparent", "important")
+        })
+        const view = copy.defaultView ?? window
+        const dx = view.scrollX - x
+        const dy = view.scrollY - y
+        masked.rects = maskRects(secrets, copy).map((rect) => new DOMRect(rect.left + dx, rect.top + dy, rect.width, rect.height))
+      },
     })
     release() // html2canvas copies the page before its first await
     const canvas = await rendering
     const context = canvas.getContext("2d")
-    if (!context) throw new Error("no-canvas")
+    const masks = masked.rects
+    if (!context || !masks) throw new Error("not-masked")
     context.setTransform(scale, 0, 0, scale, 0, 0) // CSS pixels, whatever html2canvas left set
     context.fillStyle = "#000"
-    for (const rect of rects) context.fillRect(rect.left - PAD, rect.top - PAD, rect.width + PAD * 2, rect.height + PAD * 2)
+    for (const rect of masks) context.fillRect(rect.left - PAD, rect.top - PAD, rect.width + PAD * 2, rect.height + PAD * 2)
     const blob = await encodeScreenshot(canvas)
     if (!blob) return { status: "failed", reason: "too-large" }
     return { status: "ready", image: { contentType: "image/jpeg", data: await blobToBase64(blob) }, url: URL.createObjectURL(blob) }
