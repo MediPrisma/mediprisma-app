@@ -15,6 +15,21 @@ import { importBundle } from '../fixtures/import'
 test.describe('phone back gesture', () => {
   test.use({ viewport: { width: 390, height: 800 } })
 
+  // At this width the 臨床摘要／功能 switch sits right under the top-center
+  // toast. The synthetic bundle is small enough to raise the 「資料量少，已自動
+  // 帶入全部資料」 notice, which appears a moment after import settles; a pointer
+  // resting on it pauses sonner's timer, so a click that lands while it is up
+  // waits on it until the test times out. Close it the way a user would,
+  // whenever it is in the way — it may not have rendered yet when a test
+  // starts clicking, so a one-off dismissal up front would race it.
+  test.beforeEach(async ({ page }) => {
+    const toast = page.locator('[data-sonner-toast]')
+    await page.addLocatorHandler(toast.first(), async () => {
+      await toast.locator('[data-close-button]')
+        .evaluateAll(buttons => buttons.forEach(button => (button as HTMLButtonElement).click()))
+    })
+  })
+
   test('closes an open detail instead of leaving the app', async ({ page }) => {
     await importBundle(page)
     await page.getByRole('tab').filter({ hasText: '報告' }).first().click()
