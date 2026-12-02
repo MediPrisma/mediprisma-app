@@ -93,7 +93,7 @@ import type { CdssPatientProfile } from '../types'
 import { statusStyle, StatusIcon } from './status-presentation'
 import { VisitDecisionScreen } from './visit/VisitDecisionScreen'
 import type { VisitAnswers, VisitAsk, VisitDecisionModel } from '../types'
-import { afAnswersForInput, coronaryPhaseForInput, phenotypeAnswerForInput } from './visit/physician-input'
+import { routePhysicianInput } from './visit/physician-input'
 import type { CoronaryPhaseAnswer } from '../stores/coronary-phase.store'
 import type { VisitAnswerProvenance } from './visit/VisitAsks'
 
@@ -2420,22 +2420,9 @@ export function ClinicalDecisionSupportView({
           {...(visitAnswerSources ? { answerSources: visitAnswerSources } : {})}
           onAnswer={onVisitAnswer}
           {...(coronaryPhaseAnswer ? { coronaryPhase: coronaryPhaseAnswer } : {})}
-          onPhysicianInput={onAnswerPhenotype || onAfAnswer || onCoronaryPhase ? (input) => {
-            // CAD DP-01 answers the coronary phase; AF DP-01 the AF diagnosis
-            // and its type; the rest are the heart-failure phenotype gate's.
-            const coronary = coronaryPhaseForInput(input, new Date())
-            if (coronary) {
-              onCoronaryPhase?.(coronary)
-              return
-            }
-            const af = afAnswersForInput(input)
-            if (af) {
-              for (const answer of af) onAfAnswer?.(answer.id, answer.value)
-              return
-            }
-            const next = onAnswerPhenotype ? phenotypeAnswerForInput(input, phenotypeAnswer, new Date()) : undefined
-            if (next) onAnswerPhenotype?.(next)
-          } : undefined}
+          onPhysicianInput={onAnswerPhenotype || onAfAnswer || onCoronaryPhase
+            ? (input) => routePhysicianInput(input, { phenotypeAnswer, onCoronaryPhase, onAfAnswer, onAnswerPhenotype })
+            : undefined}
           // A point's own questions go back to the answer set the pack names:
           // AF DP-08's valves are AF answers, HF DP-06's triggers today's
           // visit answers, its signs the clinic examination (each term of the

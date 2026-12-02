@@ -221,7 +221,7 @@ const EVIDENCE_SHOWN = 5
 
 const PLAN_ANCHOR = 'cdss-book-plan'
 
-function Mark({ mark }: { mark: BookMark }) {
+export function Mark({ mark }: { mark: BookMark }) {
   return (
     <span className={styles.markSlot} aria-hidden="true">
       {mark === 'done' ? (
@@ -236,7 +236,7 @@ function Mark({ mark }: { mark: BookMark }) {
   )
 }
 
-const MARK_WORDS: Record<BookMark, { zh: string; en: string }> = {
+export const MARK_WORDS: Record<BookMark, { zh: string; en: string }> = {
   safety: { zh: '安全', en: 'Safety' },
   act: { zh: '待決定', en: 'To decide' },
   ask: { zh: '待答', en: 'To answer' },
@@ -1671,6 +1671,8 @@ export function VisitBookLayout({
       data-book-dp={point.dp}
       data-book-mark={marks.get(point)}
     >
+      {/* The point this table stands for too (HF DP-34 in DP-01's) keeps an anchor, so a link to it lands here. */}
+      {merged ? <span id={bookAnchor(merged)} aria-hidden="true" /> : null}
       {/* A point answered in its table has no heading of its own, as the
           Artifact prototype: the table's tag names it (「DP-01 · DP-34」) and
           the chapter's heading says where it stands. */}

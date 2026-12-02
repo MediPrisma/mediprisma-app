@@ -13,7 +13,16 @@ async function openCdss(page: import('@playwright/test').Page) {
   if (!(await beta.isChecked())) await beta.click()
   await page.getByRole('tab', { name: /個人化照護指引/ }).click()
   await expect(page.getByTestId('cdss-disease-switch')).toBeVisible()
+  await openHeartFailurePage(page)
   await expect(page.getByTestId('cdss-visit-book')).toBeVisible()
+}
+
+/** Where two decision-map pages apply the panel opens on 「全部」 (#695); these checks read the heart-failure page. */
+async function openHeartFailurePage(page: import('@playwright/test').Page) {
+  const all = page.getByTestId('cdss-disease-switch-all')
+  if (await all.count() && await all.getAttribute('aria-pressed') === 'true') {
+    await page.getByTestId('cdss-disease-switch-heart-failure-cdss').click()
+  }
 }
 
 /** Re-import through the header input and wait until the app has applied it. */
