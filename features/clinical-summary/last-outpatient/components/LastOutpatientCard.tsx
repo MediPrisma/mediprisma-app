@@ -12,7 +12,7 @@ import type { EncounterObservation } from "@/features/clinical-summary/visit-his
 import { useLanguage } from "@/src/application/providers/language.provider"
 import { cn } from "@/src/shared/utils/cn.utils"
 import { useLastOutpatient, type HospitalOutpatientVisit, type VisitScope } from "../hooks/useLastOutpatient"
-import { isOwnVisit, type PriorLabValue } from "../utils/last-outpatient"
+import { isOwnVisit, physicianKey, type PriorLabValue } from "../utils/last-outpatient"
 
 type LabResult = { interpretationLabel?: string; refRangeAbnormal?: boolean }
 
@@ -109,20 +109,29 @@ type VisitListStrings = {
   filterClear: string
 }
 
-type PhysicianOption = { name: string; visits: number; yours: boolean }
+type PhysicianOption = { key: string; name: string; visits: number; yours: boolean; detail?: string }
 
-/** Each physician on the list once, with how many visits: the viewing
- *  doctor's own (by staff code) first, then by visits, most first. */
+/** Each physician on the list once (by physicianKey), with how many visits:
+ *  the viewing doctor's own first, then by visits, most first. Namesakes are
+ *  told apart by department, or by staff code when departments do not. */
 function physicianOptions(visits: HospitalOutpatientVisit[], ownDoctorId: string | null): PhysicianOption[] {
-  const counts = new Map<string, number>()
-  const own = new Set<string>()
+  const byKey = new Map<string, PhysicianOption & { departments: string; code?: string }>()
   for (const visit of visits) {
-    if (!visit.physician) continue
-    counts.set(visit.physician, (counts.get(visit.physician) ?? 0) + 1)
-    if (isOwnVisit(visit, ownDoctorId)) own.add(visit.physician)
+    const key = physicianKey(visit)
+    if (!key || !visit.physician) continue
+    const option = byKey.get(key) ?? { key, name: visit.physician, visits: 0, yours: isOwnVisit(visit, ownDoctorId), departments: '', code: visit.physicianId }
+    option.visits += 1
+    if (visit.department && !option.departments.split('、').includes(visit.department)) option.departments = [option.departments, visit.department].filter(Boolean).join('、')
+    byKey.set(key, option)
   }
-  return [...counts]
-    .map(([name, count]) => ({ name, visits: count, yours: own.has(name) }))
+  const options = [...byKey.values()]
+  for (const option of options) {
+    const namesakes = options.filter((other) => other.name === option.name)
+    if (namesakes.length < 2) continue
+    option.detail = option.departments && namesakes.filter((other) => other.departments === option.departments).length === 1 ? option.departments : option.code
+  }
+  return options
+    .map(({ departments: _departments, code: _code, ...option }) => option)
     .sort((a, b) => Number(b.yours) - Number(a.yours) || b.visits - a.visits)
 }
 
@@ -142,11 +151,14 @@ function PhysicianFilter({
   strings: VisitListStrings
   onChange: (physician: string | null) => void
 }) {
-  const label = (option: PhysicianOption) => option.yours ? strings.youTemplate.replace('{name}', option.name) : option.name
-  const current = options.find((option) => option.name === value)
+  const label = (option: PhysicianOption) => {
+    const name = option.detail ? `${option.name}・${option.detail}` : option.name
+    return option.yours ? strings.youTemplate.replace('{name}', name) : name
+  }
+  const current = options.find((option) => option.key === value)
   return (
     <div className="flex shrink-0 items-center gap-1 @[44rem]/lo:mb-1.5 @[44rem]/lo:w-full">
-      <Select value={current?.name ?? ALL_PHYSICIANS} onValueChange={(next) => onChange(next === ALL_PHYSICIANS ? null : next)}>
+      <Select value={current?.key ?? ALL_PHYSICIANS} onValueChange={(next) => onChange(next === ALL_PHYSICIANS ? null : next)}>
         <SelectTrigger
           size="sm"
           aria-label={strings.filterLabel}
@@ -163,7 +175,7 @@ function PhysicianFilter({
             <span className="ml-2 text-xs tabular-nums text-muted-foreground">{totalVisits}</span>
           </SelectItem>
           {options.map((option) => (
-            <SelectItem key={option.name} value={option.name} textValue={option.name}>
+            <SelectItem key={option.key} value={option.key} textValue={label(option)}>
               <span>{label(option)}</span>
               <span className="ml-2 text-xs tabular-nums text-muted-foreground">{option.visits}</span>
             </SelectItem>
@@ -648,7 +660,7 @@ export function LastOutpatientCard() {
               onPhysicianChange={(next) => {
                 // Keep the visit on screen when the new list still shows it;
                 // otherwise open that list's newest visit.
-                setSelectedVisitId(!next || visit.physician === next ? visit.id : null)
+                setSelectedVisitId(!next || physicianKey(visit) === next ? visit.id : null)
                 setPhysician(next)
               }}
               selectedId={visit.id}

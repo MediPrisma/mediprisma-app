@@ -61,9 +61,9 @@ async function twoPhysicianBundle(outputPath: string, ownDoctor = false) {
   return outputPath
 }
 
-async function openLastOutpatient(page: Page, bundlePath: string) {
+async function openLastOutpatient(page: Page, bundlePath: string, viewerHandoff = false) {
   await page.setViewportSize({ width: 1440, height: 1000 })
-  await importBundle(page, { bundlePath })
+  await importBundle(page, { bundlePath, viewerHandoff })
   const tab = page.getByRole('tab', { name: '上次門診' })
   await expect(tab).toBeVisible({ timeout: 20_000 })
   await tab.click()
@@ -110,9 +110,18 @@ test('every physician is listed by default, and picking one narrows the visits a
   await expect(visits).toHaveCount(4)
 })
 
-test('with the doctor code handed over, every physician’s results since their own last visit are gathered, none from before', async ({ page }, testInfo) => {
+test('a file picked by hand names nobody as the viewer, even when it carries an earlier hand-off’s code', async ({ page }, testInfo) => {
   test.setTimeout(120_000)
   const card = await openLastOutpatient(page, await twoPhysicianBundle(testInfo.outputPath('bundle.json'), true))
+  const visits = card.getByRole('group', { name: '院內門診' }).getByRole('button')
+  await expect(visits.and(page.locator('[aria-pressed="true"]'))).toContainText('2026/10/09')
+  await expect(card.getByText('（您）')).toHaveCount(0)
+  await expect(card.getByRole('group', { name: '顯示範圍' })).toHaveCount(0)
+})
+
+test('with the doctor code handed over, every physician’s results since their own last visit are gathered, none from before', async ({ page }, testInfo) => {
+  test.setTimeout(120_000)
+  const card = await openLastOutpatient(page, await twoPhysicianBundle(testInfo.outputPath('bundle.json'), true), true)
   const visits = card.getByRole('group', { name: '院內門診' }).getByRole('button')
   const scope = card.getByRole('group', { name: '顯示範圍' })
 

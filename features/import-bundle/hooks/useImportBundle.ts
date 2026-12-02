@@ -10,6 +10,7 @@
 // subscribes to.
 "use client"
 
+import { forgetOwnDoctor } from '@/src/infrastructure/fhir/services/local-bundle-capture'
 import { useCallback, useEffect, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { LocalBundleService } from '@/src/infrastructure/fhir/services/local-bundle.service'
@@ -54,6 +55,8 @@ export interface ImportBundleOptions {
   progressiveStage?: string
   /** Why a cloud-only stage has no hospital data (closed code from the progressive request). */
   progressiveReason?: string
+  /** 北榮懷爾抓抓 handed this Bundle over (not a file someone picked): its viewing doctor's code counts. */
+  viewerHandoff?: boolean
 }
 
 export interface UseImportBundleReturn {
@@ -200,6 +203,7 @@ export function useImportBundle(): UseImportBundleReturn {
         }
         assertExpectedImport()
         const prepared = await prepareLocalImportFile(file)
+        if (!options?.viewerHandoff) forgetOwnDoctor(prepared.bundle)
         assertExpectedImport()
         if (options?.expectedImportId) {
           const previous = await LocalBundleService.load()

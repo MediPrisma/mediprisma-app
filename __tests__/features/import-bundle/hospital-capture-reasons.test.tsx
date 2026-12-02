@@ -1,7 +1,7 @@
 import { act, render, screen } from '@testing-library/react'
 import { HospitalCaptureReasons } from '@/features/import-bundle/components/HospitalCaptureReasons'
 import { ProgressiveImportStatus } from '@/features/import-bundle/components/ProgressiveImportStatus'
-import { readLocalBundleOwnDoctor, rememberLocalBundleCapture } from '@/src/infrastructure/fhir/services/local-bundle-capture'
+import { forgetOwnDoctor, readLocalBundleOwnDoctor, rememberLocalBundleCapture } from '@/src/infrastructure/fhir/services/local-bundle-capture'
 
 let mockLocale = 'zh-TW'
 jest.mock('@/src/application/providers/language.provider', () => ({ useLanguage: () => ({ locale: mockLocale }) }))
@@ -154,4 +154,15 @@ test('the viewing doctor’s code rides on the active Bundle only, and shows no 
   act(() => rememberLocalBundleCapture(bundle([{ system: OWN, code: 'DOC1234A' }])))
   act(() => rememberLocalBundleCapture(bundle([])))
   expect(readLocalBundleOwnDoctor()).toBeNull()
+})
+
+test('a Bundle not handed over by 北榮懷爾抓抓 loses any doctor code it carries', () => {
+  const OWN = 'https://github.com/voho0000/EHR-FHIR-BRIDGE/CodeSystem/own-doctor-id'
+  const keep = { system: 'urn:oid:vgh.capture.mode', code: 'outpatient' }
+  const picked = bundle([keep, { system: OWN, code: 'DOC1234A' }])
+  forgetOwnDoctor(picked)
+  expect(picked.meta.tag).toEqual([keep])
+  act(() => rememberLocalBundleCapture(picked))
+  expect(readLocalBundleOwnDoctor()).toBeNull()
+  expect(() => forgetOwnDoctor({ resourceType: 'Bundle' })).not.toThrow()
 })

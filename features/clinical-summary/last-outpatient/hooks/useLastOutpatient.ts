@@ -21,6 +21,7 @@ import {
   lastOwnVisitBefore,
   mergeVisitDetails,
   orderingVisitIds,
+  physicianKey,
   resultsOrderedAt,
   type PriorLabValue,
 } from "../utils/last-outpatient"
@@ -73,7 +74,7 @@ function toHospitalVisit(visit: VisitRecord, byId: Map<string, any>): HospitalOu
   }
 }
 
-/** `physician` narrows the visit list to one physician's visits; null lists
+/** `physician` (a physicianKey) narrows the visit list to one physician's visits; null lists
  *  them all. The selected visit is always one the list shows; with none
  *  selected it is the clinician's own last visit, else the newest. An own
  *  visit gathers the listed visits from it on, unless `scope` is 'single'. */
@@ -118,7 +119,7 @@ export function useLastOutpatient(selectedVisitId: string | null, physician: str
 
   // A physician no longer on this chart lists every visit.
   const listedVisits = useMemo(() => {
-    const narrowed = physician ? visits.filter((visit) => visit.physician === physician) : visits
+    const narrowed = physician ? visits.filter((visit) => physicianKey(visit) === physician) : visits
     return narrowed.length > 0 ? narrowed : visits
   }, [visits, physician])
   const visit = (selectedVisitId && listedVisits.find((candidate) => candidate.id === selectedVisitId))

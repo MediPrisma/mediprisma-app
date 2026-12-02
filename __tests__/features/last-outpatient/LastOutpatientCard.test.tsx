@@ -304,7 +304,7 @@ describe('LastOutpatientCard', () => {
     expect(options.slice(1)).toEqual(['李建國（您）1', '陳怡君2'])
   })
 
-  it('never takes a namesake with another code for the viewing doctor', () => {
+  it('never takes a namesake with another code for the viewing doctor, in the list or the filter', () => {
     mockOwnDoctorId = 'DOC1234A'
     const data = chart()
     data.encounters.push(encounter('h-namesake', HOSPITAL_META, '2026-10-15', '家醫科', '陳怡君', 'DOC9999Z'))
@@ -315,6 +315,26 @@ describe('LastOutpatientCard', () => {
     const list = screen.getByRole('group', { name: zhTW.lastOutpatient.visitPicker })
     expect(within(list).getByRole('button', { name: /2026\/10\/15/ })).not.toHaveTextContent('（您）')
     expect(within(list).getByRole('button', { name: /2026\/10\/09/ })).toHaveTextContent('陳怡君（您）')
+
+    // Two options, each with its own count, told apart by department; only the own one is marked.
+    openSelect(physicianFilter())
+    expect(screen.getAllByRole('option').map((option) => option.textContent).slice(1))
+      .toEqual(['陳怡君・心臟內科（您）2', '李建國1', '陳怡君・家醫科1'])
+    fireEvent.click(screen.getByRole('option', { name: /心臟內科（您）/ }))
+    expect(within(list).getAllByRole('button').map((button) => button.textContent)).toEqual([
+      expect.stringMatching(/2026\/10\/09/),
+      expect.stringMatching(/2026\/07\/10/),
+    ])
+  })
+
+  it('keeps namesakes apart when one has no staff code, naming the code only when departments do not differ', () => {
+    const data = chart()
+    data.encounters.push(encounter('h-nocode', HOSPITAL_META, '2026-10-15', '心臟內科', '陳怡君', ''))
+    mockClinicalData = data
+    render(<LastOutpatientCard />)
+    openSelect(physicianFilter())
+    expect(screen.getAllByRole('option').map((option) => option.textContent).slice(1))
+      .toEqual(['陳怡君・DOC1234A2', '李建國1', '陳怡君1'])
   })
 
   it('marks no visit and opens the newest when the hand-off carried no code', () => {

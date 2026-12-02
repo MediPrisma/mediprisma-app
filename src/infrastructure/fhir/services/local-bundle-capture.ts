@@ -23,6 +23,13 @@ export interface LocalBundleCapture {
 // without it, or naming two different codes, has none.
 const OWN_DOCTOR_SYSTEM = 'https://github.com/voho0000/EHR-FHIR-BRIDGE/CodeSystem/own-doctor-id'
 
+/** Only 北榮懷爾抓抓's hand-off says who is viewing; a file someone picks may carry an earlier
+ *  viewer's code, so its Bundle loses it here (in place) before it is stored. */
+export function forgetOwnDoctor(bundle: unknown): void {
+  const meta = (bundle as { meta?: { tag?: unknown } } | null)?.meta
+  if (meta && Array.isArray(meta.tag)) meta.tag = meta.tag.filter((t: Tag) => t?.system !== OWN_DOCTOR_SYSTEM)
+}
+
 let active: LocalBundleCapture | null = null
 let ownDoctorId: string | null = null
 const listeners = new Set<() => void>()

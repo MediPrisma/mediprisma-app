@@ -63,6 +63,12 @@ export function clinicianCode(name: string | null | undefined): string | undefin
   return match ? match[1].toUpperCase() : undefined
 }
 
+/** One physician of the visit list: by staff code when HIS wrote one, else by
+ *  name, so two physicians of one name never merge into one. */
+export function physicianKey(visit: { physician?: string; physicianId?: string }): string | undefined {
+  return visit.physicianId ? `code:${visit.physicianId}` : visit.physician ? `name:${visit.physician}` : undefined
+}
+
 /** Whether a visit is the viewing doctor's own: its physician's staff code is
  *  the one 北榮懷爾抓抓 handed over. A name alone never matches. */
 export function isOwnVisit(visit: { physicianId?: string } | null | undefined, ownDoctorId: string | null | undefined): boolean {
