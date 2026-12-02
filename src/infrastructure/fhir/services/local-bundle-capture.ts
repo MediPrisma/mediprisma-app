@@ -18,7 +18,13 @@ export interface LocalBundleCapture {
   storedRecord?: StoredRecordOutcome
 }
 
+// Who is viewing, not who the patient saw: the doctor code 北榮懷爾抓抓 has saved, put on the
+// Bundle's own tags (never a patient resource). It belongs to this hand-off only; a Bundle
+// without it, or naming two different codes, has none.
+const OWN_DOCTOR_SYSTEM = 'https://github.com/voho0000/EHR-FHIR-BRIDGE/CodeSystem/own-doctor-id'
+
 let active: LocalBundleCapture | null = null
+let ownDoctorId: string | null = null
 const listeners = new Set<() => void>()
 
 export function rememberLocalBundleCapture(bundle: unknown): void {
@@ -30,12 +36,24 @@ export function rememberLocalBundleCapture(bundle: unknown): void {
   const storedRecord = stored.length === 1 ? STORED_RECORD.find(code => code === stored[0].code) : undefined
   const next: LocalBundleCapture | null = failures.length || partial || storedRecord
     ? { failures, incompleteWithoutReason: partial && !failures.length, ...(storedRecord ? { storedRecord } : {}) } : null
-  if (JSON.stringify(next) === JSON.stringify(active)) return
+  const codes = new Set(tags.filter(t => t.system === OWN_DOCTOR_SYSTEM).map(t => doctorCode(t.code)))
+  const nextOwn = codes.size === 1 ? [...codes][0] : null
+  if (JSON.stringify(next) === JSON.stringify(active) && nextOwn === ownDoctorId) return
   active = next
+  ownDoctorId = nextOwn
   for (const listener of listeners) listener()
 }
 
+/** A 北榮 staff code as HIS writes it after a visit's physician, 「DOC1234A」; null for anything else. */
+export function doctorCode(value: unknown): string | null {
+  const code = typeof value === 'string' ? value.normalize('NFKC').trim().toUpperCase() : ''
+  return /^DOC[A-Z0-9]+$/.test(code) ? code : null
+}
+
 export function readLocalBundleCapture(): LocalBundleCapture | null { return active }
+
+/** The code of the doctor viewing this hand-off, when 北榮懷爾抓抓 sent one. */
+export function readLocalBundleOwnDoctor(): string | null { return ownDoctorId }
 
 export function subscribeLocalBundleCapture(listener: () => void): () => void {
   listeners.add(listener)

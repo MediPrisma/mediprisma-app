@@ -46,11 +46,11 @@ export function readRemoteOutpatientPrefs(data: DocumentData | undefined): Remot
 export function toRemoteOutpatientPrefs(prefs: OutpatientPrefs, updatedAt: number): DocumentData {
   const {
     pinnedLabs, labMode, overviewRange, overviewMedFilter, overviewVisitFilter, overviewReportGroup,
-    formats, activeFormatId, handoffMode, medFormat, clinicianName,
+    formats, activeFormatId, handoffMode, medFormat,
   } = sanitizeOutpatientPrefs(prefs)
   return JSON.parse(JSON.stringify({
     pinnedLabs, labMode, overviewRange, overviewMedFilter, overviewVisitFilter, overviewReportGroup,
-    formats, activeFormatId, handoffMode, medFormat, clinicianName, updatedAt,
+    formats, activeFormatId, handoffMode, medFormat, updatedAt,
   }))
 }
 
@@ -87,7 +87,6 @@ export function mergeOutpatientPrefs(
     handoffMode: choice('handoffMode'),
     // The one 用藥 format is a single choice: whichever side changed it.
     medFormat: choice('medFormat'),
-    clinicianName: choice('clinicianName'),
   })
 }
 

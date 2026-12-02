@@ -50,11 +50,6 @@ jest.mock('@/features/feature-request-pool', () => ({
   FeatureRequestPoolDialog: () => null,
 }))
 
-// Reads the open chart's physicians; covered by its own tests.
-jest.mock('@/features/settings/components/ClinicianNameSetting', () => ({
-  ClinicianNameSetting: () => null,
-}))
-
 function renderSettings() {
   return render(
     <LanguageProvider>
@@ -84,6 +79,13 @@ describe('DisplaySettings Beta switch', () => {
     expect(useBetaFeaturesStore.getState().enabledByUser[GUEST_BETA_FEATURES_KEY]).toBe(true)
     expect(screen.getByRole('switch', { name: '開啟 Beta 功能' }))
       .toHaveAttribute('aria-checked', 'true')
+  })
+
+  it('no longer asks for the clinician’s name: 上次門診 knows them by the doctor code', () => {
+    renderSettings()
+
+    expect(screen.queryByText('我的醫師姓名')).not.toBeInTheDocument()
+    expect(screen.queryByText('上次門診')).not.toBeInTheDocument()
   })
 
   it('offers no per-module pilot checkboxes while Beta is off', () => {

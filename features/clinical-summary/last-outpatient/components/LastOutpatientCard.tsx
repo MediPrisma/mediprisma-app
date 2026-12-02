@@ -12,7 +12,7 @@ import type { EncounterObservation } from "@/features/clinical-summary/visit-his
 import { useLanguage } from "@/src/application/providers/language.provider"
 import { cn } from "@/src/shared/utils/cn.utils"
 import { useLastOutpatient, type HospitalOutpatientVisit, type VisitScope } from "../hooks/useLastOutpatient"
-import { isSameClinician, type PriorLabValue } from "../utils/last-outpatient"
+import { isOwnVisit, type PriorLabValue } from "../utils/last-outpatient"
 
 type LabResult = { interpretationLabel?: string; refRangeAbnormal?: boolean }
 
@@ -111,13 +111,18 @@ type VisitListStrings = {
 
 type PhysicianOption = { name: string; visits: number; yours: boolean }
 
-/** Each physician on the list once, with how many visits: the clinician's own
- *  name first, then by visits, most first. */
-function physicianOptions(visits: HospitalOutpatientVisit[], clinicianName: string | null): PhysicianOption[] {
+/** Each physician on the list once, with how many visits: the viewing
+ *  doctor's own (by staff code) first, then by visits, most first. */
+function physicianOptions(visits: HospitalOutpatientVisit[], ownDoctorId: string | null): PhysicianOption[] {
   const counts = new Map<string, number>()
-  for (const visit of visits) if (visit.physician) counts.set(visit.physician, (counts.get(visit.physician) ?? 0) + 1)
+  const own = new Set<string>()
+  for (const visit of visits) {
+    if (!visit.physician) continue
+    counts.set(visit.physician, (counts.get(visit.physician) ?? 0) + 1)
+    if (isOwnVisit(visit, ownDoctorId)) own.add(visit.physician)
+  }
   return [...counts]
-    .map(([name, count]) => ({ name, visits: count, yours: isSameClinician(name, clinicianName) }))
+    .map(([name, count]) => ({ name, visits: count, yours: own.has(name) }))
     .sort((a, b) => Number(b.yours) - Number(a.yours) || b.visits - a.visits)
 }
 
@@ -197,7 +202,7 @@ function VisitList({
   itemCounts,
   awaitingCounts,
   withoutOrders,
-  clinicianName,
+  ownDoctorId,
   reportsPending,
   collapsed,
   onCollapsedChange,
@@ -218,7 +223,7 @@ function VisitList({
   awaitingCounts: Map<string, number>
   /** Visits that wrote no examination order: empty, not missing a report. */
   withoutOrders: ReadonlySet<string>
-  clinicianName: string | null
+  ownDoctorId: string | null
   /** Reports still importing: no visit can be called empty yet. */
   reportsPending: boolean
   collapsed: boolean
@@ -292,7 +297,7 @@ function VisitList({
             const awaiting = awaitingCounts.get(candidate.id) ?? 0
             // Nothing back yet, but the visit did order something.
             const empty = !reportsPending && count === 0 && awaiting === 0
-            const physician = candidate.physician && isSameClinician(candidate.physician, clinicianName)
+            const physician = candidate.physician && isOwnVisit(candidate, ownDoctorId)
               ? strings.youTemplate.replace('{name}', candidate.physician)
               : candidate.physician
             const year = candidate.date.slice(0, 4)
@@ -581,7 +586,7 @@ export function LastOutpatientCard() {
   const {
     isLoading,
     reportsPending,
-    clinicianName,
+    ownDoctorId,
     visits,
     listedVisits,
     itemCounts,
@@ -605,10 +610,10 @@ export function LastOutpatientCard() {
   const groups = (details?.testGroups ?? [])
     .map((group) => ({ ...group, tests: onlyAbnormal ? group.tests.filter(hasAbnormal) : group.tests }))
     .filter((group) => group.tests.length > 0)
-  const isYours = !!visit && isSameClinician(visit.physician, clinicianName)
+  const isYours = isOwnVisit(visit, ownDoctorId)
   const mainDay = mostCommonDay(tests.map(resultDay))
   const mainPriorDay = mostCommonDay(tests.map((test) => priorValues.get(test.id)?.date ?? ''))
-  const physicians = useMemo(() => physicianOptions(visits, clinicianName), [visits, clinicianName])
+  const physicians = useMemo(() => physicianOptions(visits, ownDoctorId), [visits, ownDoctorId])
   const gathered = sinceVisits.length > 1
   const gatheredIds = useMemo(() => new Set(gathered ? sinceVisits.map((candidate) => candidate.id) : []), [gathered, sinceVisits])
   // Each order with the visit that wrote it, named only when several are shown.
@@ -651,7 +656,7 @@ export function LastOutpatientCard() {
               itemCounts={itemCounts}
               awaitingCounts={awaitingCounts}
               withoutOrders={withoutOrders}
-              clinicianName={clinicianName}
+              ownDoctorId={ownDoctorId}
               reportsPending={reportsPending}
               collapsed={listCollapsed}
               onCollapsedChange={(next) => { setListCollapsed(next); writeCollapsed(next) }}

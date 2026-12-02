@@ -1,7 +1,7 @@
 import { act, render, screen } from '@testing-library/react'
 import { HospitalCaptureReasons } from '@/features/import-bundle/components/HospitalCaptureReasons'
 import { ProgressiveImportStatus } from '@/features/import-bundle/components/ProgressiveImportStatus'
-import { rememberLocalBundleCapture } from '@/src/infrastructure/fhir/services/local-bundle-capture'
+import { readLocalBundleOwnDoctor, rememberLocalBundleCapture } from '@/src/infrastructure/fhir/services/local-bundle-capture'
 
 let mockLocale = 'zh-TW'
 jest.mock('@/src/application/providers/language.provider', () => ({ useLanguage: () => ({ locale: mockLocale }) }))
@@ -138,4 +138,20 @@ test('a browser not signed in to the outpatient assistant is offered the sign-in
   act(() => { mockCurrent = { importId: 'import-a', phase: 'loaded' }; rememberLocalBundleCapture(bundle([{ system: STORED, code: 'signed_out' }])) })
   expect(screen.getAllByRole('status')).toHaveLength(1)
   expect(screen.getByRole('link', { name: '登入門診助理' })).toBeInTheDocument()
+})
+
+test('the viewing doctor’s code rides on the active Bundle only, and shows no notice of its own', () => {
+  const OWN = 'https://github.com/voho0000/EHR-FHIR-BRIDGE/CodeSystem/own-doctor-id'
+  render(<HospitalCaptureReasons />)
+  act(() => rememberLocalBundleCapture(bundle([{ system: OWN, code: 'doc1234a' }])))
+  expect(readLocalBundleOwnDoctor()).toBe('DOC1234A')
+  expect(screen.queryByRole('status')).toBeNull()
+  // Two different codes name nobody; neither does a Bundle without one, nor an invalid code.
+  act(() => rememberLocalBundleCapture(bundle([{ system: OWN, code: 'DOC1234A' }, { system: OWN, code: 'DOC5678B' }])))
+  expect(readLocalBundleOwnDoctor()).toBeNull()
+  act(() => rememberLocalBundleCapture(bundle([{ system: OWN, code: '王志明' }])))
+  expect(readLocalBundleOwnDoctor()).toBeNull()
+  act(() => rememberLocalBundleCapture(bundle([{ system: OWN, code: 'DOC1234A' }])))
+  act(() => rememberLocalBundleCapture(bundle([])))
+  expect(readLocalBundleOwnDoctor()).toBeNull()
 })
