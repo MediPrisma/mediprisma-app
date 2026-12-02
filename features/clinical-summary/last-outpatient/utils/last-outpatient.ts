@@ -51,62 +51,28 @@ export function hasHospitalOutpatientVisit(encounters: readonly any[] | undefine
   return Array.isArray(encounters) && encounters.some(isHospitalOutpatientEncounter)
 }
 
-/** Names compare after width folding, without spaces and without a trailing
- *  title, so 「王 志明」, 「王志明醫師」 and 「王志明 Dr.」 are one person.
- *  Nothing looser: two different physicians must never match. */
-export function normalizeClinicianName(name: string | null | undefined): string {
-  if (!name) return ''
-  return displayClinicianName(name)
-    .normalize('NFKC')
-    .replace(/\s+/g, '')
-    .replace(/(醫師|医师|醫生|医生|主任|教授)$/u, '')
-    .replace(/^(Dr\.?|Prof\.?)/i, '')
-    .replace(/(,?M\.?D\.?|Dr\.?)$/i, '')
-    .toLowerCase()
-}
-
 /** The physician as people say it: HIS appends the staff code, 「王志明 (DOC1234A)」. */
 export function displayClinicianName(name: string | null | undefined): string {
   return (name ?? '').replace(/\s*[(（]\s*DOC[A-Z0-9]+\s*[)）]\s*$/i, '').trim()
 }
 
-export type RecentPhysician = {
-  name: string
-  departments: string[]
-  visits: number
-  lastVisit: string
+/** The staff code HIS appends to a visit's physician, 「王志明 (DOC1234A)」 → DOC1234A: what
+ *  tells two physicians of the same name apart. Undefined when the visit names none. */
+export function clinicianCode(name: string | null | undefined): string | undefined {
+  const match = (name ?? '').normalize('NFKC').match(/[(（]\s*(DOC[A-Z0-9]+)\s*[)）]\s*$/i)
+  return match ? match[1].toUpperCase() : undefined
 }
 
-/**
- * The physicians of this chart's hospital outpatient visits in the year up to
- * `now`, newest first: the names the clinician can pick as their own. Read
- * from the hospital's copy of each visit (a merged visit keeps it).
- */
-export function recentHospitalPhysicians(encounters: readonly any[] | undefined, now: Date = new Date()): RecentPhysician[] {
-  const since = new Date(now.getTime() - 365 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10)
-  const byName = new Map<string, RecentPhysician>()
-  for (const encounter of encounters ?? []) {
-    if (!isHospitalOutpatientEncounter(encounter)) continue
-    const day = encounter.period.start.slice(0, 10)
-    if (day < since) continue
-    const copy = isVghtpeSource(encounter) ? encounter
-      : encounter._sourceEncounterRecords?.find((source: any) => source && isVghtpeSource(source)) ?? encounter
-    const name = displayClinicianName(copy.participant?.find((participant: any) => participant?.individual?.display)?.individual?.display)
-    const key = normalizeClinicianName(name)
-    if (!key) continue
-    const department = typeof copy.serviceType?.text === 'string' ? copy.serviceType.text.trim() : ''
-    const entry: RecentPhysician = byName.get(key) ?? { name, departments: [], visits: 0, lastVisit: day }
-    entry.visits += 1
-    if (day > entry.lastVisit) { entry.lastVisit = day; entry.name = name }
-    if (department && !entry.departments.includes(department)) entry.departments.push(department)
-    byName.set(key, entry)
-  }
-  return [...byName.values()].sort((a, b) => b.lastVisit.localeCompare(a.lastVisit) || a.name.localeCompare(b.name))
+/** One physician of the visit list: by staff code when HIS wrote one, else by
+ *  name, so two physicians of one name never merge into one. */
+export function physicianKey(visit: { physician?: string; physicianId?: string }): string | undefined {
+  return visit.physicianId ? `code:${visit.physicianId}` : visit.physician ? `name:${visit.physician}` : undefined
 }
 
-export function isSameClinician(a: string | null | undefined, b: string | null | undefined): boolean {
-  const left = normalizeClinicianName(a)
-  return left.length > 0 && left === normalizeClinicianName(b)
+/** Whether a visit is the viewing doctor's own: its physician's staff code is
+ *  the one 北榮懷爾抓抓 handed over. A name alone never matches. */
+export function isOwnVisit(visit: { physicianId?: string } | null | undefined, ownDoctorId: string | null | undefined): boolean {
+  return !!ownDoctorId && visit?.physicianId === ownDoctorId
 }
 
 /** The visits a result was ordered at: the source's own encounter link, plus
@@ -274,15 +240,15 @@ export function buildRangeComparisons(
   return comparisons
 }
 
-/** The clinician's own most recent visit before `today` (YYYY-MM-DD): the
+/** The doctor's own most recent visit before `today` (YYYY-MM-DD): the
  *  visit "since I last saw this patient" starts from. Today's visit is the one
  *  in progress, not the last one. `visits` are newest first. */
-export function lastOwnVisitBefore<T extends { date: string; physician?: string }>(
+export function lastOwnVisitBefore<T extends { date: string; physicianId?: string }>(
   visits: readonly T[],
-  clinicianName: string | null | undefined,
+  ownDoctorId: string | null | undefined,
   today: string,
 ): T | undefined {
-  return visits.find((visit) => visit.date.slice(0, 10) < today && isSameClinician(visit.physician, clinicianName))
+  return visits.find((visit) => visit.date.slice(0, 10) < today && isOwnVisit(visit, ownDoctorId))
 }
 
 type MergeableTest = { id: string; effectiveDateTime?: string }

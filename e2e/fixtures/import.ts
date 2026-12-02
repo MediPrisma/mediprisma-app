@@ -22,6 +22,8 @@ export async function importBundle(
   options: {
     bundlePath?: string
     locale?: 'en' | 'zh-TW'
+    /** Mark the input the way 北榮懷爾抓抓's hand-off does (data-vghtpe-viewer-handoff). */
+    viewerHandoff?: boolean
   } = {},
 ) {
   const bundlePath = options.bundlePath || LOCAL_BUNDLE || SYNTHETIC_BUNDLE
@@ -59,7 +61,9 @@ export async function importBundle(
   })
   // The import button renders in both the header and the welcome screen; both
   // are wired to the same importFile, so the first one is fine.
-  await page.getByTestId('import-bundle-input').first().setInputFiles(bundlePath)
+  const input = page.getByTestId('import-bundle-input').first()
+  if (options.viewerHandoff) await input.evaluate((element) => element.setAttribute('data-vghtpe-viewer-handoff', ''))
+  await input.setInputFiles(bundlePath)
   await page.waitForFunction(() => (
     window as Window & { __mediprismaBundleSettled?: boolean }
   ).__mediprismaBundleSettled === true)

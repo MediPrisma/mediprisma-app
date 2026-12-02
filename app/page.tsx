@@ -9,6 +9,7 @@ import { HeaderMenuItems, PatientAudienceBadge } from "@/src/shared/components/H
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu"
 import { ImportBundleButton, type ImportBundleButtonHandle } from "@/features/import-bundle/ImportBundleButton"
 import { HeaderAuthButton } from "@/features/auth"
+import { QuickReportButton } from "@/features/quick-report/components/QuickReportButton"
 import { OVERVIEW_WIDE_PANEL_PX } from "@/features/clinical-summary/overview/overview.types"
 import { WorkspacePanelsProvider } from "@/src/application/providers/workspace-panels.provider"
 import { hasUnseenSummary, useSummaryActivityStore } from "@/src/application/stores/summary-activity.store"
@@ -627,19 +628,22 @@ function PageContent() {
           comes back in full once the window narrows. */}
       {embedCompact ? null : headerCollapsed && isLargeScreen ? (
         // Slim strip — reclaims the full header height for the panels. The
-        // whole strip is the expand affordance; the app icon + chevron make it
-        // read as a clickable control rather than a stray divider.
-        <button
-          type="button"
-          onClick={() => setHeaderCollapsed(false)}
-          aria-expanded={false}
-          aria-label={t.header.expandHeader}
-          title={t.header.expandHeader}
-          className="group flex min-h-[44px] shrink-0 items-center justify-center gap-1.5 border-b bg-background text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary sm:min-h-8"
-        >
-          <img src={`${process.env.NEXT_PUBLIC_BASE_PATH || ''}/icon.svg?v=3`} alt="" className="h-4 w-4 object-contain opacity-70" />
-          <ChevronDown className="h-3.5 w-3.5 transition-transform group-hover:translate-y-0.5" />
-        </button>
+        // strip is the expand affordance (the app icon + chevron make it read
+        // as a clickable control rather than a stray divider); 回報 stays.
+        <div className="flex shrink-0 items-stretch border-b bg-background">
+          <button
+            type="button"
+            onClick={() => setHeaderCollapsed(false)}
+            aria-expanded={false}
+            aria-label={t.header.expandHeader}
+            title={t.header.expandHeader}
+            className="group flex min-h-[44px] flex-1 items-center justify-center gap-1.5 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary sm:min-h-8"
+          >
+            <img src={`${process.env.NEXT_PUBLIC_BASE_PATH || ''}/icon.svg?v=3`} alt="" className="h-4 w-4 object-contain opacity-70" />
+            <ChevronDown className="h-3.5 w-3.5 transition-transform group-hover:translate-y-0.5" />
+          </button>
+          <QuickReportButton className="m-0.5 h-7 border-0" />
+        </div>
       ) : (
       <header className="@container relative shrink-0 border-b border-border bg-card px-3 py-1.5 sm:px-4">
         <div className="flex min-w-0 items-center justify-between gap-2">
@@ -658,13 +662,14 @@ function PageContent() {
             </h1>
           </div>
           <ClinicalPatientContext patient={patient} />
-          {/* Header right cluster: the data-source badge, and one menu.
+          {/* Header right cluster: the data-source badge, 回報, and one menu.
               Import, tours, audience, language and 顯示與關於 are entries of
               that menu on every screen size; only a non-default state (示範
               資料 / 本地資料, the 民眾 view) takes room in the bar itself. */}
           <div className="flex shrink-0 items-center gap-1 sm:gap-2">
             <PatientAudienceBadge />
             <ImportBundleButton ref={importRef} badgesOnly />
+            <QuickReportButton />
             <HeaderAuthButton
               menuItems={
                 <HeaderMenuItems
