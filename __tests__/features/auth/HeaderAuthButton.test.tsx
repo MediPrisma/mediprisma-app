@@ -55,14 +55,20 @@ describe('HeaderAuthButton', () => {
     expect(screen.queryByText('登入')).not.toBeInTheDocument()
   })
 
-  it('shows only an icon signed out and signed in: 登入 is an entry of the menu it opens', () => {
+  it('shows only an icon signed out (登入 is an entry of the menu it opens) and the account name signed in', () => {
     auth({ loading: false })
     const { unmount } = render(<HeaderAuthButton />)
     expect(screen.getByRole('button', { name: '登入' })).toHaveTextContent('')
     unmount()
 
     auth({ loading: false, user: { displayName: '測試醫師', email: 'doctor@synthetic.invalid' } as never })
+    const { unmount: unmount2 } = render(<HeaderAuthButton />)
+    expect(screen.getByRole('button', { name: '測試醫師' })).toHaveTextContent('測試醫師')
+    unmount2()
+
+    // No display name: the part of the e-mail before @, as the header showed before.
+    auth({ loading: false, user: { displayName: null, email: 'doctor@synthetic.invalid' } as never })
     render(<HeaderAuthButton />)
-    expect(screen.getByRole('button', { name: '測試醫師' })).toHaveTextContent('')
+    expect(screen.getByRole('button', { name: 'doctor' })).toHaveTextContent('doctor')
   })
 })
