@@ -1,4 +1,5 @@
 import { BUNDLE_CHANGED_EVENT } from '@/src/shared/utils/reset-on-bundle-change'
+import { readLocalBundleOwnDoctor, rememberLocalBundleCapture } from '@/src/infrastructure/fhir/services/local-bundle-capture'
 import { act, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react'
 import { useImportBundle } from '@/features/import-bundle/hooks/useImportBundle'
 import { BundleFileInput } from '@/features/import-bundle/components/BundleFileInput'
@@ -462,4 +463,39 @@ test('the cloud-only reason is handed to the import for capture telemetry', asyn
   fireEvent.change(input, { target: { files: [new File(['{}'], 'cloud.json')] } })
   await waitFor(() => expect(importFile).toHaveBeenCalled())
   expect(importFile.mock.calls[0][1]).toMatchObject({ progressiveStage: 'cloud-only', progressiveReason: 'HIS_BUSY' })
+})
+
+test('each progressive stage keeps the viewing doctor code only when its own input carried the hand-off mark', async () => {
+  const OWN = { system: 'https://github.com/voho0000/EHR-FHIR-BRIDGE/CodeSystem/own-doctor-id', code: 'DOC1234A' }
+  mockBundle = null; mockImportId = null
+  let revision = 0
+  mockGenerateId.mockImplementation(() => `import-${++revision}`)
+  function Workspace() {
+    const { importFile } = useImportBundle()
+    return <BundleFileInput importFile={importFile} />
+  }
+  render(<Workspace />)
+  const input = document.querySelector('input')!
+  const send = async (stage: string, tagged: boolean, marked: boolean, expectedImportId?: string) => {
+    mockIncoming = { ...bundle(), ...(tagged ? { meta: { tag: [OWN] } } : {}) }
+    input.setAttribute(PROGRESSIVE_REQUEST_ATTRIBUTE, JSON.stringify({ version: 1, runId: 'same-run', requestId: `request-${stage}`, stage, expectedImportId }))
+    if (marked) input.setAttribute('data-vghtpe-viewer-handoff', '')
+    await act(async () => { fireEvent.change(input, { target: { files: [new File(['{}'], `${stage}.json`)] } }) })
+    act(() => rememberLocalBundleCapture(mockBundle))
+  }
+  // The cloud-only snapshot has no code; marked or not, nobody is the viewer.
+  await send('cloud', false, true)
+  expect(mockSave).toHaveBeenCalledTimes(1)
+  expect(readLocalBundleOwnDoctor()).toBeNull()
+  // A marked later stage carrying the code: it stays, and 上次門診 knows the viewer.
+  await send('hospital-visits', true, true, 'import-1')
+  expect(mockBundle.meta.tag).toEqual([OWN])
+  expect(readLocalBundleOwnDoctor()).toBe('DOC1234A')
+  // An unmarked stage replaces the whole snapshot, and its code is dropped with it.
+  await send('hospital', true, false, 'import-2')
+  expect(mockSave).toHaveBeenCalledTimes(3)
+  expect(mockBundle.meta.tag).toEqual([])
+  expect(readLocalBundleOwnDoctor()).toBeNull()
+  expect(input.hasAttribute('data-vghtpe-viewer-handoff')).toBe(false)
+  act(() => rememberLocalBundleCapture(null))
 })
