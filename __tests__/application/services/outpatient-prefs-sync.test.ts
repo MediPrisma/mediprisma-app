@@ -1,7 +1,9 @@
 import {
   MAX_SYNCED_CHARS,
   mergeOutpatientPrefs,
+  readRemoteOutpatientPrefs,
   syncOutpatientPrefsForAccount,
+  toRemoteOutpatientPrefs,
 } from '@/src/application/services/outpatient-prefs-sync'
 import {
   EMPTY_OUTPATIENT_PREFS,
@@ -519,12 +521,10 @@ describe('mergeOutpatientPrefs — 用藥複製格式', () => {
   })
 })
 
-describe('clinician name (上次門診)', () => {
-  it('merges as a single choice: the side that changed it wins', () => {
-    const base = { ...EMPTY_OUTPATIENT_PREFS }
-    const mine = { ...base, clinicianName: '陳怡君' }
-    expect(mergeOutpatientPrefs(base, mine, base, false).clinicianName).toBe('陳怡君')
-    expect(mergeOutpatientPrefs(base, base, mine, true).clinicianName).toBe('陳怡君')
-    expect(mergeOutpatientPrefs(base, mine, { ...base, clinicianName: '李建國' }, false).clinicianName).toBe('李建國')
+describe('the retired clinician name (上次門診 now uses the doctor code)', () => {
+  it('is dropped from an account copy that still has it, and never written back', () => {
+    const remote = readRemoteOutpatientPrefs({ outpatientPrefs: { ...EMPTY_OUTPATIENT_PREFS, clinicianName: '陳怡君', updatedAt: 1 } })
+    expect(remote?.prefs).toEqual(EMPTY_OUTPATIENT_PREFS)
+    expect(toRemoteOutpatientPrefs({ ...EMPTY_OUTPATIENT_PREFS, clinicianName: '陳怡君' } as OutpatientPrefs, 2)).not.toHaveProperty('clinicianName')
   })
 })

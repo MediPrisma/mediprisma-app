@@ -39,7 +39,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert"
 import { useLanguage } from "@/src/application/providers/language.provider"
 import { useAuth } from "@/src/application/providers/auth.provider"
 import { useFhirContext } from "@/src/application/hooks/chat/use-fhir-context.hook"
-import { detectLaunchSource, detectSite } from "@/src/application/telemetry/launch-context"
+import { detectLaunchSource } from "@/src/application/telemetry/launch-context"
 import { getFeedbackRequestHeaders } from "@/src/application/feedback/feedback-request-headers"
 import { useAppVersion } from "@/src/shared/hooks/use-app-version.hook"
 import {
@@ -50,6 +50,12 @@ import {
   validateFeedbackImageFiles,
   type FeedbackImageValidationError,
 } from "@/features/feedback/image-attachments"
+import {
+  FEEDBACK_TIMEOUT_MS,
+  createFeedbackReportId,
+  feedbackSystemInfo,
+  feedbackUrl,
+} from "@/features/feedback/submit-feedback"
 
 interface FeedbackDialogProps {
   open: boolean
@@ -67,26 +73,6 @@ const INITIAL_FORM_DATA = {
   severity: "medium",
   description: "",
   steps: "",
-}
-
-const FEEDBACK_TIMEOUT_MS = 30_000
-
-function createReportId(): string {
-  const date = new Date().toISOString().slice(0, 10).replaceAll("-", "")
-  const random = globalThis.crypto?.randomUUID?.()
-    .replaceAll("-", "")
-    .slice(0, 8)
-    .toUpperCase() ?? Math.random().toString(36).slice(2, 10).toUpperCase()
-  return `FB-${date}-${random}`
-}
-
-function safeOrigin(value: string | null | undefined): string {
-  if (!value) return "not-connected"
-  try {
-    return new URL(value).origin
-  } catch {
-    return "not-connected"
-  }
 }
 
 export function FeedbackDialog({ open, onOpenChange }: FeedbackDialogProps) {
@@ -280,7 +266,7 @@ export function FeedbackDialog({ open, onOpenChange }: FeedbackDialogProps) {
 
     setIsSubmitting(true)
     setSubmitError(null)
-    const reportId = activeReportIdRef.current ?? createReportId()
+    const reportId = activeReportIdRef.current ?? createFeedbackReportId()
     activeReportIdRef.current = reportId
     const controller = new AbortController()
     submitAbortRef.current = controller
@@ -301,29 +287,8 @@ export function FeedbackDialog({ open, onOpenChange }: FeedbackDialogProps) {
         ]),
         timeoutPromise,
       ])
-      const selectedViews = Array.from(
-        document.querySelectorAll<HTMLElement>('[role="tab"][aria-selected="true"]'),
-      ).map((element) => element.textContent?.trim()).filter(Boolean).join(" > ")
-      const systemInfo = {
-        timestamp: new Date().toISOString(),
-        userAgent: navigator.userAgent,
-        screenResolution: `${window.screen.width}x${window.screen.height}`,
-        viewport: `${window.innerWidth}x${window.innerHeight}`,
-        devicePixelRatio: String(window.devicePixelRatio),
-        rootFontSize: getComputedStyle(document.documentElement).fontSize,
-        theme: document.documentElement.classList.contains("dark") ? "dark" : "light",
-        timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone || "unknown",
-        language: navigator.language,
-        currentPath: window.location.pathname,
-        currentView: selectedViews || "unknown",
-        fhirServerOrigin: safeOrigin(fhirServerUrl),
-        appVersion: appVersion || "unknown",
-        launchSource,
-        site: detectSite(),
-      }
-
-      const feedbackUrl = process.env.NEXT_PUBLIC_FEEDBACK_URL || "/api/feedback"
-      const response = await fetch(feedbackUrl, {
+      const systemInfo = feedbackSystemInfo({ fhirServerUrl, appVersion, launchSource })
+      const response = await fetch(feedbackUrl(), {
         method: "POST",
         headers: requestHeaders,
         body: JSON.stringify({

@@ -146,7 +146,9 @@ function connectionError(result: Exclude<LabDataReportConnectionResult, { ok: tr
   }
 }
 
-export function LabDataReportDialog({
+/** The report's state and actions. This dialog and the header's 回報 panel
+ *  both use it, so 資料錯誤 there sends exactly what this dialog sends. */
+export function useLabDataReportDraft({
   open,
   onOpenChange,
   panels,
@@ -410,6 +412,31 @@ export function LabDataReportDialog({
       ? previous.filter((item) => item !== id)
       : [...previous, id])
   }
+
+  return {
+    t, locale, strings, ids, panelLabels, reportablePanels, flagged, toggleFlagged,
+    problemType, setProblemType, description, setDescription, includeValues, setIncludeValues,
+    detailsOpen, setDetailsOpen, previewOpen, setPreviewOpen, rawOpen, setRawOpen,
+    confirmOpen, setConfirmOpen, includeRaw, setIncludeRaw, raw, readRaw, sendRef,
+    delivery, setDelivery, connection, runConnectionTest, deliveryOffered, institutionReady,
+    mode, testingConnection, destinations, institutionBlocked, rawOffered, wantsRaw,
+    built, payload, rowCount, descriptionIssues, canSend, summary, confirmDestination,
+    handleOpenChange, requestSend, send,
+  }
+}
+
+export function LabDataReportDialog(props: LabDataReportDialogProps) {
+  const { open } = props
+  const {
+    locale, strings, ids, panelLabels, reportablePanels, flagged, toggleFlagged,
+    problemType, setProblemType, description, setDescription, includeValues, setIncludeValues,
+    detailsOpen, setDetailsOpen, previewOpen, setPreviewOpen, rawOpen, setRawOpen,
+    confirmOpen, setConfirmOpen, includeRaw, setIncludeRaw, raw, readRaw, sendRef,
+    delivery, setDelivery, connection, runConnectionTest, deliveryOffered, institutionReady,
+    mode, testingConnection, destinations, institutionBlocked, rawOffered, wantsRaw,
+    built, payload, rowCount, descriptionIssues, canSend, summary, confirmDestination,
+    handleOpenChange, requestSend, send,
+  } = useLabDataReportDraft(props)
 
   const identifierKinds = strings.identifierKinds ?? {}
   const descriptionErrorId = `${ids}-description-error`
@@ -707,7 +734,7 @@ export function LabDataReportDialog({
   )
 }
 
-function ConnectionTest({ connection, strings }: { connection: ConnectionState; strings: Strings }) {
+export function ConnectionTest({ connection, strings }: { connection: ConnectionState; strings: Strings }) {
   const names = strings.destinations ?? {}
   return (
     <section aria-label={strings.deliveryOptions?.['connection-test']} className="space-y-2">

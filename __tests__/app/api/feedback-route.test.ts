@@ -117,4 +117,37 @@ describe("feedback Next route", () => {
     expect(response.status).toBe(400)
     expect(sendEmail).not.toHaveBeenCalled()
   })
+
+  describe("quick 回報 panel (source: quick, mediprisma-firebase-backend#13)", () => {
+    const quick = (changes: Record<string, unknown>) => ({ ...validBody, source: "quick", ...changes })
+
+    it("accepts no email and no description, and sends without a reply-to", async () => {
+      const { email: _email, description: _description, ...rest } = quick({ issueType: "ui" })
+      const response = await POST(feedbackRequest(rest, "198.51.100.1"))
+      expect(response.status).toBe(200)
+      expect(sendEmail.mock.calls[0][0]).not.toHaveProperty("replyTo")
+    })
+
+    it("accepts an empty email and a short description", async () => {
+      const response = await POST(feedbackRequest(quick({ email: "", description: "壞了", issueType: "other" }), "198.51.100.2"))
+      expect(response.status).toBe(200)
+    })
+
+    it("still rejects an invalid email, a non-quick category, or an unknown source", async () => {
+      for (const [changes, ip] of [
+        [{ email: "not-an-email" }, "198.51.100.3"],
+        [{ issueType: "bug" }, "198.51.100.4"],
+        [{ source: "header" }, "198.51.100.5"],
+      ] as const) {
+        expect((await POST(feedbackRequest(quick(changes), ip))).status).toBe(400)
+      }
+      expect(sendEmail).not.toHaveBeenCalled()
+    })
+
+    it("keeps the settings dialog contract when no source is sent", async () => {
+      expect((await POST(feedbackRequest({ ...validBody, description: "太短的說明" }, "198.51.100.6"))).status).toBe(400)
+      expect((await POST(feedbackRequest({ ...validBody, email: "" }, "198.51.100.7"))).status).toBe(400)
+      expect(sendEmail).not.toHaveBeenCalled()
+    })
+  })
 })

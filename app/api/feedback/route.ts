@@ -13,6 +13,8 @@ interface FeedbackRequest {
   severity: string
   description: string
   steps?: string
+  /** "quick": the header 回報 panel (mediprisma-firebase-backend#13). */
+  source?: string
   images?: FeedbackImagePayload[]
   // patientId 刻意排除 — 回報信經第三方郵件服務（Resend），不可夾帶病人識別資訊
   systemInfo: {
@@ -46,6 +48,8 @@ function escapeHtml(value: unknown): string {
 }
 
 const ISSUE_TYPES = new Set(["bug", "ai", "ui", "data", "performance", "privacy", "feature", "other"])
+// The quick panel sends only these; its email and description are optional.
+const QUICK_ISSUE_TYPES = new Set(["ai", "ui", "other"])
 const SEVERITIES = new Set(["low", "medium", "high", "critical"])
 const EMAIL_WHITESPACE_PATTERN = /\s/
 const REPORT_ID_PATTERN = /^FB-\d{8}-[A-Z0-9]{8}$/
@@ -151,7 +155,10 @@ export async function POST(request: NextRequest) {
     }
     const body = payload as unknown as FeedbackRequest
 
-    const { email, issueType, severity, description, steps, images, systemInfo, reportId: submittedReportId } = body
+    const { issueType, severity, steps, images, systemInfo, source, reportId: submittedReportId } = body
+    const quick = source === "quick"
+    const email = quick && (body.email === undefined || body.email === "") ? "" : body.email
+    const description = quick && body.description === undefined ? "" : body.description
 
     // Reject oversized attacker-controlled input before any format scanning.
     if (typeof email === "string" && email.length > MAX_EMAIL_LENGTH) {
@@ -162,10 +169,11 @@ export async function POST(request: NextRequest) {
     }
 
     if (
-      typeof email !== "string" || !hasValidEmailFormat(email) ||
-      typeof issueType !== "string" || !ISSUE_TYPES.has(issueType) ||
+      (source !== undefined && !quick) ||
+      typeof email !== "string" || (!(quick && email === "") && !hasValidEmailFormat(email)) ||
+      typeof issueType !== "string" || !(quick ? QUICK_ISSUE_TYPES : ISSUE_TYPES).has(issueType) ||
       typeof severity !== "string" || !SEVERITIES.has(severity) ||
-      typeof description !== "string" || description.trim().length < 20 ||
+      typeof description !== "string" || (!quick && description.trim().length < 20) ||
       (steps !== undefined && typeof steps !== "string") ||
       !hasValidSystemInfo(systemInfo) ||
       (submittedReportId !== undefined &&
@@ -369,7 +377,7 @@ This email was automatically sent by MediPrisma system
       {
         from: feedbackFrom,
         to: [feedbackTo],
-        replyTo: email,
+        ...(email !== "" && { replyTo: email }),
         subject: `[問題回報 ${reportId}] ${getIssueTypeLabel(issueType)} - ${getSeverityLabel(severity)}`,
         html: emailContent,
         text: plainTextContent,
