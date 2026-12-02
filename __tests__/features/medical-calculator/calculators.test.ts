@@ -997,6 +997,21 @@ describe('IV iron label dose', () => {
   it('caps a single Monofer infusion and a week at 20 mg/kg, a bolus at 500 mg', () => {
     expect(dose('fdi', 60, 8).extra!.map((e) => e.value)).toEqual(['1200 mg', '500 mg', '1200 mg'])
   })
+  // A ceiling is the label's mg/kg figure with the part under 1 mg dropped: never above it (45.5 kg), and not 1 mg
+  // under it where the product is a whole number that floating point puts just below (64.6 kg × 15 = 969).
+  // Expected values are written out, worked by hand in decimal: [infusion 20 mg/kg, injection 15 mg/kg].
+  it.each([
+    [45.5, '910 mg', '682 mg'], [34.55, '691 mg', '518 mg'], [40.03, '800 mg', '600 mg'],
+    [64.6, '1000 mg', '969 mg'], [65.6, '1000 mg', '984 mg'], [66.6, '1000 mg', '999 mg'], [49.99, '999 mg', '749 mg'],
+  ])('Ferinject ceilings at %s kg read %s and %s', (weight, infusion, injection) => {
+    expect(dose('fcm', weight, 9).extra!.slice(0, 2).map((e) => e.value)).toEqual([infusion, injection])
+  })
+  it.each([
+    [45.53, '910 mg'], [61.28, '1225 mg'], [70.99, '1419 mg'], [64.65, '1293 mg'], [57.45, '1149 mg'],
+  ])('Monofer infusion and weekly ceilings at %s kg read %s', (weight, ceiling) => {
+    const extra = dose('fdi', weight, 9).extra!
+    expect([extra[0]!.value, extra[2]!.value]).toEqual([ceiling, ceiling])
+  })
   it('gives no result while weight or hemoglobin is missing', () => {
     expect(run('iv-iron-label-dose', { product: 'fcm', weight: '', hb: '8' })).toBeNull()
     expect(run('iv-iron-label-dose', { product: 'fdi', weight: '70', hb: '' })).toBeNull()

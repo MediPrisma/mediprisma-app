@@ -158,7 +158,9 @@ export const HEME: CalculatorDef[] = [
       compute: (v) => {
         const weight = n(v, 'weight'); const hb = n(v, 'hb'); const product = v.product
         if (weight === undefined || hb === undefined || weight <= 0 || hb <= 0) return null
-        const mg = (value: number) => `${Math.round(value)} mg`
+        // A ceiling is never shown above what the label's mg/kg gives: 45.5 kg × 15 = 682.5 reads 682, not 683.
+        // The product is first read to a millionth of a mg, so 64.6 kg × 15 (968.9999999999999 in floating point) reads 969.
+        const cap = (value: number) => `${Math.floor(Number(value.toFixed(6)))} mg`
         if (product === 'fcm') {
           // Ferinject SmPC 4.2, Table 1: columns <35 kg, 35 to <70 kg, ≥70 kg; rows Hb <10, 10 to <14, ≥14 g/dL.
           const row = hb < 10 ? 0 : hb < 14 ? 1 : 2
@@ -169,8 +171,8 @@ export const HEME: CalculatorDef[] = [
             numericValue: total, value: String(Math.round(total)), unit: 'mg',
             interpretation: { en: 'Total iron need (Ferinject)', zh: '總鐵需求量（Ferinject）' },
             extra: [
-              { label: { en: 'Max single dose, infusion (20 mg/kg, ≤ 1000 mg)', zh: '單次上限，輸注（20 mg/kg，≤ 1000 mg）' }, value: mg(Math.min(weight * 20, 1000)) },
-              { label: { en: 'Max single dose, injection (15 mg/kg, ≤ 1000 mg)', zh: '單次上限，推注（15 mg/kg，≤ 1000 mg）' }, value: mg(Math.min(weight * 15, 1000)) },
+              { label: { en: 'Max single dose, infusion (20 mg/kg, ≤ 1000 mg)', zh: '單次上限，輸注（20 mg/kg，≤ 1000 mg）' }, value: cap(Math.min(weight * 20, 1000)) },
+              { label: { en: 'Max single dose, injection (15 mg/kg, ≤ 1000 mg)', zh: '單次上限，推注（15 mg/kg，≤ 1000 mg）' }, value: cap(Math.min(weight * 15, 1000)) },
               { label: { en: 'Max per week', zh: '每週上限' }, value: '1000 mg' },
             ],
             notes: {
@@ -187,9 +189,9 @@ export const HEME: CalculatorDef[] = [
             numericValue: total, value: String(total), unit: 'mg',
             interpretation: { en: 'Total iron need (Monofer)', zh: '總鐵需求量（Monofer）' },
             extra: [
-              { label: { en: 'Max single infusion (20 mg/kg)', zh: '單次輸注上限（20 mg/kg）' }, value: mg(weight * 20) },
+              { label: { en: 'Max single infusion (20 mg/kg)', zh: '單次輸注上限（20 mg/kg）' }, value: cap(weight * 20) },
               { label: { en: 'Max single bolus', zh: '單次推注上限' }, value: '500 mg' },
-              { label: { en: 'Max per week (20 mg/kg)', zh: '每週上限（20 mg/kg）' }, value: mg(weight * 20) },
+              { label: { en: 'Max per week (20 mg/kg)', zh: '每週上限（20 mg/kg）' }, value: cap(weight * 20) },
             ],
             notes: {
               en: 'UK/EU label, adults. Check the label of the product you stock.',
