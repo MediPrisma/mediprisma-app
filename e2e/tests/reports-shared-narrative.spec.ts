@@ -1,6 +1,7 @@
 import fs from 'node:fs/promises'
 import { test, expect } from '../fixtures/test'
 import { importBundle, SYNTHETIC_BUNDLE } from '../fixtures/import'
+import { chooseFromHeaderMenu } from '../fixtures/header-menu'
 
 const sharedText = 'DOPPLER & ECHOCARDIOGRAPHIC REPORT:\nSynthetic shared narrative.\nConclusion: Normal LV systolic function, EF = 65%.\nNo pericardial effusion.'
 const clinicianTitle = 'Echocardiography (including Doppler)'
@@ -69,8 +70,7 @@ test('shared report retains both procedure sources and a single readable narrati
     await expect.poll(() => row.getByText('Synthetic shared narrative.', { exact: true }).evaluate(element => parseFloat(getComputedStyle(element).fontSize))).toBeGreaterThanOrEqual(14)
     await page.screenshot({ path: testInfo.outputPath(`shared-report-${width}.png`), fullPage: true })
   }
-  await page.getByRole('button', { name: '使用身份' }).click()
-  await page.getByRole('menuitem', { name: '民眾', exact: true }).click()
+  await chooseFromHeaderMenu(page, /^使用身份/, '民眾')
   const patientTitle = '心臟超音波（含杜卜勒血流）'
   await expect(row.getByText(patientTitle, { exact: true })).toBeVisible()
   await row.getByRole('button', { name: '複製報告標題', exact: true }).click()
