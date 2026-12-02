@@ -159,7 +159,8 @@ export const HEME: CalculatorDef[] = [
         const weight = n(v, 'weight'); const hb = n(v, 'hb'); const product = v.product
         if (weight === undefined || hb === undefined || weight <= 0 || hb <= 0) return null
         // A ceiling is never shown above what the label's mg/kg gives: 45.5 kg × 15 = 682.5 reads 682, not 683.
-        const cap = (value: number) => `${Math.floor(value)} mg`
+        // The product is first read to a millionth of a mg, so 64.6 kg × 15 (968.9999999999999 in floating point) reads 969.
+        const cap = (value: number) => `${Math.floor(Number(value.toFixed(6)))} mg`
         if (product === 'fcm') {
           // Ferinject SmPC 4.2, Table 1: columns <35 kg, 35 to <70 kg, ≥70 kg; rows Hb <10, 10 to <14, ≥14 g/dL.
           const row = hb < 10 ? 0 : hb < 14 ? 1 : 2
