@@ -5,7 +5,8 @@ import fs from 'node:fs'
 import path from 'node:path'
 
 const ROOT = path.join(__dirname, '..', '..', '..')
-const OWN_DOCTOR_SYSTEM = 'https://github.com/voho0000/EHR-FHIR-BRIDGE/CodeSystem/own-doctor-id'
+// The tag system's own name, matched as a quoted literal ending (not as a URL check).
+const OWN_DOCTOR_SYSTEM_LITERAL = /\/CodeSystem\/own-doctor-id['"`]/
 
 function sources(dir: string): string[] {
   return fs.readdirSync(path.join(ROOT, dir), { withFileTypes: true }).flatMap((entry) => {
@@ -36,7 +37,7 @@ test('no name-based "my name" setting comes back', () => {
 })
 
 test('the doctor code is read in one place, and a picked file is stripped of it', () => {
-  const readers = appSources.filter((file) => read(file).includes(OWN_DOCTOR_SYSTEM))
+  const readers = appSources.filter((file) => OWN_DOCTOR_SYSTEM_LITERAL.test(read(file)))
   expect({
     readers,
     fix: '醫師代碼只能在 local-bundle-capture.ts 讀取；別處要用請走 useOwnDoctorId()',
