@@ -997,6 +997,22 @@ describe('IV iron label dose', () => {
   it('caps a single Monofer infusion and a week at 20 mg/kg, a bolus at 500 mg', () => {
     expect(dose('fdi', 60, 8).extra!.map((e) => e.value)).toEqual(['1200 mg', '500 mg', '1200 mg'])
   })
+  // A ceiling rounded up would read above the label's own figure (owner rule: a dose limit is never overstated).
+  it.each([
+    ['fcm', 45.5], ['fcm', 34.55], ['fcm', 40.03], ['fdi', 45.53], ['fdi', 61.28], ['fdi', 70.99],
+  ])('never shows a %s per-kg ceiling above the label figure at %s kg', (product, weight) => {
+    const perKg = product === 'fcm' ? [20, 15] : [20, 20]
+    const shown = dose(product, weight, 9).extra!.filter((e) => e.label.en.includes('mg/kg')).map((e) => Number(e.value.replace(' mg', '')))
+    expect(shown).toHaveLength(2)
+    shown.forEach((value, index) => {
+      const limit = Math.min(weight * perKg[index]!, product === 'fcm' ? 1000 : Infinity)
+      expect(value).toBeLessThanOrEqual(limit)
+      expect(limit - value).toBeLessThan(1)
+    })
+  })
+  it('reads 45.5 kg by Ferinject injection as 682 mg, not 683', () => {
+    expect(dose('fcm', 45.5, 9).extra![1]!.value).toBe('682 mg')
+  })
   it('gives no result while weight or hemoglobin is missing', () => {
     expect(run('iv-iron-label-dose', { product: 'fcm', weight: '', hb: '8' })).toBeNull()
     expect(run('iv-iron-label-dose', { product: 'fdi', weight: '70', hb: '' })).toBeNull()
