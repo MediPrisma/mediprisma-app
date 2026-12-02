@@ -69,7 +69,7 @@ export const BundleFileInput = forwardRef<BundleFileInputHandle, BundleFileInput
         const request = parseProgressiveImportRequest(rawRequest)
         try {
           if (rawRequest && !request) throw new Error('Invalid progressive import request')
-          if (file && request) await runProgressiveImport(request, file, importFile)
+          if (file && request) await runProgressiveImport(request, file, importFile, viewerHandoff)
           else if (file) await importFile(file, viewerHandoff ? { viewerHandoff: true } : undefined)
         } catch {
           // Error surfaces through the parent hook instance.
