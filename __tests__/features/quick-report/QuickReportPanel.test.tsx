@@ -15,8 +15,9 @@ jest.mock('@/src/application/providers/audience.provider', () => ({
   useAudience: () => ({ audience: 'medical' }),
 }))
 jest.mock('@/src/application/providers/auth.provider', () => ({
-  useAuth: () => ({ user: { email: 'doctor@example.test' } }),
+  useAuth: () => mockAuth,
 }))
+const mockAuth: { user: { email?: string } | null } = { user: { email: 'doctor@example.test' } }
 const mockClinicalData = { observations: [] as unknown[] }
 jest.mock('@/src/application/hooks/clinical-data/use-clinical-data-query.hook', () => ({
   useClinicalData: () => mockClinicalData,
@@ -81,6 +82,7 @@ beforeEach(() => {
   global.fetch = fetchMock as unknown as typeof fetch
   useLabDataReportSourceStore.setState({ source: { panels, observations, nameMode: 'standardized' } })
   mockClinicalData.observations = []
+  mockAuth.user = { email: 'doctor@example.test' }
 })
 
 describe('QuickReportPanel', () => {
@@ -147,6 +149,7 @@ describe('QuickReportPanel', () => {
       issueType,
       email: 'doctor@example.test',
       severity: 'medium',
+      source: 'quick',
       description: LONG_NOTE,
     }))
     expect(body.reportId).toMatch(/^FB-\d{8}-[A-Z0-9]{8}$/)
@@ -192,7 +195,7 @@ describe('QuickReportPanel', () => {
     expect(second).toEqual(first)
   })
 
-  it('blocks a note with an identifier, and (until the endpoint relaxes it) a 問題回報 under 20 characters', async () => {
+  it('blocks a note with an identifier; a short note or none is fine', async () => {
     await renderPanel()
     fireEvent.click(screen.getByRole('button', { name: '其他' }))
     const note = screen.getByRole('textbox')
@@ -201,11 +204,23 @@ describe('QuickReportPanel', () => {
     fireEvent.click(screen.getByRole('button', { name: '送出' }))
     expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
 
-    fireEvent.change(note, { target: { value: '太慢' } })
-    fireEvent.click(screen.getByRole('button', { name: '送出' }))
-    expect(screen.getByText('問題描述至少需要 20 個字元')).toBeInTheDocument()
-    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
     expect(fetchMock).not.toHaveBeenCalled()
+
+    fireEvent.change(note, { target: { value: '' } })
+    expect(screen.getByRole('textbox', { name: '一句話說明（可不填，勿填病人資料）' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: '送出' }))
+    expect(await screen.findByRole('alertdialog')).toBeInTheDocument()
+  })
+
+  it.each(['AI 或建議有誤', '畫面或操作', '其他'])('%s signed out sends no email (optional per firebase-backend#13)', async (label) => {
+    mockAuth.user = null
+    fetchMock.mockResolvedValue({ ok: true, status: 200, json: async () => ({ success: true, emailSent: true, reportId: 'FB-20261203-DDDD4444' }) })
+    await renderPanel()
+    fireEvent.click(screen.getByRole('button', { name: label }))
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: '太慢' } })
+    await confirmSend()
+    await waitFor(() => expect(fetchMock).toHaveBeenCalled())
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual(expect.objectContaining({ email: '', description: '太慢' }))
   })
 
   it('before the cumulative report is opened, 資料錯誤 sends the lab rows of the record', async () => {

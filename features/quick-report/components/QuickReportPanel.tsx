@@ -1,10 +1,7 @@
 "use client"
 
-// The header's 回報 panel (#645): 回報 → 分類 → 送出 → 確定送出. 資料錯誤
-// runs the cumulative report's own lab-data report (useLabDataReportDraft),
-// so it sends exactly what that report's 回報 sends; the other three go to
-// the existing 問題回報 endpoint. Either way the panel closes on 確定送出 and
-// a toast answers with the report id, or the reason with 重試.
+// The header's 回報 panel (#645). 資料錯誤 is the cumulative report's own
+// lab-data report (useLabDataReportDraft); the other three are 問題回報.
 import { useState } from "react"
 import { AlertCircle, Check } from "lucide-react"
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
@@ -14,6 +11,7 @@ import {
 } from "@/components/ui/alert-dialog"
 import { Button } from "@/components/ui/button"
 import { Textarea } from "@/components/ui/textarea"
+import { Checkbox } from "@/components/ui/checkbox"
 import { useAuth } from "@/src/application/providers/auth.provider"
 import { useClinicalData } from "@/src/application/hooks/clinical-data/use-clinical-data-query.hook"
 import { useFhirContext } from "@/src/application/hooks/chat/use-fhir-context.hook"
@@ -27,9 +25,6 @@ import { sendFeedbackInBackground, type QuickFeedbackType } from "../send-feedba
 type Category = "data" | QuickFeedbackType
 const CATEGORIES: readonly Category[] = ["data", "ai", "ui", "other"]
 const DELIVERIES = ["team-and-institution", "institution", "connection-test"] as const
-/** The 問題回報 endpoint still rejects a shorter description, until
- *  mediprisma-firebase-backend#13 relaxes it. */
-const FEEDBACK_MIN_DESCRIPTION = 20
 const NONE: readonly any[] = []
 const ERROR_ID = "quick-report-description-error"
 
@@ -60,14 +55,12 @@ export function QuickReportPanel({ open, onOpenChange }: { open: boolean; onOpen
   const appVersion = useAppVersion()
   const [category, setCategory] = useState<Category | null>(null)
   const [feedbackConfirmOpen, setFeedbackConfirmOpen] = useState(false)
-  const [tooShort, setTooShort] = useState(false)
   const isData = category === "data"
   const testing = isData && draft.testingConnection
 
   const requestSend = () => {
     if (!category || descriptionIssues.length > 0) return
     if (isData) return draft.requestSend()
-    if (description.trim().length < FEEDBACK_MIN_DESCRIPTION) return setTooShort(true)
     setFeedbackConfirmOpen(true)
   }
 
@@ -77,6 +70,7 @@ export function QuickReportPanel({ open, onOpenChange }: { open: boolean; onOpen
     void sendFeedbackInBackground({
       issueType: category as QuickFeedbackType,
       description: description.trim(),
+      // Signed out: no email (optional once mediprisma-firebase-backend#13 lands).
       email: user?.email ?? "",
       fhirServerUrl,
       appVersion,
@@ -95,7 +89,7 @@ export function QuickReportPanel({ open, onOpenChange }: { open: boolean; onOpen
     ? fill(lab.descriptionBlocked, {
       kinds: descriptionIssues.map((kind) => lab.identifierKinds?.[kind] ?? kind).join(locale === "en" ? ", " : "、"),
     })
-    : tooShort && !isData && description.trim().length < FEEDBACK_MIN_DESCRIPTION ? feedback?.descriptionTooShort : null
+    : null
 
   return (
     <>
@@ -156,6 +150,12 @@ export function QuickReportPanel({ open, onOpenChange }: { open: boolean; onOpen
                     })}
                   </fieldset>
                 )}
+                {isData && draft.rawOffered && (
+                  <label className="flex items-center gap-2 text-sm max-md:min-h-11">
+                    <Checkbox checked={draft.includeRaw} onCheckedChange={(checked) => draft.setIncludeRaw(checked === true)} />
+                    {lab.includeRaw}
+                  </label>
+                )}
                 <Textarea
                   rows={1}
                   aria-label={strings.descriptionPlaceholder}
@@ -202,9 +202,15 @@ export function QuickReportPanel({ open, onOpenChange }: { open: boolean; onOpen
           <AlertDialogHeader>
             <AlertDialogTitle>{lab.confirmTitle}</AlertDialogTitle>
             <AlertDialogDescription>
-              {isData
-                ? fill(draft.includeValues ? lab.confirmWithValues : lab.confirmWithoutValues, { count: draft.rowCount })
-                : strings.confirmFeedback}
+              {isData ? [
+                fill(draft.includeValues ? lab.confirmWithValues : lab.confirmWithoutValues, { count: draft.rowCount }),
+                draft.confirmDestination,
+                draft.wantsRaw && draft.raw.status === "reading" && lab.confirmRawReading,
+                draft.payload.rawSource && fill(lab.confirmRaw, { count: draft.payload.rawSource.rows.length }),
+                draft.payload.rawSourceError && fill(lab.confirmRawMissing, {
+                  reason: lab.rawErrors?.[draft.payload.rawSourceError] ?? draft.payload.rawSourceError,
+                }),
+              ].filter(Boolean).map((line) => <span key={String(line)} className="block">{line}</span>) : strings.confirmFeedback}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter className="max-md:flex-col-reverse max-md:gap-2">

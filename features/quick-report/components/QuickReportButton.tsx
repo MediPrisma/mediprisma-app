@@ -1,8 +1,6 @@
 "use client"
 
-// The header's 回報 (#645), left of the menu; it stays on the collapsed
-// header strip. The panel (and the lab-data report builder it reuses) loads
-// on first use only.
+// The header's 回報 (#645); the panel loads on first use only.
 import { useState } from "react"
 import dynamic from "next/dynamic"
 import { Flag } from "lucide-react"

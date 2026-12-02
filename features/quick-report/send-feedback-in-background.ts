@@ -53,6 +53,7 @@ export async function sendFeedbackInBackground(
     severity: "medium",
     description,
     steps: "",
+    source: "quick",
     systemInfo: feedbackSystemInfo({ ...context, launchSource: await detectLaunchSource() }),
   }
   // Both actions keep the toast open (preventDefault): the retry has already
