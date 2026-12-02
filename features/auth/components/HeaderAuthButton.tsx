@@ -1,8 +1,8 @@
 // The header's one menu: account state and usage on top, the less-used
 // header controls (passed in as `menuItems`) below. The trigger shows only
 // who is using the app — a spinner while the session restores, 訪客 for a
-// free-tier visitor, otherwise an icon. It never reads 登入: it opens a menu,
-// and 登入 is that menu's first entry.
+// free-tier visitor, the account name when signed in, otherwise an icon. It
+// never reads 登入: it opens a menu, and 登入 is that menu's first entry.
 'use client'
 
 import { useState, useSyncExternalStore, type ReactNode } from 'react'
@@ -102,7 +102,9 @@ export function HeaderAuthButton({ menuItems }: HeaderAuthButtonProps = {}) {
             title={label}
           >
             <Icon className={`h-4 w-4 ${restoring ? 'animate-spin' : ''}`} aria-hidden="true" />
-            {guest && <span className="max-md:hidden @max-[72rem]:hidden">{label}</span>}
+            {(guest || signedIn) && (
+              <span className="max-w-32 truncate max-md:hidden @max-[72rem]:hidden">{label}</span>
+            )}
             <ChevronDown className="h-3.5 w-3.5 opacity-60" aria-hidden="true" />
           </Button>
         </DropdownMenuTrigger>

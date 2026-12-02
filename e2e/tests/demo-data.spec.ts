@@ -1,6 +1,7 @@
 import { test, expect } from '../fixtures/test'
 import { quietGuidedTours } from '../fixtures/guided-tour'
 import { openFeaturePanel } from '../fixtures/import'
+import { chooseFromHeaderMenu } from '../fixtures/header-menu'
 
 // The "試用資料 / 示範病人" welcome option loads the committed, de-identified
 // demo bundle (public/demo/demo-bundle.json) through the normal import path.
@@ -101,8 +102,7 @@ test.describe('demo data (試用資料)', () => {
     await expect(page.getByText('陳大明').first()).toBeVisible({ timeout: 30_000 })
     await openFeaturePanel(page)
 
-    await page.getByRole('button', { name: '繁體中文' }).click()
-    await page.getByRole('menuitemradio', { name: 'English' }).click()
+    await chooseFromHeaderMenu(page, /^語言/, 'English')
 
     await expect(page.getByText('Da-Ming Chen').first()).toBeVisible()
 
