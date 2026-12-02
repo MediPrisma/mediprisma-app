@@ -6,7 +6,7 @@
  * there is no model. The model builder is the pack's; here it is a stand-in
  * that records what it was given.
  */
-import { fireEvent, render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, within } from '@testing-library/react'
 import { CARE_PACKS } from '@voho0000/personalized-care'
 import LiveClinicalDecisionSupportFeature from '@/features/clinical-decision-support/LiveFeature'
 import {
@@ -14,6 +14,7 @@ import {
   useBetaFeaturesStore,
 } from '@/src/application/stores/beta-features.store'
 import { useVisitAnswersStore } from '@/features/clinical-decision-support/stores/visit-answers.store'
+import { usePhysicianDecisionsStore } from '@/features/clinical-decision-support/stores/physician-decisions.store'
 import type {
   BuildVisitDecisionModelInput,
   VisitAnswers,
@@ -40,6 +41,18 @@ jest.mock('@/features/clinical-decision-support/renderers/visit/visit-model.sour
   applyVisitAnswers: (profile: CdssPatientProfile, answers: VisitAnswers) => mockApplyVisitAnswers(profile, answers),
   applyFmtIntolerance: (profile: CdssPatientProfile) => profile,
   applyPreviousVisit: (profile: CdssPatientProfile) => profile,
+}))
+
+// 「全部」 brings in each page's saved record; what it hands the carry is what is checked here.
+const mockAutoCarry = jest.fn()
+const mockCarryForward = jest.fn((...args: unknown[]) => { void args; return 0 })
+jest.mock('@/features/clinical-decision-support/renderers/CdssStorageActions', () => ({
+  ...jest.requireActual('@/features/clinical-decision-support/renderers/CdssStorageActions'),
+  CdssAutoCarry: (props: unknown) => { mockAutoCarry(props); return null },
+}))
+jest.mock('@/features/clinical-decision-support/telemetry/cdss-carry-forward', () => ({
+  ...jest.requireActual('@/features/clinical-decision-support/telemetry/cdss-carry-forward'),
+  carryForwardCdss: (...args: unknown[]) => mockCarryForward(...args),
 }))
 
 jest.mock('@/features/clinical-decision-support/hooks/use-nhi-lipid-ai-assist.hook', () => ({
@@ -132,6 +145,12 @@ function view() {
   return screen.getByTestId('mock-cdss-result')
 }
 
+
+/** Two decision-map pages apply, so the panel opens on 「全部」 (#695); these tests read the heart-failure page. */
+function openHeartFailure() {
+  fireEvent.click(screen.getByTestId('cdss-disease-switch-heart-failure-cdss'))
+}
+
 describe('decision map wiring', () => {
   beforeEach(() => {
     window.localStorage.clear()
@@ -150,6 +169,7 @@ describe('decision map wiring', () => {
 
   it('opens heart failure on the decision map, with the AF result as its companion', () => {
     render(<LiveClinicalDecisionSupportFeature />)
+    openHeartFailure()
     expect(view()).toHaveAttribute('data-pack', 'heart-failure-cdss')
     expect(view()).toHaveAttribute('data-layout', 'map')
     expect(view()).toHaveAttribute('data-model', 'heart-failure-cdss')
@@ -168,15 +188,113 @@ describe('decision map wiring', () => {
     expect(screen.getByTestId('cdss-hf-reset-page-defaults')).toBeInTheDocument()
   })
 
+  it('opens on 「全部」 where two map pages apply, and records there under the key each page reads', () => {
+    // HF DP-14 shows AF DP-07's question: one decision, whichever page.
+    const oac = { semanticId: 'af-oac-whether', decisionId: 'af-oac-whether', block: 'treatment' as const, group: 'af', label: '抗凝', state: 'act' as const, source: 'af', moduleIds: [],
+      headline: '開始抗凝？', actions: [{ id: 'start', label: '開始抗凝', decisionKind: 'prescribed' as const, primary: true }, { id: 'defer', label: '暫緩', decisionKind: 'deferred' as const }] }
+    mockBuildVisitModel.mockImplementation((input) => ({
+      ...model(input.packId),
+      queue: [input.packId === 'heart-failure-cdss' ? 'DP-14' : 'DP-07'],
+      points: [{ ...oac, dp: input.packId === 'heart-failure-cdss' ? 'DP-14' : 'DP-07' }],
+    }))
+    render(<LiveClinicalDecisionSupportFeature />)
+    expect(screen.getByTestId('cdss-disease-switch-all')).toHaveAttribute('aria-pressed', 'true')
+    const list = screen.getByTestId('cdss-all-decisions')
+    // Once, naming both pages; each page's tab counts it.
+    expect(within(list).getAllByText('開始抗凝？')).toHaveLength(1)
+    expect(within(list).getByRole('button', { name: /^心衰竭/ })).toBeInTheDocument()
+    expect(screen.getByTestId('cdss-disease-switch-heart-failure-cdss')).toHaveTextContent('1')
+
+    fireEvent.click(within(list).getByRole('button', { name: '開始抗凝' }))
+    expect(usePhysicianDecisionsStore.getState().byPatientId[PATIENT_ID]?.['visit:af-oac-whether']).toMatchObject({ actionId: 'start', dp: 'DP-14' })
+    // Folded in place to its one line, saying what was chosen; opened, 改 takes it back.
+    expect(within(list).queryByRole('button', { name: '開始抗凝' })).toBeNull()
+    expect(within(list).getByText('今天沒有待決定的項目')).toBeInTheDocument()
+    const line = within(list).getByRole('button', { name: /^DP-14/ })
+    expect(line).toHaveAttribute('aria-expanded', 'false')
+    expect(line).toHaveTextContent('開始抗凝')
+    fireEvent.click(line)
+    fireEvent.click(within(list).getByRole('button', { name: /^改 DP-14/ }))
+    expect(usePhysicianDecisionsStore.getState().byPatientId[PATIENT_ID]?.['visit:af-oac-whether']).toBeUndefined()
+
+    // Each page's record is brought in, none of them with a weight of its own: the weight comes
+    // once, from the newest record of any disease, within its limit.
+    const carry = mockAutoCarry.mock.calls.at(-1)![0] as {
+      inputs: { packId: string }[]
+      onCarryForward: (packId: string, record: unknown, choices: { inputs: boolean; decisions: boolean; weight?: boolean }) => number
+      onCarryWeight?: unknown
+    }
+    const packIds = carry.inputs.map((item) => item.packId)
+    expect(packIds).toEqual(expect.arrayContaining(['atrial-fibrillation-cdss', 'heart-failure-cdss']))
+    expect(carry.onCarryWeight).toBeDefined()
+    for (const packId of packIds) carry.onCarryForward(packId, {}, { inputs: true, decisions: true })
+    expect(mockCarryForward.mock.calls.map((call) => [call[2], call[5]])).toEqual(packIds.map((packId) => [packId, { inputs: true, decisions: true, weight: false }]))
+
+    // A source tag opens that page.
+    fireEvent.click(within(list).getByRole('button', { name: /^心房顫動/ }))
+    expect(view()).toHaveAttribute('data-pack', 'atrial-fibrillation-cdss')
+    expect(screen.getByTestId('cdss-disease-switch-all')).toHaveAttribute('aria-pressed', 'false')
+  })
+
+  it('changes an answer the record keeps (AF DP-01’s diagnosis) on its page, leaving no decision behind', () => {
+    const diagnosis = { dp: 'DP-01', semanticId: 'af-diagnosis', block: 'status' as const, group: 'diagnosis', label: '診斷', state: 'confirm' as const, source: 'af', moduleIds: [],
+      headline: 'AF 還是 AFL？', actions: [
+        { id: 'af-dx-af', label: 'AF', decisionKind: 'reviewed' as const, physicianInput: { request: 'af-diagnosis' as const, optionId: 'af' } },
+        { id: 'af-dx-afl', label: 'AFL', decisionKind: 'reviewed' as const, physicianInput: { request: 'af-diagnosis' as const, optionId: 'flutter' } },
+      ] }
+    mockBuildVisitModel.mockImplementation((input) => ({
+      ...model(input.packId),
+      ...(input.packId === 'atrial-fibrillation-cdss' ? { queue: ['DP-01'], points: [diagnosis] } : {}),
+    }))
+    render(<LiveClinicalDecisionSupportFeature />)
+    const list = screen.getByTestId('cdss-all-decisions')
+    fireEvent.click(within(list).getByRole('button', { name: 'AF' }))
+    const key = 'visit:af:DP-01'
+    expect(usePhysicianDecisionsStore.getState().byPatientId[PATIENT_ID]?.[key]).toMatchObject({ actionId: 'af-dx-af' })
+    fireEvent.click(within(screen.getByTestId('cdss-all-decisions')).getByRole('button', { name: /^DP-01/ }))
+    fireEvent.click(within(screen.getByTestId('cdss-all-decisions')).getByRole('button', { name: /^改 DP-01/ }))
+    // The answer is changed in the AF page's table, which keeps the answer alone: no decision
+    // is left behind to disagree with what is chosen there.
+    expect(view()).toHaveAttribute('data-pack', 'atrial-fibrillation-cdss')
+    expect(usePhysicianDecisionsStore.getState().byPatientId[PATIENT_ID]?.[key]).toBeUndefined()
+  })
+
+  it('counts the one map page’s open decisions on the switch from the start, as 「全部」 does', () => {
+    const { visitMapOf } = jest.requireActual<typeof import('@/features/clinical-decision-support/renderers/visit/visit-model.source')>('@/features/clinical-decision-support/renderers/visit/visit-model.source')
+    mockVisitMapOf.mockImplementation((packId) => (packId === 'heart-failure-cdss' ? { ...visitMapOf(packId)!, companions: [] } : undefined))
+    const mra = { dp: 'DP-08', semanticId: 'mra', block: 'treatment' as const, group: 'fmt', label: 'MRA', state: 'act' as const, source: 'hf', moduleIds: [],
+      headline: '開始 MRA？', actions: [{ id: 'start', label: '開始 MRA', decisionKind: 'prescribed' as const, primary: true }] }
+    mockBuildVisitModel.mockImplementation((input) => ({ ...model(input.packId), queue: ['DP-08'], points: [mra] }))
+    render(<LiveClinicalDecisionSupportFeature />)
+    expect(view()).toHaveAttribute('data-pack', 'heart-failure-cdss')
+    expect(screen.getByTestId('cdss-disease-switch-heart-failure-cdss')).toHaveTextContent('1')
+    expect(screen.getByTestId('cdss-disease-switch-all')).toHaveTextContent('1')
+    fireEvent.click(screen.getByTestId('cdss-disease-switch-all'))
+    expect(screen.getByTestId('cdss-disease-switch-heart-failure-cdss')).toHaveTextContent('1')
+    expect(screen.getByTestId('cdss-disease-switch-all')).toHaveTextContent('1')
+  })
+
+  it('builds each map once for 「全部」, not again on every switch between it and a page', () => {
+    render(<LiveClinicalDecisionSupportFeature />)
+    const afBuilds = () => mockBuildVisitModel.mock.calls.filter(([input]) => input.packId === 'atrial-fibrillation-cdss').length
+    const before = afBuilds()
+    expect(before).toBeGreaterThan(0)
+    fireEvent.click(screen.getByTestId('cdss-disease-switch-heart-failure-cdss'))
+    fireEvent.click(screen.getByTestId('cdss-disease-switch-all'))
+    expect(afBuilds()).toBe(before)
+  })
+
   it('ignores the three sections a browser chose before they were removed', () => {
     window.localStorage.setItem('cdss-layout-preference', JSON.stringify({ state: { layout: 'sections' }, version: 0 }))
     render(<LiveClinicalDecisionSupportFeature />)
+    openHeartFailure()
     expect(view()).toHaveAttribute('data-layout', 'map')
     expect(view()).toHaveAttribute('data-model', 'heart-failure-cdss')
   })
 
   it('opens 決策地圖 v2 over the whole window from the panel, and returns to the panel', () => {
     render(<LiveClinicalDecisionSupportFeature />)
+    openHeartFailure()
     expect(view()).toHaveAttribute('data-book', 'inline')
     fireEvent.click(screen.getByRole('button', { name: 'expand book' }))
     expect(view()).toHaveAttribute('data-book', 'window')
@@ -198,6 +316,7 @@ describe('decision map wiring', () => {
     const error = jest.spyOn(console, 'error').mockImplementation(() => undefined)
     try {
       render(<LiveClinicalDecisionSupportFeature />)
+      openHeartFailure()
       expect(view()).toHaveAttribute('data-layout', 'map')
       expect(view()).toHaveAttribute('data-companion', '')
       expect(mockBuildVisitModel.mock.calls.at(-1)![0].companions).toEqual({})
@@ -243,6 +362,7 @@ describe('decision map wiring', () => {
       ? { ...hf, companions: [] }
       : packId === af.packId ? { ...af, companions: [hf.packId] } : undefined)
     render(<LiveClinicalDecisionSupportFeature />)
+    openHeartFailure()
     expect(view()).toHaveAttribute('data-layout', 'map')
     expect(view()).toHaveAttribute('data-companion', '')
     expect(mockBuildVisitModel.mock.calls.at(-1)![0].companions).toEqual({})
@@ -256,6 +376,7 @@ describe('decision map wiring', () => {
     const { visitMapOf } = jest.requireActual<typeof import('@/features/clinical-decision-support/renderers/visit/visit-model.source')>('@/features/clinical-decision-support/renderers/visit/visit-model.source')
     mockVisitMapOf.mockImplementation((packId) => (packId === 'atrial-fibrillation-cdss' ? undefined : visitMapOf(packId)))
     render(<LiveClinicalDecisionSupportFeature />)
+    openHeartFailure()
     // Heart failure reads AF's result only through its map, which is still declared.
     expect(view()).toHaveAttribute('data-companion', 'atrial-fibrillation-cdss')
     fireEvent.click(screen.getByTestId('cdss-disease-switch-atrial-fibrillation-cdss'))
@@ -266,6 +387,7 @@ describe('decision map wiring', () => {
 
   it('carries an every-visit answer into the profile through the pack, and resets it with the page', () => {
     render(<LiveClinicalDecisionSupportFeature />)
+    openHeartFailure()
     fireEvent.click(screen.getByRole('button', { name: 'answer' }))
     expect(useVisitAnswersStore.getState().byPatientId[PATIENT_ID]?.['dyspnoea-trend']?.value).toBe('worse')
     expect(mockApplyVisitAnswers.mock.calls.at(-1)![1]).toEqual({ 'dyspnoea-trend': 'worse' })

@@ -914,3 +914,25 @@
 }
 .windowToggle:hover { background: var(--thead); }
 .windowToggle:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+
+/* 「全部」 (#695): every disease page's decisions for today, drawn as the map's rail —
+   the same lines, marks and pills; only what the rail has no need of is added here. */
+.allBook { padding-bottom: 0; background: transparent; }
+.allHead { cursor: default; margin: 0; }
+summary.allHead { cursor: pointer; list-style: none; }
+.allSrc { margin-left: auto; font-size: 11px; font-weight: 400; color: var(--ink-4); white-space: nowrap; flex-shrink: 0; }
+.allSrc + .mapNote { margin-left: 8px; }
+div.mapLine { cursor: default; }
+div.mapLine:hover { background: transparent; }
+.allSrcLink { padding: 0 2px; border: 0; background: transparent; font: inherit; color: var(--blue-ink); text-decoration: underline; cursor: pointer; min-height: 24px; }
+.allSrcLink + .allSrcLink::before { content: '・'; color: var(--ink-4); text-decoration: none; display: inline-block; }
+.allWrap { align-items: baseline; padding-top: 4px; padding-bottom: 4px; }
+.allText { flex: 1 1 0; min-width: 0; }
+.allDetail { display: flex; flex-direction: column; gap: 6px; padding: 6px 8px 10px 32px; font-size: 14px; }
+.allDetail .question { margin: 0; }
+.allWhy, .allWhyOpen { padding: 0; border: 0; background: transparent; font: inherit; font-size: 13px; color: var(--ink-3); text-align: left; cursor: pointer; }
+.allWhy { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.allPages { display: flex; flex-wrap: wrap; gap: 0 4px; margin: 0; }
+.allPages .change { margin-left: 0; padding: 0 4px; font-size: 13px; min-height: 28px; }
+.allEmpty { margin: 8px 8px 0; font-size: 13px; color: var(--green); font-weight: 700; }
+.allMissing { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; margin: 8px 8px 0; font-size: 13px; color: var(--warn-ink); }
