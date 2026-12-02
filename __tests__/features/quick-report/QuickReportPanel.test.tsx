@@ -17,6 +17,10 @@ jest.mock('@/src/application/providers/audience.provider', () => ({
 jest.mock('@/src/application/providers/auth.provider', () => ({
   useAuth: () => ({ user: { email: 'doctor@example.test' } }),
 }))
+const mockClinicalData = { observations: [] as unknown[] }
+jest.mock('@/src/application/hooks/clinical-data/use-clinical-data-query.hook', () => ({
+  useClinicalData: () => mockClinicalData,
+}))
 jest.mock('@/src/application/hooks/chat/use-fhir-context.hook', () => ({
   useFhirContext: () => ({ fhirServerUrl: 'https://fhir.example.test/r4' }),
 }))
@@ -76,6 +80,7 @@ beforeEach(() => {
   ;(submitLabDataReport as jest.Mock).mockResolvedValue({ ok: true, reportId: 'LDR-20261203-ABCDEF12' })
   global.fetch = fetchMock as unknown as typeof fetch
   useLabDataReportSourceStore.setState({ source: { panels, observations, nameMode: 'standardized' } })
+  mockClinicalData.observations = []
 })
 
 describe('QuickReportPanel', () => {
@@ -203,7 +208,17 @@ describe('QuickReportPanel', () => {
     expect(fetchMock).not.toHaveBeenCalled()
   })
 
-  it('offers 資料錯誤 only when the cumulative report has lab rows', async () => {
+  it('before the cumulative report is opened, 資料錯誤 sends the lab rows of the record', async () => {
+    useLabDataReportSourceStore.setState({ source: null })
+    mockClinicalData.observations = observations
+    await renderPanel()
+    fireEvent.click(screen.getByRole('button', { name: '資料錯誤' }))
+    await confirmSend()
+    await waitFor(() => expect(submitLabDataReport).toHaveBeenCalled())
+    expect((submitLabDataReport as jest.Mock).mock.calls[0][0].rows).toHaveLength(3)
+  })
+
+  it('offers 資料錯誤 only when the record has lab rows', async () => {
     useLabDataReportSourceStore.setState({ source: null })
     await renderPanel()
     expect(screen.getByRole('button', { name: '資料錯誤' })).toBeDisabled()

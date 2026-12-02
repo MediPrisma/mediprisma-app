@@ -15,6 +15,7 @@ import {
 import { Button } from "@/components/ui/button"
 import { Textarea } from "@/components/ui/textarea"
 import { useAuth } from "@/src/application/providers/auth.provider"
+import { useClinicalData } from "@/src/application/hooks/clinical-data/use-clinical-data-query.hook"
 import { useFhirContext } from "@/src/application/hooks/chat/use-fhir-context.hook"
 import { useAppVersion } from "@/src/shared/hooks/use-app-version.hook"
 import { cn } from "@/src/shared/utils/cn.utils"
@@ -40,12 +41,15 @@ const chip = (pressed: boolean) => cn(
 )
 
 export function QuickReportPanel({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
+  // The cumulative report mounts on its first visit; before that, the same
+  // rows straight from the record (in the default panel order and naming).
   const source = useLabDataReportSourceStore((state) => state.source)
+  const { observations = NONE } = useClinicalData()
   const draft = useLabDataReportDraft({
     open,
     onOpenChange,
     panels: source?.panels ?? NONE,
-    observations: source?.observations ?? NONE,
+    observations: source?.observations ?? observations,
     nameMode: source?.nameMode ?? "standardized",
   })
   const { t, locale, strings: lab, description, setDescription, descriptionIssues } = draft
