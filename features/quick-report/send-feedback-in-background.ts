@@ -41,11 +41,19 @@ async function post(body: { reportId: string }): Promise<{ ok: true; reportId: s
 }
 
 export async function sendFeedbackInBackground(
-  report: { issueType: QuickFeedbackType; description: string; email: string; fhirServerUrl?: string | null; appVersion?: string | null },
+  report: {
+    issueType: QuickFeedbackType
+    description: string
+    email: string
+    /** The panel's screenshot, as one 問題回報 image. */
+    images: { contentType: string; data: string }[]
+    fhirServerUrl?: string | null
+    appVersion?: string | null
+  },
   strings: QuickFeedbackStrings,
 ): Promise<void> {
   const id = toast.loading(strings.sending)
-  const { issueType, description, email, ...context } = report
+  const { issueType, description, email, images, ...context } = report
   const body = {
     reportId: createFeedbackReportId(),
     email,
@@ -54,6 +62,7 @@ export async function sendFeedbackInBackground(
     description,
     steps: "",
     source: "quick",
+    ...(images.length > 0 && { images }),
     systemInfo: feedbackSystemInfo({ ...context, launchSource: await detectLaunchSource() }),
   }
   // Both actions keep the toast open (preventDefault): the retry has already

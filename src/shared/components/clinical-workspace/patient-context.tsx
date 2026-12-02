@@ -58,7 +58,8 @@ export function ClinicalPatientContext({
       )}
       {...props}
     >
-      <span className="min-w-0 truncate text-sm font-semibold tracking-tight text-foreground">
+      {/* data-report-mask: blacked out in the 回報 screenshot (#645). */}
+      <span data-report-mask className="min-w-0 truncate text-sm font-semibold tracking-tight text-foreground">
         {name}
       </span>
       {ageText && (

@@ -3,7 +3,7 @@
 // The header's 回報 panel (#645). 資料錯誤 is the cumulative report's own
 // lab-data report (useLabDataReportDraft); the other three are 問題回報.
 import { useState } from "react"
-import { AlertCircle, Check } from "lucide-react"
+import { AlertCircle, Check, Loader2, X } from "lucide-react"
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription,
@@ -20,6 +20,7 @@ import { cn } from "@/src/shared/utils/cn.utils"
 import { ConnectionTest, useLabDataReportDraft } from "@/features/lab-data-report/components/LabDataReportDialog"
 import { useLabDataReportSourceStore } from "@/features/lab-data-report/report-source.store"
 import { LAB_DATA_REPORT_MAX_DESCRIPTION, LAB_DATA_REPORT_PROBLEM_TYPES } from "@/features/lab-data-report/types"
+import type { ReportScreenshot } from "../screenshot"
 import { sendFeedbackInBackground, type QuickFeedbackType } from "../send-feedback-in-background"
 
 type Category = "data" | QuickFeedbackType
@@ -35,7 +36,13 @@ const chip = (pressed: boolean) => cn(
   pressed ? "border-primary bg-primary/10 font-medium text-primary" : "border-border text-foreground hover:bg-muted/50",
 )
 
-export function QuickReportPanel({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
+export function QuickReportPanel({ open, onOpenChange, screenshot, onRemoveScreenshot }: {
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  screenshot: ReportScreenshot
+  onRemoveScreenshot: () => void
+}) {
+  const image = screenshot.status === "ready" ? screenshot.image : undefined
   // The cumulative report mounts on its first visit; before that, the same
   // rows straight from the record (in the default panel order and naming).
   const source = useLabDataReportSourceStore((state) => state.source)
@@ -46,6 +53,7 @@ export function QuickReportPanel({ open, onOpenChange }: { open: boolean; onOpen
     panels: source?.panels ?? NONE,
     observations: source?.observations ?? observations,
     nameMode: source?.nameMode ?? "standardized",
+    screenshot: image,
   })
   const { t, locale, strings: lab, description, setDescription, descriptionIssues } = draft
   const strings = ((t as any).quickReport ?? {}) as Record<string, any>
@@ -72,6 +80,7 @@ export function QuickReportPanel({ open, onOpenChange }: { open: boolean; onOpen
       description: description.trim(),
       // Signed out: no email (optional once mediprisma-firebase-backend#13 lands).
       email: user?.email ?? "",
+      images: image ? [image] : [],
       fhirServerUrl,
       appVersion,
     }, {
@@ -180,6 +189,19 @@ export function QuickReportPanel({ open, onOpenChange }: { open: boolean; onOpen
                 )}
               </>
             )}
+            {screenshot.status === "ready" ? (
+              <div className="relative w-fit">
+                <img src={screenshot.url} alt={strings.screenshotAlt} className="h-24 rounded-md border border-border" />
+                <Button type="button" variant="secondary" size="icon-sm" onClick={onRemoveScreenshot} aria-label={strings.screenshotRemove} className="absolute right-1 top-1 max-md:size-[44px]">
+                  <X aria-hidden="true" />
+                </Button>
+              </div>
+            ) : screenshot.status !== "removed" && (
+              <p className="flex items-center gap-1 text-xs text-muted-foreground" role="status">
+                {screenshot.status === "capturing" && <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />}
+                {screenshot.status === "capturing" ? strings.screenshotCapturing : fill(strings.screenshotFailed, { reason: screenshot.reason })}
+              </p>
+            )}
           </div>
 
           <DialogFooter className="shrink-0 max-md:flex-col-reverse sm:justify-end">
@@ -188,7 +210,7 @@ export function QuickReportPanel({ open, onOpenChange }: { open: boolean; onOpen
               onClick={testing ? () => { void draft.runConnectionTest() } : requestSend}
               disabled={testing
                 ? draft.connection.status === "testing"
-                : !category || (isData && (draft.rowCount === 0 || draft.institutionBlocked))}
+                : !category || screenshot.status === "capturing" || (isData && (draft.rowCount === 0 || draft.institutionBlocked))}
               className="max-md:h-11 max-md:w-full"
             >
               {testing ? lab.testConnection : strings.send}
@@ -202,15 +224,16 @@ export function QuickReportPanel({ open, onOpenChange }: { open: boolean; onOpen
           <AlertDialogHeader>
             <AlertDialogTitle>{lab.confirmTitle}</AlertDialogTitle>
             <AlertDialogDescription>
-              {isData ? [
-                fill(draft.includeValues ? lab.confirmWithValues : lab.confirmWithoutValues, { count: draft.rowCount }),
-                draft.confirmDestination,
-                draft.wantsRaw && draft.raw.status === "reading" && lab.confirmRawReading,
-                draft.payload.rawSource && fill(lab.confirmRaw, { count: draft.payload.rawSource.rows.length }),
-                draft.payload.rawSourceError && fill(lab.confirmRawMissing, {
+              {[
+                isData ? fill(draft.includeValues ? lab.confirmWithValues : lab.confirmWithoutValues, { count: draft.rowCount }) : strings.confirmFeedback,
+                isData && draft.confirmDestination,
+                isData && draft.wantsRaw && draft.raw.status === "reading" && lab.confirmRawReading,
+                isData && draft.payload.rawSource && fill(lab.confirmRaw, { count: draft.payload.rawSource.rows.length }),
+                isData && draft.payload.rawSourceError && fill(lab.confirmRawMissing, {
                   reason: lab.rawErrors?.[draft.payload.rawSourceError] ?? draft.payload.rawSourceError,
                 }),
-              ].filter(Boolean).map((line) => <span key={String(line)} className="block">{line}</span>) : strings.confirmFeedback}
+                image && strings.confirmScreenshot,
+              ].filter(Boolean).map((line) => <span key={String(line)} className="block">{line}</span>)}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter className="max-md:flex-col-reverse max-md:gap-2">
