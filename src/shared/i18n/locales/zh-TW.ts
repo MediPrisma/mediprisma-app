@@ -3171,6 +3171,19 @@ export const zhTW = {
     guestCta: '以訪客身分繼續',
     guestHint: '訪客也可以使用 AI 與自動產生功能，但每日免費額度較少，對話紀錄不會同步。',
   },
+  quickReport: {
+    button: '回報',
+    title: '回報',
+    categories: {
+      data: '資料錯誤',
+      ai: 'AI 或建議有誤',
+      ui: '畫面或操作',
+      other: '其他',
+    },
+    descriptionPlaceholder: '一句話說明（可不填，勿填病人資料）',
+    send: '送出',
+    confirmFeedback: '確定把這份回報送給開發團隊？',
+  },
   labDataReport: {
     entry: '回報',
     entryLabel: '回報檢驗資料問題',
