@@ -1,0 +1,101 @@
+import html2canvas from 'html2canvas-pro'
+import { captureReportScreenshot, maskRects } from '@/features/quick-report/screenshot'
+
+jest.mock('html2canvas-pro', () => ({ __esModule: true, default: jest.fn() }))
+
+const NAME = '王小華' // synthetic
+const rect = (left: number, top: number) => new DOMRect(left, top, 40, 12)
+const originals = {
+  range: Range.prototype.getClientRects,
+  element: Element.prototype.getBoundingClientRect,
+  visible: (Element.prototype as any).checkVisibility,
+}
+let textTop = 10
+
+beforeEach(() => {
+  textTop = 10
+  Range.prototype.getClientRects = function (this: Range) {
+    const id = (this.startContainer as Node).parentElement?.id
+    return (id === 'name' ? [rect(5, textTop)] : []) as unknown as DOMRectList
+  }
+  Element.prototype.getBoundingClientRect = function (this: Element) {
+    const tops: Record<string, number> = { marked: 100, 'doc-img': 200, icon: 220, chart: 240, plain: 260, 'report-img': 280 }
+    return this.id in tops ? rect(5, tops[this.id]) : new DOMRect(0, 0, 0, 0)
+  }
+  ;(Element.prototype as any).checkVisibility = () => true
+  document.body.innerHTML = `
+    <span data-report-mask id="marked">x</span>
+    <p id="name">備註：${NAME} 回診</p>
+    <div data-report-mask-media><img id="doc-img" alt=""></div>
+    <img id="report-img" data-report-mask-media alt="">
+    <img id="icon" alt="">
+    <input id="chart" value="病歷號 0012345">
+    <input id="plain" value="LDL">`
+  global.URL.createObjectURL = jest.fn(() => 'blob:shot')
+})
+afterEach(() => {
+  Range.prototype.getClientRects = originals.range
+  Element.prototype.getBoundingClientRect = originals.element
+  ;(Element.prototype as any).checkVisibility = originals.visible
+  ;(html2canvas as jest.Mock).mockReset()
+})
+
+describe('maskRects', () => {
+  it('covers marked fields, clinical images whole, form values that identify, and text naming the patient — not app icons or plain values', () => {
+    expect(maskRects([NAME]).map((r) => r.top).sort((a, b) => a - b)).toEqual([10, 100, 200, 240, 280])
+  })
+
+  it('still masks visible text when the browser has no checkVisibility', () => {
+    delete (Element.prototype as any).checkVisibility
+    expect(maskRects([NAME]).map((r) => r.top)).toContain(10)
+  })
+
+  it('skips text only when the browser says it is hidden', () => {
+    ;(Element.prototype as any).checkVisibility = function (this: Element) { return this.id !== 'name' }
+    expect(maskRects([NAME]).map((r) => r.top)).not.toContain(10)
+  })
+})
+
+describe('captureReportScreenshot', () => {
+  const context = { setTransform: jest.fn(), fillRect: jest.fn(), fillStyle: '' }
+  const canvas = {
+    width: 10, height: 10,
+    getContext: () => context,
+    toBlob: (done: (blob: Blob) => void) => done(new Blob(['jpeg'], { type: 'image/jpeg' })),
+  }
+  const renders = (callOnClone: boolean) => (html2canvas as jest.Mock).mockImplementation(async (_el, options) => {
+    if (callOnClone) await options.onclone(document, document.body)
+    return canvas
+  })
+  beforeEach(() => context.fillRect.mockClear())
+
+  // Guard: an image that did not go through the masking step must never come
+  // out. If this fails, masking was moved out of html2canvas' `onclone`, or
+  // captureReportScreenshot returned an image without `masked.rects` — keep
+  // both, and return { status: "failed" } whenever masking did not run.
+  it('returns no image when the masking step did not run', async () => {
+    renders(false)
+    const result = await captureReportScreenshot([NAME], () => {})
+    expect(result).toEqual({ status: 'failed', reason: 'not-masked' })
+  })
+
+  it('returns no image when masking throws', async () => {
+    renders(true)
+    jest.spyOn(document, 'createTreeWalker').mockImplementationOnce(() => { throw new Error('mask-broke') })
+    const result = await captureReportScreenshot([NAME], () => {})
+    expect(result.status).toBe('failed')
+  })
+
+  it('masks where the text is in the copy, even if the page scrolled while the renderer loaded', async () => {
+    renders(true)
+    const onCloned = jest.fn()
+    const pending = captureReportScreenshot([NAME], onCloned)
+    textTop = 300 // scrolled before the copy was taken
+    const result = await pending
+    expect(result.status).toBe('ready')
+    expect(onCloned).toHaveBeenCalledTimes(1)
+    const tops = context.fillRect.mock.calls.map(([, top]) => top)
+    expect(tops).toContain(298) // 300 − 2 px padding
+    expect(tops).not.toContain(8)
+  })
+})
