@@ -2414,6 +2414,7 @@ export function ClinicalDecisionSupportView({
           doseRecovery={result.packId === AF_BOARD_CONFIG.packId || companionResults?.some(companion => companion.packId === AF_BOARD_CONFIG.packId)
             ? <AfWeightEntry key={patientId} weight={profileFacts?.bodyWeight} isEnglish={isEnglish} now={now} onSave={onSaveClinicVitals} /> : undefined}
           decisions={physicianDecisions}
+          onNavigate={navigateToResource}
           onRecordDecision={onRecordDecision}
           onClearDecision={onClearDecision}
           answers={visitAnswers ?? {}}

@@ -25,6 +25,7 @@ import styles from './VisitBookLayout.module.css'
 import { coronaryPhaseInput } from './physician-input'
 import type { CoronaryPhaseAnswer } from '../../stores/coronary-phase.store'
 import type { HfpefScoreReading } from '../../utils/hfpef-scores'
+import type { ResourceNavTarget } from '@/src/application/stores/resource-navigation.store'
 
 /**
  * The visit laid out as a pocket-handbook page (owner request 2026-09-30,
@@ -80,6 +81,8 @@ export type BookEntry =
 export interface VisitBookLayoutProps {
   points: readonly DecisionPointView[]
   isEnglish: boolean
+  /** Opens a record a point cites in the left panel: a clue row's source (cdss#165). */
+  onNavigate?: (target: ResourceNavTarget) => void
   sourceOfPage: DecisionPointView['source']
   entryOf: (point: DecisionPointView) => BookEntry
   markOf: (point: DecisionPointView) => BookMark
@@ -215,6 +218,9 @@ function mergesOf(raw: unknown): BookTableMerge[] {
 export function bookAnchor(point: Pick<DecisionPointView, 'source' | 'dp'>): string {
   return `cdss-book-${point.source}-${point.dp}`
 }
+
+/** How many of a point's record clues (`evidenceRows`) are listed; the rest are counted. */
+const EVIDENCE_SHOWN = 5
 
 const PLAN_ANCHOR = 'cdss-book-plan'
 
@@ -1106,6 +1112,7 @@ function Criteria({ point, basis, isEnglish, dated }: { point: DecisionPointView
 export function VisitBookLayout({
   points,
   isEnglish,
+  onNavigate,
   sourceOfPage,
   entryOf,
   markOf,
@@ -1274,6 +1281,7 @@ export function VisitBookLayout({
     const table = drawn.table ? undefined : optionTableOf(shown) ?? optionTableOf(head.next) ?? optionTableOf(head)
     const startDoses = startDosesOf(shown) ?? startDosesOf(head)
     const checklist = shown.checklist ?? head.checklist ?? []
+    const evidence = shown.evidenceRows ?? head.evidenceRows ?? []
     // What the record lacks, where no checklist line already says it.
     const missing = (shown.needsData ?? []).filter((need) => !checklist.some((item) => !item.present && item.label === need))
     return (
@@ -1307,6 +1315,44 @@ export function VisitBookLayout({
                   {item.date ? <> <span className={styles.date}>{item.date}</span></> : null}
                 </li>
               ))}
+            </ul>
+          </div>
+        ) : null}
+        {evidence.length ? (
+          // Why the point asks (cdss#165): the record's sentences, newest first, the first few and how many in all.
+          <div data-testid="cdss-book-evidence-rows">
+            <span className={styles.panelLabel}>
+              {evidence.length > EVIDENCE_SHOWN
+                ? (isEnglish ? `In the record (first ${EVIDENCE_SHOWN} of ${evidence.length})` : `病歷紀錄（前 ${EVIDENCE_SHOWN}／共 ${evidence.length} 筆）`)
+                : (isEnglish ? `In the record (${evidence.length})` : `病歷紀錄（${evidence.length}）`)}
+            </span>
+            <ul className={styles.panelPlain}>
+              {evidence.slice(0, EVIDENCE_SHOWN).map((row) => {
+                const words = (
+                  <>
+                    <b>{row.label}</b>
+                    {row.date ? <> <span className={styles.date}>{displayDate(row.date, now) ?? row.date}</span></> : null}
+                    {isEnglish ? ': ' : '：'}{row.text}
+                    {row.certainty === 'suspected' ? (isEnglish ? ' (suspected)' : '（疑似）') : null}
+                  </>
+                )
+                return (
+                  <li key={`${row.source.resourceType}/${row.source.resourceId}|${row.text}`}>
+                    {onNavigate ? (
+                      // The whole row opens the record in the left panel, with this sentence shown (「我是 user 找好久證據」).
+                      <button
+                        type="button"
+                        className={styles.evidenceLink}
+                        data-testid="cdss-book-evidence-open"
+                        onClick={() => onNavigate({ resourceType: row.source.resourceType, resourceId: row.source.resourceId, display: row.label, ...(row.date ? { date: row.date } : {}), evidenceQuote: row.text })}
+                        title={isEnglish ? 'Open this record in the left panel' : '在左側開啟這筆紀錄'}
+                      >
+                        {words}
+                      </button>
+                    ) : words}
+                  </li>
+                )
+              })}
             </ul>
           </div>
         ) : null}
