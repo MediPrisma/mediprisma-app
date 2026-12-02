@@ -23,7 +23,6 @@ import { useFhirContext, isLocalBundleFhirUrl } from '@/src/application/hooks/ch
 import { FeedbackDialog } from '@/features/feedback/components/FeedbackDialog'
 import { FeatureRequestPoolDialog } from '@/features/feature-request-pool'
 import { useBetaFeatures } from '@/src/application/hooks/use-beta-features.hook'
-import { ClinicianNameSetting } from './ClinicianNameSetting'
 
 const REPO = 'MediPrisma/mediprisma-app'
 
@@ -107,8 +106,6 @@ export function DisplaySettings() {
           ))}
         </div>
       </div>
-
-      <ClinicianNameSetting />
 
       {/* Experimental clinical tools are opt-in, and opting in is all it takes:
           no account required (owner decision, 2026-09). Hidden only where no

@@ -4,7 +4,7 @@ import { useMemo } from "react"
 import { useClinicalData } from "@/src/application/hooks/clinical-data/use-clinical-data-query.hook"
 import { useLanguage } from "@/src/application/providers/language.provider"
 import { useAudience } from "@/src/application/providers/audience.provider"
-import { useOutpatientPrefs } from "@/src/application/hooks/use-outpatient-prefs.hook"
+import { useOwnDoctorId } from "@/src/application/hooks/use-hospital-capture-reasons.hook"
 import { useProgressiveImportStore } from "@/src/application/stores/progressive-import.store"
 import { buildIcdDictionary } from "@/src/shared/utils/icd-lookup"
 import { isVghtpeSource } from "@/src/shared/utils/clinical-source-identity"
@@ -14,12 +14,14 @@ import { useEncounterDetails, type EncounterDetails } from "@/features/clinical-
 import {
   buildPriorLabValues,
   buildRangeComparisons,
+  clinicianCode,
   displayClinicianName,
   isHospitalOutpatientEncounter,
-  isSameClinician,
+  isOwnVisit,
   lastOwnVisitBefore,
   mergeVisitDetails,
   orderingVisitIds,
+  physicianKey,
   resultsOrderedAt,
   type PriorLabValue,
 } from "../utils/last-outpatient"
@@ -31,6 +33,8 @@ export type HospitalOutpatientVisit = {
   date: string
   department?: string
   physician?: string
+  /** The physician's staff code, when HIS wrote one: 「王志明 (DOC1234A)」. */
+  physicianId?: string
   institution?: string
 }
 
@@ -57,6 +61,7 @@ function hospitalCopy(visit: VisitRecord, byId: Map<string, any>): any | undefin
 function toHospitalVisit(visit: VisitRecord, byId: Map<string, any>): HospitalOutpatientVisit {
   const copy = hospitalCopy(visit, byId)
   const physician = copy?.participant?.find((participant: any) => participant?.individual?.display)?.individual?.display
+  const physicianId = clinicianCode(physician || visit.physician)
   const department = typeof copy?.serviceType?.text === 'string' ? copy.serviceType.text : undefined
   return {
     id: visit.id,
@@ -64,18 +69,20 @@ function toHospitalVisit(visit: VisitRecord, byId: Map<string, any>): HospitalOu
     date: visit.date,
     department: department || visit.department,
     physician: displayClinicianName(physician || visit.physician) || undefined,
+    ...(physicianId ? { physicianId } : {}),
     institution: visit.institution,
   }
 }
 
-/** `physician` narrows the visit list to one physician's visits; null lists
+/** `physician` (a physicianKey) narrows the visit list to one physician's visits; null lists
  *  them all. The selected visit is always one the list shows; with none
  *  selected it is the clinician's own last visit, else the newest. An own
  *  visit gathers the listed visits from it on, unless `scope` is 'single'. */
 export function useLastOutpatient(selectedVisitId: string | null, physician: string | null = null, scope: VisitScope = 'since-all') {
   const { locale } = useLanguage()
   const { audience } = useAudience()
-  const { clinicianName } = useOutpatientPrefs()
+  // The viewing doctor's code from this hand-off; none means no visit is marked as theirs.
+  const ownDoctorId = useOwnDoctorId()
   // Read the store, not useProgressiveImportStatus(): that hook also owns the
   // extension's message listener, which the page-level status line mounts once.
   const progressivePhase = useProgressiveImportStore((state) => (state.current ?? state.initialFailure)?.phase)
@@ -112,19 +119,19 @@ export function useLastOutpatient(selectedVisitId: string | null, physician: str
 
   // A physician no longer on this chart lists every visit.
   const listedVisits = useMemo(() => {
-    const narrowed = physician ? visits.filter((visit) => visit.physician === physician) : visits
+    const narrowed = physician ? visits.filter((visit) => physicianKey(visit) === physician) : visits
     return narrowed.length > 0 ? narrowed : visits
   }, [visits, physician])
   const visit = (selectedVisitId && listedVisits.find((candidate) => candidate.id === selectedVisitId))
-    || lastOwnVisitBefore(listedVisits, clinicianName, localDay(new Date()))
+    || lastOwnVisitBefore(listedVisits, ownDoctorId, localDay(new Date()))
     || listedVisits[0]
   // The visits an own visit gathers: itself and every listed one after it.
   const sinceVisits = useMemo(() => {
-    if (!visit || scope === 'single' || !isSameClinician(visit.physician, clinicianName)) return EMPTY as HospitalOutpatientVisit[]
+    if (!visit || scope === 'single' || !isOwnVisit(visit, ownDoctorId)) return EMPTY as HospitalOutpatientVisit[]
     const from = visit.date.slice(0, 10)
     return listedVisits.filter((candidate) => candidate.date.slice(0, 10) >= from
-      && (scope === 'since-all' || isSameClinician(candidate.physician, clinicianName)))
-  }, [visit, scope, listedVisits, clinicianName])
+      && (scope === 'since-all' || isOwnVisit(candidate, ownDoctorId)))
+  }, [visit, scope, listedVisits, ownDoctorId])
 
   // Only this visit's results, each placed under it: its own source link or an
   // order of this visit in basedOn (a combined draw belongs to every visit
@@ -215,7 +222,7 @@ export function useLastOutpatient(selectedVisitId: string | null, physician: str
   return {
     isLoading,
     reportsPending: progressivePhase === 'reports-pending' || progressivePhase === 'reports-pending-partial',
-    clinicianName,
+    ownDoctorId,
     visits,
     listedVisits,
     withResults,

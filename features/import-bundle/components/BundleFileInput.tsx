@@ -20,6 +20,8 @@ import { parseProgressiveImportRequest, PROGRESSIVE_REQUEST_ATTRIBUTE } from '@/
  *  so we accept both. Import detects and validates by content. */
 export const BUNDLE_FILE_ACCEPT = '.json,.txt,application/json,text/plain'
 const HANDOFF_INPUT_STABILITY_DELAY_MS = 1_000
+// Set by 北榮懷爾抓抓 right before its hand-off: only then does the Bundle's viewing-doctor code count.
+const VIEWER_HANDOFF_ATTRIBUTE = 'data-vghtpe-viewer-handoff'
 
 export interface BundleFileInputHandle {
   /** Open the OS file picker. */
@@ -62,11 +64,13 @@ export const BundleFileInput = forwardRef<BundleFileInputHandle, BundleFileInput
         const file = e.target.files?.[0]
         const rawRequest = e.currentTarget.getAttribute(PROGRESSIVE_REQUEST_ATTRIBUTE)
         e.currentTarget.removeAttribute(PROGRESSIVE_REQUEST_ATTRIBUTE)
+        const viewerHandoff = e.currentTarget.hasAttribute(VIEWER_HANDOFF_ATTRIBUTE)
+        e.currentTarget.removeAttribute(VIEWER_HANDOFF_ATTRIBUTE)
         const request = parseProgressiveImportRequest(rawRequest)
         try {
           if (rawRequest && !request) throw new Error('Invalid progressive import request')
           if (file && request) await runProgressiveImport(request, file, importFile)
-          else if (file) await importFile(file)
+          else if (file) await importFile(file, viewerHandoff ? { viewerHandoff: true } : undefined)
         } catch {
           // Error surfaces through the parent hook instance.
         } finally {
