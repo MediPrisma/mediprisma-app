@@ -5,6 +5,12 @@
  * first, then what to confirm, then what to decide — and shows a question two
  * pages share (HF DP-14 is AF DP-07) once, under the store key both pages
  * write. Nothing clinical is decided here.
+ *
+ * A page whose disease the record holds nothing of (`stage` 'none') is left
+ * out of every part of the list and of every count (owner 2026-12-02, #705):
+ * its questions are the page's way in for a clinician who wants to declare the
+ * disease, with no clue in the record to show, so they belong on that page
+ * alone — as the clinic assistant leaves them out of its draft.
  */
 import type { PhysicianDecisionMap } from '../../stores/physician-decisions.store'
 import type { DecisionPointView, VisitDecisionModel } from '../../types'
@@ -86,7 +92,9 @@ export function buildAllDecisions(
   const items = new Map<string, AllDecisionsItem>()
   const open: Record<string, number> = {}
   const covered = new Set<string>()
-  for (const pack of packs) {
+  const listed = packs.filter((pack) => pack.model.stage !== 'none')
+  for (const pack of packs) if (!listed.includes(pack)) open[pack.packId] = 0
+  for (const pack of listed) {
     const rows = rowsOf(pack.model, decisions, now)
     open[pack.packId] = rows.filter((row) => row.current).length
     for (const dp of queuedPointDps(rows)) covered.add(`${pack.packId}|${dp}`)
@@ -102,7 +110,7 @@ export function buildAllDecisions(
   }
   const lines = (state: DecisionPointView['state']): AllDecisionsLine[] => {
     const found = new Map<string, AllDecisionsLine>()
-    for (const pack of packs) {
+    for (const pack of listed) {
       for (const point of pack.model.points) {
         const key = visitDecisionKey(point)
         if (point.state !== state || covered.has(`${pack.packId}|${point.dp}`) || items.has(key)) continue

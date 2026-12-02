@@ -129,4 +129,27 @@ describe('buildAllDecisions', () => {
     expect(after.done).toEqual([])
     expect(after.open).toEqual({ 'atrial-fibrillation': 0 })
   })
+
+  // #705: 「又沒診斷碼也沒有EKG證據，為什麼會出現詢問AF or AFL?」
+  it('leaves out a page whose disease the record does not hold, from every part and every count', () => {
+    const entry = point({ dp: 'DP-01', label: '診斷', state: 'act', source: 'af', headline: '診斷：AF 還是 AFL？', actions: [action('af', 'AF', 'reviewed'), action('afl', 'AFL', 'reviewed')] })
+    const waits = point({ dp: 'DP-09', label: '劑量', state: 'waiting', source: 'af', headline: '等上一步' })
+    const settled = point({ dp: 'DP-03', label: '篩檢', state: 'done', source: 'af', headline: '已篩檢' })
+    const [hf] = packs()
+    const none = pack('atrial-fibrillation', 'af', ['DP-01'], [entry, waits, settled])
+    const all = buildAllDecisions([hf, { ...none, model: { ...none.model, stage: 'none' } }], {}, NOW)
+    const packIds = [...all.items.flatMap((item) => item.sources), ...all.waiting.flatMap((line) => line.sources), ...all.done.flatMap((line) => line.sources)]
+      .map((source) => source.packId)
+    expect(packIds).not.toContain('atrial-fibrillation')
+    expect(all.open).toEqual({ 'heart-failure': 3, 'atrial-fibrillation': 0 })
+  })
+
+  it('lists a suspected disease with the clues that raised it', () => {
+    const clue = { label: '心電圖', date: '2026-11-20', text: 'atrial flutter with variable block', certainty: 'suspected' as const, source: { resourceType: 'DiagnosticReport', resourceId: 'ecg-1' } }
+    const entry = point({ dp: 'DP-01', label: '診斷', state: 'act', source: 'af', headline: '疑似：AF 還是 AFL？', actions: [action('af', 'AF', 'reviewed')] })
+    const suspected = pack('atrial-fibrillation', 'af', ['DP-01'], [{ ...entry, evidenceRows: [clue] }])
+    const all = buildAllDecisions([{ ...suspected, model: { ...suspected.model, stage: 'suspected' } }], {}, NOW)
+    expect(all.items.map((item) => item.row.steps[0].point.evidenceRows)).toEqual([[clue]])
+    expect(all.open).toEqual({ 'atrial-fibrillation': 1 })
+  })
 })
