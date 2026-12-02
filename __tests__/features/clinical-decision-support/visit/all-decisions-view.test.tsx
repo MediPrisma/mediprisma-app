@@ -94,16 +94,38 @@ describe('folded lines', () => {
 })
 
 describe('rows', () => {
-  it('shows each decision as one line, the first undecided open with its controls, another opened by its line', () => {
+  // #706: 「幫我醫析CDSS全部頁面，跟門診助理一樣，都展開不要自己一個一個點」
+  it('opens every decision still to take, with its controls, and folds one by its line', () => {
     const second = point({ dp: 'DP-09', label: 'SGLT2i', state: 'act', headline: '開始 SGLT2i？', actions: [action('start2', '開始 SGLT2i', 'prescribed', { primary: true })] })
     const two: VisitDecisionModel = { ...hf, queue: ['DP-08', 'DP-09'], points: [mra, second] }
     const all = buildAllDecisions([{ packId: 'heart-failure', packVersion: '1', model: two }], {}, NOW)
-    render(<AllDecisionsView all={all} isEnglish={false} packLabel={label} onJump={jest.fn()} onOpen={jest.fn()} />)
-    expect(screen.getByRole('button', { name: '開始 MRA' })).toBeInTheDocument()
+    render(<AllDecisionsView all={all} isEnglish={false} packLabel={label} onJump={jest.fn()} onOpen={jest.fn()} onDecide={jest.fn()} />)
+    expect(screen.getByRole('button', { name: '開始 MRA' })).toBeEnabled()
+    expect(screen.getByRole('button', { name: '開始 SGLT2i' })).toBeEnabled()
+    expect(screen.getByText('開始 SGLT2i？')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: /DP-09/ }))
     expect(screen.queryByRole('button', { name: '開始 SGLT2i' })).toBeNull()
+    expect(screen.getByRole('button', { name: '開始 MRA' })).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: /DP-09/ }))
     expect(screen.getByRole('button', { name: '開始 SGLT2i' })).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: '開始 MRA' })).toBeNull()
+  })
+
+  it('folds a decided row to its line, which opens again to change it', () => {
+    render(<AllDecisionsView all={buildAllDecisions([{ packId: 'heart-failure', packVersion: '1', model: hf }], decided, NOW)} isEnglish={false} packLabel={label} onJump={jest.fn()} onOpen={jest.fn()} onDecide={jest.fn()} onClear={jest.fn()} />)
+    const line = screen.getByRole('button', { name: /DP-08/ })
+    expect(line).toHaveAttribute('aria-expanded', 'false')
+    fireEvent.click(line)
+    expect(line).toHaveAttribute('aria-expanded', 'true')
+  })
+
+  it('lists the record’s clues under the question, each opening its record', () => {
+    const clue = { label: '心電圖', date: '2026-11-20', text: 'atrial flutter with variable block', certainty: 'suspected' as const, source: { resourceType: 'DiagnosticReport', resourceId: 'ecg-1' } }
+    const entry = point({ dp: 'DP-01', label: '診斷', state: 'act', source: 'af', headline: '疑似：AF 還是 AFL？', actions: [action('af', 'AF', 'reviewed', { primary: true })] })
+    const af: VisitDecisionModel = { ...hf, packId: 'atrial-fibrillation', source: 'af', stage: 'suspected', queue: ['DP-01'], points: [{ ...entry, evidenceRows: [clue] }] }
+    const onNavigate = jest.fn()
+    render(<AllDecisionsView all={buildAllDecisions([{ packId: 'atrial-fibrillation', packVersion: '1', model: af }], {}, NOW)} isEnglish={false} packLabel={label} onJump={jest.fn()} onOpen={jest.fn()} onDecide={jest.fn()} onNavigate={onNavigate} />)
+    fireEvent.click(screen.getByRole('button', { name: /atrial flutter with variable block/ }))
+    expect(onNavigate).toHaveBeenCalledWith(expect.objectContaining({ resourceType: 'DiagnosticReport', resourceId: 'ecg-1', evidenceQuote: clue.text }))
   })
 })
 

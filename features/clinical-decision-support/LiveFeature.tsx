@@ -26,6 +26,7 @@ import {
 } from './guideline-packs/registry'
 import { ClinicalHandoffCard } from './renderers/ClinicalHandoffCard'
 import { ClinicalDecisionSupportView } from './renderers/ClinicalDecisionSupportView'
+import { useCdssResourceNavigation } from './renderers/use-cdss-resource-navigation'
 import { VisitBookChromeContext, isVisitBookMode } from './renderers/visit/visit-book-chrome'
 import {
   useNhiLipidReview,
@@ -574,6 +575,8 @@ export default function LiveClinicalDecisionSupportFeature({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   ), [allPackModels, physicianDecisions, today])
   const showAll = selectedIsAll && Boolean(allDecisions)
+  // A clue 「全部」 lists opens its record in the left panel, as on the disease page (#706).
+  const navigateToResource = useCdssResourceNavigation(cdssLocale === 'en')
   const allSwitch = allOffered ? {
     open: allDecisions?.open ?? {},
     total: allDecisions ? allDecisions.items.filter((item) => item.row.current).length : 0,
@@ -778,6 +781,7 @@ export default function LiveClinicalDecisionSupportFeature({
         <AllDecisionsView
           all={allDecisions}
           missing={allBuilt.missing}
+          onNavigate={navigateToResource}
           modules={new Map(allBuilt.results.flatMap((built) => [
             ...built.recommendations,
             ...(built.automatedChecks ?? []).flatMap((check) => check.recommendation ? [check.recommendation] : []),
