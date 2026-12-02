@@ -25,6 +25,7 @@ import styles from './VisitBookLayout.module.css'
 import { coronaryPhaseInput } from './physician-input'
 import type { CoronaryPhaseAnswer } from '../../stores/coronary-phase.store'
 import type { HfpefScoreReading } from '../../utils/hfpef-scores'
+import type { ResourceNavTarget } from '@/src/application/stores/resource-navigation.store'
 
 /**
  * The visit laid out as a pocket-handbook page (owner request 2026-09-30,
@@ -80,6 +81,8 @@ export type BookEntry =
 export interface VisitBookLayoutProps {
   points: readonly DecisionPointView[]
   isEnglish: boolean
+  /** Opens a record a point cites in the left panel: a clue row's source (cdss#165). */
+  onNavigate?: (target: ResourceNavTarget) => void
   sourceOfPage: DecisionPointView['source']
   entryOf: (point: DecisionPointView) => BookEntry
   markOf: (point: DecisionPointView) => BookMark
@@ -1109,6 +1112,7 @@ function Criteria({ point, basis, isEnglish, dated }: { point: DecisionPointView
 export function VisitBookLayout({
   points,
   isEnglish,
+  onNavigate,
   sourceOfPage,
   entryOf,
   markOf,
@@ -1321,7 +1325,18 @@ export function VisitBookLayout({
             <ul className={styles.panelPlain}>
               {evidence.slice(0, EVIDENCE_SHOWN).map((row) => (
                 <li key={`${row.source.resourceType}/${row.source.resourceId}|${row.text}`}>
-                  <b>{row.label}</b>
+                  {onNavigate ? (
+                    // The record itself, opened in the left panel with this sentence shown (「我是 user 找好久證據」).
+                    <button
+                      type="button"
+                      className={styles.evidenceLink}
+                      data-testid="cdss-book-evidence-open"
+                      onClick={() => onNavigate({ resourceType: row.source.resourceType, resourceId: row.source.resourceId, display: row.label, ...(row.date ? { date: row.date } : {}), evidenceQuote: row.text })}
+                      title={isEnglish ? 'Open this record in the left panel' : '在左側開啟這筆紀錄'}
+                    >
+                      <b>{row.label}</b>
+                    </button>
+                  ) : <b>{row.label}</b>}
                   {row.date ? <> <span className={styles.date}>{row.date}</span></> : null}
                   {isEnglish ? ': ' : '：'}{row.text}
                   {row.certainty === 'suspected' ? (isEnglish ? ' (suspected)' : '（疑似）') : null}
