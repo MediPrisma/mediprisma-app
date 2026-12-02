@@ -3162,6 +3162,19 @@ export const en = {
     guestCta: 'Continue as guest',
     guestHint: 'Guests can also use AI and auto-generation, but have a smaller daily free allowance and no conversation sync.',
   },
+  quickReport: {
+    button: 'Report',
+    title: 'Report',
+    categories: {
+      data: 'Data error',
+      ai: 'AI or suggestion wrong',
+      ui: 'Screen or workflow',
+      other: 'Other',
+    },
+    descriptionPlaceholder: 'One line (optional, no patient details)',
+    send: 'Send',
+    confirmFeedback: 'Send this report to the development team?',
+  },
   labDataReport: {
     entry: 'Report',
     entryLabel: 'Report a lab data problem',
