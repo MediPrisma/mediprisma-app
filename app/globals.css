@@ -238,6 +238,22 @@ body :where(button, [role="button"], [role="menuitem"], [role="option"], .select
   border-radius: 8px;
 }
 
+/* 總覽 就診: one-shot tint on the row a timeline dot just selected, fading
+   into the row's persistent selected tint. */
+@keyframes overview-row-flash-fade {
+  from {
+    background-color: color-mix(in oklab, var(--primary) 30%, transparent);
+  }
+}
+.overview-row-flash {
+  animation: overview-row-flash-fade 1s ease-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  .overview-row-flash {
+    animation: none;
+  }
+}
+
 /* Horizontal-scroll affordance.
    Phone strips (report sub-tabs, visit filters) hide their scrollbar for
    density, which leaves no sign that a chip is parked off the right edge —

@@ -2,7 +2,7 @@
 
 // 就診 — the same VisitRecord + EncounterDetails model the 就診紀錄 tab uses,
 // drawn as one dense line per visit under a month-scaled timeline.
-import { useMemo, useState, type Ref } from 'react'
+import { useEffect, useMemo, useRef, useState, type Ref } from 'react'
 import { useOutpatientPrefs } from '@/src/application/hooks/use-outpatient-prefs.hook'
 import type { OverviewVisitFilter } from '@/src/application/stores/outpatient-prefs.store'
 import { Calendar, PanelRight } from 'lucide-react'
@@ -53,6 +53,37 @@ type VisitFilter = OverviewVisitFilter
 const TYPE_TONE: Record<string, string> = {
   emergency: CLINICAL_ABNORMAL_TONE,
   inpatient: CLINICAL_INPATIENT_TONE,
+}
+
+/** Context left above a row scrolled into the card's list: about one row. */
+const SCROLL_CONTEXT_PX = 30
+const FLASH_MS = 1000
+
+function prefersReducedMotion(): boolean {
+  return typeof globalThis.matchMedia === 'function'
+    && globalThis.matchMedia('(prefers-reduced-motion: reduce)').matches
+}
+
+/**
+ * Brings the selected visit's row into view. Bounded (2×2) layout: only the
+ * card's own list scroller moves — `scrollTo`, not `scrollIntoView`, which
+ * would also drag the page. Stacked layout: the page is the scroller, so the
+ * row scrolls itself to the nearest edge. A row already fully visible stays.
+ */
+function revealVisitRow(scroller: HTMLElement | null, visitId: string, bounded: boolean) {
+  if (!scroller) return
+  const row = Array.from(scroller.querySelectorAll<HTMLElement>('[data-overview-visit]'))
+    .find((el) => el.dataset.overviewVisit === visitId)
+  if (!row) return
+  const behavior: ScrollBehavior = prefersReducedMotion() ? 'auto' : 'smooth'
+  if (!bounded) {
+    row.scrollIntoView?.({ block: 'nearest', behavior })
+    return
+  }
+  const top = row.getBoundingClientRect().top - scroller.getBoundingClientRect().top + scroller.scrollTop
+  const bottom = top + row.offsetHeight
+  if (top >= scroller.scrollTop && bottom <= scroller.scrollTop + scroller.clientHeight) return
+  scroller.scrollTo({ top: Math.max(0, top - SCROLL_CONTEXT_PX), behavior })
 }
 
 function matchesFilter(visit: VisitRecord, filter: VisitFilter): boolean {
@@ -114,7 +145,12 @@ export function OverviewVisitsSection({
     ? overviewVisitFilter
     : 'all'
   const [selectedId, setSelectedId] = useState<string | null>(null)
+  const [flashId, setFlashId] = useState<string | null>(null)
   const [listOpen, setListOpen] = useState(false)
+  const listRef = useRef<HTMLDivElement>(null)
+  const flashTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  useEffect(() => () => clearTimeout(flashTimer.current), [])
+  const activeId = rightDetail?.detail?.sourceId ?? null
   const badges = t.visitHistory.badges as Record<string, string>
   const target = {
     resourceType: 'Encounter',
@@ -140,6 +176,17 @@ export function OverviewVisitsSection({
     { id: 'inpatient', label: badges.inpatient, enabled: data.inpatientCount > 0 },
     { id: 'outpatient', label: badges.outpatient, enabled: data.outpatientCount > 0 },
   ]
+
+  // A timeline dot selects its row; the row may be far down the list, so it is
+  // scrolled into view and flashed once. Deselecting moves nothing.
+  const selectFromTimeline = (visitId: string | null) => {
+    setSelectedId(visitId)
+    clearTimeout(flashTimer.current)
+    setFlashId(visitId)
+    if (!visitId) return
+    revealVisitRow(listRef.current, visitId, fit.bounded)
+    flashTimer.current = setTimeout(() => setFlashId(null), FLASH_MS)
+  }
 
   const openInRightPane = (item: OverviewVisitItem) => {
     if (!rightDetail) return
@@ -178,7 +225,7 @@ export function OverviewVisitsSection({
         ? `${formatDate(visit.date, locale)} ~ ${formatDate(visit.endDate, locale)}`
         : formatDate(visit.date, locale)
       const selected = selectedId === visit.id
-      const isRightActive = rightDetail?.detail?.sourceId === visit.id
+      const isRightActive = activeId === visit.id
       // Only the abnormal count survives on the overview row.
       // 診斷／檢驗／處置／用藥 are inventory: they say a visit HAS
       // records without saying anything about the patient, and at
@@ -259,7 +306,9 @@ export function OverviewVisitsSection({
           data-overview-visit={visit.id}
           className={cn(
             OVERVIEW_LIST_ROW_CLASS,
-            (selected || isRightActive) && 'border-primary/40 bg-primary/5',
+            'scroll-my-12',
+            (selected || isRightActive) && 'border-primary/40 bg-primary/5 shadow-[inset_3px_0_0_var(--primary)]',
+            flashId === visit.id && 'overview-row-flash',
           )}
         >
           <div className={cn(
@@ -367,7 +416,8 @@ export function OverviewVisitsSection({
             items={matched}
             window={window}
             selectedId={selectedId}
-            onSelect={setSelectedId}
+            activeId={activeId}
+            onSelect={selectFromTimeline}
             compact={compact}
           />
         )}
@@ -375,7 +425,7 @@ export function OverviewVisitsSection({
           <OverviewEmptyRow hasWindowData={data.items.length > 0} />
         ) : (
           <>
-            <div className={cn('min-w-0', fit.bounded && 'min-h-0 flex-1 overflow-y-auto overscroll-contain')}>
+            <div ref={listRef} className={cn('min-w-0', fit.bounded && 'min-h-0 flex-1 overflow-y-auto overscroll-contain')}>
               {renderRows(shown)}
             </div>
             <OverviewTruncationNote hiddenCount={hidden} target={target} always />
