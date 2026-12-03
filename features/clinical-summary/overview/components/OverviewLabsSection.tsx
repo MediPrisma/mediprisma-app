@@ -293,18 +293,24 @@ export function OverviewLabsSection({
     return trendRows.byMapKey.get(`${row.categoryId}|${pivotMapKey}`)
   }
   const cardRef = useRef<HTMLDivElement>(null)
+  // The scroller is not always mounted (an empty 「自訂」 list shows an empty
+  // state instead), so measuring follows the element itself, not the mode.
+  const [cardElement, setCardElement] = useState<HTMLDivElement | null>(null)
+  const attachCard = useCallback((element: HTMLDivElement | null) => {
+    cardRef.current = element
+    setCardElement(element)
+  }, [])
   const [cardWidth, setCardWidth] = useState(0)
   // Measured before paint, so the first frame already has its column widths.
   useLayoutEffect(() => {
-    const element = cardRef.current
-    if (!element) return
-    const measure = () => setCardWidth(element.clientWidth)
+    if (!cardElement) return
+    const measure = () => setCardWidth(cardElement.clientWidth)
     measure()
     if (typeof ResizeObserver === 'undefined') return
     const observer = new ResizeObserver(measure)
-    observer.observe(element)
+    observer.observe(cardElement)
     return () => observer.disconnect()
-  }, [data.rows.length, mode])
+  }, [cardElement, data.rows.length, mode])
   // 「常用」 only makes sense while the standard panels actually have rows in
   // range; otherwise the card would look empty for a filter the patient's data
   // cannot satisfy.
@@ -613,7 +619,7 @@ export function OverviewLabsSection({
     // re-measures.
     return (
       <div
-        ref={cardRef}
+        ref={attachCard}
         role="region"
         aria-label={strings.sections.labs}
         tabIndex={0}

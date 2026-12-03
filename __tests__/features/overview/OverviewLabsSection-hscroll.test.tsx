@@ -165,6 +165,21 @@ describe('OverviewLabsSection — card scrolls sideways over every collection da
     expect(scroller.style.scrollbarGutter ?? '').toBe('')
   })
 
+  it('measures the card when the table first mounts after an empty 「自訂」 list gets a pin', () => {
+    // The empty state has no scroller, and adding a pin changes neither the
+    // mode nor the row count: the width must be read when the scroller mounts.
+    useOutpatientPrefsStore.getState().update('doc-1', { pinnedLabs: [], labMode: 'mine' })
+    render(<OverviewLabsSection data={data(DAYS)} fit={{ bounded: true }} />)
+    const card = within(document.getElementById('overview-section-labs')!)
+    expect(card.queryByRole('region', { name: zhTW.overview.sections.labs })).toBeNull()
+    act(() => {
+      useOutpatientPrefsStore.getState().update('doc-1', { pinnedLabs: ['chem:CREA'], labMode: 'mine' })
+    })
+    const scroller = card.getByRole('region', { name: zhTW.overview.sections.labs })
+    expect(scroller.scrollLeft).toBe(7 * COLUMN)
+    expect(card.getByRole('button', { name: earlier(7) })).toBeInTheDocument()
+  })
+
   it('scrolls sideways in the stacked layout too', () => {
     const { card, scroller } = renderCard(DAYS, false)
     expect(scroller.scrollLeft).toBe(7 * COLUMN)
