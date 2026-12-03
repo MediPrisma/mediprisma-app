@@ -70,8 +70,8 @@ export function QuickReportPanel({ open, onOpenChange, screenshot, onAttachScree
   const [feedbackConfirmOpen, setFeedbackConfirmOpen] = useState(false)
   const isData = category === "data"
   const testing = isData && draft.testingConnection
-  // Only the 北榮 route with its Gateway set up can take it.
-  const institutionPossible = draft.deliveryOffered && draft.institutionReady
+  // Only 資料錯誤 (needs rows) on the 北榮 route with its Gateway set up can take it.
+  const institutionPossible = draft.deliveryOffered && draft.institutionReady && draft.rowCount > 0
   const toInstitution = institutionPossible && isData && draft.destinations.includes("institution")
   // Not attached where it cannot go: said like a failed capture.
   const withheld = institutionOnly && (!institutionPossible || (category !== null && !toInstitution))

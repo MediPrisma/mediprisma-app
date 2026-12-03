@@ -203,6 +203,17 @@ describe('QuickReportPanel — screenshot whose masking did not finish', () => {
     expect(screen.getByText('無法擷取畫面（not-masked），回報照常送出。')).toBeInTheDocument()
   })
 
+  it('北榮 route with a Gateway but no lab rows (資料錯誤 off): unticked with the notice', async () => {
+    mockSite = 'vghtpe'
+    ;(resolveInstitutionReportUrl as jest.Mock).mockReturnValue('https://gateway.example.test/lab-reports')
+    useLabDataReportSourceStore.setState({ source: { panels: [], observations: [], nameMode: 'standardized' } })
+    renderPanel(UNMASKED)
+    await act(async () => {})
+    expect(screen.getByRole('button', { name: '資料錯誤' })).toBeDisabled()
+    expect(screen.getByRole('checkbox', { name: OPT_IN })).not.toBeChecked()
+    expect(screen.queryByRole('img')).not.toBeInTheDocument()
+  })
+
   it.each(['AI 或建議有誤', '畫面或操作', '其他'])('%s (sendFeedback, e-mail): never carries it, even on the 北榮 route', async (category) => {
     mockSite = 'vghtpe'
     ;(resolveInstitutionReportUrl as jest.Mock).mockReturnValue('https://gateway.example.test/lab-reports')
