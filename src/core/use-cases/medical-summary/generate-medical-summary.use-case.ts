@@ -1260,7 +1260,14 @@ const DIAGNOSIS_CODE_POLICY: Record<ClinicalDataSource, string> = {
     'Diagnosis codes: the 雲端病歷 record provides only each visit\'s primary diagnosis code, entered by the treating physician; it can be used as the diagnosis.',
   'nhi-health-bank':
     'Diagnosis codes: a visit\'s FIRST code is its primary diagnosis — treat it as the diagnosis and write it plainly, without a claim-code hedge. ' +
-    'Later codes on the same visit are often entered to justify a prescription or test: use them as supporting evidence, and when a condition rests only on them, say so ("secondary claim code").',
+    'Later codes on the same visit are often entered to justify a prescription or test: use them as supporting evidence, and when a condition rests only on them, say so ("secondary claim code"). ' +
+    // Owner decision 2026-12-03: the 健康存摺 demo patient carries C90.00 as a
+    // later code on six visits while the discharge summary only lists myeloma
+    // among things to rule out; the model wrote "multiple myeloma" as a
+    // diagnosis in every run.
+    'A cancer that rests ONLY on later codes — no pathology or other report, no document stating it as established, no cancer treatment in the record — is NOT an established diagnosis: ' +
+    'leave it out of the headline, and if you list it as a problem, end its "label" with "(claim code only, unconfirmed)" — 「（僅申報碼，未確認）」 in Chinese — and give it no "metric". ' +
+    'A document that only suspects it or lists it as something to rule out does not confirm it.',
   other:
     'Diagnosis codes on visits are recorded diagnoses: write them plainly unless the record itself states uncertainty.',
 }
