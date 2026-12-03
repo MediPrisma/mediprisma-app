@@ -185,6 +185,24 @@ describe('QuickReportPanel — screenshot whose masking did not finish', () => {
     for (const payload of sent('team')) expect(payload).not.toHaveProperty('screenshot') // unmasked screen sent to the team
   })
 
+  it('not 北榮: unticked with the notice before a category is chosen', () => {
+    renderPanel(UNMASKED)
+    expect(screen.getByRole('checkbox', { name: OPT_IN })).not.toBeChecked()
+    expect(screen.queryByRole('img')).not.toBeInTheDocument()
+    expect(screen.getByText('無法擷取畫面（not-masked），回報照常送出。')).toBeInTheDocument()
+  })
+
+  it('北榮 route without a Gateway set up: unticked with the notice, even under 僅機構', async () => {
+    mockSite = 'vghtpe'
+    renderPanel(UNMASKED)
+    await act(async () => {})
+    fireEvent.click(screen.getByRole('button', { name: '資料錯誤' }))
+    fireEvent.click(screen.getByRole('radio', { name: '僅機構' }))
+    expect(screen.getByRole('checkbox', { name: OPT_IN })).not.toBeChecked()
+    expect(screen.queryByRole('img')).not.toBeInTheDocument()
+    expect(screen.getByText('無法擷取畫面（not-masked），回報照常送出。')).toBeInTheDocument()
+  })
+
   it.each(['AI 或建議有誤', '畫面或操作', '其他'])('%s (sendFeedback, e-mail): never carries it, even on the 北榮 route', async (category) => {
     mockSite = 'vghtpe'
     ;(resolveInstitutionReportUrl as jest.Mock).mockReturnValue('https://gateway.example.test/lab-reports')
