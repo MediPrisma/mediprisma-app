@@ -15,9 +15,12 @@ export interface ScreenshotImage {
 
 export type ReportScreenshot =
   | { status: "capturing" }
-  | { status: "ready"; image: ScreenshotImage; url: string }
+  /** `masked: false`: the masking step did not finish, so the picture may
+   *  show the patient's name or IDs. It may go to the hospital's own Gateway
+   *  only, never to the team or by e-mail. */
+  | { status: "ready"; image: ScreenshotImage; url: string; masked: boolean }
   | { status: "failed"; reason: string }
-  | { status: "removed" }
+  | { status: "off" }
 
 export const MAX_SCREENSHOT_BYTES = 1_048_576
 const MASKED_KINDS = new Set(["national-id", "masked-id", "long-number"])
@@ -101,24 +104,23 @@ export async function encodeScreenshot(source: HTMLCanvasElement): Promise<Blob 
 /** Loads the renderer ahead of a click (hover / focus); never required. */
 export const preloadScreenshot = () => { void import("html2canvas-pro").catch(() => undefined) }
 
-/** Takes the screenshot. `onCloned` runs once the page has been copied (or
- *  the attempt failed), so the panel opens without appearing in the shot.
- *  What to black out is found in that same copy, so the boxes match what is
- *  drawn; if that step did not run, no image is returned. */
-export async function captureReportScreenshot(
-  secrets: readonly string[],
-  onCloned: () => void,
-): Promise<ReportScreenshot> {
-  let cloned = false
-  const release = () => { if (!cloned) { cloned = true; onCloned() } }
+// The 回報 panel (`data-report-exclude`) and the dialog backdrop are not copied.
+const EXCLUDED = '[data-report-exclude], [data-slot="dialog-overlay"]'
+
+/** Takes the screenshot of the page behind the open 回報 panel (the panel and
+ *  its backdrop are not copied). What to black out is found in the copy
+ *  itself, so the boxes match what is drawn; if that step did not finish, the
+ *  image comes back with `masked: false`. */
+export async function captureReportScreenshot(secrets: readonly string[]): Promise<ReportScreenshot> {
   try {
     const { default: html2canvas } = await import("html2canvas-pro")
     const scale = Math.min(window.devicePixelRatio || 1, 2)
     const x = window.scrollX
     const y = window.scrollY
     const masked: { rects?: DOMRect[] } = {}
-    const rendering = html2canvas(document.body, {
+    const canvas = await html2canvas(document.body, {
       x, y, width: window.innerWidth, height: window.innerHeight, scale, logging: false,
+      ignoreElements: (element) => element.matches(EXCLUDED),
       onclone: (copy) => {
         // The marked fields' text is dropped from the copy as well.
         copy.querySelectorAll<HTMLElement>("[data-report-mask]").forEach((element) => {
@@ -127,22 +129,25 @@ export async function captureReportScreenshot(
         const view = copy.defaultView ?? window
         const dx = view.scrollX - x
         const dy = view.scrollY - y
-        masked.rects = maskRects(secrets, copy).map((rect) => new DOMRect(rect.left + dx, rect.top + dy, rect.width, rect.height))
+        try {
+          masked.rects = maskRects(secrets, copy).map((rect) => new DOMRect(rect.left + dx, rect.top + dy, rect.width, rect.height))
+        } catch {
+          // Left unset: the picture is kept, marked as not masked.
+        }
       },
     })
-    release() // html2canvas copies the page before its first await
-    const canvas = await rendering
     const context = canvas.getContext("2d")
     const masks = masked.rects
-    if (!context || !masks) throw new Error("not-masked")
-    context.setTransform(scale, 0, 0, scale, 0, 0) // CSS pixels, whatever html2canvas left set
-    context.fillStyle = "#000"
-    for (const rect of masks) context.fillRect(rect.left - PAD, rect.top - PAD, rect.width + PAD * 2, rect.height + PAD * 2)
+    if (context && masks) {
+      context.setTransform(scale, 0, 0, scale, 0, 0) // CSS pixels, whatever html2canvas left set
+      context.fillStyle = "#000"
+      for (const rect of masks) context.fillRect(rect.left - PAD, rect.top - PAD, rect.width + PAD * 2, rect.height + PAD * 2)
+    }
     const blob = await encodeScreenshot(canvas)
     if (!blob) return { status: "failed", reason: "too-large" }
-    return { status: "ready", image: { contentType: "image/jpeg", data: await blobToBase64(blob) }, url: URL.createObjectURL(blob) }
+    const image: ScreenshotImage = { contentType: "image/jpeg", data: await blobToBase64(blob) }
+    return { status: "ready", image, url: URL.createObjectURL(blob), masked: !!context && !!masks }
   } catch (error) {
-    release()
     return { status: "failed", reason: error instanceof Error && error.message ? error.message.slice(0, 80) : "unknown" }
   }
 }

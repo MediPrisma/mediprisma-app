@@ -182,3 +182,38 @@ describe('sendLabDataReportInBackground', () => {
     })
   })
 })
+
+// Guard: a screenshot whose masking did not finish may show the patient's
+// name or IDs. An unmasked patient screen must not leave the hospital: only
+// the institution's own Gateway may receive it, never the team (Firebase),
+// on the first send or on 重試. If this fails, strip `screenshot` from every
+// non-institution payload when `screenshotInstitutionOnly` is set.
+describe('screenshotInstitutionOnly', () => {
+  const shot = { contentType: 'image/jpeg', data: '/9j/SYNTHETIC' }
+  const sentTo = (destination: string) => (submitLabDataReport as jest.Mock).mock.calls
+    .filter(([, options]) => options.destination === destination).map(([payload]) => payload)
+  beforeEach(() => jest.clearAllMocks())
+
+  it('sends the unmasked screenshot to the institution only, retries included', async () => {
+    ;(submitLabDataReport as jest.Mock)
+      .mockImplementationOnce(async () => ({ ok: false, status: 'network' }))
+      .mockImplementationOnce(async () => ({ ok: false, status: 'network' }))
+      .mockResolvedValue({ ok: true, reportId: 'LDR-9' })
+    await sendLabDataReportInBackground({
+      base: { ...base, screenshot: shot }, destinations: ['team', 'institution'], screenshotInstitutionOnly: true,
+    }, strings)
+    await (toast.error as jest.Mock).mock.calls[0][1].action.onClick({ preventDefault: () => {} })
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(sentTo('team').length).toBeGreaterThanOrEqual(2)
+    for (const payload of sentTo('team')) expect(payload).not.toHaveProperty('screenshot')
+    expect(sentTo('institution').length).toBeGreaterThanOrEqual(1)
+    for (const payload of sentTo('institution')) expect(payload.screenshot).toEqual(shot)
+  })
+
+  it('a masked screenshot still goes to both', async () => {
+    ;(submitLabDataReport as jest.Mock).mockResolvedValue({ ok: true, reportId: 'LDR-10' })
+    await sendLabDataReportInBackground({ base: { ...base, screenshot: shot }, destinations: ['team', 'institution'] }, strings)
+    expect(sentTo('team')[0].screenshot).toEqual(shot)
+    expect(sentTo('institution')[0].screenshot).toEqual(shot)
+  })
+})
