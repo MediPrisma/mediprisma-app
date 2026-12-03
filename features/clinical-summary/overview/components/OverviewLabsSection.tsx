@@ -3,12 +3,23 @@
 // 檢驗 — a compact analyte × collection-day pivot.
 //
 // The 報告 tab's LabPivotTable is transposed (rows = dates, columns = tests)
-// and owns its own scrolling/virtualisation, neither of which fits a card that
-// must not scroll. This section therefore renders its own grid from the SAME
+// and owns its own scrolling/virtualisation, neither of which fits a compact
+// card. This section therefore renders its own grid from the SAME
 // LabPivot model (buildLabPivots) and reuses the cell tones — no second pivot
 // builder, and no app-side abnormal determiner: `cell.isAbnormal` comes from
 // the source's own interpretation / reference range.
-import { useDeferredValue, useEffect, useMemo, useRef, useState, type ReactNode, type Ref } from 'react'
+import {
+  useCallback,
+  useDeferredValue,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+  type Ref,
+  type RefObject,
+} from 'react'
 import { ClipboardCopy, FlaskConical, Pencil, TrendingUp } from 'lucide-react'
 import { useLanguage } from '@/src/application/providers/language.provider'
 import { useAudience } from '@/src/application/providers/audience.provider'
@@ -37,7 +48,7 @@ import {
   OverviewFullListDialog,
   OverviewTruncationNote,
 } from './OverviewSectionParts'
-import { OVERVIEW_EMPTY_CLASS, overviewChipClass } from './overview-styles'
+import { OVERVIEW_CHIP_BASE, OVERVIEW_EMPTY_CLASS, overviewChipClass } from './overview-styles'
 import { PinnedLabsEditorDialog } from './PinnedLabsEditorDialog'
 import { selectPinnedOverviewRows, systemDefaultPinnedLabIds } from '../utils/overview-selectors'
 
@@ -159,6 +170,69 @@ function LabScrollRegion({ children, dateKey }: { children: ReactNode; dateKey: 
   )
 }
 
+/** The card's name column, and the narrowest a date column may get. */
+const CARD_NAME_COLUMN_PX = 112
+const CARD_MIN_DATE_COLUMN_PX = 72
+
+/**
+ * The card's horizontal position over its date columns.
+ *
+ * The card opens on the newest dates (scrolled fully right) and goes back
+ * there whenever the set of columns changes. On a resize it stays on the
+ * newest dates only if the reader was already there — someone reading an
+ * older column is not pulled away from it.
+ */
+function useCardDateScroll(
+  ref: RefObject<HTMLDivElement | null>,
+  pinKey: string,
+  columnWidth: number,
+  pageSize: number,
+) {
+  const [position, setPosition] = useState({ hiddenLeft: 0, atLeft: true, atRight: true })
+  const pinnedRight = useRef(true)
+  const read = useCallback(() => {
+    const element = ref.current
+    const next = { hiddenLeft: 0, atLeft: true, atRight: true }
+    if (element && columnWidth > 0) {
+      next.atLeft = element.scrollLeft <= 1
+      next.atRight = element.scrollLeft + element.clientWidth >= element.scrollWidth - 2
+      // Whole columns only: snapping leaves none half-hidden at rest.
+      next.hiddenLeft = Math.floor((element.scrollLeft + 2) / columnWidth)
+    }
+    pinnedRight.current = next.atRight
+    setPosition((prev) => (
+      prev.hiddenLeft === next.hiddenLeft && prev.atLeft === next.atLeft && prev.atRight === next.atRight ? prev : next
+    ))
+  }, [ref, columnWidth])
+  useLayoutEffect(() => {
+    pinnedRight.current = true
+  }, [pinKey])
+  useLayoutEffect(() => {
+    const element = ref.current
+    if (element && pinnedRight.current) element.scrollLeft = element.scrollWidth
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- reads the scroller's position after layout
+    read()
+  }, [pinKey, columnWidth, read, ref])
+  const scrollTo = (left: number) => {
+    const element = ref.current
+    if (!element) return
+    const reduce = typeof window !== 'undefined'
+      && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+    if (typeof element.scrollTo === 'function') {
+      element.scrollTo({ left, behavior: reduce ? 'auto' : 'smooth' })
+    } else {
+      element.scrollLeft = left
+      read()
+    }
+  }
+  return {
+    ...position,
+    onScroll: read,
+    pageLeft: () => scrollTo(Math.max(0, (position.hiddenLeft - pageSize) * columnWidth)),
+    toNewest: () => scrollTo(ref.current?.scrollWidth ?? 0),
+  }
+}
+
 export function OverviewLabsSection({
   data,
   fit,
@@ -220,7 +294,8 @@ export function OverviewLabsSection({
   }
   const cardRef = useRef<HTMLDivElement>(null)
   const [cardWidth, setCardWidth] = useState(0)
-  useEffect(() => {
+  // Measured before paint, so the first frame already has its column widths.
+  useLayoutEffect(() => {
     const element = cardRef.current
     if (!element) return
     const measure = () => setCardWidth(element.clientWidth)
@@ -257,7 +332,35 @@ export function OverviewLabsSection({
   const shown = matched
   const hidden = 0
   const columns = data.columns
-  const cardColumnCount = Math.max(1, Math.floor((cardWidth - 112) / 72))
+  // Filter before counting so empty pinned days never take a column from a
+  // day that actually holds results.
+  const eligibleIndexesFor = (rows: OverviewLabRow[]) => columns.map((_, index) => index).filter(index =>
+    rows.some(row => Boolean(row.cells[index])),
+  )
+  // The card holds every eligible day and scrolls sideways. At rest it shows
+  // exactly `cardColumnCount` whole columns — a value half hidden under the
+  // sticky name column could be misread (12.9 as 2.9) — so each column gets
+  // the width that makes that many fill the card.
+  const cardColumnCount = Math.max(1, Math.floor((cardWidth - CARD_NAME_COLUMN_PX) / CARD_MIN_DATE_COLUMN_PX))
+  const cardIndexes = eligibleIndexesFor(shown)
+  const cardOverflows = cardWidth > 0 && cardIndexes.length > cardColumnCount
+  const cardColumnWidth = cardOverflows ? (cardWidth - CARD_NAME_COLUMN_PX) / cardColumnCount : 0
+  const cardScroll = useCardDateScroll(
+    cardRef,
+    `${effectiveMode}|${cardIndexes.map(index => columns[index]?.day).join('|')}`,
+    cardColumnWidth,
+    cardColumnCount,
+  )
+  const earlierLabel = (count: number) => (locale.startsWith('zh')
+    ? `更早的 ${count} 次採檢`
+    : `${count} earlier collection ${count === 1 ? 'day' : 'days'}`)
+  const newestLabel = locale.startsWith('zh') ? '回到最新' : 'Back to newest'
+  const cardPillClass = cn(
+    OVERVIEW_CHIP_BASE,
+    'h-4.5 gap-0.5 border-primary/40 px-1.5 text-[0.6875rem] leading-3 text-primary hover:text-primary',
+  )
+  // Shown only while columns sit under the name column.
+  const nameEdgeShadow = 'shadow-[4px_0_4px_-2px_color-mix(in_oklab,var(--foreground)_14%,transparent)]'
 
 
   // Zebra striping is derived up-front so the JSX stays a pure map (no
@@ -284,25 +387,56 @@ export function OverviewLabsSection({
   }
 
   // One renderer for the card and the full-length dialog (see
-  // OverviewExpandButton): the card draws what fits, the dialog draws every
-  // matched analyte, and neither can drift from the other.
+  // OverviewExpandButton): the card scrolls inside its own bounds, the dialog
+  // draws every matched analyte, and neither can drift from the other.
   const showCategories = effectiveMode === 'all' || effectiveMode === 'abnormal'
 
   const renderPivot = (rows: OverviewLabRow[], expanded = false) => {
-    // Filter before applying the card's date budget so empty pinned days
-    // cannot displace older days that actually contain common results.
-    const eligibleIndexes = columns.map((_, index) => index).filter(index =>
-      rows.some(row => Boolean(row.cells[index])),
-    )
-    const visibleIndexes = expanded ? eligibleIndexes : eligibleIndexes.slice(-cardColumnCount)
+    const visibleIndexes = expanded ? eligibleIndexesFor(rows) : cardIndexes
     const visibleColumns = visibleIndexes.map(index => columns[index])
+    const scrolls = !expanded && cardOverflows
+    const edgeShadow = !expanded && !cardScroll.atLeft && nameEdgeShadow
     const gridTemplate = expanded
       ? `7rem repeat(${Math.max(1, visibleColumns.length)}, minmax(4.5rem, 1fr))`
-      : `7rem repeat(${Math.max(1, visibleColumns.length)}, minmax(0, 1fr))`
+      : scrolls
+        ? `${CARD_NAME_COLUMN_PX}px repeat(${visibleColumns.length}, ${cardColumnWidth}px)`
+        : `7rem repeat(${Math.max(1, visibleColumns.length)}, minmax(0, 1fr))`
+    const gridWidth = scrolls ? `${CARD_NAME_COLUMN_PX + visibleColumns.length * cardColumnWidth}px` : undefined
     const grid = (
-    <div className="grid w-full" style={{ gridTemplateColumns: gridTemplate, minWidth: expanded ? `${7 + visibleColumns.length * 4.5}rem` : undefined }}>
-      <div className="sticky left-0 z-10 flex items-center overflow-hidden border-b border-r border-border bg-muted px-2 py-[3px] text-[0.6875rem] font-semibold leading-3 tracking-wide text-foreground">
-        {strings.labs.analyte}
+    <div className={cn('grid', !scrolls && 'w-full')} style={{ gridTemplateColumns: gridTemplate, width: gridWidth, minWidth: expanded ? `${7 + visibleColumns.length * 4.5}rem` : undefined }}>
+      <div className={cn(
+        'sticky left-0 z-10 flex items-center overflow-hidden border-b border-r border-border bg-muted px-2 py-[3px] text-[0.6875rem] font-semibold leading-3 tracking-wide text-foreground',
+        !expanded && 'top-0 z-30 gap-1',
+        edgeShadow,
+      )}>
+        {expanded ? strings.labs.analyte : (
+          <>
+            <span className="min-w-0 flex-1 truncate">{strings.labs.analyte}</span>
+            {cardScroll.hiddenLeft > 0 && (
+              <button
+                type="button"
+                className={cardPillClass}
+                aria-label={earlierLabel(cardScroll.hiddenLeft)}
+                title={earlierLabel(cardScroll.hiddenLeft)}
+                onClick={cardScroll.pageLeft}
+              >
+                <span aria-hidden="true">‹</span>
+                <span className="tabular-nums">{cardScroll.hiddenLeft}</span>
+              </button>
+            )}
+            {!cardScroll.atRight && (
+              <button
+                type="button"
+                className={cardPillClass}
+                aria-label={newestLabel}
+                title={newestLabel}
+                onClick={cardScroll.toNewest}
+              >
+                <span aria-hidden="true">›</span>
+              </button>
+            )}
+          </>
+        )}
       </div>
       {visibleColumns.map((column, index) => (
         <div
@@ -310,6 +444,7 @@ export function OverviewLabsSection({
           className={cn(
             'flex flex-col items-center justify-center overflow-hidden border-b border-border bg-muted px-1 py-[3px] text-center text-muted-foreground',
             index > 0 && 'border-l',
+            !expanded && 'sticky top-0 z-20 snap-start',
           )}
         >
           <span className="block whitespace-nowrap text-[0.6875rem] font-bold leading-3 tabular-nums tracking-wide">
@@ -335,7 +470,13 @@ export function OverviewLabsSection({
           nodes.push(
             <div
               key={`group-${row.categoryId}`}
-              className="col-span-full overflow-hidden bg-muted/70 px-2 py-px text-[0.6875rem] font-bold leading-3 tracking-wide text-muted-foreground"
+              className={cn(
+                'col-span-full bg-muted/70 px-2 py-px text-[0.6875rem] font-bold leading-3 tracking-wide text-muted-foreground',
+                // `clip`, not `hidden`: a hidden overflow is its own scroll
+                // container and would stop the label sticking while the card
+                // scrolls sideways.
+                expanded ? 'overflow-hidden' : 'overflow-clip',
+              )}
             >
               <span className="sticky left-0 inline-block bg-muted px-2">{row.categoryLabel}</span>
             </div>,
@@ -356,7 +497,9 @@ export function OverviewLabsSection({
             key={`${row.mapKey}-name`}
             className={cn(
               'sticky left-0 z-10 border-r border-border',
-              sourceId && sourceId === activeTrendSourceId ? 'bg-primary/10' : 'bg-card',
+              edgeShadow,
+              // Opaque: date values scroll underneath this column.
+              sourceId && sourceId === activeTrendSourceId ? 'bg-[color-mix(in_oklab,var(--primary)_10%,var(--card))]' : 'bg-card',
               !trendRow && 'flex max-w-48 flex-wrap items-baseline gap-x-1 px-2 py-0.5 leading-[14px]',
             )}
           >
@@ -458,10 +601,26 @@ export function OverviewLabsSection({
       })}
     </div>
     )
-    return expanded ? (
-      <LabScrollRegion dateKey={columns.map(column => column.day).join('|')}>{grid}</LabScrollRegion>
-    ) : (
-      <div className="min-w-0 overflow-hidden rounded-md border border-border">{grid}</div>
+    if (expanded) {
+      return <LabScrollRegion dateKey={columns.map(column => column.day).join('|')}>{grid}</LabScrollRegion>
+    }
+    // One scroller for both axes, so the date row can stick to its top while
+    // the name column sticks to its left. The vertical wheel is left alone.
+    return (
+      <div
+        ref={cardRef}
+        role="region"
+        aria-label={strings.sections.labs}
+        tabIndex={0}
+        onScroll={cardScroll.onScroll}
+        className={cn(
+          'min-w-0 overflow-x-auto overscroll-x-contain rounded-md border border-border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary',
+          fit.bounded && 'min-h-0 overflow-y-auto overscroll-contain [scrollbar-gutter:stable]',
+        )}
+        style={scrolls ? { scrollSnapType: 'x proximity', scrollPaddingLeft: CARD_NAME_COLUMN_PX } : undefined}
+      >
+        {grid}
+      </div>
     )
   }
 
@@ -593,9 +752,7 @@ export function OverviewLabsSection({
         <OverviewEmptyRow hasWindowData={data.rows.length > 0 || data.unpivotedCount > 0} />
       ) : (
         <>
-          <div ref={cardRef} className={cn('min-w-0', fit.bounded && 'min-h-0 flex-1 overflow-y-auto overscroll-contain [scrollbar-gutter:stable]')}>
-            {renderPivot(shown)}
-          </div>
+          {renderPivot(shown)}
           {/* The same footer the other three cards use. 「常用」 is a chosen
               short list rather than a fitting artefact, so the route to the
               full record is offered whether or not anything was cut. */}
