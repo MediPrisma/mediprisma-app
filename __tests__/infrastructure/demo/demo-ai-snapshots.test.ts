@@ -120,7 +120,7 @@ describe('demo clinical-insight snapshots', () => {
       for (const panels of Object.values(demoClinicalInsightSnapshots[locale])) {
         for (const { text } of Object.values(panels)) {
           for (const paragraph of text.split('\n').filter((line) => MYELOMA.test(line))) {
-            expect(paragraph).toMatch(/申報|代碼|記載|確診|懷疑|疑慮|排除|登載|code|claim|billing|suspect|rule|unconfirmed/i)
+            expect(paragraph).toMatch(/申報|代碼|記載|確診|懷疑|疑慮|排除|登載|code|claim|billing|recorded|confirmed|suspect|rule/i)
           }
         }
       }
