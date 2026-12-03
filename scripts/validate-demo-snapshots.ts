@@ -31,7 +31,7 @@ async function main() {
   const { generateSafetyAlertsUseCase } = await load('src/core/use-cases/safety-alerts/generate-safety-alerts.use-case.ts')
   const { scopeClinicalDataForAi } = await load('src/core/utils/ai-clinical-scope.utils.ts')
   const { listClinicalDocuments, resolveSelectedDocuments } = await load('src/core/utils/clinical-documents.utils.ts')
-  const { ALL_DATA_FILTERS, ALL_DATA_SELECTION } = await load('src/shared/constants/data-selection.constants.ts')
+  const { DEFAULT_DATA_FILTERS, DEFAULT_DATA_SELECTION, DEFAULT_DOCUMENT_MODE } = await load('src/shared/constants/data-selection.constants.ts')
   const { DEMO_DATA_AS_OF_MS } = await load('src/shared/constants/demo-data.constants.ts')
   const { demoMedicalSummarySnapshots, demoSafetyScanSnapshots, remapDemoSnapshotSourceKeys } = await load('src/infrastructure/demo/demo-ai-snapshots.ts')
 
@@ -40,20 +40,20 @@ async function main() {
   // is attached before the App view model and AI context are built.
   const enriched = await enrichBundleWithNhiDrugTerminology(bundle)
   const { collection } = await LocalBundleService.parse(enriched.bundle)
-  // Demo seeding runs against the scope the 初診 defaults give the demo: the
-  // record is small (under AUTO_SELECT_ALL_TOKENS), so useAdaptiveDataDefaults
-  // selects all of it — every category, every date, every document. Build the
-  // same scoped catalog here so key numbering and citation verification cannot
+  // Demo seeding runs against the scope the 初診 defaults give the demo. Since
+  // the 2026-12 refresh the record holds more than 600 structured rows, so
+  // useAdaptiveDataDefaults no longer widens it to 全部資料. Build the same
+  // scoped catalog here so key numbering and citation verification cannot
   // drift from what localhost/production show.
   const includedDocumentIds = resolveSelectedDocuments(
     listClinicalDocuments(collection),
-    'all',
+    DEFAULT_DOCUMENT_MODE,
     [],
   ).map((document: { id: string }) => document.id)
   const scopedClinicalData = scopeClinicalDataForAi(
     collection,
-    ALL_DATA_SELECTION,
-    ALL_DATA_FILTERS,
+    DEFAULT_DATA_SELECTION,
+    DEFAULT_DATA_FILTERS,
     includedDocumentIds,
     DEMO_DATA_AS_OF_MS,
   )
