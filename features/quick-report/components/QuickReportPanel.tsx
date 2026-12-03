@@ -3,7 +3,7 @@
 // The header's 回報 panel (#645). 資料錯誤 is the cumulative report's own
 // lab-data report (useLabDataReportDraft); the other three are 問題回報.
 import { useState } from "react"
-import { AlertCircle, Check, Loader2, X } from "lucide-react"
+import { AlertCircle, Check, Loader2 } from "lucide-react"
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription,
@@ -36,13 +36,17 @@ const chip = (pressed: boolean) => cn(
   pressed ? "border-primary bg-primary/10 font-medium text-primary" : "border-border text-foreground hover:bg-muted/50",
 )
 
-export function QuickReportPanel({ open, onOpenChange, screenshot, onRemoveScreenshot }: {
+export function QuickReportPanel({ open, onOpenChange, screenshot, onAttachScreenshot }: {
   open: boolean
   onOpenChange: (open: boolean) => void
   screenshot: ReportScreenshot
-  onRemoveScreenshot: () => void
+  /** Ticked: take the screenshot; unticked: drop it. */
+  onAttachScreenshot: (attach: boolean) => void
 }) {
-  const image = screenshot.status === "ready" ? screenshot.image : undefined
+  const shot = screenshot.status === "ready" ? screenshot : undefined
+  // A picture whose masking did not finish goes to the hospital's own
+  // Gateway only (資料錯誤 on the 北榮 route); never to the team or by e-mail.
+  const institutionOnly = !!shot && !shot.masked
   // The cumulative report mounts on its first visit; before that, the same
   // rows straight from the record (in the default panel order and naming).
   const source = useLabDataReportSourceStore((state) => state.source)
@@ -53,7 +57,8 @@ export function QuickReportPanel({ open, onOpenChange, screenshot, onRemoveScree
     panels: source?.panels ?? NONE,
     observations: source?.observations ?? observations,
     nameMode: source?.nameMode ?? "standardized",
-    screenshot: image,
+    screenshot: shot?.image,
+    screenshotInstitutionOnly: institutionOnly,
   })
   const { t, locale, strings: lab, description, setDescription, descriptionIssues } = draft
   const strings = ((t as any).quickReport ?? {}) as Record<string, any>
@@ -65,9 +70,14 @@ export function QuickReportPanel({ open, onOpenChange, screenshot, onRemoveScree
   const [feedbackConfirmOpen, setFeedbackConfirmOpen] = useState(false)
   const isData = category === "data"
   const testing = isData && draft.testingConnection
+  const toInstitution = isData && draft.destinations.includes("institution")
+  // Not attached where it cannot go: said like a failed capture.
+  const withheld = institutionOnly && category !== null && !toInstitution
+  const image = shot && !institutionOnly ? shot.image : undefined
 
   const requestSend = () => {
-    if (!category || descriptionIssues.length > 0) return
+    // Enter in the note waits for a ticked screenshot, like 送出.
+    if (!category || descriptionIssues.length > 0 || screenshot.status === "capturing") return
     if (isData) return draft.requestSend()
     setFeedbackConfirmOpen(true)
   }
@@ -103,7 +113,7 @@ export function QuickReportPanel({ open, onOpenChange, screenshot, onRemoveScree
   return (
     <>
       <Dialog open={open} onOpenChange={onOpenChange}>
-        <DialogContent className="flex max-h-[92dvh] flex-col gap-3 p-4 max-md:max-w-[calc(100%-1rem)] sm:max-w-md">
+        <DialogContent data-report-exclude="" className="flex max-h-[92dvh] flex-col gap-3 p-4 max-md:max-w-[calc(100%-1rem)] sm:max-w-md">
           <DialogHeader className="pr-8 text-left">
             <DialogTitle className="text-base">{strings.title}</DialogTitle>
           </DialogHeader>
@@ -189,17 +199,23 @@ export function QuickReportPanel({ open, onOpenChange, screenshot, onRemoveScree
                 )}
               </>
             )}
-            {screenshot.status === "ready" ? (
-              <div className="relative w-fit">
-                <img src={screenshot.url} alt={strings.screenshotAlt} className="h-24 rounded-md border border-border" />
-                <Button type="button" variant="secondary" size="icon-sm" onClick={onRemoveScreenshot} aria-label={strings.screenshotRemove} className="absolute right-1 top-1 max-md:size-[44px]">
-                  <X aria-hidden="true" />
-                </Button>
+            {!testing && <label className="flex items-center gap-2 text-sm max-md:min-h-11">
+              <Checkbox
+                checked={screenshot.status === "capturing" || (!!shot && !withheld)}
+                onCheckedChange={(checked) => onAttachScreenshot(checked === true)}
+              />
+              {strings.screenshotOptIn}
+            </label>}
+            {testing ? null : shot && !withheld ? (
+              <div className="flex items-end gap-2">
+                <img src={shot.url} alt={institutionOnly ? strings.screenshotUnmaskedAlt : strings.screenshotAlt} className="h-24 w-fit rounded-md border border-border" />
+                {institutionOnly && <p className="text-xs text-destructive">{strings.screenshotUnmasked}</p>}
               </div>
-            ) : screenshot.status !== "removed" && (
+            ) : screenshot.status !== "off" && (
               <p className="flex items-center gap-1 text-xs text-muted-foreground" role="status">
                 {screenshot.status === "capturing" && <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />}
-                {screenshot.status === "capturing" ? strings.screenshotCapturing : fill(strings.screenshotFailed, { reason: screenshot.reason })}
+                {screenshot.status === "capturing" ? strings.screenshotCapturing
+                  : fill(strings.screenshotFailed, { reason: screenshot.status === "failed" ? screenshot.reason : "not-masked" })}
               </p>
             )}
           </div>
@@ -232,7 +248,7 @@ export function QuickReportPanel({ open, onOpenChange, screenshot, onRemoveScree
                 isData && draft.payload.rawSourceError && fill(lab.confirmRawMissing, {
                   reason: lab.rawErrors?.[draft.payload.rawSourceError] ?? draft.payload.rawSourceError,
                 }),
-                image && strings.confirmScreenshot,
+                image ? strings.confirmScreenshot : institutionOnly && toInstitution && strings.confirmScreenshotUnmasked,
               ].filter(Boolean).map((line) => <span key={String(line)} className="block">{line}</span>)}
             </AlertDialogDescription>
           </AlertDialogHeader>

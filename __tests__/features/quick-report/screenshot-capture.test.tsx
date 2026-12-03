@@ -69,33 +69,49 @@ describe('captureReportScreenshot', () => {
   })
   beforeEach(() => context.fillRect.mockClear())
 
-  // Guard: an image that did not go through the masking step must never come
-  // out. If this fails, masking was moved out of html2canvas' `onclone`, or
-  // captureReportScreenshot returned an image without `masked.rects` — keep
-  // both, and return { status: "failed" } whenever masking did not run.
-  it('returns no image when the masking step did not run', async () => {
+  // Guard: an image that did not go through the masking step must come out
+  // marked `masked: false` (it then goes to the hospital's own Gateway only).
+  // If this fails, masking was moved out of html2canvas' `onclone`, or the
+  // result no longer reports whether `masked.rects` was set — keep both.
+  it('marks the image as not masked when the masking step did not run', async () => {
     renders(false)
-    const result = await captureReportScreenshot([NAME], () => {})
-    expect(result).toEqual({ status: 'failed', reason: 'not-masked' })
+    const result = await captureReportScreenshot([NAME])
+    expect(result).toEqual(expect.objectContaining({ status: 'ready', masked: false }))
+    expect(context.fillRect).not.toHaveBeenCalled()
   })
 
-  it('returns no image when masking throws', async () => {
+  it('marks the image as not masked when masking throws', async () => {
     renders(true)
     jest.spyOn(document, 'createTreeWalker').mockImplementationOnce(() => { throw new Error('mask-broke') })
-    const result = await captureReportScreenshot([NAME], () => {})
-    expect(result.status).toBe('failed')
+    const result = await captureReportScreenshot([NAME])
+    expect(result).toEqual(expect.objectContaining({ status: 'ready', masked: false }))
+  })
+
+  it('returns no image when the page cannot be drawn', async () => {
+    ;(html2canvas as jest.Mock).mockRejectedValueOnce(new Error('draw-broke'))
+    expect(await captureReportScreenshot([NAME])).toEqual({ status: 'failed', reason: 'draw-broke' })
   })
 
   it('masks where the text is in the copy, even if the page scrolled while the renderer loaded', async () => {
     renders(true)
-    const onCloned = jest.fn()
-    const pending = captureReportScreenshot([NAME], onCloned)
+    const pending = captureReportScreenshot([NAME])
     textTop = 300 // scrolled before the copy was taken
     const result = await pending
-    expect(result.status).toBe('ready')
-    expect(onCloned).toHaveBeenCalledTimes(1)
+    expect(result).toEqual(expect.objectContaining({ status: 'ready', masked: true }))
     const tops = context.fillRect.mock.calls.map(([, top]) => top)
     expect(tops).toContain(298) // 300 − 2 px padding
     expect(tops).not.toContain(8)
+  })
+
+  // The shot is taken while the 回報 panel is open: the panel and its
+  // backdrop must not be copied into it.
+  it('leaves the open 回報 panel and its backdrop out of the copy', async () => {
+    renders(true)
+    await captureReportScreenshot([NAME])
+    const { ignoreElements } = (html2canvas as jest.Mock).mock.calls.at(-1)[1]
+    const element = (html: string) => { const host = document.createElement('div'); host.innerHTML = html; return host.firstElementChild! }
+    expect(ignoreElements(element('<div role="dialog" data-report-exclude="">回報</div>'))).toBe(true)
+    expect(ignoreElements(element('<div data-slot="dialog-overlay"></div>'))).toBe(true)
+    expect(ignoreElements(element('<p>LDL 98</p>'))).toBe(false)
   })
 })
