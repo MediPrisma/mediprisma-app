@@ -2,7 +2,9 @@
 
 // A month-scaled strip of the visits in range. Outpatient / emergency visits
 // are dots; an inpatient stay with a discharge date is a bar spanning its
-// period. Clicking a marker selects the matching row below.
+// period. Clicking a marker selects the matching row below; the row whose
+// detail is open on the right (`activeId`) marks its dot too. Each marker is a
+// 24px transparent button around the visible 10px dot so it is easy to hit.
 import { useLanguage } from '@/src/application/providers/language.provider'
 import { cn } from '@/src/shared/utils/cn.utils'
 import { formatDate } from '@/src/shared/utils/date.utils'
@@ -24,12 +26,14 @@ export function VisitTimeline({
   items,
   window,
   selectedId,
+  activeId = null,
   onSelect,
   compact = false,
 }: {
   items: OverviewVisitItem[]
   window: OverviewWindow
   selectedId: string | null
+  activeId?: string | null
   onSelect: (visitId: string | null) => void
   compact?: boolean
 }) {
@@ -40,7 +44,7 @@ export function VisitTimeline({
 
   return (
     <div
-      className="relative shrink-0"
+      className="relative isolate shrink-0"
       style={{ height: compact ? 32 : 44 }}
       role="group"
       aria-label={t.overview.visits.timelineLabel}
@@ -81,10 +85,24 @@ export function VisitTimeline({
           ? windowOffsetPercent(endDay! > window.endDay ? window.endDay : endDay!, window)
           : undefined
         const selected = selectedId === item.visit.id
+        const pressed = selected || activeId === item.visit.id
         const label = t.overview.visits.timelineTitle
           .replace('{type}', badges[item.visit.type] ?? badges.other)
           .replace('{date}', formatDate(item.visit.date, locale))
         const tone = DOT_TONE[item.visit.type] ?? DOT_TONE.default
+        // Emergency / inpatient markers sit above outpatient dots where they
+        // overlap; the pressed one sits above all.
+        const layer = pressed
+          ? 'z-20'
+          : item.visit.type === 'emergency' || item.visit.type === 'inpatient' ? 'z-10' : 'z-0'
+        const buttonClass = cn(
+          'group absolute flex h-6 cursor-pointer items-center justify-center rounded-full focus-visible:outline-none',
+          layer,
+        )
+        const markClass = cn(
+          'pointer-events-none rounded-full group-focus-visible:ring-2 group-focus-visible:ring-primary/50',
+          pressed && 'ring-2 ring-primary/60',
+        )
 
         if (isStay && right !== undefined) {
           return (
@@ -93,19 +111,17 @@ export function VisitTimeline({
               type="button"
               title={label}
               aria-label={label}
-              aria-pressed={selected}
+              aria-pressed={pressed}
               onClick={() => onSelect(selected ? null : item.visit.id)}
-              className={cn(
-                'absolute h-2 cursor-pointer rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50',
-                DOT_TONE.inpatient,
-                selected && 'ring-2 ring-primary/60',
-              )}
+              className={buttonClass}
               style={{
                 left: `${left}%`,
                 width: `${Math.max(1.5, right - left)}%`,
-                top: lineTop - 4,
+                top: lineTop - 12,
               }}
-            />
+            >
+              <span aria-hidden="true" className={cn(markClass, 'h-2 w-full', DOT_TONE.inpatient)} />
+            </button>
           )
         }
 
@@ -115,15 +131,13 @@ export function VisitTimeline({
             type="button"
             title={label}
             aria-label={label}
-            aria-pressed={selected}
+            aria-pressed={pressed}
             onClick={() => onSelect(selected ? null : item.visit.id)}
-            className={cn(
-              'absolute h-2.5 w-2.5 -translate-x-1/2 cursor-pointer rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50',
-              tone,
-              selected && 'ring-2 ring-primary/60',
-            )}
-            style={{ left: `${left}%`, top: lineTop - 5 }}
-          />
+            className={cn(buttonClass, 'w-6 -translate-x-1/2')}
+            style={{ left: `${left}%`, top: lineTop - 12 }}
+          >
+            <span aria-hidden="true" className={cn(markClass, 'h-2.5 w-2.5', tone)} />
+          </button>
         )
       })}
     </div>
