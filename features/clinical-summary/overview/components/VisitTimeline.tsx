@@ -42,6 +42,40 @@ export function VisitTimeline({
   const lineTop = compact ? 18 : 24
   const badges = t.visitHistory.badges as Record<string, string>
 
+  // Hit areas of close markers overlap, so a pointer click goes to the marker
+  // whose visible dot / bar is nearest the pointer, not to whichever button
+  // happens to be on top. Keyboard activation keeps the focused marker.
+  const spans = items.flatMap((item) => {
+    const startDay = toDayKey(item.visit.date)
+    const endDay = toDayKey(item.visit.endDate)
+    const left = windowOffsetPercent(
+      startDay && startDay >= window.startDay ? startDay : window.startDay,
+      window,
+    )
+    if (left === undefined) return []
+    const isStay = item.visit.type === 'inpatient' && !!endDay && !!startDay && endDay > startDay
+    const right = isStay
+      ? windowOffsetPercent(endDay! > window.endDay ? window.endDay : endDay!, window)
+      : undefined
+    return [{ id: item.visit.id, left, right: right === undefined ? left : Math.max(left + 1.5, right) }]
+  })
+  const pick = (event: React.MouseEvent<HTMLButtonElement>, ownId: string) => {
+    let targetId = ownId
+    const strip = event.currentTarget.parentElement?.getBoundingClientRect()
+    if (event.detail > 0 && strip && strip.width > 0) {
+      const x = ((event.clientX - strip.left) / strip.width) * 100
+      const distance = (span: { left: number; right: number }) =>
+        x < span.left ? span.left - x : x > span.right ? x - span.right : 0
+      const own = spans.find(span => span.id === ownId)
+      let best = own ? distance(own) : Infinity
+      for (const span of spans) {
+        const d = distance(span)
+        if (d < best) { best = d; targetId = span.id }
+      }
+    }
+    onSelect(selectedId === targetId ? null : targetId)
+  }
+
   return (
     <div
       className="relative isolate shrink-0"
@@ -96,7 +130,7 @@ export function VisitTimeline({
           ? 'z-20'
           : item.visit.type === 'emergency' || item.visit.type === 'inpatient' ? 'z-10' : 'z-0'
         const buttonClass = cn(
-          'group absolute flex h-6 cursor-pointer items-center justify-center rounded-full focus-visible:outline-none',
+          'group absolute flex h-[24px] cursor-pointer items-center justify-center rounded-full focus-visible:outline-none',
           layer,
         )
         const markClass = cn(
@@ -112,7 +146,7 @@ export function VisitTimeline({
               title={label}
               aria-label={label}
               aria-pressed={pressed}
-              onClick={() => onSelect(selected ? null : item.visit.id)}
+              onClick={(event) => pick(event, item.visit.id)}
               className={buttonClass}
               style={{
                 left: `${left}%`,
@@ -132,8 +166,8 @@ export function VisitTimeline({
             title={label}
             aria-label={label}
             aria-pressed={pressed}
-            onClick={() => onSelect(selected ? null : item.visit.id)}
-            className={cn(buttonClass, 'w-6 -translate-x-1/2')}
+            onClick={(event) => pick(event, item.visit.id)}
+            className={cn(buttonClass, 'w-[24px] -translate-x-1/2')}
             style={{ left: `${left}%`, top: lineTop - 12 }}
           >
             <span aria-hidden="true" className={cn(markClass, 'h-2.5 w-2.5', tone)} />
