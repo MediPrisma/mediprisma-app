@@ -981,6 +981,10 @@ describe('初診快覽 prompt contract', () => {
       const healthBank = system('nhi-health-bank', profile)
       expect(healthBank).toContain('健康存摺')
       expect(healthBank).toContain("a visit's FIRST code is its primary diagnosis")
+      // A cancer known only from a later code is marked, not stated (owner, 2026-12-03).
+      expect(healthBank).toContain('(claim code only, unconfirmed)')
+      expect(healthBank).toContain('（僅申報碼，未確認）')
+      expect(medcloud).not.toContain('claim code only, unconfirmed')
       expect(system(undefined, profile)).toContain('cross-facility health-record data')
     }
     // The local contract no longer calls every code a mere billing artefact.
