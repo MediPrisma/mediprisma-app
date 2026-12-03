@@ -606,6 +606,11 @@ export function OverviewLabsSection({
     }
     // One scroller for both axes, so the date row can stick to its top while
     // the name column sticks to its left. The vertical wheel is left alone.
+    // No `scrollbar-gutter: stable`: Chrome scrolls content into that gutter,
+    // which clientWidth leaves out, so the card would rest a gutter's width
+    // short of its right edge with a sliver of an older column showing.
+    // A real vertical scrollbar shrinks clientWidth and the ResizeObserver
+    // re-measures.
     return (
       <div
         ref={cardRef}
@@ -615,7 +620,7 @@ export function OverviewLabsSection({
         onScroll={cardScroll.onScroll}
         className={cn(
           'min-w-0 overflow-x-auto overscroll-x-contain rounded-md border border-border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary',
-          fit.bounded && 'min-h-0 overflow-y-auto overscroll-contain [scrollbar-gutter:stable]',
+          fit.bounded && 'min-h-0 overflow-y-auto overscroll-contain',
         )}
         style={scrolls ? { scrollSnapType: 'x proximity', scrollPaddingLeft: CARD_NAME_COLUMN_PX } : undefined}
       >

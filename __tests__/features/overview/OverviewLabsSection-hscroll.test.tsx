@@ -154,6 +154,17 @@ describe('OverviewLabsSection — card scrolls sideways over every collection da
     expect(card.queryByRole('button', { name: '回到最新' })).toBeNull()
   })
 
+  it('reserves no scrollbar gutter on the scroller, so its width is the width the columns fill', () => {
+    // Chrome scrolls content into a `scrollbar-gutter: stable` gutter that
+    // clientWidth leaves out: the columns were sized to clientWidth, the card
+    // came to rest a gutter's width short of the right edge, and a sliver of
+    // an older column showed beside the name column. Size the columns from
+    // the scroller's clientWidth and give it no gutter.
+    const { scroller } = renderCard()
+    expect(scroller.className).not.toMatch(/scrollbar-gutter/)
+    expect(scroller.style.scrollbarGutter ?? '').toBe('')
+  })
+
   it('scrolls sideways in the stacked layout too', () => {
     const { card, scroller } = renderCard(DAYS, false)
     expect(scroller.scrollLeft).toBe(7 * COLUMN)
