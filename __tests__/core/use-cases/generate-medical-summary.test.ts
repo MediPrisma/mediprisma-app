@@ -1643,6 +1643,71 @@ describe('finalizeResult', () => {
     ])
   })
 
+  it('names medicines by the record\'s Chinese name in the Chinese patient version only', () => {
+    const med = (id: string, display: string, text: string) => ({
+      id, status: 'active', authoredOn: '2026-08-27',
+      medicationCodeableConcept: { coding: [{ display }], text },
+      drugTerminology: { source: 'nhi-official-drug-master', snapshotId: 's', ingredientText: 'DEMOGLIFLOZIN 10 MG' },
+    })
+    const medData = {
+      medications: [
+        med('a', 'DEMO-GLIF F.C. TABLETS 10MG', '示範佳膜衣錠10毫克'),
+        med('a-refill', 'DEMO-GLIF F.C. TABLETS 10MG', '示範佳膜衣錠10毫克'),
+        med('b', 'DEMO-EYE 50?g/ml', '示範坦\u3000眼藥水'),
+        med('english-only', 'DEMO PLAIN TABLET', 'DEMO PLAIN TABLET'),
+      ],
+    } as any
+    const medCatalog = buildSourceCatalog(medData)
+    const key = (id: string) => medCatalog.find((entry) => entry.resourceId === id)!.key
+    const ai = {
+      ...empty,
+      medicationEducation: [
+        { name: 'Demo-Glif', benefit: 'b', attention: 'a', sources: [key('a'), key('a-refill')] },
+        { name: 'Eye drops', benefit: 'b', attention: 'a', sources: [key('a'), key('b')] },
+        { name: 'Demo plain', benefit: 'b', attention: 'a', sources: [key('a'), key('english-only')] },
+      ],
+      problems: [{ label: 'x', kind: 'medication', medicationSources: [key('a'), key('english-only')] }],
+    } as any
+    const patient = useCase.finalizeResult(ai, medCatalog, { clinicalData: medData, audience: 'patient', locale: 'zh-TW' })
+    expect(patient.medicationEducation.map((item) => item.name)).toEqual([
+      '示範佳膜衣錠10毫克',
+      '示範佳膜衣錠10毫克、示範坦 眼藥水',
+      // One cited medicine has no Chinese name: the model's name stays.
+      'Demo plain',
+    ])
+    expect(patient.problems[0].medicationItems?.map((item) => item.name)).toEqual(['示範佳膜衣錠10毫克', 'Demogliflozin 10 mg'])
+    expect(patient.problems[0].medicationItems?.[0].fullName).toBe('DEMO-GLIF F.C. TABLETS 10MG')
+    for (const options of [
+      { audience: 'patient', locale: 'en' },
+      { audience: 'medical', locale: 'zh-TW' },
+    ] as const) {
+      const other = useCase.finalizeResult(ai, medCatalog, { clinicalData: medData, ...options })
+      expect(other.medicationEducation.map((item) => item.name)).toEqual(['Demo-Glif', 'Eye drops', 'Demo plain'])
+      expect(other.problems[0].medicationItems?.[0].name).toBe('Demogliflozin 10 mg')
+    }
+  })
+
+  it('reads a Chinese medicine name from the cited record, not another resource type with the same id', () => {
+    const medData = {
+      medications: [
+        { id: '1', _sourceResourceType: 'MedicationRequest', status: 'active', authoredOn: '2026-08-27', medicationCodeableConcept: { coding: [{ display: 'DEMO-A TABLETS' }], text: '示範甲錠' } },
+        { id: '1', _sourceResourceType: 'MedicationStatement', status: 'active', authoredOn: '2026-08-20', medicationCodeableConcept: { coding: [{ display: 'DEMO-B TABLETS' }], text: '示範乙錠' } },
+      ],
+    } as any
+    const medCatalog = buildSourceCatalog(medData)
+    const key = (type: string) => medCatalog.find((entry) => entry.resourceType === type)!.key
+    const result = useCase.finalizeResult({
+      ...empty,
+      medicationEducation: [
+        { name: 'Demo-A', benefit: 'b', attention: 'a', sources: [key('MedicationRequest')] },
+        { name: 'Demo-B', benefit: 'b', attention: 'a', sources: [key('MedicationStatement')] },
+      ],
+      problems: [{ label: 'x', kind: 'medication', medicationSources: [key('MedicationRequest'), key('MedicationStatement')] }],
+    } as any, medCatalog, { clinicalData: medData, audience: 'patient', locale: 'zh-TW' })
+    expect(result.medicationEducation.map((item) => item.name)).toEqual(['示範甲錠', '示範乙錠'])
+    expect(result.problems[0].medicationItems?.map((item) => item.name)).toEqual(['示範甲錠', '示範乙錠'])
+  })
+
   it('keeps a medicine whose class treats something else on the row, tagged for review', () => {
     const med = (id: string, text: string, atcCode: string) => ({
       id, status: 'active', authoredOn: '2026-08-27', medicationCodeableConcept: { text },
