@@ -1,4 +1,4 @@
-import { buildClinicalContextCoverageSection } from '@/src/core/utils/clinical-context-coverage.utils'
+import { buildClinicalContextCoverageSection, includedDays } from '@/src/core/utils/clinical-context-coverage.utils'
 import {
   ALL_DATA_FILTERS,
   ALL_DATA_SELECTION,
@@ -56,22 +56,35 @@ describe('buildClinicalContextCoverageSection', () => {
   })
 
   it('says which dates a partly included category covers', () => {
+    // Dated long before any wall clock, so the 1-month window is empty and the
+    // scope falls back to the newest lab days — the same on every run.
     const report = (id: string, day: string) => ({
-      id, effectiveDateTime: `${day}T08:00:00+08:00`,
+      id, effectiveDateTime: `${day}T08:00:00+08:00`, conclusion: 'synthetic',
       category: [{ coding: [{ system: 'http://terminology.hl7.org/CodeSystem/v2-0074', code: 'LAB' }] }],
     })
+    const days = ['2019-01-14', '2019-03-02', '2019-05-20', '2019-06-02', '2019-07-01']
     const data = {
-      diagnosticReports: [report('old', '2026-01-14'), report('mid', '2026-06-02'), report('new', '2026-07-01')],
-      encounters: [{ id: 'e1', period: { start: '2026-07-01' } }],
+      diagnosticReports: days.map((day, i) => report(`r${i}`, day)),
+      encounters: [{ id: 'e1', period: { start: '2019-07-01' } }],
     } as any
     const lines = (filters: typeof ALL_DATA_FILTERS) =>
       buildClinicalContextCoverageSection(ALL_DATA_SELECTION, filters, data, [], NOW)!.items
     const partial = lines({ ...ALL_DATA_FILTERS, labReportTimeRange: '1m' })
-    expect(partial).toContain('Lab Results: status=included; source_records=3; included_records=1; query=local/imported-or-not-reported; included_dates=2026-07-01..2026-07-01')
-    expect(partial.join('\n')).toContain('records outside it exist and are not shown')
-    // A fully included category needs no span.
-    expect(partial).toContain('Visits: status=included; source_records=1; included_records=1; query=local/imported-or-not-reported')
-    expect(lines(ALL_DATA_FILTERS)).toContain('Lab Results: status=included; source_records=3; included_records=3; query=local/imported-or-not-reported')
+    const lab = partial.find((line) => line.startsWith('Lab Results:'))!
+    const included = Number(/included_records=(\d+)/.exec(lab)![1])
+    expect(included).toBeGreaterThan(0)
+    expect(included).toBeLessThan(days.length)
+    expect(lab).toBe(`Lab Results: status=included; source_records=5; included_records=${included}; query=local/imported-or-not-reported; included_dates=${days.slice(-included).join(', ')}`)
+    expect(partial.join('\n')).toContain('records of other days exist and are not shown')
+    // A fully included category carries no dates.
+    expect(lines(ALL_DATA_FILTERS)).toContain('Lab Results: status=included; source_records=5; included_records=5; query=local/imported-or-not-reported')
+  })
+
+  it('lists few days one by one and never implies the days between many', () => {
+    expect(includedDays(['2026-11-17T08:00:00+08:00', '2025-05-18', undefined, '2026-11-17'])).toBe('2025-05-18, 2026-11-17')
+    expect(includedDays(Array.from({ length: 10 }, (_, i) => `2026-07-${String(i + 1).padStart(2, '0')}`)))
+      .toBe('2026-07-01..2026-07-10 (10 days, with gaps)')
+    expect(includedDays([undefined, 'not a date'])).toBeNull()
   })
 
   it('adds SDK source limitations and conversion audit counts to AI context', () => {

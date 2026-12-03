@@ -68,13 +68,18 @@ function reportDates(source: CoverageSource, group: 'lab' | 'imaging'): Array<st
     .map((report) => report.effectiveDateTime ?? report.issued)
 }
 
-/** "2026-10-14..2026-11-17": the span the included records cover. */
-function dateSpan(dates: Array<string | undefined>): string | null {
-  const days = dates
+/** The days the included records fall on — each day when they are few
+ *  ("2025-05-18, 2026-10-14, 2026-11-17"), else the first and last. A filter
+ *  such as "latest per test" leaves gaps, so a span never claims the days
+ *  between. Exported for testing. */
+export function includedDays(dates: Array<string | undefined>): string | null {
+  const days = [...new Set(dates
     .map((date) => /^\d{4}-\d{2}-\d{2}/.exec(date ?? '')?.[0])
-    .filter((day): day is string => !!day)
-    .sort()
-  return days.length > 0 ? `${days[0]}..${days[days.length - 1]}` : null
+    .filter((day): day is string => !!day))].sort()
+  if (days.length === 0) return null
+  return days.length <= 8
+    ? days.join(', ')
+    : `${days[0]}..${days[days.length - 1]} (${days.length} days, with gaps)`
 }
 
 function localIsoDay(nowMs: number): string {
@@ -152,7 +157,7 @@ export function buildClinicalContextCoverageSection(
       // prompt signature and invalidate cached AI results on every tab focus.
       `Export metadata: generated_at=${localIsoDay(nowMs)}; contains_phi=possible; deidentified=false. Direct-identifier masking is not guaranteed full de-identification.`,
       'Counts are FHIR source records before display grouping; status distinguishes exclusion, source absence, filtered-empty data, included data, and unavailable queries.',
-      'When included_records is lower than source_records, this context holds only part of that category (included_dates gives the span it covers): records outside it exist and are not shown, so a result, visit or medicine missing here is not missing from the patient record.',
+      'When included_records is lower than source_records, this context holds only part of that category (included_dates lists the days its included records fall on): records of other days exist and are not shown, so a result, visit or medicine missing here is not missing from the patient record.',
       ...(sdkMetadata ? [
         'Source boundary: converted locally from Health Bank SDK JSON. The SDK provides no reliably mappable structured patient name, birth date, sex, or age fields, but full-text imaging/pathology reports may contain this personal information. The converter does not infer Patient demographics from report text. Medication dosage, laboratory source units, laboratory abnormal flags, and complete diagnostic-report categories are not provided; outpatient and emergency claims are not distinguishable. Do not infer absent structured fields or treat report-text demographics as verified Patient fields.',
         sdkAudit,
@@ -170,7 +175,7 @@ export function buildClinicalContextCoverageSection(
             : 'included'
         // Owner, 2026-12-03: a summary read 27 of 112 lab records and wrote
         // "no thyroid test in 2026". A partial row says which dates it holds.
-        const span = row.includedCount > 0 && row.includedCount < row.sourceCount ? dateSpan(row.includedDates ?? []) : null
+        const span = row.includedCount > 0 && row.includedCount < row.sourceCount ? includedDays(row.includedDates ?? []) : null
         return `${row.label}: status=${status}; source_records=${row.sourceCount}; included_records=${row.includedCount}; query=${query}${span ? `; included_dates=${span}` : ''}`
       }),
     ],
