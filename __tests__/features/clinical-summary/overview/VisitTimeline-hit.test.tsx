@@ -53,6 +53,20 @@ describe('就診 timeline: overlapping hit areas', () => {
     expect(onSelect).toHaveBeenLastCalledWith('late')
   })
 
+  it('shows the tooltip of the visit a click at the same spot would select', () => {
+    const { onSelect, early, late } = renderTimeline()
+    const x = centreX('2026-09-01')
+    // Hovering the earlier dot's centre lands on the later (top) button.
+    fireEvent.mouseMove(late, { clientX: x })
+    expect(late.getAttribute('title')).toBe(early.getAttribute('aria-label'))
+    fireEvent.click(late, { detail: 1, clientX: x })
+    expect(onSelect).toHaveBeenLastCalledWith('early')
+    // Accessible names stay per marker.
+    expect(late.getAttribute('aria-label')).toContain('2026/09/05')
+    fireEvent.mouseLeave(late.parentElement!)
+    expect(late.getAttribute('title')).toBe(late.getAttribute('aria-label'))
+  })
+
   it('keyboard activation keeps the focused marker', () => {
     const { onSelect, early } = renderTimeline()
     fireEvent.click(early, { detail: 0, clientX: centreX('2026-09-05') })

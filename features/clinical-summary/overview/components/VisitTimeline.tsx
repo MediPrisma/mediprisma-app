@@ -5,6 +5,7 @@
 // period. Clicking a marker selects the matching row below; the row whose
 // detail is open on the right (`activeId`) marks its dot too. Each marker is a
 // 24px transparent button around the visible 10px dot so it is easy to hit.
+import { useState } from 'react'
 import { useLanguage } from '@/src/application/providers/language.provider'
 import { cn } from '@/src/shared/utils/cn.utils'
 import { formatDate } from '@/src/shared/utils/date.utils'
@@ -41,6 +42,10 @@ export function VisitTimeline({
   const ticks = monthTicks(window)
   const lineTop = compact ? 18 : 24
   const badges = t.visitHistory.badges as Record<string, string>
+  const [hoverId, setHoverId] = useState<string | null>(null)
+  const labelFor = (item: OverviewVisitItem) => t.overview.visits.timelineTitle
+    .replace('{type}', badges[item.visit.type] ?? badges.other)
+    .replace('{date}', formatDate(item.visit.date, locale))
 
   // Hit areas of close markers overlap, so a pointer click goes to the marker
   // whose visible dot / bar is nearest the pointer, not to whichever button
@@ -57,24 +62,39 @@ export function VisitTimeline({
     const right = isStay
       ? windowOffsetPercent(endDay! > window.endDay ? window.endDay : endDay!, window)
       : undefined
-    return [{ id: item.visit.id, left, right: right === undefined ? left : Math.max(left + 1.5, right) }]
+    return [{
+      id: item.visit.id,
+      left,
+      right: right === undefined ? left : Math.max(left + 1.5, right),
+      label: labelFor(item),
+    }]
   })
-  const pick = (event: React.MouseEvent<HTMLButtonElement>, ownId: string) => {
+  // The marker a pointer at this position acts on. The hover tooltip and the
+  // click both use it, so the date shown is the visit that gets selected.
+  const nearestId = (event: React.MouseEvent<HTMLButtonElement>, ownId: string) => {
     let targetId = ownId
     const strip = event.currentTarget.parentElement?.getBoundingClientRect()
-    if (event.detail > 0 && strip && strip.width > 0) {
-      const x = ((event.clientX - strip.left) / strip.width) * 100
-      const distance = (span: { left: number; right: number }) =>
-        x < span.left ? span.left - x : x > span.right ? x - span.right : 0
-      const own = spans.find(span => span.id === ownId)
-      let best = own ? distance(own) : Infinity
-      for (const span of spans) {
-        const d = distance(span)
-        if (d < best) { best = d; targetId = span.id }
-      }
+    if (!strip || strip.width <= 0) return targetId
+    const x = ((event.clientX - strip.left) / strip.width) * 100
+    const distance = (span: { left: number; right: number }) =>
+      x < span.left ? span.left - x : x > span.right ? x - span.right : 0
+    const own = spans.find(span => span.id === ownId)
+    let best = own ? distance(own) : Infinity
+    for (const span of spans) {
+      const d = distance(span)
+      if (d < best) { best = d; targetId = span.id }
     }
+    return targetId
+  }
+  const pick = (event: React.MouseEvent<HTMLButtonElement>, ownId: string) => {
+    const targetId = event.detail > 0 ? nearestId(event, ownId) : ownId
     onSelect(selectedId === targetId ? null : targetId)
   }
+  const hover = (event: React.MouseEvent<HTMLButtonElement>, ownId: string) => {
+    const targetId = nearestId(event, ownId)
+    if (targetId !== hoverId) setHoverId(targetId)
+  }
+  const hoverLabel = spans.find(span => span.id === hoverId)?.label
 
   return (
     <div
@@ -82,6 +102,7 @@ export function VisitTimeline({
       style={{ height: compact ? 32 : 44 }}
       role="group"
       aria-label={t.overview.visits.timelineLabel}
+      onMouseLeave={() => setHoverId(null)}
     >
       {ticks.map((tick) => {
         const left = windowOffsetPercent(tick.day, window)
@@ -120,9 +141,7 @@ export function VisitTimeline({
           : undefined
         const selected = selectedId === item.visit.id
         const pressed = selected || activeId === item.visit.id
-        const label = t.overview.visits.timelineTitle
-          .replace('{type}', badges[item.visit.type] ?? badges.other)
-          .replace('{date}', formatDate(item.visit.date, locale))
+        const label = labelFor(item)
         const tone = DOT_TONE[item.visit.type] ?? DOT_TONE.default
         // Emergency / inpatient markers sit above outpatient dots where they
         // overlap; the pressed one sits above all.
@@ -143,9 +162,10 @@ export function VisitTimeline({
             <button
               key={item.visit.id}
               type="button"
-              title={label}
+              title={hoverLabel ?? label}
               aria-label={label}
               aria-pressed={pressed}
+              onMouseMove={(event) => hover(event, item.visit.id)}
               onClick={(event) => pick(event, item.visit.id)}
               className={buttonClass}
               style={{
@@ -163,9 +183,10 @@ export function VisitTimeline({
           <button
             key={item.visit.id}
             type="button"
-            title={label}
+            title={hoverLabel ?? label}
             aria-label={label}
             aria-pressed={pressed}
+            onMouseMove={(event) => hover(event, item.visit.id)}
             onClick={(event) => pick(event, item.visit.id)}
             className={cn(buttonClass, 'w-[24px] -translate-x-1/2')}
             style={{ left: `${left}%`, top: lineTop - 12 }}
