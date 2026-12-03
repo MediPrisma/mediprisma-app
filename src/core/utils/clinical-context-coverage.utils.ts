@@ -157,7 +157,7 @@ export function buildClinicalContextCoverageSection(
       // prompt signature and invalidate cached AI results on every tab focus.
       `Export metadata: generated_at=${localIsoDay(nowMs)}; contains_phi=possible; deidentified=false. Direct-identifier masking is not guaranteed full de-identification.`,
       'Counts are FHIR source records before display grouping; status distinguishes exclusion, source absence, filtered-empty data, included data, and unavailable queries.',
-      'When included_records is lower than source_records, that category has records that are not supplied here (included_dates lists the days the supplied ones fall on). From the supplied records alone it cannot be told whether a result, visit or medicine occurred in a period.',
+      'When included_records is lower than source_records, that category has records that are not supplied here (included_dates lists the days the supplied ones fall on). A result, visit or medicine that is not found among the supplied records cannot be taken as not having occurred in that period; what the supplied records do show is reported as usual.',
       ...(sdkMetadata ? [
         'Source boundary: converted locally from Health Bank SDK JSON. The SDK provides no reliably mappable structured patient name, birth date, sex, or age fields, but full-text imaging/pathology reports may contain this personal information. The converter does not infer Patient demographics from report text. Medication dosage, laboratory source units, laboratory abnormal flags, and complete diagnostic-report categories are not provided; outpatient and emergency claims are not distinguishable. Do not infer absent structured fields or treat report-text demographics as verified Patient fields.',
         sdkAudit,

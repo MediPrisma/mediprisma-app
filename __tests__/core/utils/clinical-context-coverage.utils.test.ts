@@ -75,7 +75,7 @@ describe('buildClinicalContextCoverageSection', () => {
     expect(included).toBeGreaterThan(0)
     expect(included).toBeLessThan(days.length)
     expect(lab).toBe(`Lab Results: status=included; source_records=5; included_records=${included}; query=local/imported-or-not-reported; included_dates=${days.slice(-included).join(', ')}`)
-    expect(partial.join('\n')).toContain('it cannot be told whether a result, visit or medicine occurred in a period')
+    expect(partial.join('\n')).toContain('not found among the supplied records cannot be taken as not having occurred in that period')
     // A fully included category carries no dates.
     expect(lines(ALL_DATA_FILTERS)).toContain('Lab Results: status=included; source_records=5; included_records=5; query=local/imported-or-not-reported')
   })
