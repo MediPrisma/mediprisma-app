@@ -70,7 +70,7 @@ describe('demo clinical-insight snapshots', () => {
       'patient',
       'zh-TW',
       'health-overview',
-    )?.text).toContain('屬於申報代碼，建議與醫師確認是否為確診')
+    )?.text).toContain('近期就醫紀錄上曾登載的健保申報代碼（不代表已確診）')
   })
 
   it('never supplies a demo snapshot for a real patient', () => {
@@ -88,7 +88,7 @@ describe('demo clinical-insight snapshots', () => {
       'medical',
       'en',
       'changes',
-    )?.text).toContain('Priority Deltas Requiring Attention')
+    )?.text).toContain('Most Important Deltas Requiring Clinical Attention')
   })
 
   it('names the claim-only myeloma code only as unconfirmed', () => {
@@ -135,7 +135,7 @@ describe('demo clinical-insight snapshots and the partial record', () => {
     // holds a 2026 TSH and PSA. An absence is stated of the supplied records.
     const TEST = /甲狀腺|TSH|T4|PSA|白血球|WBC|血小板|platelet|單核球|monocyte|尿液|urinalysis/i
     const ABSENT = /未見|未再|缺乏|沒有|既無|也無|no |not |absent|missing|lack|without/i
-    const OF_THE_SUPPLIED = /提供|匯入|收錄|清單|納入|supplied|imported|extract|provided|list|panel/i
+    const OF_THE_SUPPLIED = /提供|供應|本次|現有資料|匯入|收錄|清單|納入|supplied|imported|extract|provided|list|panel/i
     const unqualified: string[] = []
     for (const locale of ['zh-TW', 'en'] as const) {
       for (const panels of Object.values(demoClinicalInsightSnapshots[locale])) {
@@ -147,6 +147,24 @@ describe('demo clinical-insight snapshots and the partial record', () => {
       }
     }
     expect(unqualified).toEqual([])
+  })
+
+  it('never calls the long-running bladder medicines new', () => {
+    // Only the newest 8 of 201 medication records are read; the demo holds
+    // oxybutynin and mirabegron prescriptions from August 2026 onwards.
+    const BLADDER = /oxybutynin|oxbu|betmiga|mirabegron|歐舒|貝坦利/i
+    const NEW = /\bnew(ly)?\b|新增|新開|新用藥|新處方|\bstarted\b|\binitiat|開始使用/i
+    const calledNew: string[] = []
+    for (const locale of ['zh-TW', 'en'] as const) {
+      for (const panels of Object.values(demoClinicalInsightSnapshots[locale])) {
+        for (const { text } of Object.values(panels)) {
+          for (const line of text.split('\n')) {
+            if (BLADDER.test(line) && NEW.test(line)) calledNew.push(line)
+          }
+        }
+      }
+    }
+    expect(calledNew).toEqual([])
   })
 })
 
