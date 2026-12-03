@@ -75,16 +75,39 @@ describe('buildClinicalContextCoverageSection', () => {
     expect(included).toBeGreaterThan(0)
     expect(included).toBeLessThan(days.length)
     expect(lab).toBe(`Lab Results: status=included; source_records=5; included_records=${included}; query=local/imported-or-not-reported; included_dates=${days.slice(-included).join(', ')}`)
-    expect(partial.join('\n')).toContain('records of other days exist and are not shown')
+    expect(partial.join('\n')).toContain('it cannot be told whether a result, visit or medicine occurred in a period')
     // A fully included category carries no dates.
     expect(lines(ALL_DATA_FILTERS)).toContain('Lab Results: status=included; source_records=5; included_records=5; query=local/imported-or-not-reported')
   })
 
-  it('lists few days one by one and never implies the days between many', () => {
+  it('lists few days one by one, else the first and last with the number of recorded days', () => {
     expect(includedDays(['2026-11-17T08:00:00+08:00', '2025-05-18', undefined, '2026-11-17'])).toBe('2025-05-18, 2026-11-17')
     expect(includedDays(Array.from({ length: 10 }, (_, i) => `2026-07-${String(i + 1).padStart(2, '0')}`)))
-      .toBe('2026-07-01..2026-07-10 (10 days, with gaps)')
+      .toBe('2026-07-01..2026-07-10 (10 recorded days)')
     expect(includedDays([undefined, 'not a date'])).toBeNull()
+  })
+
+  it('dates the selected document and an imaging study counted with the reports', () => {
+    const data = {
+      documentReferences: [{ id: 'd1', date: '2025-02-25' }, { id: 'd2', date: '2025-05-22' }],
+      diagnosticReports: [
+        { id: 'img', effectiveDateTime: '2019-02-05', conclusion: 'synthetic', category: [{ coding: [{ code: 'RAD' }] }] },
+      ],
+      imagingStudies: [{ id: 's1', started: '2019-03-01' }, { id: 's2', started: '2010-01-01' }],
+    } as any
+    const items = buildClinicalContextCoverageSection(ALL_DATA_SELECTION, ALL_DATA_FILTERS, data, ['d2'], NOW)!.items
+    expect(items).toContain('Documents: status=included; source_records=2; included_records=1; query=local/imported-or-not-reported; included_dates=2025-05-22')
+    // A study counts toward included_records, so its day is listed with the reports'.
+    // The imaging window is read off the wall clock, so the days are relative to it.
+    const daysAgo = (n: number) => new Date(Date.now() - n * 86_400_000).toISOString().slice(0, 10)
+    const mixed = {
+      diagnosticReports: [
+        { id: 'img', effectiveDateTime: daysAgo(10), conclusion: 'synthetic', category: [{ coding: [{ system: 'http://terminology.hl7.org/CodeSystem/v2-0074', code: 'RAD' }] }] },
+      ],
+      imagingStudies: [{ id: 's1', started: daysAgo(20) }, { id: 's2', started: '2010-01-01' }],
+    } as any
+    expect(buildClinicalContextCoverageSection(ALL_DATA_SELECTION, { ...ALL_DATA_FILTERS, imagingReportTimeRange: '1y' }, mixed, [], Date.now())!.items)
+      .toContain(`Imaging: status=included; source_records=3; included_records=2; query=local/imported-or-not-reported; included_dates=${daysAgo(20)}, ${daysAgo(10)}`)
   })
 
   it('adds SDK source limitations and conversion audit counts to AI context', () => {
