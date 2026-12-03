@@ -70,7 +70,7 @@ describe('demo clinical-insight snapshots', () => {
       'patient',
       'zh-TW',
       'health-overview',
-    )?.text).toContain('健保申報／開藥用途，非確診清單')
+    )?.text).toContain('屬於申報代碼，建議與醫師確認是否為確診')
   })
 
   it('never supplies a demo snapshot for a real patient', () => {
@@ -88,7 +88,7 @@ describe('demo clinical-insight snapshots', () => {
       'medical',
       'en',
       'changes',
-    )?.text).toContain('Priority Changes Requiring Attention')
+    )?.text).toContain('Priority Deltas Requiring Attention')
   })
 
   it('names the claim-only myeloma code only as unconfirmed', () => {
@@ -120,11 +120,33 @@ describe('demo clinical-insight snapshots', () => {
       for (const panels of Object.values(demoClinicalInsightSnapshots[locale])) {
         for (const { text } of Object.values(panels)) {
           for (const paragraph of text.split('\n').filter((line) => MYELOMA.test(line))) {
-            expect(paragraph).toMatch(/申報|代碼|懷疑|排除|code|claim|billing|suspect|rule|unconfirmed/i)
+            expect(paragraph).toMatch(/申報|代碼|記載|確診|懷疑|疑慮|排除|登載|code|claim|billing|suspect|rule|unconfirmed/i)
           }
         }
       }
     }
+  })
+})
+
+describe('demo clinical-insight snapshots and the partial record', () => {
+  it('never says a test the demo holds was not done in a year', () => {
+    // 自訂摘要 reads part of the record (27 of 112 lab records): the first
+    // 2026-12 run wrote "2026 年未見任何甲狀腺功能追蹤檢驗" although the demo
+    // holds a 2026 TSH and PSA. An absence is stated of the supplied records.
+    const TEST = /甲狀腺|TSH|T4|PSA|白血球|WBC|血小板|platelet|單核球|monocyte|尿液|urinalysis/i
+    const ABSENT = /未見|未再|缺乏|沒有|既無|也無|no |not |absent|missing|lack|without/i
+    const OF_THE_SUPPLIED = /提供|匯入|收錄|清單|納入|supplied|imported|extract|provided|list|panel/i
+    const unqualified: string[] = []
+    for (const locale of ['zh-TW', 'en'] as const) {
+      for (const panels of Object.values(demoClinicalInsightSnapshots[locale])) {
+        for (const { text } of Object.values(panels)) {
+          for (const line of text.split('\n')) {
+            if (/2026/.test(line) && TEST.test(line) && ABSENT.test(line) && !OF_THE_SUPPLIED.test(line)) unqualified.push(line)
+          }
+        }
+      }
+    }
+    expect(unqualified).toEqual([])
   })
 })
 
