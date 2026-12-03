@@ -2807,6 +2807,17 @@ export class GenerateMedicalSummaryUseCase {
       return finalized ? { documentEvidence: finalized } : {}
     }
 
+    const medicationById = new Map((options.clinicalData?.medications ?? []).filter((m) => m.id).map((m) => [m.id, m]))
+    // Owner, 2026-12-03: the patient version in Chinese names a medicine as the
+    // medicine bag does. The model is given the English name (it maps to an
+    // ingredient more reliably), so the app writes the record's Chinese name.
+    const useRecordChineseName = options.audience === 'patient' && locale !== 'en'
+    const recordChineseName = (entry: SummarySourceCatalogEntry): string | undefined => {
+      if (!useRecordChineseName) return undefined
+      const text = medicationById.get(entry.resourceId)?.medicationCodeableConcept?.text?.replace(/\s+/g, ' ').trim()
+      return text && /[\u4e00-\u9fff]/.test(text) ? text : undefined
+    }
+
     // Patient medication education renders directly after the headline, so its
     // medication records register before the problem sources.
     const medicationEducation = (ai.medicationEducation ?? []).flatMap((item) => {
@@ -2828,8 +2839,17 @@ export class GenerateMedicalSummaryUseCase {
       const unsupportedBenefit =
         UNSUPPORTED_ASSESSMENT_LANGUAGE.test(item.benefit) ||
         TREATMENT_CHANGE_LANGUAGE.test(item.benefit)
+      // Every cited medicine has a Chinese name, and they are few enough to
+      // read as a title: otherwise the model's own name (often a group) stays.
+      const citedMedicines = rawSources
+        .map((rawKey) => byKey.get(normaliseSummarySourceKey(rawKey)))
+        .filter((entry): entry is SummarySourceCatalogEntry => Boolean(entry?.resourceType.startsWith('Medication')))
+      const chineseNames = [...new Set(citedMedicines.map(recordChineseName))]
+      const name = chineseNames.length > 0 && chineseNames.length <= 3 && chineseNames.every((n): n is string => Boolean(n))
+        ? chineseNames.join('、')
+        : item.name
       return [{
-        name: item.name,
+        name,
         benefit:
           strictGrounding && (!hasDocumentedPurpose || unsupportedBenefit)
             ? undocumentedMedicationPurpose(locale)
@@ -2840,7 +2860,6 @@ export class GenerateMedicalSummaryUseCase {
       }]
     })
 
-    const medicationById = new Map((options.clinicalData?.medications ?? []).filter((m) => m.id).map((m) => [m.id, m]))
     const medicationDisplays = catalog
       .filter((entry) => entry.resourceType.startsWith('Medication'))
       .map((entry) => compactName(entry.display))
@@ -2939,7 +2958,7 @@ export class GenerateMedicalSummaryUseCase {
       const medicationEntries = medicationKeys
         .map((key) => byKey.get(key))
         .filter((entry): entry is SummarySourceCatalogEntry => Boolean(entry?.resourceType.startsWith('Medication')))
-      const medicationNames = [...new Set(medicationEntries.map((entry) => entry.display.trim()).filter(Boolean))]
+      const medicationNames = [...new Set(medicationEntries.map((entry) => recordChineseName(entry) ?? entry.display.trim()).filter(Boolean))]
       // One item per medicine for the row's tokens: the drug master's
       // ingredient and strength when the record resolves to it, else the
       // record's own name; the full name always travels with it.
@@ -2947,7 +2966,9 @@ export class GenerateMedicalSummaryUseCase {
       for (const entry of medicationEntries) {
         const fullName = entry.display.trim()
         if (!fullName) continue
-        const name = formatIngredientStrength(medicationById.get(entry.resourceId)?.drugTerminology?.ingredientText) ?? fullName
+        const name = recordChineseName(entry)
+          ?? formatIngredientStrength(medicationById.get(entry.resourceId)?.drugTerminology?.ingredientText)
+          ?? fullName
         if (medicationItems.some((item) => item.name === name)) continue
         medicationItems.push({ key: entry.key, name, fullName })
       }
