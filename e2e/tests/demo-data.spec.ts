@@ -57,10 +57,10 @@ test.describe('demo data (試用資料)', () => {
     })
     const meta = summaryModule.getByTestId('custom-insight-generation-meta')
 
-    await expect(meta).toHaveText('預產生·Gemini 3 Flash Preview', { timeout: 20_000 })
+    await expect(meta).toHaveText('預產生·Gemini 4 Hydrogen', { timeout: 20_000 })
     await expect(meta).toHaveAttribute(
       'aria-label',
-      '預產生摘要，由 Gemini 3 Flash Preview 建立',
+      '預產生摘要，由 Gemini 4 Hydrogen 建立',
     )
     await expect(meta.locator('time')).toHaveCount(0)
   })
@@ -107,24 +107,24 @@ test.describe('demo data (試用資料)', () => {
     await expect(page.getByText('Da-Ming Chen').first()).toBeVisible()
 
     const summaryPanel = page.getByRole('tabpanel', { name: 'Summary', exact: true })
-    await expect(summaryPanel.getByText(/^94M with CKD 3b, T2DM/)).toBeVisible({ timeout: 20_000 })
+    await expect(summaryPanel.getByText(/^94M with CKD stage 3b, T2DM/)).toBeVisible({ timeout: 20_000 })
 
     const meta = summaryPanel.getByTestId('medical-summary-generation-meta')
-    await expect(meta).toHaveText('Pre-generated·Gemini 3.8 Flash')
+    await expect(meta).toHaveText('Pre-generated·Gemini 4 Hydrogen')
     await expect(meta).toHaveAttribute(
       'aria-label',
-      'Pre-generated summary created with Gemini 3.8 Flash',
+      'Pre-generated summary created with Gemini 4 Hydrogen',
     )
 
     await summaryPanel.getByRole('tab', { name: 'Custom summaries' }).click()
     const customModule = summaryPanel.locator('article').filter({
       has: page.getByRole('heading', { name: "What's Changed" }),
     })
-    await expect(customModule).toContainText('Status Changes and Deltas Requiring Attention', { timeout: 20_000 })
+    await expect(customModule).toContainText('Priority Changes Requiring Attention', { timeout: 20_000 })
     await expect(customModule.getByTestId('custom-insight-generation-meta'))
       .toHaveAttribute(
         'aria-label',
-        'Pre-generated summary created with Gemini 3 Flash Preview',
+        'Pre-generated summary created with Gemini 4 Hydrogen',
       )
   })
 })
