@@ -2812,9 +2812,15 @@ export class GenerateMedicalSummaryUseCase {
     // medicine bag does. The model is given the English name (it maps to an
     // ingredient more reliably), so the app writes the record's Chinese name.
     const useRecordChineseName = options.audience === 'patient' && locale !== 'en'
+    // By resource type and id, as the catalog entry names its record: a
+    // MedicationRequest and a MedicationStatement may share an id.
+    const medicationRecordKey = (resourceType: string, id: string) => `${resourceType}/${id}`
+    const medicationTextByRecord = new Map((options.clinicalData?.medications ?? [])
+      .filter((m) => m.id)
+      .map((m) => [medicationRecordKey(m._sourceResourceType ?? 'MedicationRequest', m.id!), m.medicationCodeableConcept?.text]))
     const recordChineseName = (entry: SummarySourceCatalogEntry): string | undefined => {
       if (!useRecordChineseName) return undefined
-      const text = medicationById.get(entry.resourceId)?.medicationCodeableConcept?.text?.replace(/\s+/g, ' ').trim()
+      const text = medicationTextByRecord.get(medicationRecordKey(entry.resourceType, entry.resourceId))?.replace(/\s+/g, ' ').trim()
       return text && /[\u4e00-\u9fff]/.test(text) ? text : undefined
     }
 

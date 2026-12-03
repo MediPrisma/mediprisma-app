@@ -1683,6 +1683,27 @@ describe('finalizeResult', () => {
     }
   })
 
+  it('reads a Chinese medicine name from the cited record, not another resource type with the same id', () => {
+    const medData = {
+      medications: [
+        { id: '1', _sourceResourceType: 'MedicationRequest', status: 'active', authoredOn: '2026-08-27', medicationCodeableConcept: { coding: [{ display: 'DEMO-A TABLETS' }], text: '示範甲錠' } },
+        { id: '1', _sourceResourceType: 'MedicationStatement', status: 'active', authoredOn: '2026-08-20', medicationCodeableConcept: { coding: [{ display: 'DEMO-B TABLETS' }], text: '示範乙錠' } },
+      ],
+    } as any
+    const medCatalog = buildSourceCatalog(medData)
+    const key = (type: string) => medCatalog.find((entry) => entry.resourceType === type)!.key
+    const result = useCase.finalizeResult({
+      ...empty,
+      medicationEducation: [
+        { name: 'Demo-A', benefit: 'b', attention: 'a', sources: [key('MedicationRequest')] },
+        { name: 'Demo-B', benefit: 'b', attention: 'a', sources: [key('MedicationStatement')] },
+      ],
+      problems: [{ label: 'x', kind: 'medication', medicationSources: [key('MedicationRequest'), key('MedicationStatement')] }],
+    } as any, medCatalog, { clinicalData: medData, audience: 'patient', locale: 'zh-TW' })
+    expect(result.medicationEducation.map((item) => item.name)).toEqual(['示範甲錠', '示範乙錠'])
+    expect(result.problems[0].medicationItems?.map((item) => item.name)).toEqual(['示範甲錠', '示範乙錠'])
+  })
+
   it('keeps a medicine whose class treats something else on the row, tagged for review', () => {
     const med = (id: string, text: string, atcCode: string) => ({
       id, status: 'active', authoredOn: '2026-08-27', medicationCodeableConcept: { text },
