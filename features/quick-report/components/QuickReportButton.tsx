@@ -1,7 +1,7 @@
 "use client"
 
-// The header's 回報 (#645): the page is captured first, then the panel opens
-// (loaded on first use only).
+// The header's 回報 (#645): opens the panel (loaded on first use only). The
+// screenshot is taken only when the panel's checkbox is ticked.
 import { useRef, useState } from "react"
 import dynamic from "next/dynamic"
 import { Flag } from "lucide-react"
@@ -21,28 +21,27 @@ export function QuickReportButton({ className }: { className?: string }) {
   const label = ((t as any).quickReport?.button as string | undefined) ?? "回報"
   const { patient } = usePatient()
   const [open, setOpen] = useState(false)
-  const [screenshot, setScreenshot] = useState<ReportScreenshot>({ status: "capturing" })
+  const [screenshot, setScreenshot] = useState<ReportScreenshot>({ status: "off" })
   const dropScreenshot = (next: ReportScreenshot) => setScreenshot((current) => {
     if (current.status === "ready") URL.revokeObjectURL(current.url)
     return next
   })
-  // One capture at a time: `starting` blocks a second click before the
-  // panel opens; closing or removing bumps `captureId`, so an older capture
-  // that finishes later is dropped.
+  // Unticking or closing bumps `captureId`, so a capture that finishes later
+  // is dropped.
   const captureId = useRef(0)
-  const starting = useRef(false)
-  const report = () => {
-    if (open || starting.current) return
-    starting.current = true
+  const attachScreenshot = (attach: boolean) => {
     const id = ++captureId.current
-    dropScreenshot({ status: "capturing" })
-    void captureReportScreenshot(patientSecrets(patient), () => {
-      starting.current = false
-      if (captureId.current === id) setOpen(true)
-    }).then((result) => {
+    dropScreenshot(attach ? { status: "capturing" } : { status: "off" })
+    if (!attach) return
+    void captureReportScreenshot(patientSecrets(patient)).then((result) => {
       if (captureId.current === id) dropScreenshot(result)
       else if (result.status === "ready") URL.revokeObjectURL(result.url)
     })
+  }
+  const report = () => {
+    if (open) return
+    dropScreenshot({ status: "off" })
+    setOpen(true)
   }
   const close = (next: boolean) => {
     if (!next) captureId.current += 1
@@ -71,10 +70,7 @@ export function QuickReportButton({ className }: { className?: string }) {
           open={open}
           onOpenChange={close}
           screenshot={screenshot}
-          onRemoveScreenshot={() => {
-            captureId.current += 1
-            dropScreenshot({ status: "removed" })
-          }}
+          onAttachScreenshot={attachScreenshot}
         />
       )}
     </>

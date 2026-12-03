@@ -90,6 +90,9 @@ export interface LabDataReportDialogProps {
   nameMode: AnalyteNameMode
   /** From the header's 回報 panel only. */
   screenshot?: LabDataReportPayload['screenshot']
+  /** Its masking did not finish: attached only when the institution's own
+   *  Gateway is a destination, and only to that copy. */
+  screenshotInstitutionOnly?: boolean
 }
 
 type Strings = Record<string, any>
@@ -156,7 +159,8 @@ export function useLabDataReportDraft({
   panels,
   observations,
   nameMode,
-  screenshot,
+  screenshot: offeredScreenshot,
+  screenshotInstitutionOnly = false,
 }: LabDataReportDialogProps) {
   const { t, locale } = useLanguage()
   const strings = ((t as any).labDataReport ?? {}) as Strings
@@ -241,6 +245,7 @@ export function useLabDataReportDraft({
   }, [institutionReady, mode])
   const institutionSkipped = mode === 'team-and-institution' && !institutionReady
   const institutionBlocked = mode === 'institution' && !institutionReady
+  const screenshot = screenshotInstitutionOnly && !destinations.includes('institution') ? undefined : offeredScreenshot
 
   // Raw rows are offered only for a 雲端病歷 patient on a page the extension
   // serves, with the imported Bundle.id to pair the capture with. Nothing is
@@ -393,6 +398,7 @@ export function useLabDataReportDraft({
       ...(rawRead && { raw: { read: rawRead, dayZero: built.dayZero, includeValues } }),
       destinations,
       institutionSkipped,
+      screenshotInstitutionOnly,
     }, {
       sending: strings.backgroundSending,
       readingRaw: strings.backgroundReadingRaw,
