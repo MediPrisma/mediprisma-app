@@ -27,6 +27,8 @@ interface CoverageRow {
   sourceCount: number
   includedCount: number
   queryKeys: ClinicalDataQueryKey[]
+  /** Dates of the included records, for a row that holds only part of its source. */
+  includedDates?: Array<string | undefined>
 }
 
 function stateText(
@@ -56,6 +58,23 @@ function reportCount(source: CoverageSource, group: 'lab' | 'imaging'): number {
       ? inferGroupFromCategory(report.category) === 'lab'
       : inferGroupFromDiagnosticReport(report) === 'imaging'
   }).length
+}
+
+function reportDates(source: CoverageSource, group: 'lab' | 'imaging'): Array<string | undefined> {
+  return (source.diagnosticReports ?? [])
+    .filter((report) => group === 'lab'
+      ? inferGroupFromCategory(report.category) === 'lab'
+      : inferGroupFromDiagnosticReport(report) === 'imaging')
+    .map((report) => report.effectiveDateTime ?? report.issued)
+}
+
+/** "2026-10-14..2026-11-17": the span the included records cover. */
+function dateSpan(dates: Array<string | undefined>): string | null {
+  const days = dates
+    .map((date) => /^\d{4}-\d{2}-\d{2}/.exec(date ?? '')?.[0])
+    .filter((day): day is string => !!day)
+    .sort()
+  return days.length > 0 ? `${days[0]}..${days[days.length - 1]}` : null
 }
 
 function localIsoDay(nowMs: number): string {
@@ -88,17 +107,18 @@ export function buildClinicalContextCoverageSection(
   const rows: CoverageRow[] = [
     { label: 'Patient Information', selected: selection.patientInfo, sourceCount: 1, includedCount: selection.patientInfo ? 1 : 0, queryKeys: [] },
     { label: 'Problem List', selected: selection.problemList, sourceCount: data.conditions?.length ?? 0, includedCount: scoped.conditions?.length ?? 0, queryKeys: ['Condition'] },
-    { label: 'Vital Signs', selected: selection.vitalSigns, sourceCount: data.vitalSigns?.length ?? 0, includedCount: scoped.vitalSigns?.length ?? 0, queryKeys: ['Observation:vital-signs'] },
+    { label: 'Vital Signs', selected: selection.vitalSigns, sourceCount: data.vitalSigns?.length ?? 0, includedCount: scoped.vitalSigns?.length ?? 0, queryKeys: ['Observation:vital-signs'], includedDates: (scoped.vitalSigns ?? []).map((o) => o.effectiveDateTime) },
     { label: 'Advance Directives', selected: selection.advanceDirectives, sourceCount: data.consents?.length ?? 0, includedCount: scoped.consents?.length ?? 0, queryKeys: ['Consent'] },
     { label: 'Medical Devices', selected: selection.medicalDevices, sourceCount: data.devices?.length ?? 0, includedCount: scoped.devices?.length ?? 0, queryKeys: ['Device'] },
     { label: 'Care Plans', selected: selection.carePlans, sourceCount: data.carePlans?.length ?? 0, includedCount: scoped.carePlans?.length ?? 0, queryKeys: ['CarePlan'] },
-    { label: 'Visits', selected: selection.encounters, sourceCount: data.encounters?.length ?? 0, includedCount: scoped.encounters?.length ?? 0, queryKeys: ['Encounter'] },
+    { label: 'Visits', selected: selection.encounters, sourceCount: data.encounters?.length ?? 0, includedCount: scoped.encounters?.length ?? 0, queryKeys: ['Encounter'], includedDates: (scoped.encounters ?? []).map((e) => e.period?.start) },
     {
       label: 'Lab Results',
       selected: selection.labReports,
       sourceCount: reportCount(data, 'lab') + selectLabOrphanObservations(data).length,
       includedCount: reportCount(scoped, 'lab') + selectLabOrphanObservations(scoped).length,
       queryKeys: ['DiagnosticReport', 'Observation'],
+      includedDates: [...reportDates(scoped, 'lab'), ...selectLabOrphanObservations(scoped).map((o) => o.effectiveDateTime)],
     },
     {
       label: 'Imaging',
@@ -106,10 +126,11 @@ export function buildClinicalContextCoverageSection(
       sourceCount: reportCount(data, 'imaging') + (data.imagingStudies?.length ?? 0),
       includedCount: reportCount(scoped, 'imaging') + (scoped.imagingStudies?.length ?? 0),
       queryKeys: ['DiagnosticReport', 'ImagingStudy'],
+      includedDates: reportDates(scoped, 'imaging'),
     },
     { label: 'Procedures', selected: selection.procedures, sourceCount: data.procedures?.length ?? 0, includedCount: scoped.procedures?.length ?? 0, queryKeys: ['Procedure'] },
     { label: 'Other Observations', selected: selection.observations, sourceCount: selectOtherObservations(data).length, includedCount: selectOtherObservations(scoped).length, queryKeys: ['Observation'] },
-    { label: 'Medications', selected: selection.medications, sourceCount: data.medications?.length ?? 0, includedCount: scoped.medications?.length ?? 0, queryKeys: ['MedicationRequest', 'MedicationStatement'] },
+    { label: 'Medications', selected: selection.medications, sourceCount: data.medications?.length ?? 0, includedCount: scoped.medications?.length ?? 0, queryKeys: ['MedicationRequest', 'MedicationStatement'], includedDates: (scoped.medications ?? []).map((m) => m.authoredOn) },
     { label: 'Allergies', selected: selection.allergies, sourceCount: data.allergies?.length ?? 0, includedCount: scoped.allergies?.length ?? 0, queryKeys: ['AllergyIntolerance'] },
     { label: 'Immunizations', selected: selection.immunizations, sourceCount: data.immunizations?.length ?? 0, includedCount: scoped.immunizations?.length ?? 0, queryKeys: ['Immunization'] },
     { label: 'Documents', selected: selection.documents, sourceCount: sourceDocumentCount, includedCount: includedDocumentCount, queryKeys: ['Composition', 'DocumentReference'] },
@@ -131,6 +152,7 @@ export function buildClinicalContextCoverageSection(
       // prompt signature and invalidate cached AI results on every tab focus.
       `Export metadata: generated_at=${localIsoDay(nowMs)}; contains_phi=possible; deidentified=false. Direct-identifier masking is not guaranteed full de-identification.`,
       'Counts are FHIR source records before display grouping; status distinguishes exclusion, source absence, filtered-empty data, included data, and unavailable queries.',
+      'When included_records is lower than source_records, this context holds only part of that category (included_dates gives the span it covers): records outside it exist and are not shown, so a result, visit or medicine missing here is not missing from the patient record.',
       ...(sdkMetadata ? [
         'Source boundary: converted locally from Health Bank SDK JSON. The SDK provides no reliably mappable structured patient name, birth date, sex, or age fields, but full-text imaging/pathology reports may contain this personal information. The converter does not infer Patient demographics from report text. Medication dosage, laboratory source units, laboratory abnormal flags, and complete diagnostic-report categories are not provided; outpatient and emergency claims are not distinguishable. Do not infer absent structured fields or treat report-text demographics as verified Patient fields.',
         sdkAudit,
@@ -146,7 +168,10 @@ export function buildClinicalContextCoverageSection(
           : row.includedCount === 0
             ? 'filtered-empty'
             : 'included'
-        return `${row.label}: status=${status}; source_records=${row.sourceCount}; included_records=${row.includedCount}; query=${query}`
+        // Owner, 2026-12-03: a summary read 27 of 112 lab records and wrote
+        // "no thyroid test in 2026". A partial row says which dates it holds.
+        const span = row.includedCount > 0 && row.includedCount < row.sourceCount ? dateSpan(row.includedDates ?? []) : null
+        return `${row.label}: status=${status}; source_records=${row.sourceCount}; included_records=${row.includedCount}; query=${query}${span ? `; included_dates=${span}` : ''}`
       }),
     ],
   }

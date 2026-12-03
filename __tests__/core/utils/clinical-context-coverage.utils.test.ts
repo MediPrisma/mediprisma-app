@@ -55,6 +55,25 @@ describe('buildClinicalContextCoverageSection', () => {
     expect(section?.items.join('\n')).not.toContain('Medications: status=excluded; source_records=1')
   })
 
+  it('says which dates a partly included category covers', () => {
+    const report = (id: string, day: string) => ({
+      id, effectiveDateTime: `${day}T08:00:00+08:00`,
+      category: [{ coding: [{ system: 'http://terminology.hl7.org/CodeSystem/v2-0074', code: 'LAB' }] }],
+    })
+    const data = {
+      diagnosticReports: [report('old', '2026-01-14'), report('mid', '2026-06-02'), report('new', '2026-07-01')],
+      encounters: [{ id: 'e1', period: { start: '2026-07-01' } }],
+    } as any
+    const lines = (filters: typeof ALL_DATA_FILTERS) =>
+      buildClinicalContextCoverageSection(ALL_DATA_SELECTION, filters, data, [], NOW)!.items
+    const partial = lines({ ...ALL_DATA_FILTERS, labReportTimeRange: '1m' })
+    expect(partial).toContain('Lab Results: status=included; source_records=3; included_records=1; query=local/imported-or-not-reported; included_dates=2026-07-01..2026-07-01')
+    expect(partial.join('\n')).toContain('records outside it exist and are not shown')
+    // A fully included category needs no span.
+    expect(partial).toContain('Visits: status=included; source_records=1; included_records=1; query=local/imported-or-not-reported')
+    expect(lines(ALL_DATA_FILTERS)).toContain('Lab Results: status=included; source_records=3; included_records=3; query=local/imported-or-not-reported')
+  })
+
   it('adds SDK source limitations and conversion audit counts to AI context', () => {
     const section = buildClinicalContextCoverageSection(
       ALL_DATA_SELECTION,
