@@ -3056,9 +3056,9 @@ export class GenerateMedicalSummaryUseCase {
         const entry = byKey.get(key)
         return entry ? { resourceType: entry.resourceType, text: entry.getContentText?.() } : undefined
       }
-      // A row about several cancers needs a passage for each.
+      // Each cancer of the row needs a passage that is not about another one.
       const establishedRowCancers = rowCancers.filter((cancer) =>
-        hasEstablishingQuote(rowEvidence, evidenceSource, rowCancers.length > 1 ? cancer : undefined))
+        hasEstablishingQuote(rowEvidence, evidenceSource, cancer, recordedCancers.filter((other) => other !== cancer)))
       const claimCodeOnly = establishedRowCancers.length < rowCancers.length
       establishedRowCancers.forEach((cancer) => establishedCancerCodes.add(cancer.code))
       const row: SummaryProblem = {

@@ -114,8 +114,13 @@ describe('cancer known only from its codes', () => {
     const cancers = codedCancers(buildSourceCatalog(input([]) as never))
     const source = () => ({ resourceType: 'DiagnosticReport', text: 'Bone marrow: plasma cell myeloma, kappa type.' })
     const evidence = [{ source: 'L1', quote: 'plasma cell myeloma, kappa type', verification: 'exact' as const }]
-    expect(hasEstablishingQuote(evidence, source, cancers.find((c) => c.code === 'C90.00'))).toBe(true)
-    expect(hasEstablishingQuote(evidence, source, cancers.find((c) => c.code === 'C61'))).toBe(false)
+    const myeloma = cancers.find((c) => c.code === 'C90.00')!, prostate = cancers.find((c) => c.code === 'C61')!
+    expect(hasEstablishingQuote(evidence, source, myeloma, [prostate])).toBe(true)
+    // Round 2: a passage about another coded cancer supports neither a shared nor a single row.
+    expect(hasEstablishingQuote(evidence, source, prostate, [myeloma])).toBe(false)
+    // A biopsy sentence that names no organ still supports the row's own cancer.
+    const biopsy = () => ({ resourceType: 'DiagnosticReport', text: 'Adenocarcinoma, Gleason score 4+3.' })
+    expect(hasEstablishingQuote([{ source: 'L2', quote: 'Adenocarcinoma, Gleason score 4+3.', verification: 'exact' }], biopsy, prostate, [myeloma])).toBe(true)
   })
 
   it('matches short organ names, codes without a display, and not a benign tumour', () => {
@@ -127,6 +132,7 @@ describe('cancer known only from its codes', () => {
     expect(cancersOfRow({ label: 'Prostate cancer', basis: '1 visit, C61' }, bare).map((c) => c.code)).toEqual(['C61'])
     const prostate = codedCancers([entry('C61 - Malignant neoplasm of prostate')])
     expect(cancersOfRow({ label: 'Benign prostate tumor' }, prostate)).toEqual([])
+    expect(removeClaimCodeOnlyCancers('70M with benign prostate tumor and CKD', prostate, 'fallback')).toBe('70M with benign prostate tumor and CKD')
     expect(removeClaimCodeOnlyCancers('Prostate cancer: CKD stage 3', prostate, 'fallback')).toBe('CKD stage 3')
   })
 

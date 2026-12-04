@@ -65,7 +65,7 @@ export function codedCancers(catalog: readonly SummarySourceCatalogEntry[]): Cod
 function names(text: string, cancer: CodedCancer): boolean {
   const lower = text.toLowerCase()
   const naming = cancer.terms.filter((term) => lower.includes(term))
-  if (naming.length === 0) return false
+  if (naming.length === 0 || BENIGN_WORD.test(text)) return false
   return naming.some((term) => SELF_NAMING_TERM.test(term)) || (!cancer.selfNaming && MALIGNANCY_WORD.test(text))
 }
 
@@ -78,9 +78,7 @@ export function cancersOfRow(
   if (cancers.length === 0) return []
   const cited = new Set(`${row.label} ${row.basis ?? ''}`.match(CANCER_CODE_IN_TEXT) ?? [])
   const byCode = cancers.filter((cancer) => cited.has(cancer.code))
-  if (byCode.length > 0) return byCode
-  // "Benign prostate tumor" beside a C61 code is not that cancer.
-  return BENIGN_WORD.test(row.label) ? [] : cancers.filter((cancer) => names(row.label, cancer))
+  return byCode.length > 0 ? byCode : cancers.filter((cancer) => names(row.label, cancer))
 }
 
 /** The sentence of `text` that holds `quote`: a model can copy "multiple
@@ -105,14 +103,18 @@ export function hasEstablishingQuote(
   evidence: readonly DocumentEvidence[] | undefined,
   sourceOf: (sourceKey: string) => { resourceType?: string; text?: string } | undefined,
   cancer?: CodedCancer,
+  otherCancers: readonly CodedCancer[] = [],
 ): boolean {
+  // This cancer, or a malignancy that is no other coded one ("adenocarcinoma, Gleason 4+3").
+  const supports = (clause: string) => (cancer && names(clause, cancer)) ||
+    (MALIGNANCY_WORD.test(clause) && !otherCancers.some((other) => names(clause, other)))
   return (evidence ?? []).some((entry) => {
     if (entry.verification !== 'exact' && entry.verification !== 'whitespace-restored') return false
     const source = sourceOf(entry.source)
     if (!EVIDENCE_TYPES.has(source?.resourceType ?? '')) return false
     return sentenceAround(source?.text ?? entry.quote, entry.quote)
       .split(/[,，;；]/)
-      .some((clause) => (cancer ? names(clause, cancer) : MALIGNANCY_WORD.test(clause)) && !UNCERTAIN_PASSAGE.test(clause))
+      .some((clause) => supports(clause) && !UNCERTAIN_PASSAGE.test(clause))
   })
 }
 
