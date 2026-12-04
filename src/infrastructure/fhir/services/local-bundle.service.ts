@@ -905,18 +905,26 @@ function hasNhiDrugTerminologyKnowledge(bundle: object): boolean {
   return hasCurrentHierarchy && hasCurrentAppPolicy
 }
 
+type InferredVisitFacility = { ref: string; name: string }
 type InferredVisitIndex = {
-  sameDay: Map<string, Array<{ id: string; facility: string }>>
-  stays: Array<{ id: string; facility: string; start: string; end: string }>
+  sameDay: Map<string, Array<{ id: string; facility: InferredVisitFacility }>>
+  stays: Array<{ id: string; facility: InferredVisitFacility; start: string; end: string }>
 }
 
-// One facility named two ways (a reference on one resource, a display on the
-// other) cannot be compared, so such a pair counts as unknown, not different.
-function inferredVisitFacilityKey(ref: any): string {
+function inferredVisitFacility(ref: any): InferredVisitFacility {
   const target = ref?.actor ?? ref
-  if (typeof target?.reference === 'string' && target.reference) return 'ref:' + target.reference
-  const name = String(target?.display ?? '').split(/[;；]/)[0].normalize('NFKC').trim().replace(/\s+/g, ' ')
-  return name ? 'name:' + name : ''
+  return {
+    ref: typeof target?.reference === 'string' ? target.reference : '',
+    name: String(target?.display ?? '').split(/[;；]/)[0].normalize('NFKC').trim().replace(/\s+/g, ' '),
+  }
+}
+
+// References decide when both sides carry one. A source may reference the
+// facility on the visit and only name it on the result, so otherwise the
+// names decide; with nothing comparable the pair is unknown, not the same.
+function sameInferredFacility(left: InferredVisitFacility, right: InferredVisitFacility): boolean {
+  if (left.ref && right.ref) return left.ref === right.ref
+  return !!left.name && left.name === right.name
 }
 
 function buildInferredVisitIndex(encounters: any[]): InferredVisitIndex {
@@ -924,7 +932,7 @@ function buildInferredVisitIndex(encounters: any[]): InferredVisitIndex {
   for (const enc of encounters) {
     const start = toDateStr(enc.period?.start)
     if (!start || !enc.id) continue
-    const facility = inferredVisitFacilityKey(enc.serviceProvider)
+    const facility = inferredVisitFacility(enc.serviceProvider)
     index.sameDay.set(start, [...(index.sameDay.get(start) ?? []), { id: enc.id, facility }])
     const end = toDateStr(enc.period?.end)
     if (enc.class?.code === 'IMP' && end && end >= start) index.stays.push({ id: enc.id, facility, start, end })
@@ -938,16 +946,16 @@ function buildInferredVisitIndex(encounters: any[]): InferredVisitIndex {
 // visit that started that day. A result taken on day 3 of an admission used to
 // match nothing, and one taken on admission day landed on whichever visit came
 // first, usually the clinic or emergency visit that led to the admission.
-function inferEncounterId(index: InferredVisitIndex, day: string, facility: string): string | undefined {
+function inferEncounterId(index: InferredVisitIndex, day: string, facility: InferredVisitFacility): string | undefined {
   const sameDay = index.sameDay.get(day) ?? []
-  const sameFacilityVisit = facility ? sameDay.find((visit) => visit.facility === facility) : undefined
+  const sameFacilityVisit = sameDay.find((visit) => sameInferredFacility(visit.facility, facility))
   if (sameFacilityVisit) return sameFacilityVisit.id
   const containing = index.stays.filter((stay) => stay.start <= day && day <= stay.end)
-  const sameFacilityStays = facility ? containing.filter((stay) => stay.facility === facility) : []
+  const sameFacilityStays = containing.filter((stay) => sameInferredFacility(stay.facility, facility))
   if (sameFacilityStays.length === 1) return sameFacilityStays[0].id
   if (sameDay.length > 0) return sameDay[0].id
   // Facility unknown: only a single containing stay is unambiguous.
-  return !facility && containing.length === 1 ? containing[0].id : undefined
+  return !facility.ref && !facility.name && containing.length === 1 ? containing[0].id : undefined
 }
 
 // Attach encounter references for non-medication resources that carry no
@@ -965,7 +973,7 @@ function attachEncounterRefsByDate(resources: any[], visitIndex: InferredVisitIn
       r.started,              // ImagingStudy
       r.period?.start,
     ]
-    const facility = inferredVisitFacilityKey(Array.isArray(r.performer) ? r.performer[0] : undefined)
+    const facility = inferredVisitFacility(Array.isArray(r.performer) ? r.performer[0] : undefined)
 
     for (const d of dateFields) {
       const key = toDateStr(d)

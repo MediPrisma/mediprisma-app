@@ -58,6 +58,18 @@ it('prefers the same-day visit at the result’s own facility over an earlier-li
     .toEqual({ 'admission-day': 'Encounter/stay' })
 })
 
+// Sources do not name a facility the same way on every resource: the visit may
+// reference the Organization while the result only carries its name.
+it.each([
+  ['the result only names the facility', { display: '合成測試醫院' }, HOSPITAL],
+  ['the visit only names the facility', HOSPITAL, { display: '合成測試醫院' }],
+])('matches the facility by name when %s', (_label, resultFacility, stayFacility) => {
+  const namedStay = visit('stay', 'IMP', '2026-01-25', '2026-02-01', stayFacility)
+  const otherClinic = visit('clinic-visit', 'AMB', '2026-01-25', undefined, { display: '合成測試診所' })
+  expect(attribution([otherClinic, namedStay, lab('admission-day', '2026-01-25', resultFacility)]))
+    .toEqual({ 'admission-day': 'Encounter/stay' })
+})
+
 it('does not move a result into a stay at another facility', () => {
   expect(attribution([stay, lab('elsewhere', '2026-01-28', CLINIC)]))
     .toEqual({ elsewhere: undefined })
