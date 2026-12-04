@@ -90,8 +90,44 @@ describe('cancer known only from its codes', () => {
   it('does not accept a visit as the source of the passage', () => {
     expect(hasEstablishingQuote(
       [{ source: 'E1', quote: 'Multiple myeloma not having achieved remission', verification: 'exact' }],
-      () => 'Encounter',
+      () => ({ resourceType: 'Encounter' }),
     )).toBe(false)
+  })
+
+  // Round-1 review of #740: each of these was reproduced against the first version.
+  it('reads the passage in its sentence, clause by clause', () => {
+    const quoted = (quote: string, text = quote) => hasEstablishingQuote(
+      [{ source: 'L1', quote, verification: 'exact' }],
+      () => ({ resourceType: 'DiagnosticReport', text }),
+    )
+    // A real sentence that says nothing about a malignancy.
+    expect(quoted('Normocellular marrow.')).toBe(false)
+    // The disease name copied out of a rule-out sentence.
+    expect(quoted('multiple myeloma', 'Hb 9.8.\nAnemia, r/o multiple myeloma.\nSuggest SPEP.')).toBe(false)
+    expect(quoted('No evidence of malignancy.')).toBe(false)
+    // A negated feature beside an established cancer does not unsay the cancer.
+    expect(quoted('Prostatic adenocarcinoma, no perineural invasion.')).toBe(true)
+    expect(quoted('HCC, s/p RFA')).toBe(true)
+  })
+
+  it('needs a passage for each cancer of a row that names two', () => {
+    const cancers = codedCancers(buildSourceCatalog(input([]) as never))
+    const source = () => ({ resourceType: 'DiagnosticReport', text: 'Bone marrow: plasma cell myeloma, kappa type.' })
+    const evidence = [{ source: 'L1', quote: 'plasma cell myeloma, kappa type', verification: 'exact' as const }]
+    expect(hasEstablishingQuote(evidence, source, cancers.find((c) => c.code === 'C90.00'))).toBe(true)
+    expect(hasEstablishingQuote(evidence, source, cancers.find((c) => c.code === 'C61'))).toBe(false)
+  })
+
+  it('matches short organ names, codes without a display, and not a benign tumour', () => {
+    const entry = (text: string) => ({ resourceType: 'Encounter', getContentText: () => text }) as never
+    const lung = codedCancers([entry('C34.90 - Malignant neoplasm of unspecified part of unspecified bronchus or lung')])
+    expect(cancersOfRow({ label: 'Lung cancer' }, lung).map((c) => c.code)).toEqual(['C34.90'])
+    expect(removeClaimCodeOnlyCancers('70M with lung cancer, CKD stage 3', lung, 'fallback')).toBe('70M with CKD stage 3')
+    const bare = codedCancers([entry('C61')])
+    expect(cancersOfRow({ label: 'Prostate cancer', basis: '1 visit, C61' }, bare).map((c) => c.code)).toEqual(['C61'])
+    const prostate = codedCancers([entry('C61 - Malignant neoplasm of prostate')])
+    expect(cancersOfRow({ label: 'Benign prostate tumor' }, prostate)).toEqual([])
+    expect(removeClaimCodeOnlyCancers('Prostate cancer: CKD stage 3', prostate, 'fallback')).toBe('CKD stage 3')
   })
 
   it('keeps the cancer as a diagnosis when the model quotes the report that states it', () => {

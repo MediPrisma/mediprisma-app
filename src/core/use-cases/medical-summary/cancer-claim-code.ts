@@ -7,10 +7,11 @@
 //
 // What counts as evidence is the model's to find and the app's to check: the
 // row must carry a passage copied from a report or a document, the passage
-// must really be there, and it must not merely suspect the cancer or set out
-// to rule it out ("r/o HCC" confirms nothing). The app does not read reports
-// for the cancer's name itself, and treatment is no test either — a cancer in
-// remission has none (owner, same day).
+// must really be there, and the sentence it stands in must name a malignancy
+// in a clause that does not merely suspect it or set out to rule it out
+// ("r/o HCC" confirms nothing; "adenocarcinoma, no perineural invasion" does).
+// The app does not search reports for the cancer itself, and treatment is no
+// test either — a cancer in remission has none (owner, same day).
 import type { DocumentEvidence, SummarySourceCatalogEntry } from '@/src/core/entities/medical-summary.entity'
 
 export interface CodedCancer {
@@ -23,23 +24,25 @@ export interface CodedCancer {
   selfNaming: boolean
 }
 
-const CANCER_CODE_LINE = /^(C\d{2}(?:\.[0-9A-Z]{1,4})?) - (.+)$/
+const CANCER_CODE_LINE = /^(C\d{2}(?:\.[0-9A-Z]{1,4})?)(?: - (.+))?$/
 const CANCER_CODE_IN_TEXT = /\bC\d{2}(?:\.[0-9A-Z]{1,4})?\b/g
 const MALIGNANCY_WORD =
-  /cancer|carcinoma|malignan|adenoca|sarcoma|lymphoma|leuk[ae]mia|myeloma|melanoma|metasta|neoplasm|tumou?r|blastoma|癌|惡性|腫瘤|肉瘤|淋巴瘤|白血病|骨髓瘤|轉移/i
+  /cancer|carcinoma|malignan|adenoca|sarcoma|lymphoma|leuk[ae]mia|myeloma|melanoma|neoplasm|tumou?r|blastoma|\b(?:HCC|RCC|NSCLC|SCLC|DLBCL|CLL|CML|AML)\b|癌|惡性|腫瘤|肉瘤|淋巴瘤|白血病|骨髓瘤/i
+const BENIGN_WORD = /benign|良性/i
 const SELF_NAMING_TERM = /oma$|[ae]mia$|癌|瘤|白血病/
 const UNCERTAIN_PASSAGE =
-  /\br\/o\b|rule[sd]? out|suspect|suspicious|possib|probabl|favou?r|cannot exclude|can't exclude|to exclude|differential|\bddx\b|\bno\b|\bwithout\b|free of|negative for|疑|排除|待查|未見|無明顯|可能/i
+  /\br\/o\b|rule[sd]? out|suspect|suspicious|possib|probabl|favou?r|cannot exclude|can't exclude|to exclude|differential|\bddx\b|\bno\b|\bnot\b|\bwithout\b|free of|negative for|疑|排除|待查|未見|無明顯|可能/i
 const ENGLISH_STOP_WORDS = new Set([
   'malignant', 'neoplasm', 'neoplasms', 'unspecified', 'having', 'achieved', 'remission', 'relapse',
-  'overlapping', 'sites', 'other', 'primary', 'secondary', 'multiple', 'right', 'bilateral',
-  'without', 'specified', 'female', 'organ', 'organs', 'upper', 'lower', 'quadrant',
+  'overlapping', 'sites', 'site', 'part', 'parts', 'other', 'primary', 'secondary', 'multiple',
+  'right', 'left', 'bilateral', 'with', 'without', 'specified', 'female', 'male', 'organ', 'organs',
+  'upper', 'lower', 'lobe', 'quadrant', 'cell', 'type', 'body', 'main', 'area', 'wall',
 ])
 const CHINESE_NOISE = /惡性腫瘤|未明示|未達到緩解|已達到緩解|復發|其他|部位|特定|左側|右側|雙側|[，,。（）()\s]/g
 const EVIDENCE_TYPES = new Set(['DiagnosticReport', 'DocumentReference', 'Composition'])
 
 function termsOf(display: string): string[] {
-  const english = (display.toLowerCase().match(/[a-z]{5,}/g) ?? []).filter((word) => !ENGLISH_STOP_WORDS.has(word))
+  const english = (display.toLowerCase().match(/[a-z]{4,}/g) ?? []).filter((word) => !ENGLISH_STOP_WORDS.has(word))
   // "prostate" must also meet "prostatic": compare on the stem.
   const stems = english.map((word) => (SELF_NAMING_TERM.test(word) ? word : word.slice(0, 6)))
   const chinese = display.split(/[，,]/, 1)[0].replace(CHINESE_NOISE, '')
@@ -56,14 +59,15 @@ export function codedCancers(catalog: readonly SummarySourceCatalogEntry[]): Cod
       const match = CANCER_CODE_LINE.exec(line.trim())
       if (!match || Number(match[1].slice(1, 3)) > 96) continue
       const set = displays.get(match[1]) ?? new Set<string>()
-      set.add(match[2])
+      // A code recorded without a display is still matched by a row citing it.
+      if (match[2]) set.add(match[2])
       displays.set(match[1], set)
     }
   }
   return [...displays].map(([code, names]) => {
     const terms = [...new Set([...names].flatMap(termsOf))]
     return { code, terms, selfNaming: terms.some((term) => SELF_NAMING_TERM.test(term)) }
-  }).filter((cancer) => cancer.terms.length > 0)
+  })
 }
 
 function names(text: string, cancer: CodedCancer): boolean {
@@ -82,20 +86,42 @@ export function cancersOfRow(
   if (cancers.length === 0) return []
   const cited = new Set(`${row.label} ${row.basis ?? ''}`.match(CANCER_CODE_IN_TEXT) ?? [])
   const byCode = cancers.filter((cancer) => cited.has(cancer.code))
-  return byCode.length > 0 ? byCode : cancers.filter((cancer) => names(row.label, cancer))
+  if (byCode.length > 0) return byCode
+  // "Benign prostate tumor" beside a C61 code is not that cancer.
+  return BENIGN_WORD.test(row.label) ? [] : cancers.filter((cancer) => names(row.label, cancer))
 }
 
-/** A row's quotes establish its cancer when one of them really stands in a
- *  report or a document and states it without doubt. `evidence` is already
- *  verified against the source text; `typeOf` gives a source key's record type. */
+/** The sentence of `text` that holds `quote`: a model can copy "multiple
+ *  myeloma" out of "r/o multiple myeloma". */
+function sentenceAround(text: string, quote: string): string {
+  const at = text.indexOf(quote)
+  if (at < 0) return quote
+  const before = text.slice(0, at), after = text.slice(at + quote.length)
+  const boundary = /[\n。]|\.\s/g
+  let start = 0
+  for (let match = boundary.exec(before); match; match = boundary.exec(before)) start = match.index + match[0].length
+  const end = after.search(/\n|。|\.\s|\.$/)
+  return text.slice(start, end < 0 ? text.length : at + quote.length + end)
+}
+
+/** Whether a row's quotes establish `cancer`: one of them really stands in a
+ *  report or a document, in a sentence with a clause that names a malignancy
+ *  (this cancer, when the row is about several) without doubt or negation.
+ *  `evidence` is already verified against the source; `sourceOf` gives a
+ *  source key's record type and text. */
 export function hasEstablishingQuote(
   evidence: readonly DocumentEvidence[] | undefined,
-  typeOf: (sourceKey: string) => string | undefined,
+  sourceOf: (sourceKey: string) => { resourceType?: string; text?: string } | undefined,
+  cancer?: CodedCancer,
 ): boolean {
-  return (evidence ?? []).some((entry) =>
-    (entry.verification === 'exact' || entry.verification === 'whitespace-restored') &&
-    EVIDENCE_TYPES.has(typeOf(entry.source) ?? '') &&
-    !UNCERTAIN_PASSAGE.test(entry.quote))
+  return (evidence ?? []).some((entry) => {
+    if (entry.verification !== 'exact' && entry.verification !== 'whitespace-restored') return false
+    const source = sourceOf(entry.source)
+    if (!EVIDENCE_TYPES.has(source?.resourceType ?? '')) return false
+    return sentenceAround(source?.text ?? entry.quote, entry.quote)
+      .split(/[,，;；]/)
+      .some((clause) => (cancer ? names(clause, cancer) : MALIGNANCY_WORD.test(clause)) && !UNCERTAIN_PASSAGE.test(clause))
+  })
 }
 
 const LABEL_MARKER = /claim code only|僅申報碼/i
@@ -116,10 +142,10 @@ export function removeClaimCodeOnlyCancers(
   fallback: string,
 ): string {
   if (unconfirmed.length === 0 || !unconfirmed.some((cancer) => names(headline, cancer))) return headline
-  const lead = /^(.*?(?:\bwith\s+|：|:\s*))/i.exec(headline)?.[1] ?? ''
+  const lead = /^(.*?\bwith\s+)/i.exec(headline)?.[1] ?? ''
   const chinese = /[一-鿿]/.test(headline.slice(lead.length))
   const kept = headline.slice(lead.length)
-    .split(/\s*[,，、;；]\s*(?:and\s+)?|\s+and\s+/i)
+    .split(/\s*[,，、;；:：]\s*(?:and\s+)?|\s+and\s+/i)
     .map((item) => item.trim())
     .filter((item) => item && !unconfirmed.some((cancer) => names(item, cancer)))
   if (kept.length === 0) return fallback

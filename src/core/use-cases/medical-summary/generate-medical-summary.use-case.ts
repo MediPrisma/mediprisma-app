@@ -3051,11 +3051,16 @@ export class GenerateMedicalSummaryUseCase {
       // No indicator for a cancer the record does not establish: a blood
       // count beside "multiple myeloma" reads as its follow-up.
       const rowCancers = cancersOfRow({ label: p.label, basis }, recordedCancers)
-      const claimCodeOnly = rowCancers.length > 0 && !hasEstablishingQuote(
-        finalizedDocumentEvidence(p.documentEvidence),
-        (key) => byKey.get(key)?.resourceType,
-      )
-      if (!claimCodeOnly) rowCancers.forEach((cancer) => establishedCancerCodes.add(cancer.code))
+      const rowEvidence = rowCancers.length > 0 ? finalizedDocumentEvidence(p.documentEvidence) : undefined
+      const evidenceSource = (key: string) => {
+        const entry = byKey.get(key)
+        return entry ? { resourceType: entry.resourceType, text: entry.getContentText?.() } : undefined
+      }
+      // A row about several cancers needs a passage for each.
+      const establishedRowCancers = rowCancers.filter((cancer) =>
+        hasEstablishingQuote(rowEvidence, evidenceSource, rowCancers.length > 1 ? cancer : undefined))
+      const claimCodeOnly = establishedRowCancers.length < rowCancers.length
+      establishedRowCancers.forEach((cancer) => establishedCancerCodes.add(cancer.code))
       const row: SummaryProblem = {
         label: claimCodeOnly ? withClaimCodeMarker(p.label) : p.label,
         basis,
