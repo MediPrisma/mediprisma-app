@@ -8,7 +8,6 @@ import type { Entry, FileEntry } from '@zip.js/zip.js'
 
 /** "PK\x03\x04" — the local file header every zip archive starts with. */
 const ZIP_MAGIC = [0x50, 0x4b, 0x03, 0x04]
-const IMPORTABLE_ENTRY = /\.(json|txt)$/i
 
 /** The zip is encrypted and the password is missing (`wrong` false) or wrong. */
 export class ZipPasswordError extends Error {
@@ -47,7 +46,8 @@ export async function unlockZip(zipBytes: ArrayBuffer, password?: string): Promi
     const candidates = password === undefined ? [undefined] : [...new Set([password.trim(), password.trim().toUpperCase()])]
     for (const candidate of candidates) {
       try {
-        const bytes = await entry.getData(new zip.Uint8ArrayWriter(), candidate === undefined ? {} : { password: candidate })
+        // checkCrc32: a damaged byte can still be valid JSON with a changed value.
+        const bytes = await entry.getData(new zip.Uint8ArrayWriter(), { checkCrc32: true, ...(candidate === undefined ? {} : { password: candidate }) })
         return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer
       } catch (error) {
         if (!isPasswordError(error, zip, Boolean(entry.encrypted))) throw new ZipContentError('unreadable')
@@ -80,9 +80,12 @@ async function withEntry<T>(zipBytes: ArrayBuffer, read: (entry: FileEntry, zip:
     } catch {
       throw new ZipContentError('unreadable')
     }
-    const importable = entries.filter((entry): entry is FileEntry => !entry.directory && IMPORTABLE_ENTRY.test(entry.filename)
+    const files = entries.filter((entry): entry is FileEntry => !entry.directory
       // macOS's Archive Utility adds __MACOSX/._name resource forks next to the real file.
       && !entry.filename.startsWith('__MACOSX/'))
+    // A .json wins; a .txt counts only when there is no .json (a README.txt next to the data is not it).
+    const json = files.filter((entry) => /\.json$/i.test(entry.filename))
+    const importable = json.length > 0 ? json : files.filter((entry) => /\.txt$/i.test(entry.filename))
     if (importable.length === 0) throw new ZipContentError('no-json')
     if (importable.length > 1) throw new ZipContentError('many-json')
     return await read(importable[0], zip)

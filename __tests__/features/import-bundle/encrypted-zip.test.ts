@@ -62,6 +62,20 @@ describe('encrypted zip import', () => {
     await expect(unlockZip(new Uint8Array([0x50, 0x4b, 3, 4, 0, 0]).buffer)).rejects.toBeInstanceOf(ZipContentError)
   })
 
+  it('picks the one .json next to a README.txt, and a lone .txt when there is no .json', async () => {
+    expect(text(await unlockZip(await makeZip({ 'data.json': JSON_TEXT, 'README.txt': 'notes' })))).toBe(JSON_TEXT)
+    expect(text(await unlockZip(await makeZip({ 'data.txt': JSON_TEXT })))).toBe(JSON_TEXT)
+  })
+
+  it('rejects a stored entry whose bytes changed but still parse as JSON', async () => {
+    const writer = new ZipWriter(new Uint8ArrayWriter(), { useWebWorkers: false, level: 0 })
+    await writer.add('data.json', new TextReader('[1]'))
+    const bytes = await writer.close()
+    bytes[Buffer.from(bytes).indexOf('[1]') + 1] = 0x32 // '1' -> '2', CRC left as it was
+    await expect(unlockZip(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer))
+      .rejects.toMatchObject({ reason: 'unreadable' })
+  })
+
   it('tells JSON apart from a zip', async () => {
     expect(isZipBytes(raw(JSON_TEXT))).toBe(false)
     expect(isZipBytes(new ArrayBuffer(0))).toBe(false)
