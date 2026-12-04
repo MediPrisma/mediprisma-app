@@ -905,12 +905,55 @@ function hasNhiDrugTerminologyKnowledge(bundle: object): boolean {
   return hasCurrentHierarchy && hasCurrentAppPolicy
 }
 
-// Attach encounter references for non-medication resources by same-day match.
-// Used by Observation / Procedure / Condition / DiagnosticReport / ImagingStudy — these
-// don't carry a "requester / provider" field, so date alone is the best we
-// have. Multi-encounter same-day collisions take the first match (existing
-// VGH behaviour).
-function attachEncounterRefsByDate(resources: any[], encounterDateMap: Map<string, string>, sourceKeys?: WeakMap<object, string>): any[] {
+type InferredVisitIndex = {
+  sameDay: Map<string, Array<{ id: string; facility: string }>>
+  stays: Array<{ id: string; facility: string; start: string; end: string }>
+}
+
+// One facility named two ways (a reference on one resource, a display on the
+// other) cannot be compared, so such a pair counts as unknown, not different.
+function inferredVisitFacilityKey(ref: any): string {
+  const target = ref?.actor ?? ref
+  if (typeof target?.reference === 'string' && target.reference) return 'ref:' + target.reference
+  const name = String(target?.display ?? '').split(/[;；]/)[0].normalize('NFKC').trim().replace(/\s+/g, ' ')
+  return name ? 'name:' + name : ''
+}
+
+function buildInferredVisitIndex(encounters: any[]): InferredVisitIndex {
+  const index: InferredVisitIndex = { sameDay: new Map(), stays: [] }
+  for (const enc of encounters) {
+    const start = toDateStr(enc.period?.start)
+    if (!start || !enc.id) continue
+    const facility = inferredVisitFacilityKey(enc.serviceProvider)
+    index.sameDay.set(start, [...(index.sameDay.get(start) ?? []), { id: enc.id, facility }])
+    const end = toDateStr(enc.period?.end)
+    if (enc.class?.code === 'IMP' && end && end >= start) index.stays.push({ id: enc.id, facility, start, end })
+  }
+  return index
+}
+
+// Which visit a result with no source encounter link most plausibly belongs to:
+// a same-day visit at the result's own facility, then the one discharged stay
+// at that facility whose period contains the day, then (as before) the first
+// visit that started that day. A result taken on day 3 of an admission used to
+// match nothing, and one taken on admission day landed on whichever visit came
+// first, usually the clinic or emergency visit that led to the admission.
+function inferEncounterId(index: InferredVisitIndex, day: string, facility: string): string | undefined {
+  const sameDay = index.sameDay.get(day) ?? []
+  const sameFacilityVisit = facility ? sameDay.find((visit) => visit.facility === facility) : undefined
+  if (sameFacilityVisit) return sameFacilityVisit.id
+  const containing = index.stays.filter((stay) => stay.start <= day && day <= stay.end)
+  const sameFacilityStays = facility ? containing.filter((stay) => stay.facility === facility) : []
+  if (sameFacilityStays.length === 1) return sameFacilityStays[0].id
+  if (sameDay.length > 0) return sameDay[0].id
+  // Facility unknown: only a single containing stay is unambiguous.
+  return !facility && containing.length === 1 ? containing[0].id : undefined
+}
+
+// Attach encounter references for non-medication resources that carry no
+// source link. Used by Observation / Procedure / Condition / DiagnosticReport /
+// ImagingStudy. See inferEncounterId for the order of preference.
+function attachEncounterRefsByDate(resources: any[], visitIndex: InferredVisitIndex, sourceKeys?: WeakMap<object, string>): any[] {
   return resources.map((r) => {
     if (r.encounter?.reference || hasUnresolvedClaimEncounterSource(r)) return r // preserve an explicit unresolved source relation
 
@@ -922,15 +965,17 @@ function attachEncounterRefsByDate(resources: any[], encounterDateMap: Map<strin
       r.started,              // ImagingStudy
       r.period?.start,
     ]
+    const facility = inferredVisitFacilityKey(Array.isArray(r.performer) ? r.performer[0] : undefined)
 
     for (const d of dateFields) {
       const key = toDateStr(d)
-      if (key && encounterDateMap.has(key)) {
+      const encounterId = key ? inferEncounterId(visitIndex, key, facility) : undefined
+      if (encounterId) {
         const attached = {
           ...r,
-          encounter: { reference: `Encounter/${encounterDateMap.get(key)}` },
+          encounter: { reference: 'Encounter/' + encounterId },
           // Preserve the difference between a source encounter reference and
-          // this date-only convenience link. Conservative report grouping must
+          // this inferred convenience link. Conservative report grouping must
           // never use an inferred encounter as proof that two orders belong to
           // the same encounter.
           _encounterInferred: true,
@@ -1661,20 +1706,13 @@ export const LocalBundleService = {
         || encounter._sourceEncounterRecords?.some((source: any) => source && isVghtpeSource(source)))) encounter._orderCount = 0
     }
 
-    // Build encounter date map: { "YYYY-MM-DD" -> encounterId }
-    // VGH data has one encounter per day per department; use first match if multiple same-day.
+    // Index visits by start day and inpatient period for results with no source link.
     const encounters = byType('Encounter')
-    const encounterDateMap = new Map<string, string>()
+    const encounterDateMap = buildInferredVisitIndex(encounters)
     // Also build (date, provider) → encounterId so medication attachment can
     // disambiguate when multiple same-day encounters exist across providers
     // (e.g. ENT clinic + pharmacy refill on the same day).
     const encounterByDateProvider = medicationEncounterIndex(encounters)
-    for (const enc of encounters) {
-      const d = toDateStr(enc.period?.start)
-      if (d && !encounterDateMap.has(d)) {
-        encounterDateMap.set(d, enc.id)
-      }
-    }
 
     // Build Medication resource map for resolving medicationReference. BOTH
     // MedicationRequest and MedicationStatement can carry the drug as a
