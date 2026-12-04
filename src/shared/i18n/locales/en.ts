@@ -2642,10 +2642,10 @@ export const en = {
   welcome: {
     title: 'Welcome to MediPrisma',
     description: 'Import your health data to get started, or launch from a hospital system via SMART-on-FHIR.',
-    dragHint: 'Tip: you can also drag a .json / .txt file anywhere on this screen to import.',
+    dragHint: 'Tip: you can also drag a .json / .txt / .zip file anywhere on this screen to import.',
     dropHere: 'Release to import',
     localTitle: 'Import from your device',
-    localDesc: 'Download your health data (.json / .txt file) from NHI My Health Bank or another source — once imported, it stays on this device only.',
+    localDesc: 'Download your health data (.json / .txt file, or the .zip from the NHI app) from NHI My Health Bank or another source — once imported, it stays on this device only.',
     demoTitle: 'Demo data (My Health Bank)',
     demoDesc: 'Load a sample patient (with a discharge summary and images) — explore without importing anything.',
     medcloudDemoTitle: 'Demo data (NHI MediCloud)',

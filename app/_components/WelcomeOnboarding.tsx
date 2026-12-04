@@ -171,12 +171,10 @@ export function WelcomeOnboarding() {
     setIsDragging(false)
     const file = e.dataTransfer.files?.[0]
     if (!file) return
-    try {
-      await importFile(file)
-    } catch {
-      // error is surfaced via the hook's `error` state below.
-    }
-  }, [importFile])
+    // Through the shared input so a dropped 健保快易通 zip asks for its password too;
+    // errors surface via the hook's `error` state below.
+    await localCardFileRef.current?.importPicked(file)
+  }, [])
 
   return (
     <div
