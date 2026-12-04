@@ -108,8 +108,9 @@ export function DisplaySettings() {
       </div>
 
       {/* Experimental clinical tools are opt-in, and opting in is all it takes:
-          no account required (owner decision, 2026-09). Hidden only where no
-          question may be asked at all — the unattended Medcloud hand-off. */}
+          no account required (owner decision, 2026-09). Offered on every
+          route, Medcloud hand-offs included (owner decision, 2026-12-04);
+          hidden only until the client has hydrated. */}
       {betaFeaturesOffered ? (
         <div className="space-y-3">
           <Label className="text-xs uppercase text-muted-foreground">
