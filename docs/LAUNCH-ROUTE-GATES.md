@@ -58,8 +58,8 @@ until it was noticed. Kind 2 must never ride along on a kind-1 rule again.
 
 | Route | Meaning |
 |---|---|
-| `?medcloud2=auto` | Unattended Medcloud hand-off: the 雲端懷爾抓抓 extension opens the app, hands the patient over, runs the summary. No one is at the keyboard. `isMedcloudLaunchRoute()`. |
-| `?medcloud2=auto&site=vghtpe` (`/app/` or `/app-hmc/` on the app origin) | The hospital's own hand-off. Same silence; the Beta switch is offered and honoured like a plain visit. `isVghtpeUnattendedLaunch()`. |
+| `?medcloud2=auto` | Unattended Medcloud hand-off: the 雲端懷爾抓抓 extension opens the app, hands the patient over, runs the summary. No one is at the keyboard. `isMedcloudLaunchRoute()`. Since 2026-12-04 the Beta switch is offered and honoured like a plain visit (nothing turns on by itself). |
+| `?medcloud2=auto&site=vghtpe` (`/app/` or `/app-hmc/` on the app origin) | The hospital's own hand-off. Same silence; the Beta switch is offered and honoured like a plain visit — since 2026-12-04 exactly as on plain `?medcloud2=auto`, so `site=vghtpe` no longer decides Beta. `isVghtpeUnattendedLaunch()`. |
 | `?site=vghtpe` alone | Hospital routing only; not a launch route. |
 
 ## Gates in force
@@ -83,8 +83,8 @@ until it was noticed. Kind 2 must never ride along on a kind-1 rule again.
 | `src/application/telemetry/launch-context.ts` | — | Telemetry labels the launch source `medcloud2`; nothing changes for the user | e5374e97 |
 | `features/lab-data-report/components/LabDataReportDialog.tsx` | — | Adds, never hides: on `?site=vghtpe` (with or without `medcloud2=auto`) the 回報檢驗資料問題 form asks 送給 — 團隊和機構（建議, default）/ 僅機構 / 僅連線測試. Elsewhere a report goes to the development team as before. The institution is the hospital Gateway named by `NEXT_PUBLIC_LAB_REPORT_INSTITUTION_URL`; until a build sets it, 團隊和機構 sends to the team alone and says so, 僅機構 cannot be sent, and the Gateway is never contacted. 僅連線測試 sends no patient data. | Supervisor's request relayed by the owner in chat, 2026-10-02 |
 | `features/clinical-decision-support/guideline-packs/pilot-gate.ts` | 不顯示 | `?pilotPacks=` is ignored and stored pilot ids do not apply (a tester's per-pack switch must not follow a clinician into a hand-off) | 90a3938c, 2026-09-05 — **stands**; the Beta switch is the way in |
-| `src/application/hooks/use-beta-features.hook.ts` | 不顯示 | Beta switch not offered and Beta tabs hidden — **except** on the vghtpe hand-off, where the switch is offered and honoured (never turned on by itself) | dab86c39 hid it without being asked; corrected 0dbe966b → 8a3b564d, 2026-09-08 |
-| `features/clinical-decision-support/guideline-packs/registry.ts` | 不顯示 | Held-back care packs hidden — **except** on the vghtpe hand-off, which follows the Beta switch | 8d47985d hid them without being asked; corrected 8a3b564d |
+| `src/application/hooks/use-beta-features.hook.ts` | — (no longer a route gate) | Every route, every Medcloud hand-off included (`?medcloud2=auto` with or without `site=vghtpe`): the Beta switch in 設定 → 顯示與關於 is offered and honoured like a plain visit, and Beta tabs (個人化照護指引, 個人化衛教) follow it; nothing turns on by itself. Until 2026-12-04 plain `?medcloud2=auto` did not offer the switch and hid the Beta tabs. | dab86c39 hid it without being asked; corrected 0dbe966b → 8a3b564d, 2026-09-08 (vghtpe hand-off). Owner decision in chat, 2026-12-04: asked 「一般的 medcloud2=auto 要不要也顯示 Beta 開關？」, answered 「也要顯示」 — the route test was removed. |
+| `features/clinical-decision-support/guideline-packs/registry.ts` | — (no longer a route gate) | Held-back care packs follow the Beta switch on every Medcloud hand-off, as on a plain visit; with Beta off, released packs only. Pilot ids remain ignored there (the `pilot-gate.ts` row stands). Until 2026-12-04 plain `?medcloud2=auto` showed released packs only. | 8d47985d hid them without being asked; corrected 8a3b564d (vghtpe hand-off). Owner decision in chat, 2026-12-04: asked 「一般的 medcloud2=auto 要不要也顯示 Beta 開關？」, answered 「也要顯示」. |
 
 ## AI summary · 初診快覽 v3 (all routes; PR #237)
 
@@ -221,15 +221,15 @@ HF new-flow clinical information card: owner requested replacing the height tile
 
 ## HMC dyslipidemia pilot
 
-2026-09-16: owner explicitly authorized the two pilot/hmc branches and preview overlay. The disease list now includes heart failure and dyslipidemia. Dyslipidemia retains its existing Beta/pilot visibility rule; the vghtpe hand-off honours Beta, while other unattended Medcloud routes continue to show released packs only. No existing clinical surface is removed.
+2026-09-16: owner explicitly authorized the two pilot/hmc branches and preview overlay. The disease list now includes heart failure and dyslipidemia. Dyslipidemia retains its existing Beta/pilot visibility rule; the vghtpe hand-off honours Beta, while other unattended Medcloud routes continue to show released packs only. No existing clinical surface is removed. (2026-12-04: superseded — every Medcloud hand-off now honours Beta; see the `registry.ts` row.)
 
 ## AF pilot preview
 
-AF is listed alongside HF and lipid in the HMC host, including production builds for `/app-hmc/`. The existing Beta and unattended launch rules apply; HF remains the default. Owner authorized AF integration and deployment on 2026-09-19.
+AF is listed alongside HF and lipid in the HMC host, including production builds for `/app-hmc/`. The existing Beta and unattended launch rules apply; HF remains the default. Owner authorized AF integration and deployment on 2026-09-19. (2026-12-04: every Medcloud hand-off now follows the Beta switch; pilot ids stay ignored there.)
 
 ## CAD (coronary disease) preview
 
-2026-10-18: the owner asked for the app side of the CAD CDSS (「接著做 app 端」). Coronary disease (`chronic-coronary-disease-cdss`) is listed after AF in the HMC host. The package ships it `enabled: false`, so it shows only under the existing Beta switch and pilot ids, and the unattended Medcloud rule applies as for the other unreleased packs; HF remains the default. No existing clinical surface is removed.
+2026-10-18: the owner asked for the app side of the CAD CDSS (「接著做 app 端」). Coronary disease (`chronic-coronary-disease-cdss`) is listed after AF in the HMC host. The package ships it `enabled: false`, so it shows only under the existing Beta switch and pilot ids, and the unattended Medcloud rule applies as for the other unreleased packs; HF remains the default. No existing clinical surface is removed. (2026-12-04: that rule now means Beta is honoured on every Medcloud hand-off while pilot ids are ignored there.)
 
 | Surface | Behaviour | Owner decision | Tests |
 |---|---|---|---|

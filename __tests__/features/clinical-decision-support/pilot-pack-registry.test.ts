@@ -1,14 +1,8 @@
 /** HMC lists HF and lipid; existing route and Beta gates remain in force. */
 let mockMedcloudLaunchRoute = false
-let mockVghtpeUnattendedLaunch = false
 
 jest.mock('@/src/application/launch/medcloud-launch-route', () => ({
   isMedcloudLaunchRoute: () => mockMedcloudLaunchRoute,
-}))
-
-jest.mock('@/src/application/launch/medcloud-launch-context', () => ({
-  ...jest.requireActual('@/src/application/launch/medcloud-launch-context'),
-  isVghtpeUnattendedLaunch: () => mockVghtpeUnattendedLaunch,
 }))
 
 import {
@@ -47,7 +41,6 @@ function enableBeta(): void {
 describe('care pack visibility', () => {
   beforeEach(() => {
     mockMedcloudLaunchRoute = false
-    mockVghtpeUnattendedLaunch = false
     window.localStorage.clear()
     useBetaFeaturesStore.setState({ enabledByUser: {} })
   })
@@ -110,33 +103,37 @@ describe('care pack visibility', () => {
     expect(visibleIds()).toEqual(RELEASED_PACK_IDS)
   })
 
-  it('shows the released pack on the Medcloud launch route, and nothing more', () => {
-    // That route shows released guidance only, whatever a tester left switched
-    // on in this browser earlier.
-    enableBeta()
-    writePilotPackIds([...UNLISTED_PACK_IDS, 'hyperlipidemia-cdss'])
+  it('follows the Beta switch on the plain unattended Medcloud launch', () => {
+    // medcloud2=auto without site=vghtpe (owner decision, 2026-12-04): released
+    // guidance until the switch is on, then the held-back packs too.
     mockMedcloudLaunchRoute = true
 
     expect(visibleIds()).toEqual(RELEASED_PACK_IDS)
+    enableBeta()
+    expect(visibleIds()).toEqual(HOST_PACK_IDS)
     for (const id of UNLISTED_PACK_IDS) {
       expect(getClinicalGuidelinePack(id)).toBeUndefined()
     }
   })
 
-  it('shows the released pack on the hospital\'s own unattended launch too', () => {
+  it('still ignores stored pilot ids on the plain unattended Medcloud launch', () => {
+    // The pilot gate stands: a tester's per-pack switch does not follow a
+    // clinician into the hand-off while Beta is off.
+    writePilotPackIds(['hyperlipidemia-cdss', 'atrial-fibrillation-cdss'])
     mockMedcloudLaunchRoute = true
-    mockVghtpeUnattendedLaunch = true
 
     expect(visibleIds()).toEqual(RELEASED_PACK_IDS)
-    enableBeta()
-    expect(visibleIds()).toEqual(HOST_PACK_IDS)
+    expect(getClinicalGuidelinePack('hyperlipidemia-cdss')).toBeUndefined()
+
+    // The same ids do apply off the launch route, so the case above is the gate.
+    mockMedcloudLaunchRoute = false
+    expect(visibleIds()).toContain('hyperlipidemia-cdss')
   })
 })
 
 describe('care pack default', () => {
   beforeEach(() => {
     mockMedcloudLaunchRoute = false
-    mockVghtpeUnattendedLaunch = false
     window.localStorage.clear()
     useBetaFeaturesStore.setState({ enabledByUser: {} })
   })

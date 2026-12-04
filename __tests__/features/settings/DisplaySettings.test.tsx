@@ -95,12 +95,19 @@ describe('DisplaySettings Beta switch', () => {
     expect(screen.queryByRole('checkbox')).not.toBeInTheDocument()
   })
 
-  it('hides the switch on the unattended Medcloud launch route', () => {
+  it('offers the switch on the unattended Medcloud launch route, off until turned on', () => {
+    // Owner decision, 2026-12-04: plain medcloud2=auto offers the switch like
+    // a plain visit; nothing turns on by itself.
     mockMedcloudLaunchRoute = true
 
     renderSettings()
 
-    expect(screen.queryByRole('switch', { name: '開啟 Beta 功能' })).not.toBeInTheDocument()
+    const toggle = screen.getByRole('switch', { name: '開啟 Beta 功能' })
+    expect(toggle).toHaveAttribute('aria-checked', 'false')
+
+    fireEvent.click(toggle)
+
+    expect(useBetaFeaturesStore.getState().enabledByUser[GUEST_BETA_FEATURES_KEY]).toBe(true)
   })
 
   it('explains account persistence and surfaces a sync failure for the active account', () => {
