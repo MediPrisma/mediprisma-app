@@ -163,6 +163,10 @@ describe('cancer known only from its codes', () => {
     } as never, catalog, { clinicalData: data as never, locale: 'en' })
     expect(result.problems[0].label).toMatch(/claim code only, unconfirmed/)
     expect(result.headline).toBe('70M with CKD stage 3, and history of prostate biopsy')
+    // Round 5: the marked row's generic word ("cancer") does not take another, established cancer along.
+    const prostate = codedCancers([{ resourceType: 'Encounter', getContentText: () => 'C61 - Malignant neoplasm of prostate' } as never])
+    expect(removeClaimCodeOnlyCancers('70M with prostate cancer, colon cancer and CKD', prostate, 'fallback', ['Prostate cancer']))
+      .toBe('70M with colon cancer, and CKD')
   })
 
   it('keeps the cancer as a diagnosis when the model quotes the report that states it', () => {

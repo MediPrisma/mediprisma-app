@@ -25,7 +25,7 @@ const ENGLISH_STOP_WORDS = new Set([
   'malignant', 'neoplasm', 'neoplasms', 'carcinoma', 'adenocarcinoma', 'unspecified', 'having', 'achieved', 'remission', 'relapse',
   'overlapping', 'sites', 'site', 'part', 'parts', 'other', 'primary', 'secondary', 'multiple',
   'right', 'left', 'bilateral', 'with', 'without', 'specified', 'female', 'male', 'organ', 'organs',
-  'upper', 'lower', 'lobe', 'quadrant', 'cell', 'type', 'body', 'main', 'area', 'wall',
+  'upper', 'lower', 'lobe', 'quadrant', 'cell', 'type', 'body', 'main', 'area', 'wall', 'cancer', 'cancers', 'tumor', 'tumour', 'metastatic', 'metastasis', 'stage', 'history', 'status', 'post',
 ])
 const CHINESE_NOISE = /惡性腫瘤|未明示|未達到緩解|已達到緩解|復發|其他|部位|特定|左側|右側|雙側|[，,。（）()\s]/g
 const EVIDENCE_TYPES = new Set(['DiagnosticReport', 'DocumentReference', 'Composition'])
