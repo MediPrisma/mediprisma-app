@@ -13,12 +13,15 @@
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState } from 'react'
 import type { ImportBundleOptions } from '../hooks/useImportBundle'
 import { runProgressiveImport } from '../services/progressive-import-transaction'
+import { ZipPasswordError } from '../services/encrypted-zip'
+import { ZipPasswordDialog } from './ZipPasswordDialog'
 import { parseProgressiveImportRequest, PROGRESSIVE_REQUEST_ATTRIBUTE } from '@/src/application/stores/progressive-import.store'
 
 /** File types the local-import picker offers. FHIR Bundles and Health Bank SDK
  *  exports are JSON; some sources ship the same JSON with a `.txt` extension,
- *  so we accept both. Import detects and validates by content. */
-export const BUNDLE_FILE_ACCEPT = '.json,.txt,application/json,text/plain'
+ *  so we accept both. 健保快易通 hands the 健康存摺 JSON out as a password-
+ *  protected `.zip`. Import detects and validates by content. */
+export const BUNDLE_FILE_ACCEPT = '.json,.txt,.zip,application/json,text/plain,application/zip'
 const HANDOFF_INPUT_STABILITY_DELAY_MS = 1_000
 // Set by 北榮懷爾抓抓 right before its hand-off: only then does the Bundle's viewing-doctor code count.
 const VIEWER_HANDOFF_ATTRIBUTE = 'data-vghtpe-viewer-handoff'
@@ -26,6 +29,8 @@ const VIEWER_HANDOFF_ATTRIBUTE = 'data-vghtpe-viewer-handoff'
 export interface BundleFileInputHandle {
   /** Open the OS file picker. */
   open: () => void
+  /** Import a file obtained another way (drag and drop), asking for a zip password if needed. */
+  importPicked: (file: File) => Promise<void>
 }
 
 interface BundleFileInputProps {
@@ -40,6 +45,29 @@ export const BundleFileInput = forwardRef<BundleFileInputHandle, BundleFileInput
   function BundleFileInput({ testId, importFile }, ref) {
     const inputRef = useRef<HTMLInputElement>(null)
     const [handoffReady, setHandoffReady] = useState(false)
+    const [lockedZip, setLockedZip] = useState<{ file: File, options?: ImportBundleOptions, wrong: boolean } | null>(null)
+
+    // A file someone picked: an encrypted 健保快易通 zip comes back as
+    // ZipPasswordError, and the dialog below asks for the password.
+    const importPicked = useCallback(async (file: File, options?: ImportBundleOptions) => {
+      try {
+        await importFile(file, options)
+      } catch (error) {
+        if (error instanceof ZipPasswordError) setLockedZip({ file, options, wrong: error.wrong })
+        else throw error
+      }
+    }, [importFile])
+
+    const unlockAndImport = useCallback(async (password: string) => {
+      if (!lockedZip) return
+      try {
+        await importFile(lockedZip.file, { ...lockedZip.options, zipPassword: password })
+        setLockedZip(null)
+      } catch (error) {
+        if (error instanceof ZipPasswordError) setLockedZip({ ...lockedZip, wrong: true })
+        else setLockedZip(null) // Other errors surface through the parent hook instance.
+      }
+    }, [importFile, lockedZip])
 
     // The Medcloud extension waits for this input before handing the Bundle to
     // the app. Exposing its selector in the server HTML lets the extension find
@@ -57,7 +85,10 @@ export const BundleFileInput = forwardRef<BundleFileInputHandle, BundleFileInput
       return () => window.clearTimeout(timer)
     }, [testId])
 
-    useImperativeHandle(ref, () => ({ open: () => inputRef.current?.click() }), [])
+    useImperativeHandle(ref, () => ({
+      open: () => inputRef.current?.click(),
+      importPicked: (file: File) => importPicked(file).catch(() => undefined),
+    }), [importPicked])
 
     const onChange = useCallback(
       async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -70,7 +101,7 @@ export const BundleFileInput = forwardRef<BundleFileInputHandle, BundleFileInput
         try {
           if (rawRequest && !request) throw new Error('Invalid progressive import request')
           if (file && request) await runProgressiveImport(request, file, importFile, viewerHandoff)
-          else if (file) await importFile(file, viewerHandoff ? { viewerHandoff: true } : undefined)
+          else if (file) await importPicked(file, viewerHandoff ? { viewerHandoff: true } : undefined)
         } catch {
           // Error surfaces through the parent hook instance.
         } finally {
@@ -78,12 +109,22 @@ export const BundleFileInput = forwardRef<BundleFileInputHandle, BundleFileInput
           if (inputRef.current) inputRef.current.value = ''
         }
       },
-      [importFile],
+      [importFile, importPicked],
     )
 
-    if (testId && !handoffReady) return null
+    const dialog = lockedZip && (
+      <ZipPasswordDialog
+        wrong={lockedZip.wrong}
+        onSubmit={unlockAndImport}
+        onCancel={() => setLockedZip(null)}
+      />
+    )
+
+    // The dialog stays mounted even before the hand-off input is published.
+    if (testId && !handoffReady) return dialog
 
     return (
+      <>
       <input
         ref={inputRef}
         data-testid={testId}
@@ -93,6 +134,8 @@ export const BundleFileInput = forwardRef<BundleFileInputHandle, BundleFileInput
         className="hidden"
         onChange={onChange}
       />
+      {dialog}
+      </>
     )
   },
 )
