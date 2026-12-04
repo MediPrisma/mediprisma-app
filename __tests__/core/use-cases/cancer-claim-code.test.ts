@@ -133,6 +133,15 @@ describe('cancer known only from its codes', () => {
     const prostate = codedCancers([entry('C61 - Malignant neoplasm of prostate')])
     expect(cancersOfRow({ label: 'Benign prostate tumor' }, prostate)).toEqual([])
     expect(removeClaimCodeOnlyCancers('70M with benign prostate tumor and CKD', prostate, 'fallback')).toBe('70M with benign prostate tumor and CKD')
+    // Round 3: a benign item elsewhere in the headline does not keep the cancer in it.
+    expect(removeClaimCodeOnlyCancers('70M with prostate cancer and benign prostatic hyperplasia', prostate, 'fallback'))
+      .toBe('70M with benign prostatic hyperplasia')
+    const quoted = (quote: string) => hasEstablishingQuote(
+      [{ source: 'L1', quote, verification: 'exact' }], () => ({ resourceType: 'DiagnosticReport', text: quote }), prostate[0], [])
+    // A report calling the tumour benign, or naming another disease, supports no prostate cancer.
+    expect(quoted('Benign prostate tumor.')).toBe(false)
+    expect(quoted('Multiple myeloma.')).toBe(false)
+    expect(quoted('Adenocarcinoma, Gleason score 4+3.')).toBe(true)
     expect(removeClaimCodeOnlyCancers('Prostate cancer: CKD stage 3', prostate, 'fallback')).toBe('CKD stage 3')
   })
 

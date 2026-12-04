@@ -18,14 +18,14 @@ export interface CodedCancer {
 
 const CANCER_CODE_LINE = /^(C\d{2}(?:\.[0-9A-Z]{1,4})?)(?: - (.+))?$/
 const CANCER_CODE_IN_TEXT = /\bC\d{2}(?:\.[0-9A-Z]{1,4})?\b/g
-const MALIGNANCY_WORD =
-  /cancer|carcinoma|malignan|adenoca|sarcoma|lymphoma|leuk[ae]mia|myeloma|melanoma|neoplasm|tumou?r|blastoma|\b(?:HCC|RCC|NSCLC|SCLC|DLBCL|CLL|CML|AML)\b|癌|惡性|腫瘤|肉瘤|淋巴瘤|白血病|骨髓瘤/i
+// Words for a malignancy of any site; "myeloma" or "lymphoma" name their own disease.
+const MALIGNANCY_WORD = /cancer|carcinoma|malignan|adenoca|neoplasm|tumou?r|\b(?:HCC|RCC|NSCLC|SCLC)\b|癌|惡性|腫瘤/i
 const BENIGN_WORD = /benign|良性/i
 const SELF_NAMING_TERM = /oma$|[ae]mia$|癌|瘤|白血病/
 const UNCERTAIN_PASSAGE =
-  /\br\/o\b|rule[sd]? out|suspect|suspicious|possib|probabl|favou?r|cannot exclude|can't exclude|to exclude|differential|\bddx\b|\bno\b|\bnot\b|\bwithout\b|free of|negative for|疑|排除|待查|未見|無明顯|可能/i
+  /\br\/o\b|rule[sd]? out|suspect|suspicious|possib|probabl|favou?r|cannot exclude|can't exclude|to exclude|differential|\bddx\b|\bno\b|\bnot\b|\bwithout\b|free of|negative for|benign|疑|排除|待查|未見|無明顯|可能|良性/i
 const ENGLISH_STOP_WORDS = new Set([
-  'malignant', 'neoplasm', 'neoplasms', 'unspecified', 'having', 'achieved', 'remission', 'relapse',
+  'malignant', 'neoplasm', 'neoplasms', 'carcinoma', 'adenocarcinoma', 'unspecified', 'having', 'achieved', 'remission', 'relapse',
   'overlapping', 'sites', 'site', 'part', 'parts', 'other', 'primary', 'secondary', 'multiple',
   'right', 'left', 'bilateral', 'with', 'without', 'specified', 'female', 'male', 'organ', 'organs',
   'upper', 'lower', 'lobe', 'quadrant', 'cell', 'type', 'body', 'main', 'area', 'wall',
@@ -107,7 +107,7 @@ export function hasEstablishingQuote(
 ): boolean {
   // This cancer, or a malignancy that is no other coded one ("adenocarcinoma, Gleason 4+3").
   const supports = (clause: string) => (cancer && names(clause, cancer)) ||
-    (MALIGNANCY_WORD.test(clause) && !otherCancers.some((other) => names(clause, other)))
+    (!cancer?.selfNaming && MALIGNANCY_WORD.test(clause) && !otherCancers.some((other) => names(clause, other)))
   return (evidence ?? []).some((entry) => {
     if (entry.verification !== 'exact' && entry.verification !== 'whitespace-restored') return false
     const source = sourceOf(entry.source)
@@ -120,8 +120,7 @@ export function hasEstablishingQuote(
 
 const LABEL_MARKER = /claim code only|僅申報碼/i
 
-/** The marker the prompt asks the model for, written by the app when the
- *  model left it out; in the label's own language. */
+/** The prompt's marker, written by the app when the model left it out. */
 export function withClaimCodeMarker(label: string): string {
   if (LABEL_MARKER.test(label)) return label
   return /[一-鿿]/.test(label)
@@ -135,13 +134,12 @@ export function removeClaimCodeOnlyCancers(
   unconfirmed: readonly CodedCancer[],
   fallback: string,
 ): string {
-  if (unconfirmed.length === 0 || !unconfirmed.some((cancer) => names(headline, cancer))) return headline
   const lead = /^(.*?\bwith\s+)/i.exec(headline)?.[1] ?? ''
   const chinese = /[一-鿿]/.test(headline.slice(lead.length))
-  const kept = headline.slice(lead.length)
-    .split(/\s*[,，、;；:：]\s*(?:and\s+)?|\s+and\s+/i)
-    .map((item) => item.trim())
-    .filter((item) => item && !unconfirmed.some((cancer) => names(item, cancer)))
+  const items = headline.slice(lead.length).split(/\s*[,，、;；:：]\s*(?:and\s+)?|\s+and\s+/i)
+    .map((item) => item.trim()).filter(Boolean)
+  const kept = items.filter((item) => !unconfirmed.some((cancer) => names(item, cancer)))
+  if (kept.length === items.length) return headline
   if (kept.length === 0) return fallback
   return lead + (chinese ? kept.join('、') : kept.length > 1
     ? `${kept.slice(0, -1).join(', ')}, and ${kept.at(-1)}`
