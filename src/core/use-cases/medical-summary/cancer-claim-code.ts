@@ -1,26 +1,18 @@
-// Owner decision 2026-12-04: a cancer diagnosis needs evidence besides its
-// ICD code. NHI visit codes are claim codes — the 健康存摺 demo patient carries
-// C90.00 on five visits and has no myeloma — so a cancer the record supports
-// with codes alone is marked "claim code only, unconfirmed", never shown as a
-// diagnosis. The prompt asks the model for the same marker; a model that
-// ignores it (tvghbrain4 did, 2/2 runs) must not decide what the doctor reads.
-//
-// What counts as evidence is the model's to find and the app's to check: the
-// row must carry a passage copied from a report or a document, the passage
-// must really be there, and the sentence it stands in must name a malignancy
-// in a clause that does not merely suspect it or set out to rule it out
-// ("r/o HCC" confirms nothing; "adenocarcinoma, no perineural invasion" does).
-// The app does not search reports for the cancer itself, and treatment is no
-// test either — a cancer in remission has none (owner, same day).
+// Owner decision 2026-12-04: a cancer needs evidence besides its ICD code. NHI
+// visit codes are claim codes (the 健康存摺 demo patient carries C90.00 on five
+// visits and has no myeloma), and a model may ignore the prompt's marker rule
+// (tvghbrain4 did, 2/2 runs), so the app marks a code-only cancer itself.
+// Evidence is the model's to find and the app's to check: a passage copied from
+// a report or document, really there, whose sentence names a malignancy in a
+// clause without doubt or negation ("r/o HCC" confirms nothing; "adenocarcinoma,
+// no perineural invasion" does). Treatment is no test: remission has none.
 import type { DocumentEvidence, SummarySourceCatalogEntry } from '@/src/core/entities/medical-summary.entity'
 
 export interface CodedCancer {
-  /** Dotted ICD-10 code as recorded, e.g. "C90.00". */
   code: string
-  /** Lower-cased words that name this cancer (its site or its disease). */
+  /** Lower-cased words that name this cancer: its site or its disease. */
   terms: string[]
-  /** True when a term alone names a malignancy ("myeloma"); otherwise the
-   *  term is a site ("prostate") and needs a malignancy word beside it. */
+  /** A term alone names a malignancy ("myeloma"); else it is a site ("prostate"). */
   selfNaming: boolean
 }
 
