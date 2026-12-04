@@ -145,6 +145,26 @@ describe('cancer known only from its codes', () => {
     expect(removeClaimCodeOnlyCancers('Prostate cancer: CKD stage 3', prostate, 'fallback')).toBe('CKD stage 3')
   })
 
+  // Found on a real capture (2026-12-05): the code's display was Chinese only, the
+  // model wrote English, and the marked cancer stayed in the headline.
+  it('takes a marked cancer out of the headline when its code display does not name it', () => {
+    const data = {
+      encounters: [visit('enc-1', '2026-06-01', icd('C34.90', '肺惡性腫瘤'), icd('N18.3', 'Chronic kidney disease, stage 3'))],
+      medications: [], procedures: [], diagnosticReports: [], observations: [],
+    }
+    const catalog = buildSourceCatalog(data as never)
+    const result = useCase.finalizeResult({
+      ...empty,
+      headline: '70M with lung adenocarcinoma s/p lobectomy, CKD stage 3, and history of prostate biopsy',
+      problems: [
+        { label: 'Lung adenocarcinoma, s/p lobectomy', basis: '1 visit, C34.90', kind: 'diagnosis', basisSources: [keyOf(catalog, 'enc-1')] },
+        { label: 'CKD stage 3', basis: '1 visit, N18.3', kind: 'diagnosis', basisSources: [keyOf(catalog, 'enc-1')] },
+      ],
+    } as never, catalog, { clinicalData: data as never, locale: 'en' })
+    expect(result.problems[0].label).toMatch(/claim code only, unconfirmed/)
+    expect(result.headline).toBe('70M with CKD stage 3, and history of prostate biopsy')
+  })
+
   it('keeps the cancer as a diagnosis when the model quotes the report that states it', () => {
     const result = finalize(
       [report('rep-1', 'Bone marrow: plasma cell myeloma, kappa type, 40% plasma cells.')],

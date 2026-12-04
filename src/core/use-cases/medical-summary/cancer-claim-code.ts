@@ -1,11 +1,8 @@
-// Owner decision 2026-12-04: a cancer needs evidence besides its ICD code. NHI
-// visit codes are claim codes (the 健康存摺 demo patient carries C90.00 on five
-// visits and has no myeloma), and a model may ignore the prompt's marker rule
-// (tvghbrain4 did, 2/2 runs), so the app marks a code-only cancer itself.
-// Evidence is the model's to find and the app's to check: a passage copied from
-// a report or document, really there, whose sentence names a malignancy in a
-// clause without doubt or negation ("r/o HCC" confirms nothing; "adenocarcinoma,
-// no perineural invasion" does). Treatment is no test: remission has none.
+// Owner decision 2026-12-04: a cancer needs evidence besides its ICD code (NHI
+// visit codes are claim codes), and a model may ignore the prompt, so the app
+// marks a code-only cancer itself. Evidence is a passage the model copies from a
+// report or document: really there, naming a malignancy in a clause without
+// doubt or negation ("r/o HCC" confirms nothing). Treatment is no test.
 import type { DocumentEvidence, SummarySourceCatalogEntry } from '@/src/core/entities/medical-summary.entity'
 
 export interface CodedCancer {
@@ -94,11 +91,8 @@ function sentenceAround(text: string, quote: string): string {
   return text.slice(start, end < 0 ? text.length : at + quote.length + end)
 }
 
-/** Whether a row's quotes establish `cancer`: one of them really stands in a
- *  report or a document, in a sentence with a clause that names a malignancy
- *  (this cancer, when the row is about several) without doubt or negation.
- *  `evidence` is already verified against the source; `sourceOf` gives a
- *  source key's record type and text. */
+/** Whether a verified quote stands in a report or document, in a sentence with a
+ *  clause naming a malignancy (this cancer, for a row about several) without doubt. */
 export function hasEstablishingQuote(
   evidence: readonly DocumentEvidence[] | undefined,
   sourceOf: (sourceKey: string) => { resourceType?: string; text?: string } | undefined,
@@ -128,17 +122,23 @@ export function withClaimCodeMarker(label: string): string {
     : `${label.trim()} (claim code only, unconfirmed)`
 }
 
-/** Drop the headline items that name a claim-code-only cancer. */
+/** Drop the headline items naming a claim-code-only cancer: by its code's display,
+ *  or by the marked row's own words (the display may be missing or in Chinese). */
 export function removeClaimCodeOnlyCancers(
   headline: string,
   unconfirmed: readonly CodedCancer[],
   fallback: string,
+  markedLabels: readonly string[] = [],
 ): string {
+  const marked = [...unconfirmed, ...markedLabels.map((label) => {
+    const terms = termsOf(label)
+    return { code: '', terms, selfNaming: terms.some((term) => SELF_NAMING_TERM.test(term)) }
+  })]
   const lead = /^(.*?\bwith\s+)/i.exec(headline)?.[1] ?? ''
   const chinese = /[一-鿿]/.test(headline.slice(lead.length))
   const items = headline.slice(lead.length).split(/\s*[,，、;；:：]\s*(?:and\s+)?|\s+and\s+/i)
     .map((item) => item.trim()).filter(Boolean)
-  const kept = items.filter((item) => !unconfirmed.some((cancer) => names(item, cancer)))
+  const kept = items.filter((item) => !marked.some((cancer) => names(item, cancer)))
   if (kept.length === items.length) return headline
   if (kept.length === 0) return fallback
   return lead + (chinese ? kept.join('、') : kept.length > 1

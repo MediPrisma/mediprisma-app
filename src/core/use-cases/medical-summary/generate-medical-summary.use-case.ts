@@ -2779,6 +2779,7 @@ export class GenerateMedicalSummaryUseCase {
     // cancer-claim-code.ts): marked on its row, out of the headline.
     const recordedCancers = codedCancers(catalog)
     const establishedCancerCodes = new Set<string>()
+    const claimCodeOnlyLabels: string[] = []
     const groundedHeadline = strictGrounding && (
       UNSUPPORTED_ASSESSMENT_LANGUAGE.test(ai.headline) ||
       TREATMENT_CHANGE_LANGUAGE.test(ai.headline)
@@ -3061,6 +3062,7 @@ export class GenerateMedicalSummaryUseCase {
         hasEstablishingQuote(rowEvidence, evidenceSource, cancer, recordedCancers.filter((other) => other !== cancer)))
       const claimCodeOnly = establishedRowCancers.length < rowCancers.length
       establishedRowCancers.forEach((cancer) => establishedCancerCodes.add(cancer.code))
+      if (claimCodeOnly) claimCodeOnlyLabels.push(p.label)
       const row: SummaryProblem = {
         label: claimCodeOnly ? withClaimCodeMarker(p.label) : p.label,
         basis,
@@ -3126,6 +3128,7 @@ export class GenerateMedicalSummaryUseCase {
       groundedHeadline,
       recordedCancers.filter((cancer) => !establishedCancerCodes.has(cancer.code)),
       headlineFallback,
+      claimCodeOnlyLabels,
     )
     const finalized = {
       headline,
