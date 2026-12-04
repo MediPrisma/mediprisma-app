@@ -12,6 +12,10 @@ import {
 import type { CdssPatientProfile } from '@/features/clinical-decision-support/types'
 import { storedCiphertext, useRealWebCrypto } from './encrypted-answers.helper'
 
+// A week ago by the real clock: a fixed date turns 'overdue' once it is 90 days old
+// (the literal 2026-09-05 broke every PR's unit check on 2026-12-05).
+const MEASURED_ON = new Date(Date.now() - 7 * 86_400_000).toISOString().slice(0, 10)
+
 const mockUsePatient = jest.fn()
 const mockUseClinicalData = jest.fn()
 const packBuildSpy = jest.fn()
@@ -119,21 +123,21 @@ describe('clinic vitals reach the pack through the profile', () => {
   it('is a fact on the profile for this patient only', async () => {
     useClinicVitalsStore.getState().setVitals('vitals-patient', {
       entries: {
-        systolic: { value: 126, measuredOn: '2026-09-05' },
-        diastolic: { value: 78, measuredOn: '2026-09-05' },
-        heartRate: { value: 68, measuredOn: '2026-09-05' },
-        bodyWeight: { value: 72, measuredOn: '2026-09-05' },
+        systolic: { value: 126, measuredOn: MEASURED_ON },
+        diastolic: { value: 78, measuredOn: MEASURED_ON },
+        heartRate: { value: 68, measuredOn: MEASURED_ON },
+        bodyWeight: { value: 72, measuredOn: MEASURED_ON },
       },
     })
     const view = render(<LiveClinicalDecisionSupportFeature />)
     await waitFor(() => expect(packBuildSpy).toHaveBeenCalled())
 
     const profile = latestProfile()
-    expect(profile.facts.bloodPressure?.zh).toBe('126/78 mmHg（2026-09-05 門診輸入）')
+    expect(profile.facts.bloodPressure?.zh).toBe(`126/78 mmHg（${MEASURED_ON} 門診輸入）`)
     expect(profile.facts.heartRate?.numericValue).toBe(68)
     expect(profile.facts.bodyWeight?.numericValue).toBe(72)
     expect(profile.freshnessContexts?.heartRate?.state).toBe('current')
-    expect(profile.freshnessContexts?.heartRate?.date).toBe('2026-09-05')
+    expect(profile.freshnessContexts?.heartRate?.date).toBe(MEASURED_ON)
 
     view.unmount()
     packBuildSpy.mockClear()
@@ -155,8 +159,8 @@ describe('clinic vitals reach the pack through the profile', () => {
     // and then jump when the answers landed.
     useClinicVitalsStore.getState().setVitals('vitals-patient', {
       entries: {
-        systolic: { value: 126, measuredOn: '2026-09-05' },
-        diastolic: { value: 78, measuredOn: '2026-09-05' },
+        systolic: { value: 126, measuredOn: MEASURED_ON },
+        diastolic: { value: 78, measuredOn: MEASURED_ON },
       },
       nyhaClass: 'III',
     })
