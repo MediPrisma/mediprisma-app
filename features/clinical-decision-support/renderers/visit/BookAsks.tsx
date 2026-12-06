@@ -126,12 +126,15 @@ function MeasureRow({ ask, answers, isEnglish, onMeasure, onAnswer, labelId, tra
 }) {
   const shown = ask.answer ? `${ask.answer.systolic}/${ask.answer.diastolic}` : ''
   const [draft, setDraft] = useState(shown)
-  // A new pair from the pack (typed on another page, or withdrawn) starts the
-  // field afresh, adjusted while rendering rather than by remounting the row.
+  // A new pair from the pack (typed on another page, withdrawn, or a home 722
+  // that arrived late) starts the field afresh, adjusted while rendering rather
+  // than by remounting the row — unless the clinician is mid-edit: what they
+  // are typing stays, and leaving the field sends it (#688 review).
+  const [editing, setEditing] = useState(false)
   const [seen, setSeen] = useState(shown)
   if (seen !== shown) {
     setSeen(shown)
-    setDraft(shown)
+    if (!editing) setDraft(shown)
   }
   const noneChosen = Boolean(ask.none && (answers as Record<string, string | undefined>)[ask.none.askId] === ask.none.value)
   const invalid = draft.trim() !== '' && !parseBloodPressurePair(draft)
@@ -142,12 +145,15 @@ function MeasureRow({ ask, answers, isEnglish, onMeasure, onAnswer, labelId, tra
   const commit = (explicit: boolean) => {
     if (!onMeasure) return
     const trimmed = draft.trim()
-    if (!explicit && trimmed === shown) return
-    if (trimmed === '' && shown === '') return
-    if (trimmed === '') { onMeasure(ask.id, null); return }
+    if (!explicit && trimmed === shown) { setEditing(false); return }
+    if (trimmed === '' && shown === '') { setEditing(false); return }
+    // Clearing withdraws a typed pair; the field then shows what is in effect
+    // (a home 722 the pack read, or nothing), never a blank over a live value.
+    if (trimmed === '') { onMeasure(ask.id, null); setDraft(shown); setEditing(false); return }
     const pair = parseBloodPressurePair(trimmed)
     if (!pair) return
     onMeasure(ask.id, pair)
+    setEditing(false)
     // A typed pair says it was measured; it replaces 「沒有量」.
     if (ask.none && noneChosen) onAnswer?.(ask.none.askId as VisitAsk['id'], null)
   }
@@ -163,7 +169,7 @@ function MeasureRow({ ask, answers, isEnglish, onMeasure, onAnswer, labelId, tra
           placeholder={ask.placeholder}
           value={draft}
           disabled={!onMeasure}
-          onChange={(event) => setDraft(event.target.value)}
+          onChange={(event) => { setDraft(event.target.value); setEditing(true) }}
           onBlur={() => commit(false)}
           onKeyDown={(event) => { if (event.key === 'Enter') commit(true) }}
           data-book-measure-input={ask.id}
