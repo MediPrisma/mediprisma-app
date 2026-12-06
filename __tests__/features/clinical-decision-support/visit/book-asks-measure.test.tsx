@@ -86,5 +86,24 @@ describe('a home 722 the pack read into the field', () => {
     expect(onMeasure).toHaveBeenCalledWith('home-bp', null)
     expect(input).toHaveValue('133/82')
   })
+
+  it('arriving while the clinician is typing keeps the typed pair, which leaving the field still sends', () => {
+    const onMeasure = jest.fn()
+    const arrived = { ...homeBp, answer: { systolic: 133, diastolic: 82, basis: '居家 722：11/20–11/26' } }
+    const { rerender } = render(<BookAsks asks={[]} answers={{}} isEnglish={false} measureAsks={[homeBp]} onMeasure={onMeasure} />)
+    const input = screen.getByRole('textbox', { name: '居家血壓' })
+    fireEvent.change(input, { target: { value: '150/95' } })
+    rerender(<BookAsks asks={[]} answers={{}} isEnglish={false} measureAsks={[arrived]} onMeasure={onMeasure} />)
+    expect(input).toHaveValue('150/95')
+    fireEvent.blur(input)
+    expect(onMeasure).toHaveBeenCalledWith('home-bp', { systolic: 150, diastolic: 95 })
+  })
+
+  it('arriving into an untouched field shows it', () => {
+    const arrived = { ...homeBp, answer: { systolic: 133, diastolic: 82, basis: '居家 722：11/20–11/26' } }
+    const { rerender } = render(<BookAsks asks={[]} answers={{}} isEnglish={false} measureAsks={[homeBp]} onMeasure={jest.fn()} />)
+    rerender(<BookAsks asks={[]} answers={{}} isEnglish={false} measureAsks={[arrived]} onMeasure={jest.fn()} />)
+    expect(screen.getByRole('textbox', { name: '居家血壓' })).toHaveValue('133/82')
+  })
 })
 
