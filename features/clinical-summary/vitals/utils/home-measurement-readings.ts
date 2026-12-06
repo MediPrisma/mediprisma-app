@@ -5,8 +5,9 @@
 // short of an answer is "unknown" and must not read as "no readings".
 //
 // With an answer comes the service's 722 summary (its patient page heading),
-// shown on the vitals card as home readings only: it never joins the
-// Observations the decision rules read.
+// shown on the vitals card as home readings. It never joins the Observations;
+// decision support takes the same week from the service's CDSS endpoint
+// (`features/clinical-decision-support/utils/home-bp-722.ts`).
 import { HEALTH_APP_ORIGIN, type HomeLookupQuery } from './home-measurement-link'
 
 export type HomeReadings = 'some' | 'none' | 'unknown'
