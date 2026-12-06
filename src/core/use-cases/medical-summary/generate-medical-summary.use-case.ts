@@ -1260,7 +1260,14 @@ const DIAGNOSIS_CODE_POLICY: Record<ClinicalDataSource, string> = {
     'Diagnosis codes: the 雲端病歷 record provides only each visit\'s primary diagnosis code, entered by the treating physician; it can be used as the diagnosis.',
   'nhi-health-bank':
     'Diagnosis codes: a visit\'s FIRST code is its primary diagnosis — treat it as the diagnosis and write it plainly, without a claim-code hedge. ' +
-    'Later codes on the same visit are often entered to justify a prescription or test: use them as supporting evidence, and when a condition rests only on them, say so ("secondary claim code").',
+    'Later codes on the same visit are often entered to justify a prescription or test: use them as supporting evidence, and when a condition rests only on them, say so ("secondary claim code"). ' +
+    // Owner decision 2026-12-03: the 健康存摺 demo patient carries C90.00 as a
+    // later code on six visits while the discharge summary only lists myeloma
+    // among things to rule out; the model wrote "multiple myeloma" as a
+    // diagnosis in every run.
+    'A cancer that rests ONLY on later codes — no pathology or other report, no document stating it as established, no cancer treatment in the record — is NOT an established diagnosis: ' +
+    'leave it out of the headline, and if you list it as a problem, end its "label" with "(claim code only, unconfirmed)" — 「（僅申報碼，未確認）」 in Chinese — and give it no "metric". ' +
+    'A document that only suspects it or lists it as something to rule out does not confirm it.',
   other:
     'Diagnosis codes on visits are recorded diagnoses: write them plainly unless the record itself states uncertainty.',
 }
@@ -1404,6 +1411,26 @@ const moduleBlockStart = (moduleId: MedicalSummaryModuleId) =>
 
 const moduleBlockEnd = (moduleId: MedicalSummaryModuleId) =>
   `<<<END_MEDIPRISMA_MODULE:${moduleId}>>>`
+
+/** The last line of every user message: the output format, restated after the
+ * records. A model that weighs its final instruction most (tvghbrain3.5 from
+ * 2026-11-27) otherwise answers the closing language reminder with a markdown
+ * summary and no block markers, although the system message holds the
+ * contract. The block ids are read from that contract, so registered cards
+ * (safety) and summary modules are named alike. */
+const finalOutputFormatLine = (outputInstruction: string): string => {
+  const ids = [...outputInstruction.matchAll(/<<<MEDIPRISMA_MODULE:([a-z-]+)>>>/g)].map((match) => match[1])
+  const between = (id: string) =>
+    `between its exact <<<MEDIPRISMA_MODULE:${id}>>> and <<<END_MEDIPRISMA_MODULE:${id}>>> markers`
+  const what = ids.length === 0
+    ? 'return ONLY one JSON object matching the schema in the output contract.'
+    : ids.length === 1
+      ? `return ONLY the JSON object ${between(ids[0])}, as the output contract states.`
+      : 'return ONLY these blocks, in this order: ' +
+        ids.map((id) => `the ${id} JSON object ${between(id)}`).join(', then ') +
+        ', as the output contract states.'
+  return `OUTPUT FORMAT (MANDATORY): ${what} No markdown, no headings, no prose.`
+}
 
 const BATCH_OUTPUT_INSTRUCTION = (
   audience: GenerateMedicalSummaryInput['audience'],
@@ -2314,7 +2341,8 @@ export class GenerateMedicalSummaryUseCase {
           (input.referenceDate ? referenceDateLine(input.referenceDate) : '') +
           `Patient clinical data:\n${input.clinicalContext}\n\n` +
           `SOURCE LIST (cite these keys in the source fields of the schema):\n${catalogBlock}\n\n` +
-          `FINAL OUTPUT CHECK: ${finalChecklist}${languageContract}`,
+          `FINAL OUTPUT CHECK: ${finalChecklist}${languageContract}\n\n` +
+          finalOutputFormatLine(outputInstruction),
           input.piiLiterals,
         ),
       },
@@ -2413,7 +2441,8 @@ export class GenerateMedicalSummaryUseCase {
         role: 'user',
         content: scrubFreeText(
           `Reports (${input.reportCount}):\n\n${input.reportsText}\n\n` +
-          `FINAL OUTPUT CHECK: ${languageContract}`,
+          `FINAL OUTPUT CHECK: ${languageContract}\n\n` +
+          finalOutputFormatLine(block),
           input.piiLiterals,
         ),
       },
@@ -2785,6 +2814,23 @@ export class GenerateMedicalSummaryUseCase {
       return finalized ? { documentEvidence: finalized } : {}
     }
 
+    const medicationById = new Map((options.clinicalData?.medications ?? []).filter((m) => m.id).map((m) => [m.id, m]))
+    // Owner, 2026-12-03: the patient version in Chinese names a medicine as the
+    // medicine bag does. The model is given the English name (it maps to an
+    // ingredient more reliably), so the app writes the record's Chinese name.
+    const useRecordChineseName = options.audience === 'patient' && locale !== 'en'
+    // By resource type and id, as the catalog entry names its record: a
+    // MedicationRequest and a MedicationStatement may share an id.
+    const medicationRecordKey = (resourceType: string, id: string) => `${resourceType}/${id}`
+    const medicationTextByRecord = new Map((options.clinicalData?.medications ?? [])
+      .filter((m) => m.id)
+      .map((m) => [medicationRecordKey(m._sourceResourceType ?? 'MedicationRequest', m.id!), m.medicationCodeableConcept?.text]))
+    const recordChineseName = (entry: SummarySourceCatalogEntry): string | undefined => {
+      if (!useRecordChineseName) return undefined
+      const text = medicationTextByRecord.get(medicationRecordKey(entry.resourceType, entry.resourceId))?.replace(/\s+/g, ' ').trim()
+      return text && /[\u4e00-\u9fff]/.test(text) ? text : undefined
+    }
+
     // Patient medication education renders directly after the headline, so its
     // medication records register before the problem sources.
     const medicationEducation = (ai.medicationEducation ?? []).flatMap((item) => {
@@ -2806,8 +2852,17 @@ export class GenerateMedicalSummaryUseCase {
       const unsupportedBenefit =
         UNSUPPORTED_ASSESSMENT_LANGUAGE.test(item.benefit) ||
         TREATMENT_CHANGE_LANGUAGE.test(item.benefit)
+      // Every cited medicine has a Chinese name, and they are few enough to
+      // read as a title: otherwise the model's own name (often a group) stays.
+      const citedMedicines = rawSources
+        .map((rawKey) => byKey.get(normaliseSummarySourceKey(rawKey)))
+        .filter((entry): entry is SummarySourceCatalogEntry => Boolean(entry?.resourceType.startsWith('Medication')))
+      const chineseNames = [...new Set(citedMedicines.map(recordChineseName))]
+      const name = chineseNames.length > 0 && chineseNames.length <= 3 && chineseNames.every((n): n is string => Boolean(n))
+        ? chineseNames.join('、')
+        : item.name
       return [{
-        name: item.name,
+        name,
         benefit:
           strictGrounding && (!hasDocumentedPurpose || unsupportedBenefit)
             ? undocumentedMedicationPurpose(locale)
@@ -2818,7 +2873,6 @@ export class GenerateMedicalSummaryUseCase {
       }]
     })
 
-    const medicationById = new Map((options.clinicalData?.medications ?? []).filter((m) => m.id).map((m) => [m.id, m]))
     const medicationDisplays = catalog
       .filter((entry) => entry.resourceType.startsWith('Medication'))
       .map((entry) => compactName(entry.display))
@@ -2917,7 +2971,7 @@ export class GenerateMedicalSummaryUseCase {
       const medicationEntries = medicationKeys
         .map((key) => byKey.get(key))
         .filter((entry): entry is SummarySourceCatalogEntry => Boolean(entry?.resourceType.startsWith('Medication')))
-      const medicationNames = [...new Set(medicationEntries.map((entry) => entry.display.trim()).filter(Boolean))]
+      const medicationNames = [...new Set(medicationEntries.map((entry) => recordChineseName(entry) ?? entry.display.trim()).filter(Boolean))]
       // One item per medicine for the row's tokens: the drug master's
       // ingredient and strength when the record resolves to it, else the
       // record's own name; the full name always travels with it.
@@ -2925,7 +2979,9 @@ export class GenerateMedicalSummaryUseCase {
       for (const entry of medicationEntries) {
         const fullName = entry.display.trim()
         if (!fullName) continue
-        const name = formatIngredientStrength(medicationById.get(entry.resourceId)?.drugTerminology?.ingredientText) ?? fullName
+        const name = recordChineseName(entry)
+          ?? formatIngredientStrength(medicationById.get(entry.resourceId)?.drugTerminology?.ingredientText)
+          ?? fullName
         if (medicationItems.some((item) => item.name === name)) continue
         medicationItems.push({ key: entry.key, name, fullName })
       }

@@ -1,6 +1,6 @@
 "use client"
 
-import { type ReactNode, useCallback, useMemo, useRef, useState } from 'react'
+import { type ReactNode, useMemo, useRef, useState } from 'react'
 import {
   ArrowRight,
   BookOpenCheck,
@@ -24,10 +24,9 @@ import { cn } from '@/src/shared/utils/cn.utils'
 import { GROUP_TONES } from '@/src/shared/constants/group-tones'
 import {
   leftTabForResourceType,
-  NAV_CLAIM_TIMEOUT_MS,
   type ResourceNavTarget,
-  useResourceNavigationStore,
 } from '@/src/application/stores/resource-navigation.store'
+import { useCdssResourceNavigation } from './use-cdss-resource-navigation'
 import type {
   CdssFactSource,
   CdssAutomatedCheck,
@@ -94,7 +93,7 @@ import { statusStyle, StatusIcon } from './status-presentation'
 import { withHome722Notice } from '../utils/home-bp-722'
 import { VisitDecisionScreen } from './visit/VisitDecisionScreen'
 import type { VisitAnswers, VisitAsk, VisitDecisionModel } from '../types'
-import { afAnswersForInput, coronaryPhaseForInput, phenotypeAnswerForInput } from './visit/physician-input'
+import { routePhysicianInput } from './visit/physician-input'
 import type { CoronaryPhaseAnswer } from '../stores/coronary-phase.store'
 import type { VisitAnswerProvenance } from './visit/VisitAsks'
 
@@ -2278,22 +2277,7 @@ export function ClinicalDecisionSupportView({
     startY: number
     dragged: boolean
   } | null>(null)
-  const navigateToResource = useCallback((target: ResourceNavTarget) => {
-    const store = useResourceNavigationStore.getState()
-    store.navigate(target)
-    const requestSequence = useResourceNavigationStore.getState().seq
-    window.setTimeout(() => {
-      const latest = useResourceNavigationStore.getState()
-      if (!latest.pending || latest.seq !== requestSequence) return
-      latest.consume()
-      toast.warning(
-        isEnglish
-          ? 'The data section opened, but the exact record could not be located.'
-          : '已切換至左側資料，但目前無法定位到確切紀錄。',
-        { duration: 5000 },
-      )
-    }, NAV_CLAIM_TIMEOUT_MS)
-  }, [isEnglish])
+  const navigateToResource = useCdssResourceNavigation(isEnglish)
   const restoredModules = restoreCompletedModules(result)
   const displayRecommendations = [...restoredModules.recommendations].sort((a, b) => (
     (a.moduleOrder ?? Number.MAX_SAFE_INTEGER)
@@ -2416,28 +2400,16 @@ export function ClinicalDecisionSupportView({
           doseRecovery={result.packId === AF_BOARD_CONFIG.packId || companionResults?.some(companion => companion.packId === AF_BOARD_CONFIG.packId)
             ? <AfWeightEntry key={patientId} weight={profileFacts?.bodyWeight} isEnglish={isEnglish} now={now} onSave={onSaveClinicVitals} /> : undefined}
           decisions={physicianDecisions}
+          onNavigate={navigateToResource}
           onRecordDecision={onRecordDecision}
           onClearDecision={onClearDecision}
           answers={visitAnswers ?? {}}
           {...(visitAnswerSources ? { answerSources: visitAnswerSources } : {})}
           onAnswer={onVisitAnswer}
           {...(coronaryPhaseAnswer ? { coronaryPhase: coronaryPhaseAnswer } : {})}
-          onPhysicianInput={onAnswerPhenotype || onAfAnswer || onCoronaryPhase ? (input) => {
-            // CAD DP-01 answers the coronary phase; AF DP-01 the AF diagnosis
-            // and its type; the rest are the heart-failure phenotype gate's.
-            const coronary = coronaryPhaseForInput(input, new Date())
-            if (coronary) {
-              onCoronaryPhase?.(coronary)
-              return
-            }
-            const af = afAnswersForInput(input)
-            if (af) {
-              for (const answer of af) onAfAnswer?.(answer.id, answer.value)
-              return
-            }
-            const next = onAnswerPhenotype ? phenotypeAnswerForInput(input, phenotypeAnswer, new Date()) : undefined
-            if (next) onAnswerPhenotype?.(next)
-          } : undefined}
+          onPhysicianInput={onAnswerPhenotype || onAfAnswer || onCoronaryPhase
+            ? (input) => routePhysicianInput(input, { phenotypeAnswer, onCoronaryPhase, onAfAnswer, onAnswerPhenotype })
+            : undefined}
           // A point's own questions go back to the answer set the pack names:
           // AF DP-08's valves are AF answers, HF DP-06's triggers today's
           // visit answers, its signs the clinic examination (each term of the

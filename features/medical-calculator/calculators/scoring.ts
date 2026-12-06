@@ -115,6 +115,10 @@ export const CALC_SCORING: Record<string, CalcScoring> = {
     ],
     note: { en: 'Maximum 2 points per domain. 0–1: unlikely; 2–4: functional testing; 5–6: supports HFpEF. Missing measurements yield a conservative range, not a validated complete score. The published E/e′ 9–14 band is implemented as 9 ≤ E/e′ <15 for decimal values.', zh: '每領域取最高分，最多 2 分。0–1：可能性低；2–4：功能性檢查；5–6：支持 HFpEF。缺值顯示保守範圍，並非已驗證的完整分數。文獻 E/e′ 9–14 區間以 9 ≤ E/e′ <15 處理小數。' },
   },
+  'echo-chamber': {
+    formula: { en: 'BSA (Du Bois) = 0.007184 × weight^0.425 × height^0.725; LVMI = LV mass / BSA; LAVI = LA volume / BSA; RWT = 2 × LVPWd / LVIDd.', zh: 'BSA（Du Bois）= 0.007184 × 體重^0.425 × 身高^0.725；LVMI＝LV mass／BSA；LAVI＝LA volume／BSA；RWT＝2 × LVPWd／LVIDd。' },
+    note: { en: 'LV geometry: LVMI above normal for sex (men >115, women >95 g/m²) and RWT >0.42. Without an LV mass, the extractor estimates it with the ASE linear formula.', zh: 'LV 幾何型態：LVMI 是否超過同性別上限（男 >115、女 >95 g/m²）× RWT 是否 >0.42。報告無 LV mass 時以 ASE 線性公式估算。' },
+  },
   'maggic-hf': {
     formula: {
       en: 'MAGGIC score = LVEF points + age×LVEF points + SBP×LVEF points + BMI points + creatinine points + NYHA points + male (1) + current smoker (1) + diabetes (3) + COPD (2) + HF duration ≥18 months (2) + no beta-blocker (3) + no ACEI/ARB (1).',
@@ -1063,6 +1067,20 @@ export const CALC_SCORING: Record<string, CalcScoring> = {
   'iron-deficit-ganzoni': {
     formula: { en: 'Iron deficit (mg) = weight (kg) × (target Hb − actual Hb) (g/dL) × 2.4 + iron stores (mg)', zh: '缺鐵量 (mg) = 體重 (kg) × (目標 Hb − 實際 Hb) (g/dL) × 2.4 + 儲存鐵 (mg)' },
     note: { en: 'Usual adult values: target Hb 15 g/dL, stores 500 mg. Under 35 kg: target 13 g/dL, stores 15 mg/kg.', zh: '成人常用值：目標 Hb 15 g/dL、儲存鐵 500 mg。體重 < 35 kg：目標 13 g/dL、儲存鐵 15 mg/kg。' },
+  },
+  'iv-iron-label-dose': {
+    formula: { en: 'Total iron need = the label’s table cell for the hemoglobin and body-weight band', zh: '總鐵需求量＝仿單簡化表中，血色素與體重所在的那一格' },
+    outcome: {
+      scoreHeader: { en: 'Hb (g/dL) · weight', zh: 'Hb (g/dL)・體重' },
+      outcomeHeader: { en: 'Total iron need', zh: '總鐵需求量' },
+      rows: [
+        { score: 'Ferinject · Hb < 10', outcome: { en: '< 35 kg: 30 mg/kg · 35 to < 70 kg: 1500 mg · ≥ 70 kg: 2000 mg', zh: '< 35 kg：30 mg/kg・35 至 < 70 kg：1500 mg・≥ 70 kg：2000 mg' } },
+        { score: 'Ferinject · Hb 10 to < 14', outcome: { en: '< 35 kg: 15 mg/kg · 35 to < 70 kg: 1000 mg · ≥ 70 kg: 1500 mg', zh: '< 35 kg：15 mg/kg・35 至 < 70 kg：1000 mg・≥ 70 kg：1500 mg' } },
+        { score: 'Ferinject · Hb ≥ 14', outcome: { en: '< 35 kg: 15 mg/kg · ≥ 35 kg: 500 mg', zh: '< 35 kg：15 mg/kg・≥ 35 kg：500 mg' } },
+        { score: 'Monofer · Hb < 10', outcome: { en: '< 50 kg: 500 mg · 50 to < 70 kg: 1500 mg · ≥ 70 kg: 2000 mg', zh: '< 50 kg：500 mg・50 至 < 70 kg：1500 mg・≥ 70 kg：2000 mg' } },
+        { score: 'Monofer · Hb ≥ 10', outcome: { en: '< 50 kg: 500 mg · 50 to < 70 kg: 1000 mg · ≥ 70 kg: 1500 mg', zh: '< 50 kg：500 mg・50 至 < 70 kg：1000 mg・≥ 70 kg：1500 mg' } },
+      ],
+    },
   },
   'mentzer-index': {
     formula: { en: 'Mentzer index = MCV (fL) / RBC (10⁶/µL)', zh: 'Mentzer 指數 = MCV (fL) / RBC (10⁶/µL)' },

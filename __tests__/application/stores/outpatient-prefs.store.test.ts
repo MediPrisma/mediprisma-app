@@ -1,6 +1,7 @@
 // 門診偏好 persistence: settings only, per visitor, and never a dead end when
 // storage holds something this build does not understand.
 import {
+  EMPTY_OUTPATIENT_PREFS,
   resolveOutpatientPrefsKey,
   sanitizeOutpatientPrefs,
   useOutpatientPrefsStore,
@@ -153,13 +154,9 @@ describe('useOutpatientPrefsStore', () => {
   })
 })
 
-describe('clinician name (上次門診)', () => {
-  it('keeps a trimmed name and reads blank or invalid values as unset', () => {
-    expect(sanitizeOutpatientPrefs({ clinicianName: '  陳怡君 ' }).clinicianName).toBe('陳怡君')
-    expect(sanitizeOutpatientPrefs({ clinicianName: '   ' }).clinicianName).toBeNull()
-    expect(sanitizeOutpatientPrefs({ clinicianName: 42 }).clinicianName).toBeNull()
-    expect(sanitizeOutpatientPrefs({}).clinicianName).toBeNull()
-    expect(sanitizeOutpatientPrefs({ clinicianName: 'x'.repeat(80) }).clinicianName).toHaveLength(40)
+describe('the retired clinician name (上次門診 now uses the doctor code)', () => {
+  it('is ignored when a browser still has it saved', () => {
+    expect(sanitizeOutpatientPrefs({ clinicianName: '陳怡君', medFormat: null })).toEqual(EMPTY_OUTPATIENT_PREFS)
   })
 })
 

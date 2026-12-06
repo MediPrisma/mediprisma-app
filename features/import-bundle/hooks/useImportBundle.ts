@@ -10,6 +10,7 @@
 // subscribes to.
 "use client"
 
+import { forgetOwnDoctor } from '@/src/infrastructure/fhir/services/local-bundle-capture'
 import { useCallback, useEffect, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { LocalBundleService } from '@/src/infrastructure/fhir/services/local-bundle.service'
@@ -27,6 +28,7 @@ import {
 } from '@/src/shared/utils/reset-on-bundle-change'
 import type { ClinicalSourceMetadata } from '@/src/core/entities/clinical-data.entity'
 import { prepareLocalImportFile } from '../services/local-import-file.service'
+import { ZipPasswordError } from '../services/encrypted-zip'
 import { patientIdsOf } from '../services/embedded-import'
 import { ProgressiveImportError } from '../services/progressive-import-transaction'
 import { persistSummaryVersions } from '@/src/application/hooks/medical-summary/summary-versions.store'
@@ -54,6 +56,10 @@ export interface ImportBundleOptions {
   progressiveStage?: string
   /** Why a cloud-only stage has no hospital data (closed code from the progressive request). */
   progressiveReason?: string
+  /** 北榮懷爾抓抓 handed this Bundle over (not a file someone picked): its viewing doctor's code counts. */
+  viewerHandoff?: boolean
+  /** Opens a 健保快易通 encrypted zip (the holder's 身分證字號); decryption only, never kept. */
+  zipPassword?: string
 }
 
 export interface UseImportBundleReturn {
@@ -199,7 +205,8 @@ export function useImportBundle(): UseImportBundleReturn {
           }
         }
         assertExpectedImport()
-        const prepared = await prepareLocalImportFile(file)
+        const prepared = await prepareLocalImportFile(file, options?.zipPassword)
+        if (!options?.viewerHandoff) forgetOwnDoctor(prepared.bundle)
         assertExpectedImport()
         if (options?.expectedImportId) {
           const previous = await LocalBundleService.load()
@@ -218,7 +225,8 @@ export function useImportBundle(): UseImportBundleReturn {
       })
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Failed to parse bundle'
-      setError(options?.signal?.aborted ? null : msg)
+      // A zip password prompt is not an import error: the file picker asks for it.
+      setError(options?.signal?.aborted || err instanceof ZipPasswordError ? null : msg)
       throw err instanceof Error ? err : new Error(msg)
     } finally {
       setLoading(false)

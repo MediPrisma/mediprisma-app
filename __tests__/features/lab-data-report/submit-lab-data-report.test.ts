@@ -250,3 +250,19 @@ describe('sending to a destination', () => {
       .toEqual({ ok: false, status: 'network' })
   })
 })
+
+describe('the 回報 screenshot', () => {
+  it('travels in the body and is covered by the submission key', async () => {
+    const fetchMock = jest.spyOn(globalThis, 'fetch').mockImplementation(async () =>
+      new Response(JSON.stringify({ success: true, reportId: 'LDR-1' }), { status: 200 }))
+    const base: any = { schemaVersion: 1, rows: [{ ref: 1 }] }
+    const screenshot = { contentType: 'image/jpeg', data: '/9j/SYNTHETIC' }
+    await submitLabDataReport(base, { url: 'https://team.example.test/r' })
+    await submitLabDataReport({ ...base, screenshot }, { url: 'https://team.example.test/r' })
+    const [without, withShot] = fetchMock.mock.calls.map(([, init]) => JSON.parse(String(init?.body)))
+    fetchMock.mockRestore()
+    expect(without).not.toHaveProperty('screenshot')
+    expect(withShot.screenshot).toEqual(screenshot)
+    expect(withShot.submissionKey).not.toBe(without.submissionKey)
+  })
+})

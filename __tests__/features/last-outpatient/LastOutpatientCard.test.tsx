@@ -2,9 +2,9 @@ import { fireEvent, render, screen, within } from '@testing-library/react'
 import { zhTW } from '@/src/shared/i18n/locales/zh-TW'
 import { LastOutpatientCard } from '@/features/clinical-summary/last-outpatient'
 
-const mockSetClinicianName = jest.fn((name: string) => { mockClinicianName = name || null })
 const mockShowDetail = jest.fn()
-let mockClinicianName: string | null = null
+// The doctor code the active hand-off carried (北榮懷爾抓抓); null when it carried none.
+let mockOwnDoctorId: string | null = null
 let mockClinicalData: Record<string, unknown> = {}
 
 jest.mock('@/src/application/providers/language.provider', () => ({
@@ -19,8 +19,9 @@ jest.mock('@/src/application/providers/right-detail.provider', () => ({
   useOptionalRightDetail: () => ({ detail: null, showDetail: mockShowDetail }),
 }))
 
-jest.mock('@/src/application/hooks/use-outpatient-prefs.hook', () => ({
-  useOutpatientPrefs: () => ({ clinicianName: mockClinicianName, setClinicianName: mockSetClinicianName }),
+jest.mock('@/src/application/hooks/use-hospital-capture-reasons.hook', () => ({
+  ...jest.requireActual('@/src/application/hooks/use-hospital-capture-reasons.hook'),
+  useOwnDoctorId: () => mockOwnDoctorId,
 }))
 
 jest.mock('@/src/application/hooks/clinical-data/use-clinical-data-query.hook', () => ({
@@ -79,7 +80,9 @@ const HOSPITAL_META = {
 }
 const CLOUD_META = { source: 'https://medcloud2.nhi.gov.tw/imme0008/IMME0008S01' }
 
-const encounter = (id: string, meta: any, date: string, department?: string, physician?: string) => ({
+// HIS writes each visit's physician with the staff code; the screen shows the name only.
+const CODES: Record<string, string> = { 陳怡君: 'DOC1234A', 李建國: 'DOC5678B' }
+const encounter = (id: string, meta: any, date: string, department?: string, physician?: string, code = physician && CODES[physician]) => ({
   resourceType: 'Encounter',
   id,
   meta,
@@ -88,7 +91,7 @@ const encounter = (id: string, meta: any, date: string, department?: string, phy
   subject: { reference: 'Patient/p1' },
   period: { start: `${date}T09:00:00+08:00` },
   ...(department ? { serviceType: { text: department } } : {}),
-  ...(physician ? { participant: [{ individual: { display: physician } }] } : {}),
+  ...(physician ? { participant: [{ individual: { display: code ? `${physician} (${code})` : physician } }] } : {}),
 })
 
 const lab = (
@@ -158,9 +161,8 @@ function chart() {
 
 describe('LastOutpatientCard', () => {
   beforeEach(() => {
-    mockClinicianName = null
+    mockOwnDoctorId = null
     mockClinicalData = chart()
-    mockSetClinicianName.mockClear()
     mockShowDetail.mockClear()
   })
 
@@ -176,7 +178,7 @@ describe('LastOutpatientCard', () => {
   })
 
   it('shows what the picked visit ordered, including a later echo, and marks the clinician’s own visit', () => {
-    mockClinicianName = '陳怡君 醫師'
+    mockOwnDoctorId = 'DOC1234A'
     render(<LastOutpatientCard />)
     fireEvent.click(screen.getByRole('button', { name: zhTW.lastOutpatient.scopeSingle }))
 
@@ -198,7 +200,7 @@ describe('LastOutpatientCard', () => {
   })
 
   it('filters labs to abnormal results and keeps the free-text reports', () => {
-    mockClinicianName = '陳怡君'
+    mockOwnDoctorId = 'DOC1234A'
     render(<LastOutpatientCard />)
     openVisit('2026/10/09')
     fireEvent.click(screen.getByRole('button', { name: '異常' }))
@@ -247,8 +249,8 @@ describe('LastOutpatientCard', () => {
   it('lists every physician by default and narrows the list to one physician', () => {
     render(<LastOutpatientCard />)
     expect(physicianFilter()).toHaveTextContent(zhTW.lastOutpatient.physicianFilterAll)
-    // The tab no longer asks for the clinician's name.
-    expect(screen.queryByRole('combobox', { name: zhTW.settings.clinicianNameLabel })).not.toBeInTheDocument()
+    // Without a doctor code no visit is anyone's own.
+    expect(screen.queryByText(/（您）/)).not.toBeInTheDocument()
 
     openSelect(physicianFilter())
     const options = screen.getAllByRole('option').map((option) => option.textContent)
@@ -295,11 +297,51 @@ describe('LastOutpatientCard', () => {
   })
 
   it('lists the clinician first in the filter, marked as theirs', () => {
-    mockClinicianName = '李建國'
+    mockOwnDoctorId = 'DOC5678B'
     render(<LastOutpatientCard />)
     openSelect(physicianFilter())
     const options = screen.getAllByRole('option').map((option) => option.textContent)
     expect(options.slice(1)).toEqual(['李建國（您）1', '陳怡君2'])
+  })
+
+  it('never takes a namesake with another code for the viewing doctor, in the list or the filter', () => {
+    mockOwnDoctorId = 'DOC1234A'
+    const data = chart()
+    data.encounters.push(encounter('h-namesake', HOSPITAL_META, '2026-10-15', '家醫科', '陳怡君', 'DOC9999Z'))
+    mockClinicalData = data
+    render(<LastOutpatientCard />)
+    // Opens on the own 10/09 visit, not the namesake's later one.
+    expect(shownVisit()).toHaveTextContent('2026/10/09')
+    const list = screen.getByRole('group', { name: zhTW.lastOutpatient.visitPicker })
+    expect(within(list).getByRole('button', { name: /2026\/10\/15/ })).not.toHaveTextContent('（您）')
+    expect(within(list).getByRole('button', { name: /2026\/10\/09/ })).toHaveTextContent('陳怡君（您）')
+
+    // Two options, each with its own count, told apart by department; only the own one is marked.
+    openSelect(physicianFilter())
+    expect(screen.getAllByRole('option').map((option) => option.textContent).slice(1))
+      .toEqual(['陳怡君・心臟內科（您）2', '李建國1', '陳怡君・家醫科1'])
+    fireEvent.click(screen.getByRole('option', { name: /心臟內科（您）/ }))
+    expect(within(list).getAllByRole('button').map((button) => button.textContent)).toEqual([
+      expect.stringMatching(/2026\/10\/09/),
+      expect.stringMatching(/2026\/07\/10/),
+    ])
+  })
+
+  it('keeps namesakes apart when one has no staff code, naming the code only when departments do not differ', () => {
+    const data = chart()
+    data.encounters.push(encounter('h-nocode', HOSPITAL_META, '2026-10-15', '心臟內科', '陳怡君', ''))
+    mockClinicalData = data
+    render(<LastOutpatientCard />)
+    openSelect(physicianFilter())
+    expect(screen.getAllByRole('option').map((option) => option.textContent).slice(1))
+      .toEqual(['陳怡君・DOC1234A2', '李建國1', '陳怡君1'])
+  })
+
+  it('marks no visit and opens the newest when the hand-off carried no code', () => {
+    render(<LastOutpatientCard />)
+    expect(shownVisit()).toHaveTextContent('2026/10/20')
+    expect(screen.queryByText(/（您）/)).not.toBeInTheDocument()
+    expect(screen.queryByRole('group', { name: zhTW.lastOutpatient.scopeLabel })).not.toBeInTheDocument()
   })
 
   it('hides the filter when every visit has the same physician', () => {
@@ -352,7 +394,7 @@ describe('LastOutpatientCard', () => {
   })
 
   it('lists every hospital visit, any physician, and switches to one', () => {
-    mockClinicianName = '陳怡君'
+    mockOwnDoctorId = 'DOC1234A'
     render(<LastOutpatientCard />)
     const list = screen.getByRole('group', { name: zhTW.lastOutpatient.visitPicker })
     const visits = within(list).getAllByRole('button').map((button) => button.textContent)
@@ -514,7 +556,7 @@ describe('LastOutpatientCard', () => {
     const scopeButton = (name: string) => screen.getByRole('button', { name })
 
     it('opens on the clinician’s own last visit and gathers every later visit’s results', () => {
-      mockClinicianName = '陳怡君'
+      mockOwnDoctorId = 'DOC1234A'
       render(<LastOutpatientCard />)
       expect(shownVisit()).toHaveTextContent('2026/10/09')
       expect(scopeButton(zhTW.lastOutpatient.scopeSinceAll)).toHaveAttribute('aria-pressed', 'true')
@@ -531,7 +573,7 @@ describe('LastOutpatientCard', () => {
     })
 
     it('shows an item two physicians ordered once, as its latest result with the earlier one as previous', () => {
-      mockClinicianName = '陳怡君'
+      mockOwnDoctorId = 'DOC1234A'
       const data = chart()
       data.observations.push(lab('cr-repeat', '2160-0', 'Creatinine', 1.41, 'mg/dL', '2026-10-20', 'h-other'))
       mockClinicalData = data
@@ -547,7 +589,7 @@ describe('LastOutpatientCard', () => {
     })
 
     it('narrows to the clinician’s own orders, and a visit of another physician shows alone', () => {
-      mockClinicianName = '陳怡君'
+      mockOwnDoctorId = 'DOC1234A'
       render(<LastOutpatientCard />)
       fireEvent.click(scopeButton(zhTW.lastOutpatient.scopeSinceOwn))
       expect(rowWith('1.26')).toBeTruthy()
@@ -560,7 +602,7 @@ describe('LastOutpatientCard', () => {
     })
 
     it('starts from an own visit that ordered nothing, and from an earlier own visit when picked', () => {
-      mockClinicianName = '陳怡君'
+      mockOwnDoctorId = 'DOC1234A'
       const data = chart()
       data.encounters.push(encounter('h-mine-plain', HOSPITAL_META, '2026-10-15', '心臟內科', '陳怡君'))
       mockClinicalData = data
@@ -577,7 +619,7 @@ describe('LastOutpatientCard', () => {
     })
 
     it('leaves today’s own visit out of "last": it is the one in progress', () => {
-      mockClinicianName = '陳怡君'
+      mockOwnDoctorId = 'DOC1234A'
       const data = chart()
       data.encounters.push(encounter('h-today', HOSPITAL_META, '2026-11-07', '心臟內科', '陳怡君'))
       mockClinicalData = data
@@ -586,7 +628,7 @@ describe('LastOutpatientCard', () => {
     })
 
     it('names the visit of each unreported order when visits are gathered', () => {
-      mockClinicianName = '陳怡君'
+      mockOwnDoctorId = 'DOC1234A'
       const data = chart()
       ;(data.encounters[2] as any)._awaitingOrders = [{ id: 'o1', label: 'HbA1c', appointment: false }]
       mockClinicalData = data

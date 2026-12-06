@@ -138,13 +138,10 @@ export function isVghtpeLaunchUrl(value: string | URL): boolean {
 /**
  * The in-hospital hand-off: `medcloud2=auto` together with `site=vghtpe`.
  *
- * The unattended route hides every Beta surface, because a tester's switch
- * must not follow a clinician into a hand-off. The hospital's own launch is
- * the one Medcloud route where Beta is allowed again: the switch in 設定 is
- * offered and honoured exactly as on a plain visit, so a clinician who wants
- * the personalized guidance turns it on once in that browser, and one who
- * does not never sees it. Nothing turns on by itself. Reads the current page
- * when no URL is given.
+ * It no longer decides Beta: since 2026-12-04 every Medcloud hand-off, with
+ * or without `site=vghtpe`, offers and honours the Beta switch like a plain
+ * visit (see `use-beta-features.hook.ts`). Reads the current page when no URL
+ * is given.
  */
 export function isVghtpeUnattendedLaunch(value?: string | URL): boolean {
   const resolved = value ?? (typeof window === 'undefined' ? '' : window.location.href)

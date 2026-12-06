@@ -25,6 +25,7 @@ import styles from './VisitBookLayout.module.css'
 import { coronaryPhaseInput } from './physician-input'
 import type { CoronaryPhaseAnswer } from '../../stores/coronary-phase.store'
 import type { HfpefScoreReading } from '../../utils/hfpef-scores'
+import type { ResourceNavTarget } from '@/src/application/stores/resource-navigation.store'
 
 /**
  * The visit laid out as a pocket-handbook page (owner request 2026-09-30,
@@ -80,6 +81,8 @@ export type BookEntry =
 export interface VisitBookLayoutProps {
   points: readonly DecisionPointView[]
   isEnglish: boolean
+  /** Opens a record a point cites in the left panel: a clue row's source (cdss#165). */
+  onNavigate?: (target: ResourceNavTarget) => void
   sourceOfPage: DecisionPointView['source']
   entryOf: (point: DecisionPointView) => BookEntry
   markOf: (point: DecisionPointView) => BookMark
@@ -216,9 +219,61 @@ export function bookAnchor(point: Pick<DecisionPointView, 'source' | 'dp'>): str
   return `cdss-book-${point.source}-${point.dp}`
 }
 
+/** How many of a point's record clues (`evidenceRows`) are listed; the rest are counted. */
+const EVIDENCE_SHOWN = 5
+
 const PLAN_ANCHOR = 'cdss-book-plan'
 
-function Mark({ mark }: { mark: BookMark }) {
+/**
+ * Why a point asks (cdss#165): the record's sentences, newest first, the first few and how many in all; each opens its
+ * record in the left panel. The page's 看依據 and 「全部」 (#706) draw it alike.
+ */
+export function EvidenceRows({ rows: evidence, isEnglish, now, onNavigate }: {
+  rows: NonNullable<DecisionPointView['evidenceRows']>
+  isEnglish: boolean
+  now: Date
+  onNavigate?: (target: ResourceNavTarget) => void
+}) {
+  return (
+    <div data-testid="cdss-book-evidence-rows">
+      <span className={styles.panelLabel}>
+        {evidence.length > EVIDENCE_SHOWN
+          ? (isEnglish ? `In the record (first ${EVIDENCE_SHOWN} of ${evidence.length})` : `病歷紀錄（前 ${EVIDENCE_SHOWN}／共 ${evidence.length} 筆）`)
+          : (isEnglish ? `In the record (${evidence.length})` : `病歷紀錄（${evidence.length}）`)}
+      </span>
+      <ul className={styles.panelPlain}>
+        {evidence.slice(0, EVIDENCE_SHOWN).map((row) => {
+          const words = (
+            <>
+              <b>{row.label}</b>
+              {row.date ? <> <span className={styles.date}>{displayDate(row.date, now) ?? row.date}</span></> : null}
+              {isEnglish ? ': ' : '：'}{row.text}
+              {row.certainty === 'suspected' ? (isEnglish ? ' (suspected)' : '（疑似）') : null}
+            </>
+          )
+          return (
+            <li key={`${row.source.resourceType}/${row.source.resourceId}|${row.text}`}>
+              {onNavigate ? (
+                // The whole row opens the record in the left panel, with this sentence shown (「我是 user 找好久證據」).
+                <button
+                  type="button"
+                  className={styles.evidenceLink}
+                  data-testid="cdss-book-evidence-open"
+                  onClick={() => onNavigate({ resourceType: row.source.resourceType, resourceId: row.source.resourceId, display: row.label, ...(row.date ? { date: row.date } : {}), evidenceQuote: row.text })}
+                  title={isEnglish ? 'Open this record in the left panel' : '在左側開啟這筆紀錄'}
+                >
+                  {words}
+                </button>
+              ) : words}
+            </li>
+          )
+        })}
+      </ul>
+    </div>
+  )
+}
+
+export function Mark({ mark }: { mark: BookMark }) {
   return (
     <span className={styles.markSlot} aria-hidden="true">
       {mark === 'done' ? (
@@ -233,7 +288,7 @@ function Mark({ mark }: { mark: BookMark }) {
   )
 }
 
-const MARK_WORDS: Record<BookMark, { zh: string; en: string }> = {
+export const MARK_WORDS: Record<BookMark, { zh: string; en: string }> = {
   safety: { zh: '安全', en: 'Safety' },
   act: { zh: '待決定', en: 'To decide' },
   ask: { zh: '待答', en: 'To answer' },
@@ -1106,6 +1161,7 @@ function Criteria({ point, basis, isEnglish, dated }: { point: DecisionPointView
 export function VisitBookLayout({
   points,
   isEnglish,
+  onNavigate,
   sourceOfPage,
   entryOf,
   markOf,
@@ -1274,6 +1330,7 @@ export function VisitBookLayout({
     const table = drawn.table ? undefined : optionTableOf(shown) ?? optionTableOf(head.next) ?? optionTableOf(head)
     const startDoses = startDosesOf(shown) ?? startDosesOf(head)
     const checklist = shown.checklist ?? head.checklist ?? []
+    const evidence = shown.evidenceRows ?? head.evidenceRows ?? []
     // What the record lacks, where no checklist line already says it.
     const missing = (shown.needsData ?? []).filter((need) => !checklist.some((item) => !item.present && item.label === need))
     return (
@@ -1310,6 +1367,7 @@ export function VisitBookLayout({
             </ul>
           </div>
         ) : null}
+        {evidence.length ? <EvidenceRows rows={evidence} isEnglish={isEnglish} now={now} onNavigate={onNavigate} /> : null}
         {missing.length ? (
           <p className={styles.panelMissing} data-testid="cdss-book-needs-data">{isEnglish ? 'Missing: ' : '缺：'}{missing.join(isEnglish ? ', ' : '、')}</p>
         ) : null}
@@ -1650,6 +1708,8 @@ export function VisitBookLayout({
       data-book-dp={point.dp}
       data-book-mark={marks.get(point)}
     >
+      {/* The point this table stands for too (HF DP-34 in DP-01's) keeps an anchor, so a link to it lands here. */}
+      {merged ? <span id={bookAnchor(merged)} aria-hidden="true" /> : null}
       {/* A point answered in its table has no heading of its own, as the
           Artifact prototype: the table's tag names it (「DP-01 · DP-34」) and
           the chapter's heading says where it stands. */}
