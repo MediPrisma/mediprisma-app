@@ -21,7 +21,7 @@ const UNCERTAIN_PASSAGE =
   /\br\/o\b|rule[sd]? out|suspect|suspicious|possib|probabl|favou?r|cannot exclude|can't exclude|to exclude|differential|\bddx\b|\bno\b|\bnot\b|\bwithout\b|free of|negative for|benign|疑|排除|待查|未見|無明顯|可能|良性/i
 // One organ each, by ICD category and by its words: a passage naming another organ's cancer supports none here.
 const SITES: [RegExp, RegExp][] = [[/^C3[34]/, /lung|bronch|pulmon|\bN?SCLC\b|肺/i], [/^C22/, /liver|hepat|\bHCC\b|肝/i], [/^C6[45]/, /kidney|renal|\bRCC\b|腎/i],
-  [/^C50/, /breast|乳/i], [/^C(1[89]|2[01])/, /colon|colorect|\brect|\bCRC\b|腸/i], [/^C16/, /gastr|stomac|胃/i], [/^C25/, /pancre|胰/i], [/^C61/, /prosta|攝護腺|前列腺/i],
+  [/^C50/, /breast|乳/i], [/^C(1[89]|20)/, /colon|colorect|\brect|\bCRC\b|腸/i], [/^C21/, /\banus|\banal\b|肛/i], [/^C16/, /gastr|stomac|胃/i], [/^C25/, /pancre|胰/i], [/^C61/, /prosta|攝護腺|前列腺/i],
   [/^C67/, /bladde|urothe|膀胱/i], [/^C56/, /ovar|卵巢/i], [/^C5[345]/, /cervi|uter|endome|子宮/i], [/^C73/, /thyroi|甲狀腺/i], [/^C15/, /esopha|oesoph|食道/i]]
 const ENGLISH_STOP_WORDS = new Set([
   'malignant', 'neoplasm', 'neoplasms', 'carcinoma', 'adenocarcinoma', 'unspecified', 'having', 'achieved', 'remission', 'relapse',

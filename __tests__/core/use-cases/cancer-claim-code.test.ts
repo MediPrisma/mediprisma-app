@@ -140,6 +140,8 @@ describe('cancer known only from its codes', () => {
     expect(stands('Colonic adenocarcinoma', coded('C18.0 - Malignant neoplasm of cecum'))).toBe(true)
     expect(stands('Gastric adenocarcinoma', coded('C16.3 - Malignant neoplasm of pyloric antrum'))).toBe(true)
     expect(stands('HCC', coded('C18.0 - Malignant neoplasm of cecum'))).toBe(false)
+    expect(stands('Colonic adenocarcinoma', coded('C21.0 - Malignant neoplasm of anus, unspecified'))).toBe(false)
+    expect(stands('Squamous cell carcinoma of anal canal', coded('C21.0 - Malignant neoplasm of anus, unspecified'))).toBe(true)
   })
 
   it('matches short organ names, codes without a display, and not a benign tumour', () => {
