@@ -87,6 +87,52 @@ describe('hospital medications entering CDSS', () => {
     expect(ended.facts.currentNsaid).toBeUndefined()
   })
 
+  // Owner 2026-12-08: only a 慢箋 keeps counting after its supply, through the
+  // slip's last fill and 30 more days. Failure: see withinChronicSlipGrace in
+  // hospital-medication-profile.ts and docs/CDSS-HOSPITAL-MEDICATIONS.md.
+  describe('a 慢箋 whose recorded fill ran out', () => {
+    const continuous = { coding: [{ system: 'http://terminology.hl7.org/CodeSystem/medicationrequest-course-of-therapy', code: 'continuous' }] }
+    const slip = (authoredOn: string, overrides: Partial<MedicationEntity> = {}) => hospital({
+      authoredOn, courseOfTherapyType: continuous,
+      dispenseRequest: { expectedSupplyDuration: { value: 30, unit: 'days' }, numberOfRepeatsAllowed: 2 },
+      ...overrides,
+    })
+    const state = (medication: MedicationEntity) => {
+      const profile = build([medication])
+      return [profile.hospitalMedicationEvidence?.[0].useState, profile.medicationClassContexts?.['nsaid-or-cox2-inhibitor']?.state]
+    }
+
+    it('counts as in use through the last fill and 30 more days', () => {
+      // Fills of 30 days from 6/15 reach 9/12; the grace reaches 10/12. Today is 10/1.
+      expect(state(slip('2026-06-15'))).toEqual(['confirmed-current', 'confirmed-current'])
+      const profile = build([slip('2026-06-15')])
+      expect(profile.facts.currentNsaid.zh).not.toContain('待確認')
+      expect(profile.facts.hfHarmfulNsaid.sources?.[0]).toMatchObject({ status: 'active', date: '2026-06-15' })
+    })
+
+    it('is a historical record again once the 30 days have passed', () => {
+      // From 5/1 the fills reach 7/29 and the grace 8/28.
+      expect(state(slip('2026-05-01'))).toEqual(['not-current', 'not-found'])
+    })
+
+    it('counts one fill when the slip gives no number of fills', () => {
+      const oneFill = { dispenseRequest: { expectedSupplyDuration: { value: 30, unit: 'days' } } }
+      expect(state(slip('2026-08-10', oneFill))).toEqual(['confirmed-current', 'confirmed-current'])
+      expect(state(slip('2026-06-15', oneFill))).toEqual(['not-current', 'not-found'])
+    })
+
+    it('does not extend an order that is not a 慢箋, however recently it ran out', () => {
+      // 30 days from 8/25 ended 9/23, eight days ago.
+      expect(state(hospital({ authoredOn: '2026-08-25' }))).toEqual(['not-current', 'not-found'])
+      expect(state(hospital({ authoredOn: '2026-08-25', dispenseRequest: { expectedSupplyDuration: { value: 30, unit: 'days' }, numberOfRepeatsAllowed: 2 } })))
+        .toEqual(['not-current', 'not-found'])
+    })
+
+    it.each(['stopped', 'completed', 'cancelled', 'not-taken'])('leaves a 慢箋 the source marks %s as not current', (status) => {
+      expect(state(slip('2026-06-15', { status }))[1]).toBe('not-found')
+    })
+  })
+
   it.each(['cancelled', 'entered-in-error', 'stopped', 'completed', 'not-taken'])('respects the source %s status', (status) => {
     const profile = build([hospital({ status })])
     expect(profile.medicationClassContexts?.['nsaid-or-cox2-inhibitor']?.state).toBe('not-found')
