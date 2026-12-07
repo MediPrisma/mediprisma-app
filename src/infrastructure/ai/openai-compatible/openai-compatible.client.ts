@@ -271,9 +271,17 @@ export function createConfiguredOpenAiCompatibleFetch(
       ? createOpenAiCompatibleGatewayFetch(config)
       : createOpenAiCompatibleFetch(config.apiKey)
   const nemotronFetch = createNvidiaNemotronRequestFetch(config, transportFetch)
-  return options.hiddenReasoning === 'off'
+  return options.hiddenReasoning === 'off' || answersWithoutThinking(config)
     ? createHiddenReasoningOffFetch(config, nemotronFetch)
     : nemotronFetch
+}
+
+/** tvghbrain4 thinks about eight times as long as tvghbrain3.5 when left to its
+ * default (measured 2026-12-05: ~49.5K reasoning tokens and 98 s on a
+ * summary-sized request), so every request to it skips thinking, not only the
+ * summary's (owner, 2026-12-08). */
+function answersWithoutThinking(config: Pick<OpenAiCompatibleConfig, 'modelId'>): boolean {
+  return config.modelId.trim() === 'tvghbrain4'
 }
 
 /**

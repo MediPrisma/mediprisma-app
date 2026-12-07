@@ -940,6 +940,34 @@ describe('hidden-reasoning-off request mapping', () => {
     }
   })
 
+  it('skips thinking on every tvghbrain4 request, and leaves tvghbrain3.5 as it was', async () => {
+    const originalFetch = global.fetch
+    const fetchMock = jest.fn(async (
+      _input: Parameters<typeof fetch>[0],
+      _init?: Parameters<typeof fetch>[1],
+    ) => jsonResponse({})) as jest.MockedFunction<typeof fetch>
+    global.fetch = fetchMock
+    try {
+      for (const modelId of ['tvghbrain4', 'tvghbrain3.5']) {
+        await createConfiguredOpenAiCompatibleFetch({ ...profile, modelId })(
+          'https://llm.intra.example/v1/chat/completions',
+          { method: 'POST', body: JSON.stringify({ model: modelId, messages: [] }) },
+        )
+      }
+      expect(JSON.parse(String(fetchMock.mock.calls[0][1]?.body))).toEqual({
+        model: 'tvghbrain4',
+        messages: [],
+        chat_template_kwargs: { enable_thinking: false },
+      })
+      expect(JSON.parse(String(fetchMock.mock.calls[1][1]?.body))).toEqual({
+        model: 'tvghbrain3.5',
+        messages: [],
+      })
+    } finally {
+      global.fetch = originalFetch
+    }
+  })
+
   it('leaves the request untouched when the option is absent', async () => {
     const originalFetch = global.fetch
     const fetchMock = jest.fn(async (

@@ -6,6 +6,8 @@ endpoint as `tvghbrain4` and starts on it; the automatic launch no longer starts
 on GPT-6 Luna（院內）. Luna stays selectable there under the same conditions.
 `/app` and `/app-staging` keep `tvghbrain3.5`, and so does the VM-gateway copy
 of TVGHBrain on every route. Nothing is hidden or removed by this change.
+2026-12-08: every request to `tvghbrain4` skips thinking (the summary already
+did for both models); `tvghbrain3.5` requests are unchanged.
 
 2026-11-16 owner decision: GPT-6 Luna is also offered through the public
 owner-funded proxy on ordinary routes. Configured hospital launches still route
