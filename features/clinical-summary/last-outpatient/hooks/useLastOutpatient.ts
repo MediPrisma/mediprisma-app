@@ -18,6 +18,7 @@ import {
   displayClinicianName,
   isHospitalOutpatientEncounter,
   isOwnVisit,
+  isVitalSignObservation,
   lastOwnVisitBefore,
   mergeVisitDetails,
   orderingVisitIds,
@@ -89,10 +90,15 @@ export function useLastOutpatient(selectedVisitId: string | null, physician: str
   const {
     encounters = EMPTY,
     diagnosticReports = EMPTY,
-    observations = EMPTY,
+    observations: everyObservation = EMPTY,
     conditions = EMPTY,
     resourceReady,
   } = useClinicalData()
+  // Vital signs charted at a visit are linked to it but were not ordered there.
+  const observations = useMemo(
+    () => (everyObservation as any[]).filter((observation) => !isVitalSignObservation(observation)),
+    [everyObservation],
+  )
 
   const isLoading = !resourceReady.encounters
     || !resourceReady.diagnosticReports

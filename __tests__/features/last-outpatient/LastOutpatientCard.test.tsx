@@ -489,6 +489,36 @@ describe('LastOutpatientCard', () => {
     useProgressiveImportStore.setState({ current: null })
   })
 
+  it('never lists the vital signs charted at a visit: they were measured there, not ordered', () => {
+    const vital = (id: string, loinc: string, text: string, body: Record<string, unknown>) => ({
+      ...lab(id, loinc, text, 0, '', '2026-10-20', 'h-other'),
+      valueQuantity: undefined,
+      category: [{ coding: [{ system: 'http://terminology.hl7.org/CodeSystem/observation-category', code: 'vital-signs' }] }],
+      ...body,
+    })
+    mockClinicalData = {
+      ...chart(),
+      observations: [
+        ...chart().observations,
+        vital('bp', '85354-9', '血壓', { component: [
+          { code: { coding: [{ system: 'http://loinc.org', code: '8480-6', display: 'Systolic blood pressure' }] }, valueQuantity: { value: 99, unit: 'mm[Hg]' } },
+          { code: { coding: [{ system: 'http://loinc.org', code: '8462-4', display: 'Diastolic blood pressure' }] }, valueQuantity: { value: 63, unit: 'mm[Hg]' } },
+        ] }),
+        vital('bh', '8302-2', 'Body height', { valueQuantity: { value: 191.4, unit: 'cm' } }),
+        vital('bw', '29463-7', 'Body weight', { valueQuantity: { value: 73.3, unit: 'kg' } }),
+        vital('hr', '8867-4', 'Heart rate', { valueQuantity: { value: 79, unit: '/min' } }),
+      ],
+    }
+    render(<LastOutpatientCard />)
+    expect(shownVisit()).toHaveTextContent('2026/10/20')
+    for (const shown of ['Systolic blood pressure', 'Body height', 'Body weight', 'Heart rate', '191.4', '73.3']) {
+      expect(screen.queryByText(shown)).not.toBeInTheDocument()
+    }
+    // The visit still counts and shows only what it ordered.
+    expect(rowWith('4.6')).toBeTruthy()
+    expect(screen.getByText(/開立 2 項/)).toBeInTheDocument()
+  })
+
   it('breaks a multi-clause reference range at its own separators, not mid-token', () => {
     mockClinicalData = {
       ...chart(),
