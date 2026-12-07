@@ -18,7 +18,7 @@ import { resolveClaimSources } from "../utils/resolve-claim-sources"
 import { keyMentionLanguage, keyMentionsText, resolveKeyMentions } from "@/src/core/utils/key-mentions.utils"
 import { useOptionalLanguage } from "@/src/application/providers/language.provider"
 import { localizeDemoOrganizationDisplay } from "@/src/shared/utils/demo-display"
-import { splitClaimCodeMarker } from "@/src/core/use-cases/medical-summary/cancer-claim-code"
+import { splitClaimCodeMarker } from "../utils/claim-code-marker"
 
 interface ProblemsCardProps {
   result: MedicalSummaryResult
