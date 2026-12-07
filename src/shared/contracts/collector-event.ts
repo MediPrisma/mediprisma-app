@@ -1,4 +1,4 @@
-// Canonical wire contracts v2-v11, the hospital-capture event, plus the separate consented AI report. Generate the APP copy with scripts/sync-collector-contract.mjs.
+// Canonical wire contracts v2-v12, the hospital-capture event, the summary rating event, plus the separate consented AI report. Generate the APP copy with scripts/sync-collector-contract.mjs.
 // Event schemas permit metadata only. The separate AI report explicitly contains clinical text.
 import { z } from 'zod'
 
@@ -470,11 +470,25 @@ export type HospitalCaptureEvent = z.infer<typeof hospitalCaptureEventSchema>
 // previewed and consented in 回報問題; auto_failure = the 北榮 entry (?site=vghtpe)
 // sent a summary run that failed twice, by hospital policy without a per-report
 // prompt (D097). Absent means manual, as from senders before D097.
+// user_feedback (D102) = a physician gave the summary a thumbs-down and sent it; feedback is then
+// required and names what was wrong. Every other source must leave feedback out.
 export const AI_REPORT_MAX_BODY_BYTES = 8 * 1024 * 1024
+export const SUMMARY_FEEDBACK_REASONS = [
+  'hallucination', 'omission', 'wrong_value', 'stale_as_current', 'medication_error', 'wrong_priority', 'verbose', 'other',
+] as const
+export const SUMMARY_FEEDBACK_NOTE_MAX = 200
+export const summaryFeedbackSchema = z.object({
+  rating: z.literal('down'),
+  reasons: z.array(z.enum(SUMMARY_FEEDBACK_REASONS)).max(SUMMARY_FEEDBACK_REASONS.length)
+    .refine(list => new Set(list).size === list.length, 'Feedback reasons are listed once'),
+  note: z.string().max(SUMMARY_FEEDBACK_NOTE_MAX).optional(),
+}).strict()
+export type SummaryFeedback = z.infer<typeof summaryFeedbackSchema>
 export const aiReportSchema = z.object({
   schema_version: z.literal(1), submission_id: z.string().uuid(),
   consent: z.literal(true), created_at: z.string().datetime(),
-  source: z.enum(['manual', 'auto_failure']).optional(),
+  source: z.enum(['manual', 'auto_failure', 'user_feedback']).optional(),
+  feedback: summaryFeedbackSchema.optional(),
   executions: z.array(z.object({
     timestamp: z.string().datetime(), status: z.enum(['completed', 'error', 'aborted']),
     // Optional for existing v1 records; new senders always populate this.
@@ -482,5 +496,22 @@ export const aiReportSchema = z.object({
     technical: summaryAttemptSchema,
     prompt: z.string().max(2_000_000), output: z.string().max(2_000_000),
   }).strict()).min(1).max(256),
-}).strict()
+}).strict().superRefine((r, ctx) => {
+  if ((r.source === 'user_feedback') !== (r.feedback !== undefined))
+    ctx.addIssue({ code: 'custom', path: ['feedback'], message: 'Feedback comes with source user_feedback, and only with it' })
+})
 export type AiReport = z.infer<typeof aiReportSchema>
+
+// D102: a physician rated one summary run. Sent to /collector/v1/events, stored apart from the
+// AI-call events. A random event ID and the run's random summary_attempt.run_id only: never a
+// patient, prompt, answer or free text. A thumbs-down that is also sent as a report goes to
+// /collector/v1/ai-reports with source user_feedback; this event is sent either way.
+export const summaryRatingEventSchema = z.object({
+  schema_version: z.literal(1), event: z.literal('summary_rating'), event_id: z.string().uuid(),
+  occurred_at: z.string().datetime({ offset: true }), site: z.literal('vghtpe'),
+  rating: z.enum(['up', 'down']), run_id: z.string().uuid(),
+  app_surface: collectorAppSurfaceSchema.optional(),
+  app_version: z.string().regex(/^\d+\.\d+\.\d+$/).optional(),
+  build_revision: z.string().regex(/^(?:[a-f0-9]{7,40}|unknown)$/).optional(),
+}).strict()
+export type SummaryRatingEvent = z.infer<typeof summaryRatingEventSchema>

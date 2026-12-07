@@ -1,6 +1,9 @@
 import { act, renderHook, waitFor } from '@testing-library/react'
 import { createAiResultStore } from '@/src/application/hooks/ai-generation/create-ai-result-store'
 import { useAiSlotGeneration } from '@/src/application/hooks/ai-generation/use-ai-slot-generation.hook'
+import { ratableRunId } from '@/features/medical-summary/components/SummaryRating'
+import { useAiExecutionDiagnosticsStore } from '@/src/application/stores/ai-execution-diagnostics.store'
+import type { MedicalSummaryGeneration } from '@/src/core/entities/medical-summary.entity'
 import { stopProgressiveImport, useProgressiveImportStore } from '@/src/application/stores/progressive-import.store'
 import { ContextOverflowError, type ContextOverflowIssue } from '@/src/shared/utils/context-budget'
 import {
@@ -32,7 +35,7 @@ let mockClinicalData: Record<string, unknown> = {
   error: null,
   encounters: [{ id: 'demo-encounter-1' }],
 }
-let mockCachedResult: { headline: string } | null = null
+let mockCachedResult: { headline: string; generation?: unknown } | null = null
 let mockOpenAiCompatible: OpenAiCompatibleConfig | null = null
 let mockOpenAiCompatibleProfiles: OpenAiCompatibleProfile[] | null = null
 let mockLocale: 'zh-TW' | 'en' = 'zh-TW'
@@ -1376,6 +1379,24 @@ describe('useAiSlotGeneration demo snapshot', () => {
     await waitFor(() => {
       expect(result.current.result).toEqual({ headline: 'pre-generated demo result' })
     })
+    expect(run).not.toHaveBeenCalled()
+  })
+
+  it('a summary restored from the encrypted cache after a reload offers no rating', async () => {
+    // Synthetic only: the cached result keeps the run ID of the page that generated it.
+    const generation = { source: 'live', modelId: 'synthetic', modelName: 'synthetic', generatedAt: 1000,
+      diagnosticRunId: '11111111-1111-4111-8111-111111111111' } as MedicalSummaryGeneration
+    mockCachedResult = { headline: 'cached summary', generation }
+    useAiExecutionDiagnosticsStore.getState().clearAll()
+    const store = createAiResultStore<{ headline: string; generation?: MedicalSummaryGeneration }>()
+    const run = jest.fn(async () => ({ headline: 'unexpected live AI result' }))
+    const { result } = renderHook(() => useAiSlotGeneration<{ headline: string; generation?: MedicalSummaryGeneration }>({
+      defaultModelId: 'gpt-5.4-nano', selectedModelId: 'gpt-5.4-nano', autoRunEnabled: false,
+      requireDataReadyToGenerate: true, store, cacheKeyFor: key => `test:${key}`, cacheMaxAgeMs: 60_000, run,
+    }))
+    await waitFor(() => expect(result.current.result?.headline).toBe('cached summary'))
+    expect(result.current.result?.generation).toEqual(generation)
+    expect(ratableRunId(result.current.result?.generation, useAiExecutionDiagnosticsStore.getState().records)).toBeUndefined()
     expect(run).not.toHaveBeenCalled()
   })
 
