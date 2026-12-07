@@ -22,6 +22,7 @@ names. It preserves national-cloud interpretation.
 | Active, nonfuture MedicationStatement | Confirmed current use | Native checks |
 | Active/unknown/missing-status MedicationRequest | Actual use unconfirmed | Possible exposure retained |
 | Above record with expired dispensing validity | Historical order; actual use unconfirmed | Possible exposure retained |
+| Active 慢箋 (chronic slip) up to 30 days after its last fill | Confirmed current use | Native checks |
 | Draft / intended | Actual use unconfirmed | Excluded from current/possible exposure |
 | On hold | On hold | Native held-record handling |
 | Stopped, completed, not taken | Not current | Excluded from current/possible exposure |
@@ -31,6 +32,17 @@ names. It preserves national-cloud interpretation.
 FHIR `dispenseRequest.validityPeriod` defines when dispensing is permitted, not
 when the patient takes the drug. An in-date window or recent expected supply
 cannot confirm actual use. See the [FHIR R4 definition](https://hl7.org/fhir/R4/medicationrequest-definitions.html#MedicationRequest.dispenseRequest.validityPeriod).
+
+The one exception is a 慢箋 (owner decision 2026-12-08, policy version
+`vgh-cdss-medications-20261208-v3`). The hospital record holds only the fill the
+visit dispensed; the later fills may be collected at a community pharmacy the
+hospital never sees, and the patient returns for renewal around the slip's end.
+An `active` order marked 慢箋 (`courseOfTherapyType` continuous, or an explicit
+慢箋 note) therefore counts as confirmed current use through the slip's last fill
+(`numberOfRepeatsAllowed`, or the months of a 「慢簽(三個月)」 remark; one fill when
+neither is given) and 30 more days. This applies to every drug class, including
+anticoagulants. Orders that are not a 慢箋, and a 慢箋 the source marks stopped,
+completed, cancelled or not taken, are unchanged.
 
 The therapy/use-state pass suppresses the cloud adapter's automatic promotion of
 hospital active orders and recently completed supplies. Internal noncurrent
