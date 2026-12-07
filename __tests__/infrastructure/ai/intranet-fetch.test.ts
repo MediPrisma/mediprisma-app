@@ -1,7 +1,7 @@
 /** @jest-environment node */
 jest.mock('@/src/infrastructure/ai/utils/proxy-auth', () => ({ getProxyIdToken: jest.fn() }))
 import { getProxyIdToken } from '@/src/infrastructure/ai/utils/proxy-auth'
-import { createIntranetFetch, intranetGatewayAvailable, intranetLunaIsLaunchDefault } from '@/src/infrastructure/ai/interceptors/intranet-fetch'
+import { createIntranetFetch, intranetGatewayAvailable } from '@/src/infrastructure/ai/interceptors/intranet-fetch'
 import { OpenAiService } from '@/src/infrastructure/ai/services/openai.service'
 import { AiSdkStreamAdapter } from '@/src/infrastructure/ai/streaming/ai-sdk-stream.adapter'
 import { AiProviderFactory } from '@/src/infrastructure/ai/factories/ai-provider.factory'
@@ -175,16 +175,6 @@ test.each([
   } else {
     await expect(query).rejects.toMatchObject({ code: AiErrorCode.OUTPUT_TRUNCATED })
   }
-})
-
-test('only the HMC preview starts a hospital launch on the intranet Luna', () => {
-  const hmc = 'https://mediprisma.tw/app-hmc/?medcloud2=auto&site=vghtpe'
-  expect(intranetLunaIsLaunchDefault(hmc)).toBe(true)
-  expect(intranetLunaIsLaunchDefault(hmc.replace('/app-hmc/', '/app/'))).toBe(false)
-  expect(intranetLunaIsLaunchDefault(hmc.replace('/app-hmc/', '/app-staging/'))).toBe(false)
-  expect(intranetLunaIsLaunchDefault(hmc.replace('&site=vghtpe', ''))).toBe(false)
-  delete process.env.NEXT_PUBLIC_INTRANET_AI_ORIGIN
-  expect(intranetLunaIsLaunchDefault(hmc)).toBe(false)
 })
 
 test.each([[429, 'monthly_budget_exhausted'], [503, 'budget_unavailable']])('a gateway refusal (HTTP %i %s) reaches the usage record from both the query service and the stream adapter', async (status, code) => {

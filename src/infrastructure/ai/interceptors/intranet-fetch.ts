@@ -24,14 +24,6 @@ export function intranetGatewayAvailable(href = typeof window === 'undefined' ? 
 
 /** Firebase authenticates the user; only the hospital VM holds the Azure key.
  * No retry/fallback: a lost response may already have incurred a charge. */
-/** The HMC preview hands a 北榮 launch to the intranet Luna instead of
- * tvghbrain (owner, 2026-11-11). Every other workspace keeps tvghbrain. */
-export function intranetLunaIsLaunchDefault(href: string): boolean {
-  if (!intranetGatewayAvailable(href)) return false
-  const { pathname } = new URL(href)
-  return pathname === '/app-hmc' || pathname.startsWith('/app-hmc/')
-}
-
 /** The one path each intranet caller may reach: Luna uses the Responses API,
  * the hospital-hosted TVGHBrain only Chat Completions. */
 export type IntranetApiPath = '/v1/responses' | '/v1/chat/completions'

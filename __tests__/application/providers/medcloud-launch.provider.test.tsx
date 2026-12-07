@@ -1,5 +1,5 @@
 import { webcrypto } from 'crypto'
-import { act, cleanup, render, waitFor } from '@testing-library/react'
+import { act, render, waitFor } from '@testing-library/react'
 import { MedcloudLaunchProvider } from '@/src/application/providers/medcloud-launch.provider'
 import {
   MEDCLOUD_AUTO_LAUNCH_URL,
@@ -252,27 +252,28 @@ describe('MedcloudLaunchProvider', () => {
         .toMatchObject({ profileId: VGTPE_TVGHBRAIN_PROFILE_ID, runtimeOnly: true }))
     }
 
-    it('starts the automatic launch on the intranet Luna and keeps tvghbrain installed', async () => {
+    // Owner, 2026-12-07: the HMC preview's default moved from the intranet Luna to tvghbrain4.
+    it('starts the automatic launch on tvghbrain4, not on the intranet Luna', async () => {
       process.env.NEXT_PUBLIC_INTRANET_AI_ORIGIN = 'https://ai-vghtpe.mediprisma.tw'
       await launch(VGTPE_HMC_MEDCLOUD_LAUNCH_URL, 'message-hmc-auto')
-      expect(useMedcloudLaunchStore.getState().runtimeModelId).toBe('gpt-6-luna')
+      expect(useAiConfigStore.getState().openAiCompatibleProfiles[0].modelId).toBe('tvghbrain4')
+      expect(useMedcloudLaunchStore.getState().runtimeModelId).toBe(VGTPE_TVGHBRAIN_LOGICAL_MODEL_ID)
       settleImportedBundle()
       await waitFor(() => expect(useMedcloudLaunchStore.getState().pendingSummary)
-        .toEqual({ messageId: 'message-hmc-auto', modelId: 'gpt-6-luna' }))
+        .toEqual({ messageId: 'message-hmc-auto', modelId: VGTPE_TVGHBRAIN_LOGICAL_MODEL_ID }))
     })
 
-    it('stays on tvghbrain when the build has no intranet gateway', async () => {
+    it('installs tvghbrain4 for a site-only HMC launch and without an intranet gateway', async () => {
       delete process.env.NEXT_PUBLIC_INTRANET_AI_ORIGIN
-      await launch(VGTPE_HMC_MEDCLOUD_LAUNCH_URL, 'message-hmc-no-gateway')
+      await launch(VGTPE_HMC_SITE_LAUNCH_URL, 'message-hmc-site')
+      expect(useAiConfigStore.getState().openAiCompatibleProfiles[0].modelId).toBe('tvghbrain4')
       expect(useMedcloudLaunchStore.getState().runtimeModelId).toBe(VGTPE_TVGHBRAIN_LOGICAL_MODEL_ID)
     })
 
-    it('stays on tvghbrain for a site-only HMC launch and for the production automatic launch', async () => {
+    it('keeps tvghbrain3.5 for the production automatic launch', async () => {
       process.env.NEXT_PUBLIC_INTRANET_AI_ORIGIN = 'https://ai-vghtpe.mediprisma.tw'
-      await launch(VGTPE_HMC_SITE_LAUNCH_URL, 'message-hmc-site')
-      expect(useMedcloudLaunchStore.getState().runtimeModelId).toBe(VGTPE_TVGHBRAIN_LOGICAL_MODEL_ID)
-      cleanup()
       await launch(launchHref, 'message-app-auto')
+      expect(useAiConfigStore.getState().openAiCompatibleProfiles[0].modelId).toBe('tvghbrain3.5')
       expect(useMedcloudLaunchStore.getState().runtimeModelId).toBe(VGTPE_TVGHBRAIN_LOGICAL_MODEL_ID)
     })
   })
