@@ -269,7 +269,7 @@ export function ProblemsCard({
                       />
                     ) : null}
                     {claimCodeNote ? (
-                      <span className="block text-[length:max(12px,0.75rem)] font-normal leading-snug text-foreground" data-claim-code-note>
+                      <span className="block text-[length:max(12px,0.75rem)] font-normal leading-snug text-amber-700 dark:text-amber-300" data-claim-code-note>
                         {claimCodeNote}
                       </span>
                     ) : null}
