@@ -121,6 +121,21 @@ describe('hospital medications entering CDSS', () => {
       expect(state(slip('2026-06-15', oneFill))).toEqual(['not-current', 'not-found'])
     })
 
+    it('adds no fills to a recorded end of treatment: 30 days after it, and no more', () => {
+      const until = (end: string) => slip('2026-06-15', { dosageInstruction: [{ timing: { repeat: { boundsPeriod: { start: '2026-06-15', end } } } }] as unknown as MedicationEntity['dosageInstruction'] })
+      // Ended 9/1: the 30th day after is 10/1 (today), the 31st is past.
+      expect(state(until('2026-09-01'))).toEqual(['confirmed-current', 'confirmed-current'])
+      expect(state(until('2026-08-31'))).toEqual(['not-current', 'not-found'])
+    })
+
+    it('reads the days of one fill from the dosage when the dispense request gives none', () => {
+      const bounds = [{ timing: { repeat: { boundsDuration: { value: 30, unit: 'days' } } } }] as unknown as MedicationEntity['dosageInstruction']
+      expect(state(slip('2026-06-15', { dispenseRequest: { numberOfRepeatsAllowed: 2 }, dosageInstruction: bounds })))
+        .toEqual(['confirmed-current', 'confirmed-current'])
+      expect(state(slip('2026-06-15', { dispenseRequest: {}, dosageInstruction: bounds, note: [{ text: '慢簽(三個月)' }] })))
+        .toEqual(['confirmed-current', 'confirmed-current'])
+    })
+
     it('does not extend an order that is not a 慢箋, however recently it ran out', () => {
       // 30 days from 8/25 ended 9/23, eight days ago.
       expect(state(hospital({ authoredOn: '2026-08-25' }))).toEqual(['not-current', 'not-found'])

@@ -1,5 +1,5 @@
 import { selectCdssClinicalInputs, type ExcludedClinicalRecordVariant } from './clinical-record-inputs'
-import { assessMedicationCurrentness, durationToDays, medicationExpectedEndTimestamp, medicationExpectedStartTimestamp } from '@/src/core/utils/clinical-context-selection.utils'
+import { assessMedicationCurrentness, durationToDays, medicationExpectedEndTimestamp, medicationRecordedTreatmentEnd, medicationExpectedStartTimestamp } from '@/src/core/utils/clinical-context-selection.utils'
 import { isChronicPrescription } from '@/src/shared/utils/fhir-display-helpers'
 import { chronicSlipFills, hasExplicitChronicNote } from '@/src/shared/utils/medication-source-markers'
 import {
@@ -148,7 +148,11 @@ function withinChronicSlipGrace(medication: MedicationEntity, nowMs: number): bo
   if (!isChronicPrescription(medication) && !hasExplicitChronicNote(medication)) return false
   const fillEndMs = medicationExpectedEndTimestamp(medication)
   if (fillEndMs === undefined) return false
-  const fillDays = durationToDays(medication.dispenseRequest?.expectedSupplyDuration)
+  // A recorded end of treatment already is the whole course: no fills are added to it.
+  // The days of one fill are read in the order the supply end itself reads them.
+  const fillDays = medicationRecordedTreatmentEnd(medication) ? undefined
+    : [medication.dispenseRequest?.expectedSupplyDuration, (medication.dosageInstruction?.[0]?.timing?.repeat as { boundsDuration?: unknown } | undefined)?.boundsDuration]
+      .map((duration) => durationToDays(duration)).find((days) => days !== undefined)
   const laterFills = fillDays ? (chronicSlipFills(medication, fillDays) ?? 1) - 1 : 0
   return nowMs <= fillEndMs + (laterFills * (fillDays ?? 0) + CHRONIC_SLIP_GRACE_DAYS) * DAY_MS
 }
