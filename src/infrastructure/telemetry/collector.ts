@@ -7,7 +7,7 @@ import { customOpenAiModelIdForProfile, getModelDefinition, isCustomOpenAiModelI
 import { sameModelVersion } from '@/src/shared/utils/ai-model-execution'
 import { captureCollectorAuth } from './collector-auth'
 import { localNetworkPermission } from '@/src/shared/utils/local-network-permission'
-import { collectorEventV12Schema, MAX_COLLECTOR_REQUEST_DETAILS, type CollectorEventV6, type CollectorEventV7, type CollectorEventV8, type CollectorEventV9, type CollectorEventV10, type CollectorEventV11, type CollectorEventV12, type CollectorAppSurface, type CollectorRequestV12 as CollectorRequest, type SummaryAttempt, type TokenUsage } from '@/src/shared/contracts/collector-event'
+import { collectorEventV12Schema, summaryRatingEventSchema, type SummaryRatingEvent, MAX_COLLECTOR_REQUEST_DETAILS,type CollectorEventV6, type CollectorEventV7, type CollectorEventV8, type CollectorEventV9, type CollectorEventV10, type CollectorEventV11, type CollectorEventV12, type CollectorAppSurface, type CollectorRequestV12 as CollectorRequest, type SummaryAttempt, type TokenUsage } from '@/src/shared/contracts/collector-event'
 const nowMs = () => typeof performance !== 'undefined' ? performance.now() : Date.now()
 
 type Diagnostics = CollectorEvent['diagnostics']
@@ -427,6 +427,42 @@ function observe(input: Start, collect?: (event: WireEvent) => void,
       },
     }
   } catch { return NOOP }
+}
+
+/** A thumbs-up or thumbs-down on one summary run: its random run ID and the rating, nothing else.
+ *  Sent in the background on the 北榮 entry only; never prompts for network permission, and any
+ *  failure is dropped. */
+export function sendSummaryRatingEvent(rating: SummaryRatingEvent['rating'], runId: string): void {
+  try {
+    if (!isCollectorSite()) return
+    const endpoint = configuredEndpoint()
+    if (!endpoint) return
+    const parsed = summaryRatingEventSchema.safeParse({
+      schema_version: 1, event: 'summary_rating', event_id: crypto.randomUUID(),
+      occurred_at: new Date().toISOString(), site: 'vghtpe', app_surface: collectorAppSurface(),
+      app_version: process.env.NEXT_PUBLIC_COLLECTOR_APP_VERSION || '0.0.0',
+      build_revision: process.env.NEXT_PUBLIC_COLLECTOR_BUILD_REVISION || 'unknown',
+      rating, run_id: runId,
+    })
+    if (!parsed.success) return
+    const auth = captureCollectorAuth().catch(() => null)
+    void (async () => {
+      const permission = await collectorNetworkPermission(endpoint)
+      if (permission?.state !== 'granted') return
+      const token = await (await auth)?.getToken()
+      if (!token || !isCollectorSite()) return
+      const controller = new AbortController()
+      const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS)
+      try {
+        const response = await fetch(endpoint, {
+          method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+          body: JSON.stringify(parsed.data), signal: controller.signal, credentials: 'omit',
+          referrerPolicy: 'no-referrer', redirect: 'error', cache: 'no-store',
+        })
+        void response.body?.cancel().catch(() => {})
+      } finally { clearTimeout(timer) }
+    })().catch(() => {})
+  } catch { /* Telemetry must not affect the summary. */ }
 }
 
 declare global {

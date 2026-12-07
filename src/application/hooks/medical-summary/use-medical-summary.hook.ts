@@ -390,7 +390,7 @@ export function useMedicalSummary(): UseMedicalSummaryReturn {
       return {
         source: 'live' as const, modelId: ctx.modelId,
         modelName: modelExecutionLabel(execution), modelExecution: execution,
-        cardModelExecutions: { ...cardModelExecutions }, generatedAt,
+        cardModelExecutions: { ...cardModelExecutions }, generatedAt, diagnosticRunId,
         ...(firstCardMs === undefined ? {} : { firstCardMs }),
       }
     }

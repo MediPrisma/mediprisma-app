@@ -82,6 +82,7 @@ import {
   SummaryGenerationButton,
 } from "./components/SummaryGenerationButton"
 import { SummaryProblemReport } from "./components/SummaryProblemReport"
+import { SummaryRating } from "./components/SummaryRating"
 import { AiDiagnosticsButton } from "./components/AiDiagnosticsButton"
 import { SourceLink } from "./components/SourceLink"
 import { CustomInsightModulesSection } from "./components/CustomInsightModulesSection"
@@ -260,6 +261,8 @@ export default function MedicalSummaryFeature() {
   })
 
   const allAiDiagnostics = useAiExecutionDiagnosticsStore((state) => state.records)
+  // The run on screen (a selected earlier version included); a rating belongs to it.
+  const ratedRunId = result?.generation?.source === "live" ? result.generation.diagnosticRunId : undefined
   const visibleAiDiagnostics = useMemo(() => {
     if (activeView === "custom") {
       return allAiDiagnostics.filter((record) => record.feature === "clinical-insights")
@@ -703,7 +706,7 @@ export default function MedicalSummaryFeature() {
           onSelect={selectSummaryVersion} busy={isBusy} locale={locale} /> : null}
         <div
           data-tour="medical-summary-controls"
-          className={`ml-auto flex flex-1 flex-nowrap items-center justify-end gap-1.5 @max-[19rem]:!ml-0 @max-[19rem]:!basis-full @max-[19rem]:!flex-none ${summaryVersions.length ? 'min-w-56' : 'min-w-0 basis-0'}`}
+          className={`ml-auto flex flex-1 flex-nowrap items-center justify-end gap-1.5 @max-[26rem]:flex-wrap @max-[19rem]:!ml-0 @max-[19rem]:!basis-full @max-[19rem]:!flex-none ${summaryVersions.length ? 'min-w-56' : 'min-w-0 basis-0'}`}
         >
           {activeView === "standard" ? (
             <ModelPicker
@@ -894,6 +897,9 @@ export default function MedicalSummaryFeature() {
           </Popover>
             )}
           />
+          {activeView === "standard" && hasAnyResult && !isBusy && ratedRunId ? (
+            <SummaryRating runId={ratedRunId} records={allAiDiagnostics} />
+          ) : null}
         </div>
       </div>
 

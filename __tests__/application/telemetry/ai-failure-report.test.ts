@@ -1,5 +1,7 @@
-import { sendSummaryFailureReport } from '@/src/infrastructure/telemetry/ai-failure-report'
-import { aiReportSchema } from '@/src/shared/contracts/collector-event'
+import { sendSummaryFailureReport, sendSummaryFeedbackReport } from '@/src/infrastructure/telemetry/ai-failure-report'
+import { sendSummaryRatingEvent } from '@/src/infrastructure/telemetry/collector'
+import { aiReportSchema, summaryRatingEventSchema } from '@/src/shared/contracts/collector-event'
+import { buildSummaryReport } from '@/src/shared/utils/summary-diagnostics'
 import type { AiExecutionDiagnosticRecord } from '@/src/shared/utils/ai-execution-diagnostics'
 import { mockCollectorPermission } from '../../helpers/collector-permissions'
 
@@ -62,6 +64,63 @@ test('sends nothing off the 北榮 entry, without network permission or sign-in,
   sendSummaryFailureReport(records, RUN)
   await settle()
   expect(fetch).not.toHaveBeenCalled()
+})
+
+const FEEDBACK = { rating: 'down' as const, reasons: ['omission' as const, 'verbose' as const], note: 'SYNTHETIC NOTE' }
+
+test('a sent thumbs-down reports the rated run, and only that run, as user feedback', async () => {
+  await expect(sendSummaryFeedbackReport(records, RUN, FEEDBACK)).resolves.toBe(true)
+  expect(fetch).toHaveBeenCalledTimes(1)
+  const [endpoint, init] = jest.mocked(fetch).mock.calls[0]
+  expect(endpoint).toBe('http://127.0.0.1:8787/collector/v1/ai-reports')
+  expect((init!.headers as Record<string, string>).Authorization).toBe(`Bearer ${TOKEN}`)
+  const report = aiReportSchema.parse(JSON.parse(init!.body as string))
+  expect(report.source).toBe('user_feedback')
+  expect(report.feedback).toEqual(FEEDBACK)
+  expect(report.executions.map(e => e.technical.run_id)).toEqual([RUN, RUN])
+  expect(init!.body).not.toContain('EARLIER-RUN')
+})
+
+test('a thumbs-down report resolves false whenever it was not accepted', async () => {
+  await expect(sendSummaryFeedbackReport(records, '33333333-3333-4333-8333-333333333333', FEEDBACK)).resolves.toBe(false)
+  await expect(sendSummaryFeedbackReport(records, undefined, FEEDBACK)).resolves.toBe(false)
+  permission.status.state = 'prompt'
+  await expect(sendSummaryFeedbackReport(records, RUN, FEEDBACK)).resolves.toBe(false)
+  permission.status.state = 'granted'
+  mockGetToken.mockResolvedValueOnce(null)
+  await expect(sendSummaryFeedbackReport(records, RUN, FEEDBACK)).resolves.toBe(false)
+  expect(fetch).not.toHaveBeenCalled()
+  jest.mocked(fetch).mockResolvedValueOnce({ status: 400 } as Response)
+  await expect(sendSummaryFeedbackReport(records, RUN, FEEDBACK)).resolves.toBe(false)
+  jest.mocked(fetch).mockRejectedValueOnce(new Error('offline'))
+  await expect(sendSummaryFeedbackReport(records, RUN, FEEDBACK)).resolves.toBe(false)
+  window.history.replaceState({}, '', '/app/')
+  await expect(sendSummaryFeedbackReport(records, RUN, FEEDBACK)).resolves.toBe(false)
+  expect(fetch).toHaveBeenCalledTimes(2)
+})
+
+test('feedback travels with a user_feedback report only', () => {
+  const base = JSON.parse(buildSummaryReport([records[1]]))
+  expect(aiReportSchema.safeParse({ ...base, source: 'user_feedback' }).success).toBe(false)
+  expect(aiReportSchema.safeParse({ ...base, source: 'manual', feedback: FEEDBACK }).success).toBe(false)
+  expect(aiReportSchema.safeParse({ ...base, source: 'user_feedback', feedback: { ...FEEDBACK, reasons: ['other', 'other'] } }).success).toBe(false)
+  expect(aiReportSchema.safeParse({ ...base, source: 'user_feedback', feedback: { ...FEEDBACK, note: 'x'.repeat(201) } }).success).toBe(false)
+  expect(aiReportSchema.safeParse({ ...base, source: 'user_feedback', feedback: { rating: 'down', reasons: [] } }).success).toBe(true)
+})
+
+test('a rating event carries the run ID and rating only', async () => {
+  sendSummaryRatingEvent('up', RUN)
+  await settle()
+  expect(fetch).toHaveBeenCalledTimes(1)
+  const [endpoint, init] = jest.mocked(fetch).mock.calls[0]
+  expect(endpoint).toBe('http://127.0.0.1:8787/collector/v1/events')
+  const event = summaryRatingEventSchema.parse(JSON.parse(init!.body as string))
+  expect(event).toMatchObject({ event: 'summary_rating', rating: 'up', run_id: RUN, site: 'vghtpe', app_surface: 'app' })
+  expect(init!.body).not.toContain('PROMPT')
+  window.history.replaceState({}, '', '/app/')
+  sendSummaryRatingEvent('down', RUN)
+  await settle()
+  expect(fetch).toHaveBeenCalledTimes(1)
 })
 
 test('a failed send is dropped quietly', async () => {
