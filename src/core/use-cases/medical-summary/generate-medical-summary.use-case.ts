@@ -95,6 +95,13 @@ import { extractInstitutionFromDocumentTitle } from '@/src/shared/utils/document
 import { medicationFitsProblem, otherListedUse } from '@/src/core/utils/problem-medication-fit.utils'
 import { medicineProfile } from '@/src/core/utils/medicine-profile.utils'
 import {
+  cancersOfRow,
+  codedCancers,
+  hasEstablishingQuote,
+  removeClaimCodeOnlyCancers,
+  withClaimCodeMarker,
+} from './cancer-claim-code'
+import {
   anticholinergicMedicinesLine,
   anticholinergicReferenceDate,
   medicationClassOnLine,
@@ -1207,6 +1214,7 @@ const SHARED_RULES =
   '"managedBy" is the organization (plus specialty when the data shows one) that currently follows the problem, copied from the record — never guessed. Never a pharmacy (藥局): a pharmacy only dispenses what a hospital or clinic prescribed, so name the prescribing hospital or clinic, or leave managedBy out when the record does not show one. "managedByRef" is the catalog key of the LATEST encounter at that organization; the app renders its date, so do NOT write a date yourself. ' +
   '"medicationSources" lists the M keys of the medicines treating THAT problem only — the app writes their names from those records. Never list a medicine for a problem it does not treat: a medicine dispensed at the same visit as a diagnosis is NOT evidence that it treats that diagnosis — judge by the medicine itself (its ingredient and ATC subgroup, printed on its SOURCE LIST line; artificial tears, for example, do not treat glaucoma), never by the dispensing day it shares with other medicines, and leave a medicine out when its use is unclear. "metric" is a value or finding, never a medicine. ' +
   'Set "flag": true only when a specific gap or conflict on that row needs verification. ' +
+  'CANCER EVIDENCE: a visit code does not establish a cancer. For every cancer you list, also return "documentEvidence" with the passage, copied verbatim from its L# report or D# document, that states the cancer as established (not suspected or "r/o"). ' +
   'Merge duplicates. This list is read by a doctor about to prescribe: keep what matters for today\'s care. A long run of minor or one-off visit codes (e.g. cerumen impaction, a single otitis externa, dry eye) buries the important problems — group them into one line or leave them out, as you judge; a complex patient usually comes to about a dozen problems. Order the list by clinical weight for the doctor about to prescribe: the reason for today\'s visit first when the data shows it; then conditions that are serious or change today\'s prescribing (e.g. cancer, heart failure, CKD, the reason for an anticoagulant, diabetes, the cause of a recent admission); then other chronic conditions; minor or symptom-level problems (e.g. constipation, insomnia, a one-off acute visit) last. A problem inferred from medicines is placed by what the condition is, not by how it was found. ' +
   'The report TYPE cited must match the evidence type the basis names: 依據:心電圖紀錄 must cite the ECG report key itself — a same-day chest X-ray (胸腔檢查) or any other modality is a citation ERROR, not a substitute. When you cannot tell which key is that report, omit the report key entirely rather than citing a wrong-type one. ' +
   'Completeness sweep: before finalizing "problems", re-scan the labs and the long-term medication list for clearly-supported conditions you have not yet listed ' +
@@ -1312,6 +1320,8 @@ const LOCAL_MODULE_RULES: Record<MedicalSummaryNarrativeModuleId, string> = {
     // 2026-10-05): the recorded diagnosis comes first.
     'A recorded diagnosis — a visit code, a Condition, a care plan or a document — names its problem. Only without one: never turn lab values or readings into a disease or a poor-control problem; name the finding and how long it is documented ("<finding>, chronicity undetermined"). ' +
     'A medicine\'s intended effect is not a problem of its own: a hormone level suppressed by hormone therapy belongs to the condition being treated. ' +
+    // Owner decision 2026-12-04 (cancer-claim-code.ts).
+    'CANCER EVIDENCE: a visit code does not establish a cancer. For every cancer you list, also return "documentEvidence" with the passage, copied verbatim from its L# report or D# document, that states the cancer as established (not suspected or "r/o"). ' +
     'Name a problem with the certainty its record gives ("suspected", "possible", "probable" stay in the label), and a spread of a known cancer to a node or organ is that cancer\'s spread, not a second cancer. ' +
     'This is the complete problem list. Merge duplicates. This list is read by a doctor about to prescribe: keep what matters for today\'s care. A long run of minor or one-off visit codes (e.g. cerumen impaction, a single otitis externa, dry eye) buries the important problems — group them into one line or leave them out, as you judge; a complex patient usually comes to about a dozen problems. Order the list by clinical weight for the doctor about to prescribe: the reason for today\'s visit first when the data shows it; then conditions that are serious or change today\'s prescribing (e.g. cancer, heart failure, CKD, the reason for an anticoagulant, diabetes, the cause of a recent admission); then other chronic conditions; minor or symptom-level problems (e.g. constipation, insomnia, a one-off acute visit) last. A problem inferred from medicines is placed by what the condition is, not by how it was found. ' +
     'Keep "basis" to a few words saying why the problem is listed: the evidence and count ("<n> visits, <this problem\'s code>", "discharge summary"). Never restate the other columns in it: no values or trends (metric shows them), no medicine names (the medicines column shows them). Name every kind of evidence behind it — visit codes first, then documents, reports and lab results by count, and "medication" when medicines support it ("<n> visits, <code>; <n> lab results; medication"). ' +
@@ -2764,14 +2774,17 @@ export class GenerateMedicalSummaryUseCase {
     const byKey = new Map(catalog.map((c) => [c.key, c]))
     const strictGrounding = options.strictGrounding === true
     const locale = options.locale ?? 'zh-TW'
-    const headline = strictGrounding && (
+    const headlineFallback = locale === 'en' ? 'Cross-facility health record summary' : '跨院健康紀錄摘要'
+    // A cancer only its codes support is not a diagnosis (see
+    // cancer-claim-code.ts): marked on its row, out of the headline.
+    const recordedCancers = codedCancers(catalog)
+    const establishedCancerCodes = new Set<string>()
+    const claimCodeOnlyLabels: string[] = []
+    const groundedHeadline = strictGrounding && (
       UNSUPPORTED_ASSESSMENT_LANGUAGE.test(ai.headline) ||
       TREATMENT_CHANGE_LANGUAGE.test(ai.headline)
     )
-      ? removeUnsupportedAssessmentClauses(
-          ai.headline,
-          locale === 'en' ? 'Cross-facility health record summary' : '跨院健康紀錄摘要',
-        )
+      ? removeUnsupportedAssessmentClauses(ai.headline, headlineFallback)
       : ai.headline
 
     // Number sources by first appearance so superscripts read top-to-bottom on
@@ -3036,14 +3049,28 @@ export class GenerateMedicalSummaryUseCase {
       // finalizer gave its metric the first time (its arrows are gone now).
       const carriedReview = Boolean(metricView.metric) &&
         carriedMetricReview.has(metricReviewCarryKey(p.label, metricView.metric!))
+      // No indicator for a cancer the record does not establish: a blood
+      // count beside "multiple myeloma" reads as its follow-up.
+      const rowCancers = cancersOfRow({ label: p.label, basis }, recordedCancers)
+      const rowEvidence = rowCancers.length > 0 ? finalizedDocumentEvidence(p.documentEvidence) : undefined
+      const evidenceSource = (key: string) => {
+        const entry = byKey.get(key)
+        return entry ? { resourceType: entry.resourceType, text: entry.getContentText?.() } : undefined
+      }
+      // Each cancer of the row needs a passage that is not about another one.
+      const establishedRowCancers = rowCancers.filter((cancer) =>
+        hasEstablishingQuote(rowEvidence, evidenceSource, cancer, recordedCancers.filter((other) => other !== cancer)))
+      const claimCodeOnly = establishedRowCancers.length < rowCancers.length
+      establishedRowCancers.forEach((cancer) => establishedCancerCodes.add(cancer.code))
+      if (claimCodeOnly) claimCodeOnlyLabels.push(p.label)
       const row: SummaryProblem = {
-        label: p.label,
+        label: claimCodeOnly ? withClaimCodeMarker(p.label) : p.label,
         basis,
         kind,
-        ...metricView,
-        ...(carriedReview ? { metricNeedsReview: true as const } : {}),
+        ...(claimCodeOnly ? {} : metricView),
+        ...(carriedReview && !claimCodeOnly ? { metricNeedsReview: true as const } : {}),
         // A conflicting source's date must not make the retained claim look verified.
-        metricMeta: metricSourceConflict ? undefined : metricSpan ?? (p.metricMeta?.trim() || undefined),
+        metricMeta: metricSourceConflict || claimCodeOnly ? undefined : metricSpan ?? (p.metricMeta?.trim() || undefined),
         managedBy,
         ...(managedByDate ? { managedByDate } : {}),
         medications: medicationNames.length > 0
@@ -3059,7 +3086,7 @@ export class GenerateMedicalSummaryUseCase {
         ...(hasColumns
           ? {
               basisSourceKeys: basisKeys.map(registerKey),
-              metricSourceKeys: metricKeys.map(registerKey),
+              metricSourceKeys: claimCodeOnly ? [] : metricKeys.map(registerKey),
               medicationSourceKeys: medicationKeys.map(registerKey),
             }
           : {}),
@@ -3097,6 +3124,12 @@ export class GenerateMedicalSummaryUseCase {
         )
       : undefined
 
+    const headline = removeClaimCodeOnlyCancers(
+      groundedHeadline,
+      recordedCancers.filter((cancer) => !establishedCancerCodes.has(cancer.code)),
+      headlineFallback,
+      claimCodeOnlyLabels,
+    )
     const finalized = {
       headline,
       problems,
