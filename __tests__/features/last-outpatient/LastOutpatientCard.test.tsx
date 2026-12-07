@@ -519,6 +519,34 @@ describe('LastOutpatientCard', () => {
     expect(screen.getByText(/開立 2 項/)).toBeInTheDocument()
   })
 
+  it('drops a vital sign a report carries among its results, keeping the report’s labs', () => {
+    const vitalsCategory = [{ coding: [{ system: 'http://terminology.hl7.org/CodeSystem/observation-category', code: 'vital-signs' }] }]
+    const data = chart()
+    mockClinicalData = {
+      ...data,
+      diagnosticReports: [...data.diagnosticReports, {
+        resourceType: 'DiagnosticReport',
+        id: 'panel',
+        meta: HOSPITAL_META,
+        status: 'final',
+        code: { text: 'Panel' },
+        effectiveDateTime: '2026-10-20T09:40:00+08:00',
+        encounter: { reference: 'Encounter/h-other' },
+        _observations: [
+          lab('na-panel', '2951-2', 'Sodium', 139, 'mmol/L', '2026-10-20', 'h-other'),
+          { ...lab('bw-panel', '29463-7', 'Body weight', 73.3, 'kg', '2026-10-20', 'h-other'), category: vitalsCategory },
+        ],
+      }],
+    }
+    render(<LastOutpatientCard />)
+    expect(shownVisit()).toHaveTextContent('2026/10/20')
+    expect(rowWith('139')).toBeTruthy()
+    expect(screen.queryByText('Body weight')).not.toBeInTheDocument()
+    expect(rowWith('73.3')).toBeUndefined()
+    // Potassium, the shared TSH and the panel's sodium.
+    expect(screen.getByText(/開立 3 項/)).toBeInTheDocument()
+  })
+
   it('breaks a multi-clause reference range at its own separators, not mid-token', () => {
     mockClinicalData = {
       ...chart(),
