@@ -19,10 +19,10 @@ const BENIGN_WORD = /benign|良性/i
 const SELF_NAMING_TERM = /oma$|[ae]mia$|癌|瘤|白血病/
 const UNCERTAIN_PASSAGE =
   /\br\/o\b|rule[sd]? out|suspect|suspicious|possib|probabl|favou?r|cannot exclude|can't exclude|to exclude|differential|\bddx\b|\bno\b|\bnot\b|\bwithout\b|free of|negative for|benign|疑|排除|待查|未見|無明顯|可能|良性/i
-// Words for one organ each: a passage naming another organ's cancer supports none here.
-const SITES = [/lung|bronch|pulmon|\bN?SCLC\b|肺/i, /liver|hepat|\bHCC\b|肝/i, /kidney|renal|\bRCC\b|腎/i, /breast|乳/i,
-  /colon|colorect|\brect|\bCRC\b|腸/i, /gastr|stomac|胃/i, /pancre|胰/i, /prosta|攝護腺|前列腺/i, /bladde|urothe|膀胱/i,
-  /ovar|卵巢/i, /cervi|uter|endome|子宮/i, /thyroi|甲狀腺/i, /esopha|oesoph|食道/i]
+// One organ each, by ICD category and by its words: a passage naming another organ's cancer supports none here.
+const SITES: [RegExp, RegExp][] = [[/^C3[34]/, /lung|bronch|pulmon|\bN?SCLC\b|肺/i], [/^C22/, /liver|hepat|\bHCC\b|肝/i], [/^C6[45]/, /kidney|renal|\bRCC\b|腎/i],
+  [/^C50/, /breast|乳/i], [/^C(1[89]|2[01])/, /colon|colorect|\brect|\bCRC\b|腸/i], [/^C16/, /gastr|stomac|胃/i], [/^C25/, /pancre|胰/i], [/^C61/, /prosta|攝護腺|前列腺/i],
+  [/^C67/, /bladde|urothe|膀胱/i], [/^C56/, /ovar|卵巢/i], [/^C5[345]/, /cervi|uter|endome|子宮/i], [/^C73/, /thyroi|甲狀腺/i], [/^C15/, /esopha|oesoph|食道/i]]
 const ENGLISH_STOP_WORDS = new Set([
   'malignant', 'neoplasm', 'neoplasms', 'carcinoma', 'adenocarcinoma', 'unspecified', 'having', 'achieved', 'remission', 'relapse',
   'overlapping', 'sites', 'site', 'part', 'parts', 'other', 'primary', 'secondary', 'multiple', 'right', 'left', 'bilateral', 'with',
@@ -99,10 +99,10 @@ export function hasEstablishingQuote(
   otherCancers: readonly CodedCancer[] = [],
 ): boolean {
   // This cancer, or a malignancy of no other organ or coded cancer ("adenocarcinoma, Gleason 4+3").
-  const own = cancer?.terms.join(' ') ?? ''
+  const ownSite = SITES.find(([codes, words]) => codes.test(cancer?.code ?? '') || words.test(cancer?.terms.join(' ') ?? ''))
   const supports = (clause: string) => (cancer && names(clause, cancer)) ||
     (!cancer?.selfNaming && MALIGNANCY_WORD.test(clause) && !otherCancers.some((other) => names(clause, other)) &&
-      !(own && SITES.some((site) => site.test(clause) && !site.test(own))))
+      !(cancer && SITES.some((site) => site !== ownSite && site[1].test(clause))))
   return (evidence ?? []).some((entry) => {
     if (entry.verification !== 'exact' && entry.verification !== 'whitespace-restored') return false
     const source = sourceOf(entry.source)

@@ -136,6 +136,10 @@ describe('cancer known only from its codes', () => {
     expect(stands('HCC, s/p RFA', liver)).toBe(true)
     expect(stands('Hepatocellular carcinoma, moderately differentiated.', liver)).toBe(true)
     expect(stands('Lung adenocarcinoma.', liver)).toBe(false)
+    // A sub-site display (cecum, pyloric antrum) is still its organ, by ICD category.
+    expect(stands('Colonic adenocarcinoma', coded('C18.0 - Malignant neoplasm of cecum'))).toBe(true)
+    expect(stands('Gastric adenocarcinoma', coded('C16.3 - Malignant neoplasm of pyloric antrum'))).toBe(true)
+    expect(stands('HCC', coded('C18.0 - Malignant neoplasm of cecum'))).toBe(false)
   })
 
   it('matches short organ names, codes without a display, and not a benign tumour', () => {
