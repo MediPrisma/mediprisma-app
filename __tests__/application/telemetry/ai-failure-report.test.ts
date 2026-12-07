@@ -1,5 +1,5 @@
 import { sendSummaryFailureReport, sendSummaryFeedbackReport } from '@/src/infrastructure/telemetry/ai-failure-report'
-import { sendSummaryRatingEvent } from '@/src/infrastructure/telemetry/collector'
+import { postSummaryRatingEvent, sendSummaryRatingEvent, summaryRatingEvent } from '@/src/infrastructure/telemetry/collector'
 import { aiReportSchema, summaryRatingEventSchema } from '@/src/shared/contracts/collector-event'
 import { buildSummaryReport } from '@/src/shared/utils/summary-diagnostics'
 import type { AiExecutionDiagnosticRecord } from '@/src/shared/utils/ai-execution-diagnostics'
@@ -121,6 +121,22 @@ test('a rating event carries the run ID and rating only', async () => {
   sendSummaryRatingEvent('down', RUN)
   await settle()
   expect(fetch).toHaveBeenCalledTimes(1)
+})
+
+test('a rating event built once is resent unchanged, and reports whether the Collector accepted it', async () => {
+  const event = summaryRatingEvent('down', RUN)!
+  jest.mocked(fetch).mockResolvedValueOnce({ status: 503 } as Response).mockResolvedValueOnce({ status: 200 } as Response)
+  await expect(postSummaryRatingEvent(event)).resolves.toBe(false)
+  await expect(postSummaryRatingEvent(event)).resolves.toBe(true)
+  const [first, second] = jest.mocked(fetch).mock.calls.map(([, init]) => init!.body)
+  expect(second).toBe(first)
+  expect(summaryRatingEventSchema.parse(JSON.parse(first as string))).toMatchObject({ rating: 'down', run_id: RUN, event_id: event.event_id })
+  jest.mocked(fetch).mockRejectedValueOnce(new Error('offline'))
+  await expect(postSummaryRatingEvent(event)).resolves.toBe(false)
+  window.history.replaceState({}, '', '/app/')
+  expect(summaryRatingEvent('down', RUN)).toBeNull()
+  await expect(postSummaryRatingEvent(event)).resolves.toBe(false)
+  expect(fetch).toHaveBeenCalledTimes(3)
 })
 
 test('a failed send is dropped quietly', async () => {

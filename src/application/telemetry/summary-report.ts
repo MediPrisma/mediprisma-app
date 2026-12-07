@@ -16,4 +16,4 @@ export async function awaitReportStep<T>(step: Promise<T>, signal: AbortSignal):
   finally { signal.removeEventListener('abort', abort) }
 }
 export { sendSummaryFailureReport, sendSummaryFeedbackReport } from '@/src/infrastructure/telemetry/ai-failure-report'
-export { sendSummaryRatingEvent } from '@/src/infrastructure/telemetry/collector'
+export { postSummaryRatingEvent, sendSummaryRatingEvent, summaryRatingEvent } from '@/src/infrastructure/telemetry/collector'

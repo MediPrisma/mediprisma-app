@@ -4,11 +4,15 @@ import type { AiExecutionDiagnosticRecord } from '@/src/shared/utils/ai-executio
 
 const mockSendReport = jest.fn()
 const mockSendEvent = jest.fn()
+const mockBuildEvent = jest.fn()
+const mockPostEvent = jest.fn()
 let mockSite = true
 jest.mock('@/src/application/telemetry/summary-report', () => ({
   isCollectorSite: () => mockSite,
   sendSummaryFeedbackReport: (...args: unknown[]) => mockSendReport(...args),
   sendSummaryRatingEvent: (...args: unknown[]) => mockSendEvent(...args),
+  summaryRatingEvent: (...args: unknown[]) => mockBuildEvent(...args),
+  postSummaryRatingEvent: (...args: unknown[]) => mockPostEvent(...args),
 }))
 jest.mock('@/src/application/providers/language.provider', () => ({
   useLanguage: () => ({ t: jest.requireActual('@/src/shared/i18n/locales/zh-TW').zhTW, locale: 'zh-TW' }),
@@ -25,6 +29,9 @@ beforeEach(() => {
   mockSite = true
   mockSendReport.mockReset().mockResolvedValue(true)
   mockSendEvent.mockReset()
+  let id = 0
+  mockBuildEvent.mockReset().mockImplementation((rating: string, run: string) => ({ event_id: `event-${++id}`, rating, run_id: run }))
+  mockPostEvent.mockReset().mockResolvedValue(true)
 })
 
 it('is absent off the collector site', () => {
@@ -60,6 +67,7 @@ it('cancelling the thumbs-down panel withdraws the rating and sends nothing', as
   expect(down()).toHaveAttribute('aria-pressed', 'false')
   expect(mockSendReport).not.toHaveBeenCalled()
   expect(mockSendEvent).not.toHaveBeenCalled()
+  expect(mockPostEvent).not.toHaveBeenCalled()
 })
 
 it('sends the chosen problem types (several, in a fixed order, once each) and the note with this run', async () => {
@@ -75,7 +83,8 @@ it('sends the chosen problem types (several, in a fixed order, once each) and th
   fireEvent.click(screen.getByRole('button', { name: '送出' }))
   expect(await screen.findByRole('status')).toHaveTextContent('已回報')
   expect(mockSendReport).toHaveBeenCalledWith(records, RUN, { rating: 'down', reasons: ['omission', 'verbose'], note: '合成 說明' })
-  expect(mockSendEvent).toHaveBeenCalledWith('down', RUN)
+  expect(mockBuildEvent).toHaveBeenCalledWith('down', RUN)
+  expect(mockPostEvent).toHaveBeenCalledWith({ event_id: 'event-1', rating: 'down', run_id: RUN })
   expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   expect(down()).toHaveAttribute('aria-pressed', 'true')
 })
@@ -116,4 +125,49 @@ it('keeps a note to one line of at most 200 characters', () => {
   expect(cleanFeedbackNote('   ')).toBeUndefined()
   expect(cleanFeedbackNote('a‮b\tc')).toBe('ab c')
   expect(cleanFeedbackNote('字'.repeat(250))).toHaveLength(200)
+})
+
+const resend = async () => {
+  expect(await screen.findByRole('status')).toHaveTextContent('回報未送出')
+  fireEvent.click(down())
+  fireEvent.click(await screen.findByRole('button', { name: '送出' }))
+}
+
+it('resending a failed report does not record a second rating for the same thumbs-down', async () => {
+  mockSendReport.mockResolvedValueOnce(false).mockResolvedValueOnce(true)
+  render(<SummaryRating runId={RUN} records={records} />)
+  fireEvent.click(down())
+  fireEvent.click(await screen.findByRole('button', { name: '寫了病歷沒有的內容' }))
+  fireEvent.click(screen.getByRole('button', { name: '送出' }))
+  await resend()
+  expect(await screen.findByRole('status')).toHaveTextContent('已回報')
+  expect(mockSendReport).toHaveBeenCalledTimes(2)
+  expect(mockSendReport).toHaveBeenLastCalledWith(records, RUN, { rating: 'down', reasons: ['hallucination'] })
+  expect(mockBuildEvent).toHaveBeenCalledTimes(1)
+  expect(mockPostEvent).toHaveBeenCalledTimes(1)
+  expect(mockSendEvent).not.toHaveBeenCalled()
+})
+
+it('a rating event that was not accepted is resent with the same event ID on retry', async () => {
+  mockSendReport.mockResolvedValueOnce(false).mockResolvedValueOnce(true)
+  mockPostEvent.mockResolvedValueOnce(false).mockResolvedValueOnce(true)
+  render(<SummaryRating runId={RUN} records={records} />)
+  fireEvent.click(down())
+  fireEvent.click(await screen.findByRole('button', { name: '送出' }))
+  await resend()
+  expect(await screen.findByRole('status')).toHaveTextContent('已回報')
+  expect(mockBuildEvent).toHaveBeenCalledTimes(1)
+  expect(mockPostEvent.mock.calls.map(([event]) => event.event_id)).toEqual(['event-1', 'event-1'])
+})
+
+it('a new thumbs-down after the report was sent is a new rating', async () => {
+  render(<SummaryRating runId={RUN} records={records} />)
+  fireEvent.click(down())
+  fireEvent.click(await screen.findByRole('button', { name: '送出' }))
+  await screen.findByText('已回報')
+  fireEvent.click(up())
+  fireEvent.click(down())
+  fireEvent.click(await screen.findByRole('button', { name: '送出' }))
+  await screen.findByText('已回報')
+  expect(mockPostEvent.mock.calls.map(([event]) => event.event_id)).toEqual(['event-1', 'event-2'])
 })

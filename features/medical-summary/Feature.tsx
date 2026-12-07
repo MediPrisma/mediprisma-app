@@ -82,7 +82,7 @@ import {
   SummaryGenerationButton,
 } from "./components/SummaryGenerationButton"
 import { SummaryProblemReport } from "./components/SummaryProblemReport"
-import { SummaryRating } from "./components/SummaryRating"
+import { SummaryRating, ratableRunId } from "./components/SummaryRating"
 import { AiDiagnosticsButton } from "./components/AiDiagnosticsButton"
 import { SourceLink } from "./components/SourceLink"
 import { CustomInsightModulesSection } from "./components/CustomInsightModulesSection"
@@ -261,8 +261,9 @@ export default function MedicalSummaryFeature() {
   })
 
   const allAiDiagnostics = useAiExecutionDiagnosticsStore((state) => state.records)
-  // The run on screen (a selected earlier version included); a rating belongs to it.
-  const ratedRunId = result?.generation?.source === "live" ? result.generation.diagnosticRunId : undefined
+  // The run on screen (a selected earlier version included); a rating belongs to it. A result
+  // restored after a reload has no diagnostics in this page, so it is not rated.
+  const ratedRunId = ratableRunId(result?.generation, allAiDiagnostics)
   const visibleAiDiagnostics = useMemo(() => {
     if (activeView === "custom") {
       return allAiDiagnostics.filter((record) => record.feature === "clinical-insights")

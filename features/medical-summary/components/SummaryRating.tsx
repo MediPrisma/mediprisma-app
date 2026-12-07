@@ -6,8 +6,9 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover'
 import { useLanguage } from '@/src/application/providers/language.provider'
-import { isCollectorSite, sendSummaryFeedbackReport, sendSummaryRatingEvent } from '@/src/application/telemetry/summary-report'
-import { SUMMARY_FEEDBACK_NOTE_MAX, SUMMARY_FEEDBACK_REASONS } from '@/src/shared/contracts/collector-event'
+import { isCollectorSite, postSummaryRatingEvent, sendSummaryFeedbackReport, sendSummaryRatingEvent, summaryRatingEvent } from '@/src/application/telemetry/summary-report'
+import { SUMMARY_FEEDBACK_NOTE_MAX, SUMMARY_FEEDBACK_REASONS, type SummaryRatingEvent } from '@/src/shared/contracts/collector-event'
+import type { MedicalSummaryGeneration } from '@/src/core/entities/medical-summary.entity'
 import type { AiExecutionDiagnosticRecord } from '@/src/shared/utils/ai-execution-diagnostics'
 
 const subscribe = () => () => {}
@@ -34,6 +35,15 @@ export function cleanFeedbackNote(note: string): string | undefined {
 }
 
 /**
+ * The run a rating can name: a live run whose diagnostics are still in this page's memory. A result
+ * restored after a reload (cached summary or version history) has none, so it has nothing to report.
+ */
+export function ratableRunId(generation: MedicalSummaryGeneration | undefined, records: AiExecutionDiagnosticRecord[]): string | undefined {
+  const runId = generation?.source === 'live' ? generation.diagnosticRunId : undefined
+  return runId && records.some(record => record.technical?.run_id === runId) ? runId : undefined
+}
+
+/**
  * 讚／倒讚 for the summary run on screen (北榮 entry only). A thumbs-up sends a rating event; a
  * thumbs-down opens the problem-type panel and, on 送出, sends the run itself as a user_feedback
  * report. Cancelling sends nothing. The rating belongs to `runId`: another run starts unrated.
@@ -51,6 +61,8 @@ export function SummaryRating({ runId, records }: { runId: string; records: AiEx
   const [note, setNote] = useState('')
   const currentRun = useRef(runId)
   const downRef = useRef<HTMLButtonElement>(null)
+  // One thumbs-down keeps one rating event: resending its report never records a second rating.
+  const downEvent = useRef<{ run: string; event: SummaryRatingEvent; accepted: Promise<boolean> } | null>(null)
   useEffect(() => { currentRun.current = runId }, [runId])
   if (ratedRun !== runId) {
     // A regenerated run or another version or patient is unrated.
@@ -60,6 +72,7 @@ export function SummaryRating({ runId, records }: { runId: string; records: AiEx
 
   const rateUp = () => {
     setStatus('idle')
+    downEvent.current = null
     if (rating === 'up') { setRating(null); return }
     setRating('up')
     sendSummaryRatingEvent('up', runId)
@@ -69,14 +82,21 @@ export function SummaryRating({ runId, records }: { runId: string; records: AiEx
     if (open) { cancel(); return }
     if (rating === 'down' && status !== 'failed') return
     setPrevious(rating === 'down' ? null : rating)
-    if (status !== 'failed') { setReasons([]); setNote('') }
+    if (status !== 'failed') { setReasons([]); setNote(''); downEvent.current = null }
     setRating('down'); setStatus('idle'); setOpen(true)
   }
   const submit = async () => {
     const run = runId
     const feedback = { rating: 'down' as const, reasons: REASONS.filter(r => reasons.includes(r)), ...(cleanFeedbackNote(note) ? { note: cleanFeedbackNote(note) } : {}) }
     setOpen(false); setStatus('sending')
-    sendSummaryRatingEvent('down', run)
+    const prior = downEvent.current?.run === run ? downEvent.current : null
+    if (prior) {
+      // A retry after the report failed: resend the same rating event only if it was not accepted.
+      downEvent.current = { ...prior, accepted: prior.accepted.then(ok => ok || postSummaryRatingEvent(prior.event)) }
+    } else {
+      const event = summaryRatingEvent('down', run)
+      downEvent.current = event ? { run, event, accepted: postSummaryRatingEvent(event) } : null
+    }
     const accepted = await sendSummaryFeedbackReport(records, run, feedback)
     if (currentRun.current === run) setStatus(accepted ? 'sent' : 'failed')
   }

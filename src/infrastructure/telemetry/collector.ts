@@ -430,13 +430,11 @@ function observe(input: Start, collect?: (event: WireEvent) => void,
 }
 
 /** A thumbs-up or thumbs-down on one summary run: its random run ID and the rating, nothing else.
- *  Sent in the background on the 北榮 entry only; never prompts for network permission, and any
- *  failure is dropped. */
-export function sendSummaryRatingEvent(rating: SummaryRatingEvent['rating'], runId: string): void {
+ *  Built once per rating so a resend keeps its event ID (the Collector keeps an identical resend
+ *  once). Null off the 北榮 entry or when it would not validate. */
+export function summaryRatingEvent(rating: SummaryRatingEvent['rating'], runId: string): SummaryRatingEvent | null {
   try {
-    if (!isCollectorSite()) return
-    const endpoint = configuredEndpoint()
-    if (!endpoint) return
+    if (!isCollectorSite() || !configuredEndpoint()) return null
     const parsed = summaryRatingEventSchema.safeParse({
       schema_version: 1, event: 'summary_rating', event_id: crypto.randomUUID(),
       occurred_at: new Date().toISOString(), site: 'vghtpe', app_surface: collectorAppSurface(),
@@ -444,25 +442,38 @@ export function sendSummaryRatingEvent(rating: SummaryRatingEvent['rating'], run
       build_revision: process.env.NEXT_PUBLIC_COLLECTOR_BUILD_REVISION || 'unknown',
       rating, run_id: runId,
     })
-    if (!parsed.success) return
+    return parsed.success ? parsed.data : null
+  } catch { return null }
+}
+
+/** Never prompts for network permission. True only when the Collector accepted the event; any failure resolves false. */
+export async function postSummaryRatingEvent(event: SummaryRatingEvent): Promise<boolean> {
+  try {
+    const endpoint = configuredEndpoint()
+    if (!endpoint || !isCollectorSite()) return false
     const auth = captureCollectorAuth().catch(() => null)
-    void (async () => {
-      const permission = await collectorNetworkPermission(endpoint)
-      if (permission?.state !== 'granted') return
-      const token = await (await auth)?.getToken()
-      if (!token || !isCollectorSite()) return
-      const controller = new AbortController()
-      const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS)
-      try {
-        const response = await fetch(endpoint, {
-          method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-          body: JSON.stringify(parsed.data), signal: controller.signal, credentials: 'omit',
-          referrerPolicy: 'no-referrer', redirect: 'error', cache: 'no-store',
-        })
-        void response.body?.cancel().catch(() => {})
-      } finally { clearTimeout(timer) }
-    })().catch(() => {})
-  } catch { /* Telemetry must not affect the summary. */ }
+    const permission = await collectorNetworkPermission(endpoint)
+    if (permission?.state !== 'granted') return false
+    const token = await (await auth)?.getToken()
+    if (!token || !isCollectorSite()) return false
+    const controller = new AbortController()
+    const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS)
+    try {
+      const response = await fetch(endpoint, {
+        method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify(event), signal: controller.signal, credentials: 'omit',
+        referrerPolicy: 'no-referrer', redirect: 'error', cache: 'no-store',
+      })
+      void response.body?.cancel().catch(() => {})
+      return response.status === 200 || response.status === 201
+    } finally { clearTimeout(timer) }
+  } catch { return false }
+}
+
+/** Sends a rating in the background on the 北榮 entry only; any failure is dropped. */
+export function sendSummaryRatingEvent(rating: SummaryRatingEvent['rating'], runId: string): void {
+  const event = summaryRatingEvent(rating, runId)
+  if (event) void postSummaryRatingEvent(event)
 }
 
 declare global {
