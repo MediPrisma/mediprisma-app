@@ -75,6 +75,14 @@ export function isOwnVisit(visit: { physicianId?: string } | null | undefined, o
   return !!ownDoctorId && visit?.physicianId === ownDoctorId
 }
 
+/** A vital sign (blood pressure, pulse, height, weight…). The hospital bridge
+ *  links the ones charted at a visit to that visit, correctly, but they are
+ *  measured there, not ordered: this tab never lists them. */
+export function isVitalSignObservation(observation: any): boolean {
+  return Array.isArray(observation?.category) && observation.category.some((category: any) =>
+    Array.isArray(category?.coding) && category.coding.some((coding: any) => coding?.code === 'vital-signs'))
+}
+
 /** The visits a result was ordered at: the source's own encounter link, plus
  *  the visit of every outpatient order it is basedOn. One request can serve
  *  several same-day visits (a combined draw), so a result may belong to more

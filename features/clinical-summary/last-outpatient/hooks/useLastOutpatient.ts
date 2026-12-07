@@ -18,6 +18,7 @@ import {
   displayClinicianName,
   isHospitalOutpatientEncounter,
   isOwnVisit,
+  isVitalSignObservation,
   lastOwnVisitBefore,
   mergeVisitDetails,
   orderingVisitIds,
@@ -88,11 +89,21 @@ export function useLastOutpatient(selectedVisitId: string | null, physician: str
   const progressivePhase = useProgressiveImportStore((state) => (state.current ?? state.initialFailure)?.phase)
   const {
     encounters = EMPTY,
-    diagnosticReports = EMPTY,
-    observations = EMPTY,
+    diagnosticReports: everyReport = EMPTY,
+    observations: everyObservation = EMPTY,
     conditions = EMPTY,
     resourceReady,
   } = useClinicalData()
+  // Vital signs charted at a visit are linked to it but were not ordered there:
+  // dropped from the standalone results and from a report's members alike.
+  const observations = useMemo(
+    () => (everyObservation as any[]).filter((observation) => !isVitalSignObservation(observation)),
+    [everyObservation],
+  )
+  const diagnosticReports = useMemo(() => (everyReport as any[]).map((report) =>
+    Array.isArray(report?._observations) && report._observations.some(isVitalSignObservation)
+      ? { ...report, _observations: report._observations.filter((member: any) => !isVitalSignObservation(member)) }
+      : report), [everyReport])
 
   const isLoading = !resourceReady.encounters
     || !resourceReady.diagnosticReports
