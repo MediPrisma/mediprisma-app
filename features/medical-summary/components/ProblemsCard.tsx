@@ -18,6 +18,7 @@ import { resolveClaimSources } from "../utils/resolve-claim-sources"
 import { keyMentionLanguage, keyMentionsText, resolveKeyMentions } from "@/src/core/utils/key-mentions.utils"
 import { useOptionalLanguage } from "@/src/application/providers/language.provider"
 import { localizeDemoOrganizationDisplay } from "@/src/shared/utils/demo-display"
+import { splitClaimCodeMarker } from "@/src/core/use-cases/medical-summary/cancer-claim-code"
 
 interface ProblemsCardProps {
   result: MedicalSummaryResult
@@ -229,6 +230,7 @@ export function ProblemsCard({
                 {label}
               </span>
             )
+            const { name: problemName, note: claimCodeNote } = splitClaimCodeMarker(problem.label)
             return (
               <li
                 key={`${problem.label}-${index}`}
@@ -245,7 +247,7 @@ export function ProblemsCard({
                         basis line carries them. */}
                     {cited(
                       perColumn ? (problem.basis ? undefined : problem.basisSourceKeys) : problem.sourceKeys,
-                      problem.label,
+                      problemName,
                     )}
                     {problem.inferredFromMedication ? tag(medicationInferredLabel) : null}
                     {problem.singleUnassessedLab ? tag(singleValueLabel) : null}
@@ -258,6 +260,11 @@ export function ProblemsCard({
                         className="ml-1 inline h-3.5 w-3.5 shrink-0 align-[-0.125em] text-amber-500 dark:text-amber-300"
                         aria-label={verifyLabel}
                       />
+                    ) : null}
+                    {claimCodeNote ? (
+                      <span className="block text-[length:max(12px,0.75rem)] font-normal leading-snug text-muted-foreground" data-claim-code-note>
+                        {claimCodeNote}
+                      </span>
                     ) : null}
                   </p>
                   {problem.basis ? (

@@ -138,6 +138,22 @@ describe('ProblemsCard', () => {
     expect(screen.getByText(/示範甲診所 · 2026-01-02（由慢箋推定）/)).toBeInTheDocument()
   })
 
+  it('shows the claim-code marker as a note under the name, not in the name', () => {
+    for (const [label, name, note] of [
+      ['Multiple myeloma (claim code only, unconfirmed)', 'Multiple myeloma', 'claim code only, unconfirmed'],
+      ['多發性骨髓瘤（僅申報碼，未確認）', '多發性骨髓瘤', '僅申報碼，未確認'],
+    ]) {
+      const { container, unmount } = renderCard({ label } as SummaryProblem)
+      const noteElement = container.querySelector('[data-claim-code-note]')
+      expect(noteElement).toHaveTextContent(note)
+      expect(noteElement?.parentElement?.firstChild).toHaveTextContent(name)
+      expect(noteElement?.parentElement?.firstChild?.textContent).not.toContain(note)
+      unmount()
+    }
+    const { container } = renderCard({ label: 'Type 2 diabetes' } as SummaryProblem)
+    expect(container.querySelector('[data-claim-code-note]')).toBeNull()
+  })
+
   it('tags a problem that rests on medicines alone', () => {
     renderCard({
       label: 'Type 2 diabetes mellitus', kind: 'medication', inferredFromMedication: true,
