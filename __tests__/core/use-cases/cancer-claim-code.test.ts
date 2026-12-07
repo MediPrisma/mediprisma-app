@@ -123,6 +123,27 @@ describe('cancer known only from its codes', () => {
     expect(hasEstablishingQuote([{ source: 'L2', quote: 'Adenocarcinoma, Gleason score 4+3.', verification: 'exact' }], biopsy, prostate, [myeloma])).toBe(true)
   })
 
+  it('does not take a report about a cancer of another organ as evidence for this one', () => {
+    const coded = (line: string) => codedCancers([{ resourceType: 'Encounter', getContentText: () => line }] as never)[0]
+    const stands = (quote: string, cancer: ReturnType<typeof coded>) => hasEstablishingQuote(
+      [{ source: 'L1', quote, verification: 'exact' }], () => ({ resourceType: 'DiagnosticReport', text: quote }), cancer, [])
+    const prostate = coded('C61 - Malignant neoplasm of prostate')
+    expect(stands('HCC', prostate)).toBe(false)
+    expect(stands('Lung adenocarcinoma.', prostate)).toBe(false)
+    expect(stands('Adenocarcinoma, Gleason score 4+3.', prostate)).toBe(true)
+    // The organ's own words and abbreviation still stand for its cancer.
+    const liver = coded('C22.0 - Liver cell carcinoma')
+    expect(stands('HCC, s/p RFA', liver)).toBe(true)
+    expect(stands('Hepatocellular carcinoma, moderately differentiated.', liver)).toBe(true)
+    expect(stands('Lung adenocarcinoma.', liver)).toBe(false)
+    // A sub-site display (cecum, pyloric antrum) is still its organ, by ICD category.
+    expect(stands('Colonic adenocarcinoma', coded('C18.0 - Malignant neoplasm of cecum'))).toBe(true)
+    expect(stands('Gastric adenocarcinoma', coded('C16.3 - Malignant neoplasm of pyloric antrum'))).toBe(true)
+    expect(stands('HCC', coded('C18.0 - Malignant neoplasm of cecum'))).toBe(false)
+    expect(stands('Colonic adenocarcinoma', coded('C21.0 - Malignant neoplasm of anus, unspecified'))).toBe(false)
+    expect(stands('Squamous cell carcinoma of anal canal', coded('C21.0 - Malignant neoplasm of anus, unspecified'))).toBe(true)
+  })
+
   it('matches short organ names, codes without a display, and not a benign tumour', () => {
     const entry = (text: string) => ({ resourceType: 'Encounter', getContentText: () => text }) as never
     const lung = codedCancers([entry('C34.90 - Malignant neoplasm of unspecified part of unspecified bronchus or lung')])

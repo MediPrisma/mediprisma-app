@@ -1,8 +1,6 @@
-// Owner decision 2026-12-04: a cancer needs evidence besides its ICD code (NHI
-// visit codes are claim codes), and a model may ignore the prompt, so the app
-// marks a code-only cancer itself. Evidence is a passage the model copies from a
-// report or document: really there, naming a malignancy in a clause without
-// doubt or negation ("r/o HCC" confirms nothing). Treatment is no test.
+// Owner decision 2026-12-04: a cancer needs evidence besides its ICD (claim) code, and a model may
+// ignore the prompt, so the app marks a code-only cancer itself. Evidence is a passage the model copies
+// from a report or document, naming a malignancy without doubt or negation. Treatment is no test.
 import type { DocumentEvidence, SummarySourceCatalogEntry } from '@/src/core/entities/medical-summary.entity'
 
 export interface CodedCancer {
@@ -21,11 +19,14 @@ const BENIGN_WORD = /benign|良性/i
 const SELF_NAMING_TERM = /oma$|[ae]mia$|癌|瘤|白血病/
 const UNCERTAIN_PASSAGE =
   /\br\/o\b|rule[sd]? out|suspect|suspicious|possib|probabl|favou?r|cannot exclude|can't exclude|to exclude|differential|\bddx\b|\bno\b|\bnot\b|\bwithout\b|free of|negative for|benign|疑|排除|待查|未見|無明顯|可能|良性/i
+// One organ each, by ICD category and by its words: a passage naming another organ's cancer supports none here.
+const SITES: [RegExp, RegExp][] = [[/^C3[34]/, /lung|bronch|pulmon|\bN?SCLC\b|肺/i], [/^C22/, /liver|hepat|\bHCC\b|肝/i], [/^C6[45]/, /kidney|renal|\bRCC\b|腎/i],
+  [/^C50/, /breast|乳/i], [/^C(1[89]|20)/, /colon|colorect|\brect|\bCRC\b|腸/i], [/^C21/, /\banus|\banal\b|肛/i], [/^C16/, /gastr|stomac|胃/i], [/^C25/, /pancre|胰/i], [/^C61/, /prosta|攝護腺|前列腺/i],
+  [/^C67/, /bladde|urothe|膀胱/i], [/^C56/, /ovar|卵巢/i], [/^C5[345]/, /cervi|uter|endome|子宮/i], [/^C73/, /thyroi|甲狀腺/i], [/^C15/, /esopha|oesoph|食道/i]]
 const ENGLISH_STOP_WORDS = new Set([
   'malignant', 'neoplasm', 'neoplasms', 'carcinoma', 'adenocarcinoma', 'unspecified', 'having', 'achieved', 'remission', 'relapse',
-  'overlapping', 'sites', 'site', 'part', 'parts', 'other', 'primary', 'secondary', 'multiple',
-  'right', 'left', 'bilateral', 'with', 'without', 'specified', 'female', 'male', 'organ', 'organs',
-  'upper', 'lower', 'lobe', 'quadrant', 'cell', 'type', 'body', 'main', 'area', 'wall', 'cancer', 'cancers', 'tumor', 'tumour', 'metastatic', 'metastasis', 'stage', 'history', 'status', 'post',
+  'overlapping', 'sites', 'site', 'part', 'parts', 'other', 'primary', 'secondary', 'multiple', 'right', 'left', 'bilateral', 'with',
+  'without', 'specified', 'female', 'male', 'organ', 'organs', 'upper', 'lower', 'lobe', 'quadrant', 'cell', 'type', 'body', 'main', 'area', 'wall', 'cancer', 'cancers', 'tumor', 'tumour', 'metastatic', 'metastasis', 'stage', 'history', 'status', 'post',
 ])
 const CHINESE_NOISE = /惡性腫瘤|未明示|未達到緩解|已達到緩解|復發|其他|部位|特定|左側|右側|雙側|[，,。（）()\s]/g
 const EVIDENCE_TYPES = new Set(['DiagnosticReport', 'DocumentReference', 'Composition'])
@@ -78,8 +79,7 @@ export function cancersOfRow(
   return byCode.length > 0 ? byCode : cancers.filter((cancer) => names(row.label, cancer))
 }
 
-/** The sentence of `text` that holds `quote`: a model can copy "multiple
- *  myeloma" out of "r/o multiple myeloma". */
+/** The sentence of `text` that holds `quote`: a model can copy "multiple myeloma" out of "r/o multiple myeloma". */
 function sentenceAround(text: string, quote: string): string {
   const at = text.indexOf(quote)
   if (at < 0) return quote
@@ -91,17 +91,18 @@ function sentenceAround(text: string, quote: string): string {
   return text.slice(start, end < 0 ? text.length : at + quote.length + end)
 }
 
-/** Whether a verified quote stands in a report or document, in a sentence with a
- *  clause naming a malignancy (this cancer, for a row about several) without doubt. */
+/** Whether a verified quote stands in a report or document, in a clause naming this malignancy without doubt. */
 export function hasEstablishingQuote(
   evidence: readonly DocumentEvidence[] | undefined,
   sourceOf: (sourceKey: string) => { resourceType?: string; text?: string } | undefined,
   cancer?: CodedCancer,
   otherCancers: readonly CodedCancer[] = [],
 ): boolean {
-  // This cancer, or a malignancy that is no other coded one ("adenocarcinoma, Gleason 4+3").
+  // This cancer, or a malignancy of no other organ or coded cancer ("adenocarcinoma, Gleason 4+3").
+  const ownSite = SITES.find(([codes, words]) => codes.test(cancer?.code ?? '') || words.test(cancer?.terms.join(' ') ?? ''))
   const supports = (clause: string) => (cancer && names(clause, cancer)) ||
-    (!cancer?.selfNaming && MALIGNANCY_WORD.test(clause) && !otherCancers.some((other) => names(clause, other)))
+    (!cancer?.selfNaming && MALIGNANCY_WORD.test(clause) && !otherCancers.some((other) => names(clause, other)) &&
+      !(cancer && SITES.some((site) => site !== ownSite && site[1].test(clause))))
   return (evidence ?? []).some((entry) => {
     if (entry.verification !== 'exact' && entry.verification !== 'whitespace-restored') return false
     const source = sourceOf(entry.source)
@@ -122,8 +123,7 @@ export function withClaimCodeMarker(label: string): string {
     : `${label.trim()} (claim code only, unconfirmed)`
 }
 
-/** Drop the headline items naming a claim-code-only cancer: by its code's display,
- *  or by the marked row's own words (the display may be missing or in Chinese). */
+/** Drop the headline items naming a claim-code-only cancer, by its code's display or the marked row's words. */
 export function removeClaimCodeOnlyCancers(
   headline: string,
   unconfirmed: readonly CodedCancer[],
