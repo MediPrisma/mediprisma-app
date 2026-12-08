@@ -65,27 +65,34 @@ describe('useResizableLayout', () => {
   })
 })
 
-// The reset path behind "a new patient starts from the landing split".
-// Importing another chart does NOT unmount the workspace, so the container
-// callback never re-fires; the shell calls resetPreferredWidth on patient id.
-describe('useResizableLayout — resetPreferredWidth', () => {
+// The split is the reader's once they have set it: across a re-measure, the
+// next patient (a workspace that re-attaches), and the next page load.
+describe('useResizableLayout — preferred width and the reader\'s own', () => {
   // The real threshold, imported — a copied number here would have gone on
   // asserting 64.14% after the 2×2 breakpoint moved, which is how a test ends
   // up describing behaviour the app no longer has.
   const TARGET = OVERVIEW_WIDE_PANEL_PX
+  const KEY = 'test:split-width'
   let observed: Element | null = null
+  let remeasure: () => void = () => {}
+
+  const display = (width: number) => {
+    jest.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue({
+      width, height: 900, top: 0, left: 0, right: width, bottom: 900, x: 0, y: 0,
+      toJSON: () => ({}),
+    } as DOMRect)
+  }
 
   beforeEach(() => {
     observed = null
+    window.localStorage.clear()
     ;(globalThis as any).ResizeObserver = class {
+      constructor(callback: () => void) { remeasure = callback }
       observe(element: Element) { observed = element }
       disconnect() {}
     }
-    // 1584px of usable width: the split can reach the target at ~64%.
-    jest.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue({
-      width: 1584, height: 900, top: 0, left: 0, right: 1584, bottom: 900, x: 0, y: 0,
-      toJSON: () => ({}),
-    } as DOMRect)
+    // 1584px of usable width: the split can reach the target at ~59%.
+    display(1584)
     jest.spyOn(globalThis, 'getComputedStyle').mockReturnValue({
       paddingLeft: '0px', paddingRight: '0px',
     } as CSSStyleDeclaration)
@@ -98,6 +105,7 @@ describe('useResizableLayout — resetPreferredWidth', () => {
 
   const mount = () => renderHook(() => useResizableLayout({
     initialWidth: 50, minWidth: 30, maxWidth: 70, preferLeftContentPx: TARGET,
+    storageKey: KEY,
   }))
 
   it('widens to the preferred split once the container attaches', () => {
@@ -107,23 +115,63 @@ describe('useResizableLayout — resetPreferredWidth', () => {
     expect(observed).not.toBeNull()
   })
 
-  it('leaves a width the reader chose alone', () => {
+  // A 4:3 display cannot reach the target inside the 70% cap. It keeps both
+  // panels at the even split; nothing is folded away to make room.
+  it('keeps the even split on a display too narrow for the preferred width', () => {
+    display(1024)
     const { result } = mount()
     act(() => { result.current.containerRef(document.createElement('div')) })
-    act(() => { result.current.setLeftWidth(50) })
     expect(result.current.leftWidth).toBe(50)
-    // A later re-measure (a resize, a zoom) must not undo their choice.
-    act(() => { result.current.containerRef(document.createElement('div')) })
   })
 
-  it('returns to the preferred split when the caller says the task changed', () => {
+  it('leaves a width the reader chose alone when the display is measured again', () => {
     const { result } = mount()
-    const container = document.createElement('div')
-    act(() => { result.current.containerRef(container) })
-    act(() => { result.current.setLeftWidth(50) })
-    expect(result.current.leftWidth).toBe(50)
+    act(() => { result.current.containerRef(document.createElement('div')) })
+    act(() => { result.current.setLeftWidth(40) })
+    act(() => { remeasure() })
+    expect(result.current.leftWidth).toBe(40)
+  })
 
-    act(() => { result.current.resetPreferredWidth() })
+  // Importing another chart can mount a fresh workspace element. That used to
+  // throw the reader's width away and start from the landing split again.
+  it('keeps the chosen width when the next patient attaches a new workspace', () => {
+    const { result } = mount()
+    act(() => { result.current.containerRef(document.createElement('div')) })
+    act(() => { result.current.setLeftWidth(40) })
+    act(() => { result.current.containerRef(null) })
+    act(() => { result.current.containerRef(document.createElement('div')) })
+    expect(result.current.leftWidth).toBe(40)
+  })
+
+  it('starts the next page load from the width the reader chose', () => {
+    const first = mount()
+    act(() => { first.result.current.containerRef(document.createElement('div')) })
+    act(() => { first.result.current.setLeftWidth(40) })
+    first.unmount()
+
+    const { result } = mount()
+    act(() => { result.current.containerRef(document.createElement('div')) })
+    expect(result.current.leftWidth).toBe(40)
+  })
+
+  it('remembers where a drag ended', () => {
+    const first = mount()
+    const container = document.createElement('div')
+    act(() => { first.result.current.containerRef(container) })
+    act(() => { first.result.current.handleMouseDown() })
+    act(() => { document.dispatchEvent(new MouseEvent('mousemove', { clientX: 1584 * 0.35 })) })
+    act(() => { document.dispatchEvent(new MouseEvent('mouseup')) })
+    expect(first.result.current.leftWidth).toBeCloseTo(35, 5)
+    first.unmount()
+
+    const { result } = mount()
+    expect(result.current.leftWidth).toBeCloseTo(35, 5)
+  })
+
+  it('ignores a stored width outside the limits', () => {
+    window.localStorage.setItem(KEY, '95')
+    const { result } = mount()
+    act(() => { result.current.containerRef(document.createElement('div')) })
     expect(result.current.leftWidth).toBeCloseTo(59.09, 1)
   })
 })
