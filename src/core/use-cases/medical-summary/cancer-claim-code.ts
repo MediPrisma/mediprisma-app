@@ -18,7 +18,7 @@ const MALIGNANCY_WORD = /cancer|carcinoma|malignan|adenoca|neoplasm|tumou?r|\b(?
 const BENIGN_WORD = /benign|良性/i
 const SELF_NAMING_TERM = /oma$|[ae]mia$|癌|瘤|白血病/
 const UNCERTAIN_PASSAGE =
-  /\br\/o\b|rule[sd]? out|suspect|suspicious|possib|probabl|favou?r|cannot exclude|can't exclude|to exclude|differential|\bddx\b|\bno\b|\bnot\b|\bwithout\b|free of|negative for|benign|疑|排除|待查|未見|無明顯|可能|良性/i
+  /\br\/o\b|rule[sd]? out|suspect|suspicious|possib|probabl|favou?r|cannot exclude|can't exclude|to exclude|differential|\bddx\b|\bno\b|\bnot\b|\bwithout\b|free of|negative for|benign|疑|排除|待查|未見|無明顯|可能|良性|family history|\bFHx?\b|father|mother|brother|sister|家族|父|母|兄|姊|姐|妹|弟/i
 // One organ each, by ICD category and by its words: a passage naming another organ's cancer supports none here.
 const SITES: [RegExp, RegExp][] = [[/^C3[34]/, /lung|bronch|pulmon|\bN?SCLC\b|肺/i], [/^C22/, /liver|hepat|\bHCC\b|肝/i], [/^C6[45]/, /kidney|renal|\bRCC\b|腎/i],
   [/^C50/, /breast|乳/i], [/^C(1[89]|20)/, /colon|colorect|\brect|\bCRC\b|腸/i], [/^C21/, /\banus|\banal\b|肛/i], [/^C16/, /gastr|stomac|胃/i], [/^C25/, /pancre|胰/i], [/^C61/, /prosta|攝護腺|前列腺/i],
@@ -60,10 +60,12 @@ export function codedCancers(catalog: readonly SummarySourceCatalogEntry[]): Cod
   })
 }
 
+const siteOf = (cancer: CodedCancer) => SITES.find(([codes, words]) => codes.test(cancer.code) || words.test(cancer.terms.join(' ')))
 function names(text: string, cancer: CodedCancer): boolean {
   const lower = text.toLowerCase()
   const naming = cancer.terms.filter((term) => lower.includes(term))
-  if (naming.length === 0 || BENIGN_WORD.test(text)) return false
+  if (BENIGN_WORD.test(text)) return false
+  if (naming.length === 0) return MALIGNANCY_WORD.test(text) && (siteOf(cancer)?.[1].test(text) ?? false)
   return naming.some((term) => SELF_NAMING_TERM.test(term)) || (!cancer.selfNaming && MALIGNANCY_WORD.test(text))
 }
 
@@ -99,7 +101,7 @@ export function hasEstablishingQuote(
   otherCancers: readonly CodedCancer[] = [],
 ): boolean {
   // This cancer, or a malignancy of no other organ or coded cancer ("adenocarcinoma, Gleason 4+3").
-  const ownSite = SITES.find(([codes, words]) => codes.test(cancer?.code ?? '') || words.test(cancer?.terms.join(' ') ?? ''))
+  const ownSite = cancer && siteOf(cancer)
   const supports = (clause: string) => (cancer && names(clause, cancer)) ||
     (!cancer?.selfNaming && MALIGNANCY_WORD.test(clause) && !otherCancers.some((other) => names(clause, other)) &&
       !(cancer && SITES.some((site) => site !== ownSite && site[1].test(clause))))
@@ -113,14 +115,10 @@ export function hasEstablishingQuote(
   })
 }
 
-const LABEL_MARKER = /claim code only|僅申報碼/i
-
 /** The prompt's marker, written by the app when the model left it out. */
 export function withClaimCodeMarker(label: string): string {
-  if (LABEL_MARKER.test(label)) return label
-  return /[一-鿿]/.test(label)
-    ? `${label.trim()}（僅申報碼，未確認）`
-    : `${label.trim()} (claim code only, unconfirmed)`
+  if (/claim code only|僅申報碼/i.test(label)) return label
+  return /[一-鿿]/.test(label) ? `${label.trim()}（僅申報碼，未確認）` : `${label.trim()} (claim code only, unconfirmed)`
 }
 
 /** Drop the headline items naming a claim-code-only cancer, by its code's display or the marked row's words. */

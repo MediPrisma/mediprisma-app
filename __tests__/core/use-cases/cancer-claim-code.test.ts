@@ -136,6 +136,13 @@ describe('cancer known only from its codes', () => {
     expect(stands('HCC, s/p RFA', liver)).toBe(true)
     expect(stands('Hepatocellular carcinoma, moderately differentiated.', liver)).toBe(true)
     expect(stands('Lung adenocarcinoma.', liver)).toBe(false)
+    // A relative's cancer is not the patient's.
+    expect(stands('Family history of prostate cancer in father.', prostate)).toBe(false)
+    expect(stands('父親有攝護腺癌', prostate)).toBe(false)
+    // The abbreviation names the coded liver cancer in a row and in the headline.
+    expect(cancersOfRow({ label: 'HCC' }, [liver]).map((c) => c.code)).toEqual(['C22.0'])
+    expect(removeClaimCodeOnlyCancers('HCC and CKD', [liver], 'fallback', ['HCC'])).toBe('CKD')
+    expect(removeClaimCodeOnlyCancers('Liver cirrhosis and CKD', [liver], 'fallback')).toBe('Liver cirrhosis and CKD')
     // A sub-site display (cecum, pyloric antrum) is still its organ, by ICD category.
     expect(stands('Colonic adenocarcinoma', coded('C18.0 - Malignant neoplasm of cecum'))).toBe(true)
     expect(stands('Gastric adenocarcinoma', coded('C16.3 - Malignant neoplasm of pyloric antrum'))).toBe(true)
