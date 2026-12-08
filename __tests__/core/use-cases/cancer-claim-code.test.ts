@@ -139,6 +139,9 @@ describe('cancer known only from its codes', () => {
     // A relative's cancer is not the patient's.
     expect(stands('Family history of prostate cancer in father.', prostate)).toBe(false)
     expect(stands('父親有攝護腺癌', prostate)).toBe(false)
+    expect(stands('父：攝護腺癌', prostate)).toBe(false)
+    expect(stands('哥哥罹患攝護腺癌', prostate)).toBe(false)
+    expect(stands('肝母細胞瘤', coded('C22.2 - 肝母細胞瘤'))).toBe(true)
     expect(stands('Prostate cancer treated with chemotherapy.', prostate)).toBe(true)
     // The abbreviation names the coded liver cancer in a row and in the headline.
     expect(cancersOfRow({ label: 'HCC' }, [liver]).map((c) => c.code)).toEqual(['C22.0'])
