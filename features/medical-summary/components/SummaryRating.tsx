@@ -19,7 +19,8 @@ const SUMMARY_FEEDBACK_NOTE_MAX_LENGTH = SUMMARY_FEEDBACK_NOTE_MAX
 const BUTTON_CLASSES = 'h-[44px] w-[44px] shrink-0 p-0 shadow-none hover:shadow-none lg:h-7 lg:w-7 @max-[36rem]:h-10 @max-[36rem]:w-10'
 
 type Rating = 'up' | 'down' | null
-type Status = 'idle' | 'sending' | 'sent' | 'failed'
+// withdrawn: a sent thumbs-down was taken back. withdrawFailed: taking a rating back was not accepted.
+type Status = 'idle' | 'sending' | 'sent' | 'failed' | 'withdrawn' | 'withdrawFailed'
 
 /** One line of plain text within the contract: no control or bidi characters, at most 200 characters. */
 export function cleanFeedbackNote(note: string): string | undefined {
@@ -46,7 +47,9 @@ export function ratableRunId(generation: MedicalSummaryGeneration | undefined, r
 /**
  * 讚／倒讚 for the summary run on screen (北榮 entry only). A thumbs-up sends a rating event; a
  * thumbs-down opens the problem-type panel and, on 送出, sends the run itself as a user_feedback
- * report. Cancelling sends nothing. The rating belongs to `runId`: another run starts unrated.
+ * report. Cancelling sends nothing. Pressing 讚 again, or 倒讚 again once its report was sent, takes the
+ * rating back with a `none` event; the button stays selected until the Collector accepts it. The
+ * rating belongs to `runId`: another run starts unrated.
  */
 export function SummaryRating({ runId, records }: { runId: string; records: AiExecutionDiagnosticRecord[] }) {
   const { t } = useLanguage()
@@ -63,6 +66,9 @@ export function SummaryRating({ runId, records }: { runId: string; records: AiEx
   const downRef = useRef<HTMLButtonElement>(null)
   // One thumbs-down keeps one rating event: resending its report never records a second rating.
   const downEvent = useRef<{ run: string; event: SummaryRatingEvent; accepted: Promise<boolean> } | null>(null)
+  // A withdrawal that was not accepted resends the same event on the next press.
+  const withdrawal = useRef<{ run: string; event: SummaryRatingEvent } | null>(null)
+  const withdrawing = useRef(false)
   useEffect(() => { currentRun.current = runId }, [runId])
   if (ratedRun !== runId) {
     // A regenerated run or another version or patient is unrated.
@@ -70,17 +76,37 @@ export function SummaryRating({ runId, records }: { runId: string; records: AiEx
   }
   if (!eligible) return null
 
+  const withdraw = async (from: 'up' | 'down') => {
+    const run = runId
+    if (withdrawal.current?.run !== run) {
+      const event = summaryRatingEvent('none', run)
+      withdrawal.current = event ? { run, event } : null
+    }
+    const event = withdrawal.current?.event
+    withdrawing.current = true
+    const accepted = event ? await postSummaryRatingEvent(event) : false
+    withdrawing.current = false
+    if (currentRun.current !== run) return
+    if (!accepted) { setStatus('withdrawFailed'); return }
+    withdrawal.current = null; downEvent.current = null
+    setRating(null); setStatus(from === 'down' ? 'withdrawn' : 'idle')
+  }
   const rateUp = () => {
+    if (withdrawing.current) return
+    if (rating === 'up') { void withdraw('up'); return }
     setStatus('idle')
     downEvent.current = null
-    if (rating === 'up') { setRating(null); return }
+    withdrawal.current = null
     setRating('up')
     sendSummaryRatingEvent('up', runId)
   }
   const cancel = () => { setOpen(false); setRating(previous) }
   const rateDown = () => {
     if (open) { cancel(); return }
+    if (withdrawing.current) return
+    if (rating === 'down' && (status === 'sent' || status === 'withdrawFailed')) { void withdraw('down'); return }
     if (rating === 'down' && status !== 'failed') return
+    withdrawal.current = null
     setPrevious(rating === 'down' ? null : rating)
     if (status !== 'failed') { setReasons([]); setNote(''); downEvent.current = null }
     setRating('down'); setStatus('idle'); setOpen(true)
@@ -144,9 +170,9 @@ export function SummaryRating({ runId, records }: { runId: string; records: AiEx
           </div>
         </PopoverContent>
       </Popover>
-      {status === 'sent' || status === 'failed' ? (
+      {status !== 'idle' && status !== 'sending' ? (
         <span role="status" className="shrink-0 whitespace-nowrap text-xs text-muted-foreground">
-          {status === 'sent' ? ms.ratingSent : ms.ratingFailed}
+          {status === 'sent' ? ms.ratingSent : status === 'withdrawn' ? ms.ratingWithdrawn : ms.ratingFailed}
         </span>
       ) : null}
     </div>

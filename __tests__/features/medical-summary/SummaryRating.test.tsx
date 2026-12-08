@@ -40,7 +40,7 @@ it('is absent off the collector site', () => {
   expect(screen.queryByRole('button', { name: '這份摘要有幫助' })).not.toBeInTheDocument()
 })
 
-it('a thumbs-up selects without a panel, sends only a rating event, and a second press clears it', () => {
+it('a thumbs-up selects without a panel, sends only a rating event, and a second press withdraws it', async () => {
   render(<SummaryRating runId={RUN} records={records} />)
   fireEvent.click(up())
   expect(up()).toHaveAttribute('aria-pressed', 'true')
@@ -48,8 +48,64 @@ it('a thumbs-up selects without a panel, sends only a rating event, and a second
   expect(mockSendEvent).toHaveBeenCalledWith('up', RUN)
   expect(mockSendReport).not.toHaveBeenCalled()
   fireEvent.click(up())
-  expect(up()).toHaveAttribute('aria-pressed', 'false')
+  await waitFor(() => expect(up()).toHaveAttribute('aria-pressed', 'false'))
   expect(mockSendEvent).toHaveBeenCalledTimes(1)
+  expect(mockBuildEvent).toHaveBeenCalledWith('none', RUN)
+  expect(mockPostEvent.mock.calls.map(([event]) => event)).toEqual([{ event_id: 'event-1', rating: 'none', run_id: RUN }])
+  expect(screen.queryByRole('status')).not.toBeInTheDocument()
+})
+
+it('a thumbs-up stays selected until its withdrawal is accepted, and shows the failure', async () => {
+  let resolve: (accepted: boolean) => void = () => {}
+  mockPostEvent.mockImplementationOnce(() => new Promise(r => { resolve = r })).mockResolvedValueOnce(true)
+  render(<SummaryRating runId={RUN} records={records} />)
+  fireEvent.click(up())
+  fireEvent.click(up())
+  expect(up()).toHaveAttribute('aria-pressed', 'true')
+  fireEvent.click(up())
+  expect(mockPostEvent).toHaveBeenCalledTimes(1)
+  await act(async () => { resolve(false) })
+  expect(up()).toHaveAttribute('aria-pressed', 'true')
+  expect(screen.getByRole('status')).toHaveTextContent('回報未送出')
+  fireEvent.click(up())
+  await waitFor(() => expect(up()).toHaveAttribute('aria-pressed', 'false'))
+  expect(mockPostEvent.mock.calls.map(([event]) => event.event_id)).toEqual(['event-1', 'event-1'])
+  expect(screen.queryByRole('status')).not.toBeInTheDocument()
+})
+
+it('pressing 倒讚 again after the report was sent withdraws it and shows 已收回', async () => {
+  render(<SummaryRating runId={RUN} records={records} />)
+  fireEvent.click(down())
+  fireEvent.click(await screen.findByRole('button', { name: '送出' }))
+  expect(await screen.findByRole('status')).toHaveTextContent('已回報')
+  fireEvent.click(down())
+  await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('已收回'))
+  expect(down()).toHaveAttribute('aria-pressed', 'false')
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  expect(mockBuildEvent.mock.calls).toEqual([['down', RUN], ['none', RUN]])
+  expect(mockPostEvent.mock.calls.map(([event]) => event)).toEqual([
+    { event_id: 'event-1', rating: 'down', run_id: RUN },
+    { event_id: 'event-2', rating: 'none', run_id: RUN },
+  ])
+  expect(mockSendReport).toHaveBeenCalledTimes(1)
+})
+
+it('a thumbs-down withdrawal that is not accepted keeps the rating and never shows 已收回', async () => {
+  mockPostEvent.mockResolvedValueOnce(true).mockResolvedValueOnce(false).mockResolvedValueOnce(true)
+  render(<SummaryRating runId={RUN} records={records} />)
+  fireEvent.click(down())
+  fireEvent.click(await screen.findByRole('button', { name: '送出' }))
+  await screen.findByText('已回報')
+  fireEvent.click(down())
+  await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('回報未送出'))
+  expect(screen.queryByText('已收回')).not.toBeInTheDocument()
+  expect(down()).toHaveAttribute('aria-pressed', 'true')
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  fireEvent.click(down())
+  await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('已收回'))
+  expect(down()).toHaveAttribute('aria-pressed', 'false')
+  expect(mockPostEvent.mock.calls.map(([event]) => event.event_id)).toEqual(['event-1', 'event-2', 'event-2'])
+  expect(mockSendReport).toHaveBeenCalledTimes(1)
 })
 
 it('cancelling the thumbs-down panel withdraws the rating and sends nothing', async () => {
@@ -170,4 +226,21 @@ it('a new thumbs-down after the report was sent is a new rating', async () => {
   fireEvent.click(await screen.findByRole('button', { name: '送出' }))
   await screen.findByText('已回報')
   expect(mockPostEvent.mock.calls.map(([event]) => event.event_id)).toEqual(['event-1', 'event-2'])
+})
+
+it('switching between 讚 and 倒讚 sends the new rating, not a withdrawal', async () => {
+  render(<SummaryRating runId={RUN} records={records} />)
+  fireEvent.click(up())
+  fireEvent.click(down())
+  await screen.findByRole('dialog')
+  fireEvent.click(screen.getByRole('button', { name: '取消' }))
+  await waitFor(() => expect(up()).toHaveAttribute('aria-pressed', 'true'))
+  fireEvent.click(down())
+  fireEvent.click(await screen.findByRole('button', { name: '送出' }))
+  await screen.findByText('已回報')
+  fireEvent.click(up())
+  expect(up()).toHaveAttribute('aria-pressed', 'true')
+  expect(mockSendEvent.mock.calls).toEqual([['up', RUN], ['up', RUN]])
+  expect(mockBuildEvent.mock.calls).toEqual([['down', RUN]])
+  expect(mockPostEvent.mock.calls.map(([event]) => event.rating)).toEqual(['down'])
 })

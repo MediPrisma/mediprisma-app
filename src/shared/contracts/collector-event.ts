@@ -506,10 +506,11 @@ export type AiReport = z.infer<typeof aiReportSchema>
 // AI-call events. A random event ID and the run's random summary_attempt.run_id only: never a
 // patient, prompt, answer or free text. A thumbs-down that is also sent as a report goes to
 // /collector/v1/ai-reports with source user_feedback; this event is sent either way.
+// rating none (D104) = the physician took back their rating of this run; the run then counts as unrated.
 export const summaryRatingEventSchema = z.object({
   schema_version: z.literal(1), event: z.literal('summary_rating'), event_id: z.string().uuid(),
   occurred_at: z.string().datetime({ offset: true }), site: z.literal('vghtpe'),
-  rating: z.enum(['up', 'down']), run_id: z.string().uuid(),
+  rating: z.enum(['up', 'down', 'none']), run_id: z.string().uuid(),
   app_surface: collectorAppSurfaceSchema.optional(),
   app_version: z.string().regex(/^\d+\.\d+\.\d+$/).optional(),
   build_revision: z.string().regex(/^(?:[a-f0-9]{7,40}|unknown)$/).optional(),

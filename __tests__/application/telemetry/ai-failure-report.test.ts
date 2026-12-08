@@ -123,6 +123,14 @@ test('a rating event carries the run ID and rating only', async () => {
   expect(fetch).toHaveBeenCalledTimes(1)
 })
 
+test('a withdrawal is a rating event with rating none for the same run', async () => {
+  jest.mocked(fetch).mockResolvedValueOnce({ status: 200 } as Response)
+  const event = summaryRatingEvent('none', RUN)!
+  await expect(postSummaryRatingEvent(event)).resolves.toBe(true)
+  const body = JSON.parse(jest.mocked(fetch).mock.calls[0][1]!.body as string)
+  expect(summaryRatingEventSchema.parse(body)).toMatchObject({ event: 'summary_rating', rating: 'none', run_id: RUN })
+})
+
 test('a rating event built once is resent unchanged, and reports whether the Collector accepted it', async () => {
   const event = summaryRatingEvent('down', RUN)!
   jest.mocked(fetch).mockResolvedValueOnce({ status: 503 } as Response).mockResolvedValueOnce({ status: 200 } as Response)
