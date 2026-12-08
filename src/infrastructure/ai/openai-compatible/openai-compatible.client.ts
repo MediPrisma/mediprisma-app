@@ -411,7 +411,9 @@ export async function testOpenAiCompatibleConnection(
   // A cold Firebase v2 instance plus provider discovery can exceed the direct
   // LAN probe budget. This still stays bounded and never contains patient data.
   const timeoutMs = options.timeoutMs ?? (usesGateway ? 30_000 : 10_000)
-  const rawFetch = options.fetchImpl ?? globalThis.fetch.bind(globalThis)
+  const givenFetch = options.fetchImpl ?? globalThis.fetch.bind(globalThis)
+  // The connection test's own chat request skips thinking where every request does.
+  const rawFetch = answersWithoutThinking(config) ? createHiddenReasoningOffFetch(config, givenFetch, { origin: options.origin }) : givenFetch
   const fetchImpl = usesGateway
     ? createOpenAiCompatibleGatewayFetch(config, {
       fetchImpl: rawFetch,
@@ -653,7 +655,8 @@ export async function testOpenAiCompatibleAgentCapability(
       ? NVIDIA_NEMOTRON_AGENT_CAPABILITY_PROBE_TIMEOUT_MS
       : AGENT_CAPABILITY_PROBE_TIMEOUT_MS
   )
-  const rawFetch = options.fetchImpl ?? globalThis.fetch.bind(globalThis)
+  const givenFetch = options.fetchImpl ?? globalThis.fetch.bind(globalThis)
+  const rawFetch = answersWithoutThinking(config) ? createHiddenReasoningOffFetch(config, givenFetch, { origin: options.origin }) : givenFetch
   const usesGateway = normalizeOpenAiCompatibleTransport(config.transport) ===
     'mediprisma-gateway'
   const configuredFetch = usesGateway
