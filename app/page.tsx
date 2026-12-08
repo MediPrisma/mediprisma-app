@@ -72,13 +72,35 @@ const StableRightPanelFeature = memo(RightPanelFeature)
 const EVEN_SPLIT_PCT = 50
 const SPLIT_EPSILON_PCT = 1
 
+// Where the reader left the workspace: the divider, and a panel they folded
+// away. Both outlive the patient and the page load.
+const SPLIT_WIDTH_STORAGE_KEY = 'mediprisma:workspace-split-width'
+const COLLAPSED_PANEL_STORAGE_KEY = 'mediprisma:workspace-collapsed-panel'
+
+function readStoredCollapse(): 'left' | 'right' | null {
+  try {
+    const stored = window.localStorage.getItem(COLLAPSED_PANEL_STORAGE_KEY)
+    return stored === 'left' || stored === 'right' ? stored : null
+  } catch {
+    return null
+  }
+}
+
+function writeStoredCollapse(panel: 'left' | 'right' | null) {
+  try {
+    if (panel) window.localStorage.setItem(COLLAPSED_PANEL_STORAGE_KEY, panel)
+    else window.localStorage.removeItem(COLLAPSED_PANEL_STORAGE_KEY)
+  } catch {
+    // Storage blocked: the choice still holds for this page load.
+  }
+}
+
 function PageContent() {
   const { t } = useLanguage()
 
   // Resizable layout logic (extracted to custom hook)
   const {
     leftWidth, containerRef, handleMouseDown, setLeftWidth,
-    resetPreferredWidth, preferredWidthReachable,
   } = useResizableLayout({
     initialWidth: 50,
     minWidth: 30,
@@ -87,8 +109,10 @@ function PageContent() {
     // OVERVIEW_WIDE_BREAKPOINT_PX; an even split leaves most displays a few
     // pixels short of it, so the landing view falls back to the stacked list
     // for want of ~30px. Ask for just enough on mount. A display that cannot
-    // reach it inside the 70% cap keeps the even split (see the hook).
+    // reach it inside the 70% cap keeps the even split (see the hook) — both
+    // panels on screen, never the AI panel folded away to make room.
     preferLeftContentPx: OVERVIEW_WIDE_PANEL_PX,
+    storageKey: SPLIT_WIDTH_STORAGE_KEY,
   })
 
   // Responsive view logic (extracted to custom hook)
@@ -101,25 +125,20 @@ function PageContent() {
   const navSeq = useResourceNavigationStore((s) => s.seq)
 
   // Panel collapse (lg only): collapse either side to give the other full width.
-  // null = normal resizable split. Kept in-session (not persisted) to avoid the
-  // SSR/localStorage hydration mismatch class of bugs.
-  // The reader's own choice, and nothing else. Whether a panel is actually
-  // collapsed right now is derived below — keeping the two apart is what lets
-  // the automatic behaviour switch itself off permanently the moment they
-  // express a preference, without a second state to keep in step.
+  // null = normal resizable split. Only the reader folds a panel away; nothing
+  // does it for them, whatever the display's size. Their choice is remembered
+  // across patients and page loads, and read after mount rather than in the
+  // initial state so the first client render matches the server's.
   const [chosenCollapse, setChosenCollapse] = useState<'left' | 'right' | null>(null)
-  const [collapseChosen, setCollapseChosen] = useState(false)
-  const setCollapsedByUser = useCallback((panel: 'left' | 'right' | null) => {
-    setCollapseChosen(true)
-    setChosenCollapse(panel)
+  useEffect(() => {
+    const stored = readStoredCollapse()
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    if (stored) setChosenCollapse(stored)
   }, [])
-
-  // A display too small to fit 總覽's 2×2 even at the split's maximum gets the
-  // whole width instead of a layout that cannot appear — and gets it back the
-  // moment the window (or the zoom level) makes the split viable again.
-  // Derived rather than stored: an effect that wrote this into state would
-  // cascade a second render on every resize, and would have to be unwound
-  // correctly when the reader overrode it.
+  const setCollapsedByUser = useCallback((panel: 'left' | 'right' | null) => {
+    setChosenCollapse(panel)
+    writeStoredCollapse(panel)
+  }, [])
 
   // Divider controls step, they do not jump. Once the split opens wider than
   // half (the overview asks for ~64% so its 2×2 fits), a single click that
@@ -173,8 +192,7 @@ function PageContent() {
     if (anyTourActive) {
       if (!tourWasActiveRef.current) {
         tourWasActiveRef.current = true
-        // The reader's CHOICE is what a tour must give back; the automatic
-        // narrow-display collapse re-derives itself either way.
+        // The reader's choice is what a tour must give back.
         preTourLayoutRef.current = { mobileView, collapsed: chosenCollapse }
       }
       setMobileView(rightTourActive ? 'right' : 'left')
@@ -221,7 +239,6 @@ function PageContent() {
     // A request from an external context must make the panel visible.
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setChosenCollapse((c) => (c === 'right' ? null : c))
-    setCollapseChosen(true)
   }, [revealSeq, setMobileView])
 
   // And back: the page framing this app asked for the clinical record
@@ -288,18 +305,7 @@ function PageContent() {
     if (revealSeq) clearDetail()
   }, [revealSeq, clearDetail])
 
-  // What is actually collapsed right now. Derived, never stored: an effect
-  // writing this into state would cascade a render on every resize and would
-  // have to be unwound when the reader overrode it.
-  //
-  // A display too small to fit 總覽's 2×2 even at the split's maximum gets the
-  // whole width instead of a layout that cannot appear, and gets it back the
-  // moment the window or the zoom level makes the split viable again. Two
-  // things switch that off: the reader choosing a collapse state themselves,
-  // and a detail pane, which needs the right column to be there at all.
-  const collapsed: 'left' | 'right' | null = collapseChosen
-    ? chosenCollapse
-    : (preferredWidthReachable === false && !detailVisible ? 'right' : chosenCollapse)
+  const collapsed = chosenCollapse
 
   // The panel the framing page is told is on screen: a collapsed side is not.
   const embedPanel = visiblePanel({ isLargeScreen, collapsed, mobileView })
@@ -535,6 +541,13 @@ function PageContent() {
   }, [detail, isLargeScreen])
   useEffect(() => {
     clearDetail()
+    // A panel the app opened for the last patient (a detail, a cited source)
+    // was open for that task only. A different patient starts from what the
+    // reader themselves chose, as a fresh page load would. Keyed on the
+    // patient, not on the bundle-changed event: saving this patient's own
+    // profile fires that event too, and must not fold a panel being read.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setChosenCollapse(readStoredCollapse())
   }, [patient?.id, clearDetail])
   useEffect(() => {
     const clearSnapshotDetail = () => {
@@ -545,20 +558,6 @@ function PageContent() {
     window.addEventListener(BUNDLE_CHANGED_EVENT, clearSnapshotDetail)
     return () => window.removeEventListener(BUNDLE_CHANGED_EVENT, clearSnapshotDetail)
   }, [cancelDeferredDetailClear, clearDetail])
-  // A new patient is a new reading task, so the split goes back to the width
-  // the landing view wants — even though importing over an open chart never
-  // unmounts the workspace. Without this, one visit to 「回到左右各半」 kept
-  // every patient loaded afterwards at half width.
-  useEffect(() => {
-    // Same shape as the resource-navigation effect above: an identity change
-    // arriving from outside React resets layout choices exactly once. There is
-    // nothing to derive this from — the previous patient's chosen split is not
-    // a function of the new patient's props.
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    setCollapseChosen(false)
-    setChosenCollapse(null)
-    resetPreferredWidth()
-  }, [patient?.id, resetPreferredWidth])
   useEffect(() => {
     if (rightTourActive) clearDetail()
   }, [clearDetail, rightTourActive])
