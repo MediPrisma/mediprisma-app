@@ -541,16 +541,19 @@ function PageContent() {
   }, [detail, isLargeScreen])
   useEffect(() => {
     clearDetail()
+    // A panel the app opened for the last patient (a detail, a cited source)
+    // was open for that task only. A different patient starts from what the
+    // reader themselves chose, as a fresh page load would. Keyed on the
+    // patient, not on the bundle-changed event: saving this patient's own
+    // profile fires that event too, and must not fold a panel being read.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setChosenCollapse(readStoredCollapse())
   }, [patient?.id, clearDetail])
   useEffect(() => {
     const clearSnapshotDetail = () => {
       cancelDeferredDetailClear()
       setClosingDetailSourceId(null)
       clearDetail()
-      // A panel the app opened for the last patient (a detail, a cited
-      // source) was open for that task only. The next patient starts from
-      // what the reader themselves chose, as a fresh page load would.
-      setChosenCollapse(readStoredCollapse())
     }
     window.addEventListener(BUNDLE_CHANGED_EVENT, clearSnapshotDetail)
     return () => window.removeEventListener(BUNDLE_CHANGED_EVENT, clearSnapshotDetail)
