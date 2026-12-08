@@ -384,6 +384,7 @@ export const en = {
     ratingSubmit: 'Send',
     ratingSent: 'Reported',
     ratingFailed: 'Report not sent',
+    ratingWithdrawn: 'Withdrawn',
     dataScopeButton: 'Data scope',
     dataScopeTitle: 'AI data scope',
     dataScopeDescription: 'Set the main FHIR record scope provided to Medical Summary and custom summaries. Chat has a “No chart” control above its composer; Export has separate settings.',
