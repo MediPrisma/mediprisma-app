@@ -55,6 +55,15 @@ test.each(['院內模型', 'my model', 'http://synthetic-host.invalid/v1', 'some
     expect(await send(customOpenAiModelIdForProfile('synthetic-a'))).toMatchObject({ model: 'custom', provider: 'custom' })
   })
 
+test('a hospital-provisioned profile is sent as the hospital model it serves, and never as a free name', async () => {
+  const hospital = customOpenAiModelIdForProfile('vghtpe-tvghbrain')
+  expect(await send(hospital)).toMatchObject({ model: 'tvghbrain3.5', provider: 'custom' })
+  useAiConfigStore.setState({ openAiCompatibleProfiles: [profile('vghtpe-tvghbrain', 'tvghbrain4')] })
+  expect(await send(hospital)).toMatchObject({ model: 'tvghbrain4', provider: 'custom' })
+  useAiConfigStore.setState({ openAiCompatibleProfiles: [profile('vghtpe-tvghbrain', 'someone-elses-model')] })
+  expect(await send(hospital)).toMatchObject({ model: 'tvghbrain3.5', provider: 'custom' })
+})
+
 test('a deleted profile is sent as custom', async () => {
   expect(await send(customOpenAiModelIdForProfile('synthetic-gone'))).toMatchObject({ model: 'custom', provider: 'custom' })
 })

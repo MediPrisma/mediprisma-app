@@ -1,7 +1,9 @@
 import { webcrypto } from 'crypto'
 import {
   isVghtpeUnattendedLaunch,
+  createVghtpeTvghbrainGatewayRuntimeProfile,
   createVghtpeTvghbrainRuntimeProfile,
+  vghtpeTvghbrainModelIdForLaunch,
   decryptVghtpeMedcloudCredential,
   isMedcloudAutoLaunchUrl,
   isVghtpeLaunchUrl,
@@ -207,6 +209,20 @@ describe('medcloud launch context', () => {
     await expect(
       decryptVghtpeMedcloudCredential('a256gcm.v1.bad.bad.bad'),
     ).resolves.toBeNull()
+  })
+
+  it('gives only the HMC preview tvghbrain4', () => {
+    const hmc = 'https://mediprisma.tw/app-hmc/?medcloud2=auto&site=vghtpe'
+    expect(vghtpeTvghbrainModelIdForLaunch(hmc)).toBe('tvghbrain4')
+    expect(vghtpeTvghbrainModelIdForLaunch('https://mediprisma.tw/app-hmc?site=vghtpe')).toBe('tvghbrain4')
+    for (const path of ['/app/', '/app-staging/', '/app-hmc-other/', '/']) {
+      expect(vghtpeTvghbrainModelIdForLaunch(hmc.replace('/app-hmc/', path))).toBe('tvghbrain3.5')
+    }
+    expect(vghtpeTvghbrainModelIdForLaunch('not a url')).toBe('tvghbrain3.5')
+    expect(createVghtpeTvghbrainRuntimeProfile('extension-secret', 'tvghbrain4'))
+      .toMatchObject({ modelId: 'tvghbrain4', contextWindowTokens: 262144, transport: 'direct' })
+    // The gateway copy is the VM's own route and stays on the model that route serves.
+    expect(createVghtpeTvghbrainGatewayRuntimeProfile('https://ai-vghtpe.mediprisma.tw').modelId).toBe('tvghbrain3.5')
   })
 
   it('creates an Agent-enabled direct runtime-only tvghbrain profile without a baked credential', () => {

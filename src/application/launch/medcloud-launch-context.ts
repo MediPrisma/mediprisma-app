@@ -6,6 +6,20 @@ import { sanitizeApiKey } from '@/src/shared/utils/api-key.utils'
 export const VGTPE_TVGHBRAIN_PROFILE_ID = 'vghtpe-tvghbrain'
 export const VGTPE_TVGHBRAIN_BASE_URL = 'https://whisper.vghtpe.gov.tw:30001/v1'
 export const VGTPE_TVGHBRAIN_MODEL_ID = 'tvghbrain3.5'
+export const VGTPE_TVGHBRAIN_HMC_MODEL_ID = 'tvghbrain4'
+/** The model a 北榮 launch installs. The HMC preview runs tvghbrain4 (owner,
+ * 2026-12-07; its unattended launch started on the intranet Luna from
+ * 2026-11-11). Every other workspace keeps tvghbrain3.5. */
+export function vghtpeTvghbrainModelIdForLaunch(href: string): string {
+  try {
+    const { pathname } = new URL(href)
+    return pathname === '/app-hmc' || pathname.startsWith('/app-hmc/')
+      ? VGTPE_TVGHBRAIN_HMC_MODEL_ID
+      : VGTPE_TVGHBRAIN_MODEL_ID
+  } catch {
+    return VGTPE_TVGHBRAIN_MODEL_ID
+  }
+}
 /** Agent sampling for tvghbrain3.5. Without a temperature the endpoint's
  * default produced Simplified characters and invented values; without an
  * output cap a runaway generation ran to the model limit and looked like a
@@ -287,6 +301,7 @@ export function createVghtpeTvghbrainGatewayRuntimeProfile(
 
 export function createVghtpeTvghbrainRuntimeProfile(
   apiKey: string,
+  modelId: string = VGTPE_TVGHBRAIN_MODEL_ID,
 ): OpenAiCompatibleProfile {
   return {
     profileId: VGTPE_TVGHBRAIN_PROFILE_ID,
@@ -294,12 +309,10 @@ export function createVghtpeTvghbrainRuntimeProfile(
     trustedAgentRuntime: true,
     enabled: true,
     baseUrl: VGTPE_TVGHBRAIN_BASE_URL,
-    modelId: VGTPE_TVGHBRAIN_MODEL_ID,
+    modelId,
     apiKey,
     transport: 'direct',
-    contextWindowTokens: suggestedOpenAiCompatibleContextWindow(
-      VGTPE_TVGHBRAIN_MODEL_ID,
-    ),
+    contextWindowTokens: suggestedOpenAiCompatibleContextWindow(modelId),
     contextWindowSource: 'suggested',
     agentMode: 'auto',
     // The runtime trust flag above is provisioned only by the authenticated

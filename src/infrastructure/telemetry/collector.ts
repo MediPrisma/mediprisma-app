@@ -155,8 +155,9 @@ function tokenBucket(n: number | undefined): Diagnostics['context_tokens_bucket'
   return n === 0 ? '0' : n <= 2000 ? '1-2000' : n <= 8000 ? '2001-8000' : n <= 32000 ? '8001-32000' : n <= 128000 ? '32001-128000' : '128000+'
 }
 type CollectorModel = ReturnType<typeof collectorModelSchema.parse>
-// Endpoint profiles the hospital provisions (through the authenticated Extension) and the one
-// model each serves. They report this fixed code, whatever their profile says.
+// Endpoint profiles the hospital provisions (through the authenticated Extension). Each reports
+// the hospital model its profile serves when that is one of these, else the first, fixed code.
+const INSTITUTION_MODEL_NAMES: ReadonlySet<string> = new Set(['tvghbrain3.5', 'tvghbrain4'])
 export const INSTITUTION_ENDPOINT_MODELS: Readonly<Record<string, CollectorModel>> = Object.freeze({
   [customOpenAiModelIdForProfile('vghtpe-tvghbrain')]: 'tvghbrain3.5',
   [customOpenAiModelIdForProfile('vghtpe-tvghbrain-gateway')]: 'tvghbrain3.5',
@@ -197,9 +198,11 @@ function wireModelName(name: unknown): string | undefined {
 }
 function modelInfo(id: string, provider?: Start['provider']) {
   if (isCustomOpenAiModelId(id) || id === 'custom') {
-    if (Object.hasOwn(INSTITUTION_ENDPOINT_MODELS, id)) return { model: INSTITUTION_ENDPOINT_MODELS[id], provider: 'custom' as const }
     let named: string | undefined
     try { named = wireModelName(customEndpointModelName(id)) } catch { named = undefined }
+    if (Object.hasOwn(INSTITUTION_ENDPOINT_MODELS, id)) {
+      return { model: named && INSTITUTION_MODEL_NAMES.has(named) ? named : INSTITUTION_ENDPOINT_MODELS[id], provider: 'custom' as const }
+    }
     return { model: named ?? 'custom', provider: 'custom' as const }
   }
   const model = collectorModelSchema.safeParse(id)
