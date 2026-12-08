@@ -130,10 +130,9 @@ export async function enableSummaryAutoGenerate(page: Page) {
 /**
  * Make sure the right-hand 功能 panel is showing.
  *
- * The responsive workspace (#72) starts it collapsed to a rail, so the panel's
- * tabs — 醫療摘要, 臨床對話 — are not in the DOM at all until it is expanded.
- * Specs used to find them straight after import because the panel was open by
- * default.
+ * It is open by default at every desktop width, but a reader can fold it to a
+ * rail, and that choice is remembered across reloads — the panel's tabs
+ * (醫療摘要, 臨床對話) are then not in the DOM at all until it is expanded.
  *
  * The rail carries its own label (it reports a finished summary, or a running
  * one) so this matches on `data-slot` rather than on text that changes with
@@ -155,12 +154,10 @@ export async function openFeaturePanel(page: Page) {
   }
 
   const rail = page.locator('[data-slot="clinical-workspace-rail"]').first()
-  // The first desktop render is deliberately split while ResizeObserver
-  // measures whether the preferred overview width fits. On narrower desktop
-  // viewports that transiently exposes the Summary tab, then replaces it with
-  // the collapsed rail. Require the open state twice. If a late patient/layout
-  // reset restores the rail after a click, click the newly rendered rail again
-  // instead of making the whole spec depend on Playwright's test-level retry.
+  // A remembered collapse is applied just after mount, so the Summary tab can
+  // show for a moment before the rail replaces it. Require the open state
+  // twice, and click a rail that turns up late instead of making the whole
+  // spec depend on Playwright's test-level retry.
   let matchingOpenObservations = 0
   await expect.poll(async () => {
     if (await summaryTab.isVisible().catch(() => false)) {
@@ -180,8 +177,8 @@ export async function openFeaturePanel(page: Page) {
 /**
  * Activate the 臨床對話 (chat) tab and return its input. Since v0.26 the right
  * panel DEFAULTS to 醫療摘要 (medical summary), so the chat input renders in an
- * inactive tab (mounted-but-hidden) until this tab is selected — and since #72
- * the panel itself starts collapsed, so it has to be opened first.
+ * inactive tab (mounted-but-hidden) until this tab is selected — and the panel
+ * itself may have been folded away, so it is opened first.
  */
 export async function openChatInput(page: Page) {
   await openFeaturePanel(page)
