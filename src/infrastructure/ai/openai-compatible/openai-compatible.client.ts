@@ -271,9 +271,17 @@ export function createConfiguredOpenAiCompatibleFetch(
       ? createOpenAiCompatibleGatewayFetch(config)
       : createOpenAiCompatibleFetch(config.apiKey)
   const nemotronFetch = createNvidiaNemotronRequestFetch(config, transportFetch)
-  return options.hiddenReasoning === 'off'
+  return options.hiddenReasoning === 'off' || answersWithoutThinking(config)
     ? createHiddenReasoningOffFetch(config, nemotronFetch)
     : nemotronFetch
+}
+
+/** tvghbrain4 thinks about eight times as long as tvghbrain3.5 when left to its
+ * default (measured 2026-12-05: ~49.5K reasoning tokens and 98 s on a
+ * summary-sized request), so every request to it skips thinking, not only the
+ * summary's (owner, 2026-12-08). */
+function answersWithoutThinking(config: Pick<OpenAiCompatibleConfig, 'modelId'>): boolean {
+  return config.modelId.trim() === 'tvghbrain4'
 }
 
 /**
@@ -403,7 +411,9 @@ export async function testOpenAiCompatibleConnection(
   // A cold Firebase v2 instance plus provider discovery can exceed the direct
   // LAN probe budget. This still stays bounded and never contains patient data.
   const timeoutMs = options.timeoutMs ?? (usesGateway ? 30_000 : 10_000)
-  const rawFetch = options.fetchImpl ?? globalThis.fetch.bind(globalThis)
+  const givenFetch = options.fetchImpl ?? globalThis.fetch.bind(globalThis)
+  // The connection test's own chat request skips thinking where every request does.
+  const rawFetch = answersWithoutThinking(config) ? createHiddenReasoningOffFetch(config, givenFetch, { origin: options.origin }) : givenFetch
   const fetchImpl = usesGateway
     ? createOpenAiCompatibleGatewayFetch(config, {
       fetchImpl: rawFetch,
@@ -645,7 +655,8 @@ export async function testOpenAiCompatibleAgentCapability(
       ? NVIDIA_NEMOTRON_AGENT_CAPABILITY_PROBE_TIMEOUT_MS
       : AGENT_CAPABILITY_PROBE_TIMEOUT_MS
   )
-  const rawFetch = options.fetchImpl ?? globalThis.fetch.bind(globalThis)
+  const givenFetch = options.fetchImpl ?? globalThis.fetch.bind(globalThis)
+  const rawFetch = answersWithoutThinking(config) ? createHiddenReasoningOffFetch(config, givenFetch, { origin: options.origin }) : givenFetch
   const usesGateway = normalizeOpenAiCompatibleTransport(config.transport) ===
     'mediprisma-gateway'
   const configuredFetch = usesGateway

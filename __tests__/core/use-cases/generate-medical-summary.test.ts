@@ -984,7 +984,10 @@ describe('初診快覽 prompt contract', () => {
       // A cancer known only from a later code is marked, not stated (owner, 2026-12-03).
       expect(healthBank).toContain('(claim code only, unconfirmed)')
       expect(healthBank).toContain('（僅申報碼，未確認）')
-      expect(medcloud).not.toContain('claim code only, unconfirmed')
+      // The later-code wording is 健康存摺's; every source asks for the passage
+      // that establishes a cancer (owner, 2026-12-04).
+      expect(medcloud).not.toContain('rests ONLY on later codes')
+      expect(medcloud).toContain('CANCER EVIDENCE: a visit code does not establish a cancer.')
       expect(system(undefined, profile)).toContain('cross-facility health-record data')
     }
     // The local contract no longer calls every code a mere billing artefact.

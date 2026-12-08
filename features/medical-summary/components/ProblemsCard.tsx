@@ -19,6 +19,14 @@ import { keyMentionLanguage, keyMentionsText, resolveKeyMentions } from "@/src/c
 import { useOptionalLanguage } from "@/src/application/providers/language.provider"
 import { localizeDemoOrganizationDisplay } from "@/src/shared/utils/demo-display"
 
+/** A row label and the marker it carries, apart: the card shows the marker as a
+ *  note under the name, not as part of the name. */
+function splitClaimCodeMarker(label: string): { name: string; note?: string } {
+  const marker = /\s*[（(]\s*((?:claim code only|僅申報碼)[^）)]*)[）)]/i.exec(label)
+  if (!marker) return { name: label }
+  return { name: (label.slice(0, marker.index) + label.slice(marker.index + marker[0].length)).trim(), note: marker[1].trim() }
+}
+
 interface ProblemsCardProps {
   result: MedicalSummaryResult
   title: string
@@ -229,6 +237,7 @@ export function ProblemsCard({
                 {label}
               </span>
             )
+            const { name: problemName, note: claimCodeNote } = splitClaimCodeMarker(problem.label)
             return (
               <li
                 key={`${problem.label}-${index}`}
@@ -245,7 +254,7 @@ export function ProblemsCard({
                         basis line carries them. */}
                     {cited(
                       perColumn ? (problem.basis ? undefined : problem.basisSourceKeys) : problem.sourceKeys,
-                      problem.label,
+                      problemName,
                     )}
                     {problem.inferredFromMedication ? tag(medicationInferredLabel) : null}
                     {problem.singleUnassessedLab ? tag(singleValueLabel) : null}
@@ -258,6 +267,11 @@ export function ProblemsCard({
                         className="ml-1 inline h-3.5 w-3.5 shrink-0 align-[-0.125em] text-amber-500 dark:text-amber-300"
                         aria-label={verifyLabel}
                       />
+                    ) : null}
+                    {claimCodeNote ? (
+                      <span className="block text-[length:max(12px,0.75rem)] font-normal leading-snug text-amber-700 dark:text-amber-300" data-claim-code-note>
+                        {claimCodeNote}
+                      </span>
                     ) : null}
                   </p>
                   {problem.basis ? (
