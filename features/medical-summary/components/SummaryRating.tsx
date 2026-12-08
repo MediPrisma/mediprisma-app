@@ -60,6 +60,8 @@ export function SummaryRating({ runId, records }: { runId: string; records: AiEx
   const [status, setStatus] = useState<Status>('idle')
   const [open, setOpen] = useState(false)
   const [previous, setPrevious] = useState<Rating>(null)
+  // A withdrawal that failed stays pending while the thumbs-down panel is open, so cancelling restores it.
+  const [previousStatus, setPreviousStatus] = useState<Status>('idle')
   const [reasons, setReasons] = useState<SummaryFeedbackReason[]>([])
   const [note, setNote] = useState('')
   const currentRun = useRef(runId)
@@ -100,14 +102,14 @@ export function SummaryRating({ runId, records }: { runId: string; records: AiEx
     setRating('up')
     sendSummaryRatingEvent('up', runId)
   }
-  const cancel = () => { setOpen(false); setRating(previous) }
+  const cancel = () => { setOpen(false); setRating(previous); setStatus(previousStatus) }
   const rateDown = () => {
     if (open) { cancel(); return }
     if (withdrawing.current) return
     if (rating === 'down' && (status === 'sent' || status === 'withdrawFailed')) { void withdraw('down'); return }
     if (rating === 'down' && status !== 'failed') return
-    withdrawal.current = null
     setPrevious(rating === 'down' ? null : rating)
+    setPreviousStatus(rating === 'up' && status === 'withdrawFailed' ? status : 'idle')
     if (status !== 'failed') { setReasons([]); setNote(''); downEvent.current = null }
     setRating('down'); setStatus('idle'); setOpen(true)
   }
@@ -115,6 +117,7 @@ export function SummaryRating({ runId, records }: { runId: string; records: AiEx
     const run = runId
     const feedback = { rating: 'down' as const, reasons: REASONS.filter(r => reasons.includes(r)), ...(cleanFeedbackNote(note) ? { note: cleanFeedbackNote(note) } : {}) }
     setOpen(false); setStatus('sending')
+    withdrawal.current = null
     const prior = downEvent.current?.run === run ? downEvent.current : null
     if (prior) {
       // A retry after the report failed: resend the same rating event only if it was not accepted.
