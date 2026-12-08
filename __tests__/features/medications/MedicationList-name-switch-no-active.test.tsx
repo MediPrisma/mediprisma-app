@@ -41,8 +41,17 @@ it('offers 成分名／商品名 when every drug is in the history', () => {
   expect(screen.queryByRole('button', { name: /使用中/ })).toBeNull()
   fireEvent.click(screen.getByRole('button', { name: '商品名' }))
   expect(onNameModeChange).toHaveBeenCalledWith('product')
-  // Beside the copy actions, in a row that may wrap rather than clip on a phone.
-  const row = screen.getByTestId('medication-list-controls')
+  // On the 用藥歷史 header line with the copy actions, not a row of their own;
+  // that line may wrap rather than clip on a phone.
+  expect(screen.queryByTestId('medication-list-controls')).toBeNull()
+  const row = screen.getByTestId('medication-history-header')
+  expect(row).toContainElement(screen.getByRole('button', { name: /用藥歷史/ }))
+  expect(row).toContainElement(screen.getByRole('button', { name: '商品名' }))
   expect(row).toContainElement(screen.getByRole('button', { name: '複製' }))
   expect(row).toHaveClass('flex-wrap')
+  // The switch and the actions can part too: narrower than both together,
+  // a group that could neither shrink nor wrap would spill out of the list.
+  const controls = screen.getByTestId('medication-history-controls')
+  expect(controls).toHaveClass('flex-wrap', 'min-w-0')
+  expect(controls).not.toHaveClass('shrink-0')
 })

@@ -169,7 +169,7 @@ export function MedicationList({
   }
 
   // 成分名／商品名 applies to the history too, so it shows even when nothing
-  // is running (then beside the actions, above the history).
+  // is running (then beside the actions, at the end of the history header).
   const nameModeSwitch = showNameModeSwitch && onNameModeChange ? (
     <div
       role="group"
@@ -212,6 +212,12 @@ export function MedicationList({
     </div>
   ) : null
 
+  // With nothing running there is no 使用中 header, so the controls sit at the
+  // end of the 用藥歷史 header instead; on their own row only without either.
+  const hasControls = !!(nameModeSwitch || activeActions)
+  const controlsInHistoryHeader = hasControls && activeMedications.length === 0 && historyGroups.length > 0
+  const controlsOnOwnRow = hasControls && activeMedications.length === 0 && historyGroups.length === 0
+
   return (
     <div className="space-y-4">
       {medications.some(medication => medication.currentnessUncertain) && (
@@ -219,9 +225,7 @@ export function MedicationList({
       )}
       {/* Nothing running, but the actions still apply — a long-term script
           that just ran out is still 現在用藥 to the copy. */}
-      {activeMedications.length === 0 && (nameModeSwitch || activeActions) && (
-        // Wraps on a narrow phone: no title shares this row, and neither
-        // control may shrink, so a second line beats clipping one off-screen.
+      {controlsOnOwnRow && (
         <div className="flex flex-wrap items-center justify-end gap-x-2 gap-y-1" data-testid="medication-list-controls">
           {nameModeSwitch}
           {activeActions}
@@ -352,22 +356,34 @@ export function MedicationList({
       {/* Inactive Medications - Collapsible */}
       {historyGroups.length > 0 && (
         <div className="space-y-2">
-          <Button
-            variant="ghost"
-            size="sm"
-            aria-expanded={showInactive}
-            aria-controls={inactiveListId}
-            onClick={() => setShowInactive((visible) => !visible)}
-            className="w-full justify-between px-0 hover:bg-transparent"
-          >
-            <div className="flex items-center gap-2">
-              {showInactive ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
-              <History className="h-4 w-4" />
-              <span className="text-sm font-semibold">
-                {mt.history} ({totalInactive} {locale === 'en' ? 'records' : '筆紀錄'})
-              </span>
-            </div>
-          </Button>
+          {/* The title never shrinks, so on a narrow phone the controls wrap
+              to a second line rather than clip off-screen. */}
+          <div className="flex flex-wrap items-center justify-end gap-x-2 gap-y-1" data-testid="medication-history-header">
+            <Button
+              variant="ghost"
+              size="sm"
+              aria-expanded={showInactive}
+              aria-controls={inactiveListId}
+              onClick={() => setShowInactive((visible) => !visible)}
+              className="flex-1 justify-between px-0 hover:bg-transparent"
+            >
+              <div className="flex items-center gap-2">
+                {showInactive ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
+                <History className="h-4 w-4" />
+                <span className="text-sm font-semibold">
+                  {mt.history} ({totalInactive} {locale === 'en' ? 'records' : '筆紀錄'})
+                </span>
+              </div>
+            </Button>
+            {controlsInHistoryHeader && (
+              // May shrink: once on a line of its own, a group still wider
+              // than the list wraps between the switch and the actions.
+              <div className="flex min-w-0 flex-wrap items-center justify-end gap-x-2 gap-y-1" data-testid="medication-history-controls">
+                {nameModeSwitch}
+                {activeActions}
+              </div>
+            )}
+          </div>
 
           {showInactive && (
             <div id={inactiveListId}>
