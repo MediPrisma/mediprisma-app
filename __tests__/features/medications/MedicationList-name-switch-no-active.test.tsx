@@ -49,4 +49,9 @@ it('offers 成分名／商品名 when every drug is in the history', () => {
   expect(row).toContainElement(screen.getByRole('button', { name: '商品名' }))
   expect(row).toContainElement(screen.getByRole('button', { name: '複製' }))
   expect(row).toHaveClass('flex-wrap')
+  // The switch and the actions can part too: narrower than both together,
+  // a group that could neither shrink nor wrap would spill out of the list.
+  const controls = screen.getByTestId('medication-history-controls')
+  expect(controls).toHaveClass('flex-wrap', 'min-w-0')
+  expect(controls).not.toHaveClass('shrink-0')
 })

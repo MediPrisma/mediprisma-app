@@ -376,7 +376,9 @@ export function MedicationList({
               </div>
             </Button>
             {controlsInHistoryHeader && (
-              <div className="flex shrink-0 items-center gap-2">
+              // May shrink: once on a line of its own, a group still wider
+              // than the list wraps between the switch and the actions.
+              <div className="flex min-w-0 flex-wrap items-center justify-end gap-x-2 gap-y-1" data-testid="medication-history-controls">
                 {nameModeSwitch}
                 {activeActions}
               </div>
