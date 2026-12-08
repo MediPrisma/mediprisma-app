@@ -384,6 +384,7 @@ export const zhTW = {
     ratingSubmit: '送出',
     ratingSent: '已回報',
     ratingFailed: '回報未送出',
+    ratingWithdrawn: '已收回',
     dataScopeButton: '資料範圍',
     dataScopeTitle: 'AI 資料範圍',
     dataScopeDescription: '設定醫療摘要與自訂摘要主要提供給 AI 的 FHIR 病歷範圍。臨床對話可在輸入區開啟「不讀病歷」；匯出功能另有獨立設定。',
