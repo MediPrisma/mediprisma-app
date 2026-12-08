@@ -143,6 +143,9 @@ describe('cancer known only from its codes', () => {
     // A plain Chinese negation; a negated spread beside the cancer does not unsay it.
     expect(stands('無攝護腺癌', prostate)).toBe(false)
     expect(stands('攝護腺癌，無遠端轉移', prostate)).toBe(true)
+    expect(stands('攝護腺癌無遠端轉移', prostate)).toBe(true)
+    expect(stands('攝護腺癌未接受治療', prostate)).toBe(true)
+    expect(stands('未見攝護腺惡性腫瘤', prostate)).toBe(false)
     expect(stands('哥哥罹患攝護腺癌', prostate)).toBe(false)
     expect(stands('肝母細胞瘤', coded('C22.2 - 肝母細胞瘤'))).toBe(true)
     expect(stands('Prostate cancer treated with chemotherapy.', prostate)).toBe(true)
