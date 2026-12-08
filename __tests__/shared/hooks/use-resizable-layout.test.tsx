@@ -124,6 +124,21 @@ describe('useResizableLayout — preferred width and the reader\'s own', () => {
     expect(result.current.leftWidth).toBe(50)
   })
 
+  // The window narrowed (or zoomed) after the split had been widened for it.
+  it('returns to the even split when the window narrows, and widens again when it grows', () => {
+    const { result } = mount()
+    act(() => { result.current.containerRef(document.createElement('div')) })
+    expect(result.current.leftWidth).toBeCloseTo(59.09, 1)
+
+    display(1024)
+    act(() => { remeasure() })
+    expect(result.current.leftWidth).toBe(50)
+
+    display(1584)
+    act(() => { remeasure() })
+    expect(result.current.leftWidth).toBeCloseTo(59.09, 1)
+  })
+
   it('leaves a width the reader chose alone when the display is measured again', () => {
     const { result } = mount()
     act(() => { result.current.containerRef(document.createElement('div')) })

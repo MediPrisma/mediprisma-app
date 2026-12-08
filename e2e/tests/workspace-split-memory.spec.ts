@@ -30,3 +30,17 @@ test('a 4:3 display opens both panels, and the split the reader sets survives a 
   await expect(summaryTab).toBeVisible()
   await expect.poll(async () => (await clinical.boundingBox())!.width).toBeCloseTo(draggedWidth, -1)
 })
+
+// Folding the 功能 panel away is the reader's choice, so the next page load
+// starts folded as well.
+test('a panel the reader folded stays folded on the next load', async ({ page }) => {
+  await page.setViewportSize({ width: 1024, height: 768 })
+  await importBundle(page)
+
+  const rail = page.locator('[data-slot="clinical-workspace-rail"]')
+  await page.getByRole('button', { name: '收合功能面板', exact: true }).click()
+  await expect(rail).toHaveCount(1)
+
+  await page.reload()
+  await expect(rail).toHaveCount(1)
+})

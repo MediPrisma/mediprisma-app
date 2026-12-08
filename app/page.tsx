@@ -547,6 +547,10 @@ function PageContent() {
       cancelDeferredDetailClear()
       setClosingDetailSourceId(null)
       clearDetail()
+      // A panel the app opened for the last patient (a detail, a cited
+      // source) was open for that task only. The next patient starts from
+      // what the reader themselves chose, as a fresh page load would.
+      setChosenCollapse(readStoredCollapse())
     }
     window.addEventListener(BUNDLE_CHANGED_EVENT, clearSnapshotDetail)
     return () => window.removeEventListener(BUNDLE_CHANGED_EVENT, clearSnapshotDetail)

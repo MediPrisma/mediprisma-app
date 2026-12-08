@@ -133,10 +133,13 @@ export function useResizableLayout(options: UseResizableLayoutOptions = {}) {
       - parseFloat(style.paddingRight || '0')
     if (!(usable > 0)) return
     if (userAdjustedRef.current) return
-    setLeftWidth((current) => (
-      preferredSplitPercent(usable, preferLeftContentPx, current, maxWidth) ?? current
-    ))
-  }, [maxWidth, preferLeftContentPx])
+    // Always from `initialWidth`, never from the current width: a window
+    // narrowed past the point where the target fits goes back to the default
+    // split rather than keeping a widening that no longer buys the layout.
+    setLeftWidth(
+      preferredSplitPercent(usable, preferLeftContentPx, initialWidth, maxWidth) ?? initialWidth,
+    )
+  }, [initialWidth, maxWidth, preferLeftContentPx])
 
   useIsomorphicLayoutEffect(() => {
     if (!preferLeftContentPx || !containerEl) return
