@@ -14,7 +14,7 @@ import { usePatient } from '@/src/application/hooks/patient/use-patient-query.ho
 import { FeatureCard } from '@/src/shared/components'
 import {
   listPromsResponses, promsAnswerRows, promsAnswerText, promsChartNumber, readPromsQuestionnaire,
-  type PromsQuestionnaire, type PromsRecord, type PromsScore,
+  type PromsQuestionnaire, type PromsRecord, type PromsScale,
 } from './proms-api'
 
 const STRINGS = {
@@ -34,23 +34,47 @@ const formKey = (ref: { url: string; version: string }) => `${ref.url}|${ref.ver
 /** The date the patient filled it in, as written (the hospital's local date). */
 const day = (iso: string) => iso.slice(0, 10)
 
-function ScoreText({ score, s }: { score: PromsScore; s: Strings }) {
-  if (score.status === 'not-scored') {
-    return <span>{s.notScored}<span className="text-muted-foreground">（{score.reason}）</span></span>
-  }
-  const subscales = Object.entries(score.subscales ?? {})
+const scaleName = (id: string, s: Strings) => (id === 'total' ? s.total : id)
+
+/** Every stored scale of one response: its value, or 不計分 with the stored reason. */
+function Scales({ scales, s }: { scales: PromsScale[]; s: Strings }) {
   return (
-    <span>
-      {s.total} <span className="font-semibold tabular-nums">{score.total}</span>
-      {subscales.map(([name, value]) => (
-        <span key={name} className="ml-3 text-muted-foreground">{name} <span className="tabular-nums text-foreground">{value}</span></span>
+    <div className="flex flex-wrap gap-x-3">
+      {scales.map(scale => (
+        <span key={scale.id} className={scale.id === 'total' ? '' : 'text-muted-foreground'}>
+          {scaleName(scale.id, s)}{' '}
+          {scale.status === 'scored'
+            ? <span className="font-semibold tabular-nums text-foreground">{scale.value}</span>
+            : <span className="text-foreground">{s.notScored}<span className="text-muted-foreground">（{scale.reason}）</span></span>}
+        </span>
       ))}
-    </span>
+    </div>
   )
 }
 
-function trendValue(score: PromsScore, s: Strings): string {
-  return score.status === 'scored' ? String(score.total) : s.notScored
+/** One row per scale of the latest response, oldest to newest; a response without that scale is skipped. */
+function Trend({ records, s }: { records: PromsRecord[]; s: Strings }) {
+  const oldestFirst = [...records].reverse()
+  const ids = records[0].scales.map(scale => scale.id)
+  return (
+    <div className="space-y-0.5 text-xs tabular-nums text-muted-foreground" data-proms-trend>
+      {ids.map(id => {
+        const points = oldestFirst.flatMap(item => {
+          const scale = item.scales.find(entry => entry.id === id)
+          return scale ? [{ key: item.submissionId, day: day(item.authored).slice(5).replace('-', '/'), text: scale.status === 'scored' ? String(scale.value) : s.notScored }] : []
+        })
+        if (points.length < 2) return null
+        return (
+          <p key={id} data-proms-trend-scale={id}>
+            {ids.length > 1 && <span>{scaleName(id, s)}：</span>}
+            {points.map((point, index) => (
+              <span key={point.key}>{index > 0 && ' → '}{point.day} <span className="text-foreground">{point.text}</span></span>
+            ))}
+          </p>
+        )
+      })}
+    </div>
+  )
 }
 
 /** Questions in the questionnaire's order; without the questionnaire, the answered ones. */
@@ -75,7 +99,6 @@ function Answers({ latest, form, s }: { latest: PromsRecord; form: PromsQuestion
 
 function Instrument({ records, forms, s }: { records: PromsRecord[]; forms: Map<string, PromsQuestionnaire | null>; s: Strings }) {
   const latest = records[0]
-  const oldestFirst = [...records].reverse()
   const form = forms.get(formKey(latest.questionnaire)) ?? null
   const title = form?.title ?? form?.name ?? latest.questionnaire.url
   return (
@@ -84,17 +107,8 @@ function Instrument({ records, forms, s }: { records: PromsRecord[]; forms: Map<
         <span className="font-medium">{title}</span>
         <span className="text-xs tabular-nums text-muted-foreground">{day(latest.authored)}</span>
       </div>
-      <ScoreText score={latest.score} s={s} />
-      {records.length > 1 && (
-        <p className="text-xs tabular-nums text-muted-foreground" data-proms-trend>
-          {oldestFirst.map((item, index) => (
-            <span key={item.submissionId}>
-              {index > 0 && ' → '}
-              {day(item.authored).slice(5).replace('-', '/')} <span className="text-foreground">{trendValue(item.score, s)}</span>
-            </span>
-          ))}
-        </p>
-      )}
+      <Scales scales={latest.scales} s={s} />
+      {records.length > 1 && <Trend records={records} s={s} />}
       <details>
         <summary className="cursor-pointer text-xs text-muted-foreground">{s.answers}</summary>
         <Answers latest={latest} form={form} s={s} />

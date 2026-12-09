@@ -29,23 +29,39 @@ const responseItem: z.ZodType<ResponseItem> = z.lazy(() => z.object({
   linkId: z.string(), text: z.string().optional(), answer: z.array(answer).optional(), item: z.array(responseItem).optional(),
 }).passthrough())
 
-const score = z.discriminatedUnion('status', [
+// The stored score, as fhir-server /proms/v1 schema_version 1 keeps it. Only
+// promsScales() below reads it; the panel shows scales, so a new stored shape
+// (several scales each scored or not, no single total) changes that function only.
+const storedScoreV1 = z.discriminatedUnion('status', [
   z.object({ status: z.literal('scored'), rule_version: z.string(), total: z.number(),
     subscales: z.record(z.string(), z.number()).optional() }).passthrough(),
   z.object({ status: z.literal('not-scored'), rule_version: z.string(), reason: z.string() }).passthrough(),
 ])
-export type PromsScore = z.infer<typeof score>
 
-const record = z.object({
+/** One scale's stored result. 'total' is the overall score. Not scored is never a number. */
+export type PromsScale =
+  | { id: string; status: 'scored'; value: number }
+  | { id: string; status: 'notScored'; reason: string }
+
+/** The stored score as a list of scales, or null when its shape is not one this panel knows. */
+export function promsScales(score: unknown): PromsScale[] | null {
+  const v1 = storedScoreV1.safeParse(score)
+  if (!v1.success) return null
+  if (v1.data.status === 'not-scored') return [{ id: 'total', status: 'notScored', reason: v1.data.reason }]
+  return [{ id: 'total', status: 'scored', value: v1.data.total },
+    ...Object.entries(v1.data.subscales ?? {}).map(([id, value]) => ({ id, status: 'scored' as const, value }))]
+}
+
+const recordBase = z.object({
   submissionId: z.string(), receivedAt: z.string(), authored: z.string(),
   questionnaire: z.object({ url: z.string(), version: z.string() }),
-  score,
   questionnaireResponse: z.object({
     subject: z.object({ identifier: z.object({ system: z.string().optional(), value: z.string() }).passthrough() }).passthrough().optional(),
     item: z.array(responseItem),
   }).passthrough(),
 }).passthrough()
-export type PromsRecord = z.infer<typeof record>
+const record = recordBase.extend({ score: z.unknown() })
+export type PromsRecord = z.infer<typeof recordBase> & { scales: PromsScale[] }
 const listing = z.object({ records: z.array(record), nextBefore: z.string().nullable() }).passthrough()
 
 type QuestionnaireItem = { linkId: string; type?: string; text?: string; item?: QuestionnaireItem[] }
@@ -95,9 +111,11 @@ async function post(path: string, body: unknown, signal: AbortSignal, ownerUid: 
  */
 export async function listPromsResponses(mrn: string, signal: AbortSignal, ownerUid: string): Promise<PromsRecord[]> {
   const data = listing.parse(await post('/proms/v1/responses/list', { site: SITE, mrn, page_size: PAGE_SIZE }, signal, ownerUid))
-  return data.records.filter(item => {
+  return data.records.flatMap(({ score, ...item }) => {
     const subject = item.questionnaireResponse.subject?.identifier
-    return !subject || subject.value === mrn
+    const scales = promsScales(score)
+    // Another chart number, or a score shape this panel cannot read: left out, not guessed at.
+    return (!subject || subject.value === mrn) && scales ? [{ ...item, scales }] : []
   })
 }
 

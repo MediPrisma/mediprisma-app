@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { PromsCard } from '@/features/clinical-summary/proms/PromsCard'
-import { promsAnswerRows, promsChartNumber } from '@/features/clinical-summary/proms/proms-api'
+import { promsAnswerRows, promsChartNumber, promsScales } from '@/features/clinical-summary/proms/proms-api'
 
 // Synthetic patients, questionnaire and answers only.
 let mockPatient: any
@@ -83,8 +83,9 @@ describe('PromsCard', () => {
     expect(section.textContent).toContain('總分 12')
     expect(section.textContent).toContain('physical 5')
     // Oldest to newest; the unscored one says so instead of a number.
-    const trend = document.querySelector('[data-proms-trend]')!.textContent
-    expect(trend).toBe('10/05 14 → 11/10 不計分 → 12/10 12')
+    expect(document.querySelector('[data-proms-trend-scale="total"]')!.textContent).toBe('總分：10/05 14 → 11/10 不計分 → 12/10 12')
+    // A scale with a single stored value has no trend row.
+    expect(document.querySelector('[data-proms-trend-scale="physical"]')).toBeNull()
   })
 
   it('shows "not scored" with its reason, never 0, when the latest one could not be scored', async () => {
@@ -93,7 +94,6 @@ describe('PromsCard', () => {
     expect(await screen.findByText(/不計分/)).toBeTruthy()
     expect(screen.getByText('（缺答過多）')).toBeTruthy()
     expect(screen.queryByText('0')).toBeNull()
-    expect(screen.queryByText('總分', { exact: false })).toBeNull()
     expect(document.querySelector('[data-proms-trend]')).toBeNull()
   })
 
@@ -134,5 +134,18 @@ describe('proms-api', () => {
 
   it('without the questionnaire, still shows the answered questions', () => {
     expect(promsAnswerRows(latest as any, null).map(row => row.text)).toEqual(['我能輕鬆做完家事', '過去一週有幾天出門活動'])
+  })
+
+  it('reads the stored score as scales; not scored stays not scored', () => {
+    expect(promsScales(latest.score)).toEqual([{ id: 'total', status: 'scored', value: 12 }, { id: 'physical', status: 'scored', value: 5 }])
+    expect(promsScales(notScored.score)).toEqual([{ id: 'total', status: 'notScored', reason: '缺答過多' }])
+    expect(promsScales({ status: 'something-else' })).toBeNull()
+  })
+
+  it('leaves out a response whose score shape it cannot read', async () => {
+    listBody = { records: [{ ...latest, score: { status: 'unknown-shape' } }, older], nextBefore: null }
+    render(<PromsCard />)
+    expect(await screen.findByText('2026-10-05')).toBeTruthy()
+    expect(screen.queryByText('2026-12-10')).toBeNull()
   })
 })
