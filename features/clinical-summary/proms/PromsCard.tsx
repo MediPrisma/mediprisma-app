@@ -20,14 +20,16 @@ import {
 const STRINGS = {
   'zh-TW': {
     title: '病人自填問卷', total: '總分', notScored: '不計分', answers: '逐題答案', unanswered: '未答',
-    yes: '是', no: '否', loadingAnswers: '讀取中…',
+    yes: '是', no: '否',
   },
   en: {
     title: 'Patient questionnaires', total: 'Total', notScored: 'Not scored', answers: 'Answers', unanswered: 'Not answered',
-    yes: 'Yes', no: 'No', loadingAnswers: 'Loading…',
+    yes: 'Yes', no: 'No',
   },
 } as const
 type Strings = (typeof STRINGS)[keyof typeof STRINGS]
+
+const formKey = (ref: { url: string; version: string }) => `${ref.url}|${ref.version}`
 
 /** The date the patient filled it in, as written (the hospital's local date). */
 const day = (iso: string) => iso.slice(0, 10)
@@ -51,15 +53,8 @@ function trendValue(score: PromsScore, s: Strings): string {
   return score.status === 'scored' ? String(score.total) : s.notScored
 }
 
-function Answers({ latest, uid, s }: { latest: PromsRecord; uid: string; s: Strings }) {
-  const [form, setForm] = useState<PromsQuestionnaire | null | undefined>(undefined)
-  useEffect(() => {
-    const controller = new AbortController()
-    readPromsQuestionnaire(latest.questionnaire, controller.signal, uid)
-      .then(setForm, () => { if (!controller.signal.aborted) setForm(null) })
-    return () => controller.abort()
-  }, [latest, uid])
-  if (form === undefined) return <p className="text-xs text-muted-foreground">{s.loadingAnswers}</p>
+/** Questions in the questionnaire's order; without the questionnaire, the answered ones. */
+function Answers({ latest, form, s }: { latest: PromsRecord; form: PromsQuestionnaire | null; s: Strings }) {
   const rows = promsAnswerRows(latest, form)
   const text = (answer: Parameters<typeof promsAnswerText>[0]) =>
     answer.valueBoolean !== undefined ? (answer.valueBoolean ? s.yes : s.no) : promsAnswerText(answer)
@@ -78,10 +73,11 @@ function Answers({ latest, uid, s }: { latest: PromsRecord; uid: string; s: Stri
   )
 }
 
-function Instrument({ records, title, uid, s }: { records: PromsRecord[]; title: string; uid: string; s: Strings }) {
-  const [open, setOpen] = useState(false)
+function Instrument({ records, forms, s }: { records: PromsRecord[]; forms: Map<string, PromsQuestionnaire | null>; s: Strings }) {
   const latest = records[0]
   const oldestFirst = [...records].reverse()
+  const form = forms.get(formKey(latest.questionnaire)) ?? null
+  const title = form?.title ?? form?.name ?? latest.questionnaire.url
   return (
     <section className="space-y-1 text-sm" data-proms-instrument={latest.questionnaire.url}>
       <div className="flex flex-wrap items-baseline justify-between gap-x-3">
@@ -99,9 +95,9 @@ function Instrument({ records, title, uid, s }: { records: PromsRecord[]; title:
           ))}
         </p>
       )}
-      <details onToggle={event => setOpen(event.currentTarget.open)}>
+      <details>
         <summary className="cursor-pointer text-xs text-muted-foreground">{s.answers}</summary>
-        {open && <Answers latest={latest} uid={uid} s={s} />}
+        <Answers latest={latest} form={form} s={s} />
       </details>
     </section>
   )
@@ -114,7 +110,7 @@ export function PromsCard() {
   const { patient } = usePatient()
   const uid = user && !isAnonymous ? user.uid : null
   const mrn = promsChartNumber(patient)
-  const [state, setState] = useState<{ key: string; records: PromsRecord[]; titles: Map<string, string> } | null>(null)
+  const [state, setState] = useState<{ key: string; records: PromsRecord[]; forms: Map<string, PromsQuestionnaire | null> } | null>(null)
   const key = uid && mrn ? `${uid}:${mrn}` : null
 
   useEffect(() => {
@@ -122,15 +118,12 @@ export function PromsCard() {
     const controller = new AbortController()
     ;(async () => {
       const records = await listPromsResponses(mrn, controller.signal, uid)
-      const titles = new Map<string, string>()
-      // One questionnaire read per instrument, for its title.
-      await Promise.all([...new Map(records.map(item => [item.questionnaire.url, item.questionnaire])).values()].map(async ref => {
-        try {
-          const form = await readPromsQuestionnaire(ref, controller.signal, uid)
-          titles.set(ref.url, form.title ?? form.name ?? ref.url)
-        } catch { titles.set(ref.url, ref.url) }
+      // One read per questionnaire version, for its title and its questions.
+      const forms = new Map<string, PromsQuestionnaire | null>()
+      await Promise.all([...new Map(records.map(item => [formKey(item.questionnaire), item.questionnaire])).entries()].map(async ([ref, value]) => {
+        forms.set(ref, await readPromsQuestionnaire(value, controller.signal, uid).catch(() => null))
       }))
-      if (!controller.signal.aborted) setState({ key, records, titles })
+      if (!controller.signal.aborted) setState({ key, records, forms })
     })().catch(() => { /* unavailable or not permitted: show nothing */ })
     return () => controller.abort()
   }, [uid, mrn, key])
@@ -141,14 +134,14 @@ export function PromsCard() {
     // Newest filled in first; the server orders by when it received them.
     const sorted = [...state.records].sort((a, b) => Date.parse(b.authored) - Date.parse(a.authored))
     for (const item of sorted) byUrl.set(item.questionnaire.url, [...(byUrl.get(item.questionnaire.url) ?? []), item])
-    return [...byUrl.entries()].map(([url, records]) => ({ url, records, title: state.titles.get(url) ?? url }))
+    return [...byUrl.entries()].map(([url, records]) => ({ url, records }))
   }, [state, key])
 
   if (!uid || groups.length === 0) return null
   return (
     <FeatureCard title={s.title} featureId="proms">
       <div className="space-y-3">
-        {groups.map(group => <Instrument key={group.url} records={group.records} title={group.title} uid={uid} s={s} />)}
+        {groups.map(group => <Instrument key={group.url} records={group.records} forms={state!.forms} s={s} />)}
       </div>
     </FeatureCard>
   )
