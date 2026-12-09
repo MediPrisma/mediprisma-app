@@ -15,6 +15,7 @@ import { ReportsCard } from '@/features/clinical-summary/reports/ReportsCard'
 import { VisitHistoryCard } from '@/features/clinical-summary/visit-history'
 import { OverviewCard } from '@/features/clinical-summary/overview'
 import { LastOutpatientCard } from '@/features/clinical-summary/last-outpatient'
+import { PromsPanel } from '@/features/clinical-summary/proms/proms-panel-flag'
 
 // ============================================================================
 // TAB CONFIGURATION - Define available tabs in the left panel
@@ -116,6 +117,15 @@ export const CLINICAL_SUMMARY_FEATURES: FeatureConfig[] = [
     tab: 'patient',
     order: 1,
     enabled: true,
+  },
+  // 病人自填問卷 (PROMs): /app-hmc only; null (and disabled) in every other build.
+  {
+    id: 'proms',
+    name: 'PROMs',
+    component: PromsPanel ?? (() => null),
+    tab: 'patient',
+    order: 1.5,
+    enabled: PromsPanel !== null,
   },
   {
     id: 'problem-list',

@@ -12,6 +12,7 @@
 import { execSync } from 'node:child_process'
 import { existsSync, renameSync } from 'node:fs'
 import { join } from 'node:path'
+import { assertNoPromsPanel } from './check-no-proms-panel.mjs'
 
 // /app is production; the staging channel builds the same tree for /app-staging.
 const BASE_PATH = process.env.MEDIPRISMA_BASE_PATH || '/app'
@@ -43,6 +44,9 @@ try {
       DEPLOY_BASE_PATH: BASE_PATH,
     },
   })
+  // The PROMs panel is for /app-hmc only (issue #751).
+  assertNoPromsPanel(join(repoRoot, 'out'))
+  console.log('• no PROMs panel in this build')
 } finally {
   if (stashed) {
     console.log('• restoring app/api/')
