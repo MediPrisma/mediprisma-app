@@ -29,22 +29,38 @@ const responseItem: z.ZodType<ResponseItem> = z.lazy(() => z.object({
   linkId: z.string(), text: z.string().optional(), answer: z.array(answer).optional(), item: z.array(responseItem).optional(),
 }).passthrough())
 
-// The stored score, as fhir-server /proms/v1 schema_version 1 keeps it. Only
-// promsScales() below reads it; the panel shows scales, so a new stored shape
-// (several scales each scored or not, no single total) changes that function only.
+// The stored score. Only promsScales() below reads it; the panel shows scales.
+// schemaVersion 2 (fhir-server#22): proms core's ScoreResult as computed — a
+// list of scales, each scored or not, and no overall total (a scale's `total`
+// is its number of questions, not a score).
+const count = z.number().int().nonnegative()
+const storedScoreV2 = z.object({
+  scales: z.array(z.discriminatedUnion('status', [
+    z.object({ scaleId: z.string(), status: z.literal('scored'), score: z.number(), answered: count, total: count }).passthrough(),
+    z.object({ scaleId: z.string(), status: z.literal('notScored'), reason: z.string(), answered: count, total: count, minAnswered: count }).passthrough(),
+  ])).min(1),
+}).passthrough()
+// schemaVersion 1: the #21 test records only, {status, rule_version, total, subscales}.
 const storedScoreV1 = z.discriminatedUnion('status', [
   z.object({ status: z.literal('scored'), rule_version: z.string(), total: z.number(),
     subscales: z.record(z.string(), z.number()).optional() }).passthrough(),
   z.object({ status: z.literal('not-scored'), rule_version: z.string(), reason: z.string() }).passthrough(),
 ])
 
-/** One scale's stored result. 'total' is the overall score. Not scored is never a number. */
+/** One scale's stored result, named by its stored id. Not scored is never a number. */
 export type PromsScale =
   | { id: string; status: 'scored'; value: number }
-  | { id: string; status: 'notScored'; reason: string }
+  | { id: string; status: 'notScored'; reason: string; answered?: number; questions?: number; minAnswered?: number }
 
 /** The stored score as a list of scales, or null when its shape is not one this panel knows. */
-export function promsScales(score: unknown): PromsScale[] | null {
+export function promsScales(score: unknown, schemaVersion: unknown): PromsScale[] | null {
+  if (schemaVersion === 2) {
+    const v2 = storedScoreV2.safeParse(score)
+    if (!v2.success) return null
+    return v2.data.scales.map(scale => scale.status === 'scored'
+      ? { id: scale.scaleId, status: 'scored', value: scale.score }
+      : { id: scale.scaleId, status: 'notScored', reason: scale.reason, answered: scale.answered, questions: scale.total, minAnswered: scale.minAnswered })
+  }
   const v1 = storedScoreV1.safeParse(score)
   if (!v1.success) return null
   if (v1.data.status === 'not-scored') return [{ id: 'total', status: 'notScored', reason: v1.data.reason }]
@@ -60,7 +76,7 @@ const recordBase = z.object({
     item: z.array(responseItem),
   }).passthrough(),
 }).passthrough()
-const record = recordBase.extend({ score: z.unknown() })
+const record = recordBase.extend({ score: z.unknown(), schemaVersion: z.unknown() })
 export type PromsRecord = z.infer<typeof recordBase> & { scales: PromsScale[] }
 const listing = z.object({ records: z.array(record), nextBefore: z.string().nullable() }).passthrough()
 
@@ -111,9 +127,9 @@ async function post(path: string, body: unknown, signal: AbortSignal, ownerUid: 
  */
 export async function listPromsResponses(mrn: string, signal: AbortSignal, ownerUid: string): Promise<PromsRecord[]> {
   const data = listing.parse(await post('/proms/v1/responses/list', { site: SITE, mrn, page_size: PAGE_SIZE }, signal, ownerUid))
-  return data.records.flatMap(({ score, ...item }) => {
+  return data.records.flatMap(({ score, schemaVersion, ...item }) => {
     const subject = item.questionnaireResponse.subject?.identifier
-    const scales = promsScales(score)
+    const scales = promsScales(score, schemaVersion)
     // Another chart number, or a score shape this panel cannot read: left out, not guessed at.
     return (!subject || subject.value === mrn) && scales ? [{ ...item, scales }] : []
   })

@@ -29,14 +29,17 @@ const questionnaire = {
     { linkId: 'comment', type: 'string', text: '其他想告訴醫師的事' },
   ],
 }
-const record = (n: number, authored: string, score: object, item: object[] = []) => ({
+// fhir-server#22 score: proms core's ScoreResult (schemaVersion 2). A scale's `total` is its number of questions.
+const scored = (scaleId: string, score: number, answered: number, total: number) => ({ scaleId, status: 'scored', score, raw: score, answered, total })
+const record = (n: number, authored: string, scales: object[], item: object[] = []) => ({
   submissionId: `00000000-0000-4000-8000-00000000000${n}`, responseId: `r${n}`, receivedAt: authored, authored,
-  questionnaire: { url: URL_DEMO, version: '1.0.0' }, score,
+  questionnaire: { url: URL_DEMO, version: '1.0.0' }, schemaVersion: 2,
+  score: { ruleSet: { id: 'syn-demo-scoring', version: '1.0.0', digest: 'a'.repeat(64) }, questionnaire: `${URL_DEMO}|1.0.0`, scales },
   questionnaireResponse: { resourceType: 'QuestionnaireResponse', questionnaire: `${URL_DEMO}|1.0.0`, status: 'completed', authored,
     subject: { identifier: { system: 'https://mediprisma.tw/fhir/pilot/hospital-mrn/vghtpe', value: MRN } }, item },
 })
 const records = [
-  record(3, '2026-12-10T09:12:00+08:00', { status: 'scored', rule_version: '1.0.0', total: 17, subscales: { activity: 9, mood: 8 } }, [
+  record(3, '2026-12-10T09:12:00+08:00', [scored('activity', 75, 3, 3), scored('mood', 62.5, 2, 3), scored('total', 70, 5, 6)], [
     { linkId: 'activity', item: [
       { linkId: 'q1', text: '我能輕鬆做完家事', answer: [choice(3)] },
       { linkId: 'q2', text: '我能出門散步十分鐘', answer: [choice(3)] },
@@ -48,8 +51,9 @@ const records = [
     ] },
     { linkId: 'q7', text: '過去一週有幾天出門活動（0–7）', answer: [{ valueInteger: 4 }] },
   ]),
-  record(2, '2026-11-12T09:30:00+08:00', { status: 'not-scored', rule_version: '1.0.0', reason: '缺答過多' }),
-  record(1, '2026-10-08T10:05:00+08:00', { status: 'scored', rule_version: '1.0.0', total: 13, subscales: { activity: 6, mood: 7 } }),
+  record(2, '2026-11-12T09:30:00+08:00', [scored('activity', 50, 2, 3), { scaleId: 'mood', status: 'notScored', reason: 'tooFewAnswers', answered: 1, total: 3, minAnswered: 2 },
+    { scaleId: 'total', status: 'notScored', reason: 'tooFewAnswers', answered: 3, total: 6, minAnswered: 5 }]),
+  record(1, '2026-10-08T10:05:00+08:00', [scored('activity', 41.7, 3, 3), scored('mood', 58.3, 3, 3), scored('total', 50, 6, 6)]),
 ]
 
 test('the patient tab shows the stored questionnaire results by 病歷號', async ({ page, context }, info) => {
@@ -79,9 +83,9 @@ test('the patient tab shows the stored questionnaire results by 病歷號', asyn
   const panel = page.locator('[data-proms-instrument]')
   await expect(panel).toBeVisible()
   expect(asked[0]).toEqual({ site: 'vghtpe', mrn: MRN, page_size: 50 })
-  await expect(panel).toContainText('總分 17')
-  await expect(panel.locator('[data-proms-trend-scale="total"]')).toHaveText('總分：10/08 13 → 11/12 不計分 → 12/10 17')
-  await expect(panel.locator('[data-proms-trend-scale="activity"]')).toHaveText('activity：10/08 6 → 12/10 9')
+  await expect(panel).toContainText('total 70')
+  await expect(panel.locator('[data-proms-trend-scale="total"]')).toHaveText('total：10/08 50 → 11/12 不計分 → 12/10 70')
+  await expect(panel.locator('[data-proms-trend-scale="activity"]')).toHaveText('activity：10/08 41.7 → 11/12 50 → 12/10 75')
   await panel.getByText('逐題答案').click()
   await expect(panel.getByText('未答')).toHaveCount(2)
   await panel.scrollIntoViewIfNeeded()

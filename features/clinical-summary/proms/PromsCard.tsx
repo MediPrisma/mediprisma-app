@@ -19,11 +19,11 @@ import {
 
 const STRINGS = {
   'zh-TW': {
-    title: '病人自填問卷', total: '總分', notScored: '不計分', answers: '逐題答案', unanswered: '未答',
+    title: '病人自填問卷', notScored: '不計分', tooFewAnswers: '作答 {answered}／{questions} 題，少於 {min} 題', answers: '逐題答案', unanswered: '未答',
     yes: '是', no: '否',
   },
   en: {
-    title: 'Patient questionnaires', total: 'Total', notScored: 'Not scored', answers: 'Answers', unanswered: 'Not answered',
+    title: 'Patient questionnaires', notScored: 'Not scored', tooFewAnswers: '{answered} of {questions} answered, fewer than {min}', answers: 'Answers', unanswered: 'Not answered',
     yes: 'Yes', no: 'No',
   },
 } as const
@@ -34,18 +34,24 @@ const formKey = (ref: { url: string; version: string }) => `${ref.url}|${ref.ver
 /** The date the patient filled it in, as written (the hospital's local date). */
 const day = (iso: string) => iso.slice(0, 10)
 
-const scaleName = (id: string, s: Strings) => (id === 'total' ? s.total : id)
+/** Why a scale was not scored: the stored reason, spelled out when it is the known 'too few answers'. */
+function notScoredReason(scale: Extract<PromsScale, { status: 'notScored' }>, s: Strings): string {
+  if (scale.reason === 'tooFewAnswers' && scale.answered !== undefined && scale.questions !== undefined && scale.minAnswered !== undefined) {
+    return s.tooFewAnswers.replace('{answered}', String(scale.answered)).replace('{questions}', String(scale.questions)).replace('{min}', String(scale.minAnswered))
+  }
+  return scale.reason
+}
 
 /** Every stored scale of one response: its value, or 不計分 with the stored reason. */
 function Scales({ scales, s }: { scales: PromsScale[]; s: Strings }) {
   return (
     <div className="flex flex-wrap gap-x-3">
       {scales.map(scale => (
-        <span key={scale.id} className={scale.id === 'total' ? '' : 'text-muted-foreground'}>
-          {scaleName(scale.id, s)}{' '}
+        <span key={scale.id} className="text-muted-foreground">
+          {scale.id}{' '}
           {scale.status === 'scored'
             ? <span className="font-semibold tabular-nums text-foreground">{scale.value}</span>
-            : <span className="text-foreground">{s.notScored}<span className="text-muted-foreground">（{scale.reason}）</span></span>}
+            : <span className="text-foreground">{s.notScored}<span className="text-muted-foreground">（{notScoredReason(scale, s)}）</span></span>}
         </span>
       ))}
     </div>
@@ -66,7 +72,7 @@ function Trend({ records, s }: { records: PromsRecord[]; s: Strings }) {
         if (points.length < 2) return null
         return (
           <p key={id} data-proms-trend-scale={id}>
-            {ids.length > 1 && <span>{scaleName(id, s)}：</span>}
+            {ids.length > 1 && <span>{id}：</span>}
             {points.map((point, index) => (
               <span key={point.key}>{index > 0 && ' → '}{point.day} <span className="text-foreground">{point.text}</span></span>
             ))}
