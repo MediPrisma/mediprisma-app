@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import { ProgressiveImportStatus } from '@/features/import-bundle/components/ProgressiveImportStatus'
+import { notifyBundleChanged } from '@/src/shared/utils/reset-on-bundle-change'
 import { forgetOwnDoctor, readLocalBundleOwnDoctor, rememberLocalBundleCapture } from '@/src/infrastructure/fhir/services/local-bundle-capture'
 
 let mockLocale = 'zh-TW'
@@ -127,17 +128,40 @@ test('an alert, missing data and the stored-record route are one row that leads 
   expect(row.textContent).toMatch(/^無法確認來源病人，已停止補載；請先核對病人後重新取得。 院內資料不完整：門診紀錄－超過門診數上限，略過較舊門診（1 次）。請核對 HIS。 門診助理沒有這位病人的預看診存檔/)
 })
 
-test('the row can be closed, and comes back when its wording changes', () => {
+test('the row can be closed; a new capture brings it back even with the same wording', () => {
   mockCurrent = { importId: 'import-a', phase: 'partial' }
-  render(<Banners />)
-  act(() => rememberLocalBundleCapture(bundle([{ system: FAILURE, code: 'reports:timeout', display: '1' }])))
+  const { rerender } = render(<Banners />)
+  const tags = [{ system: FAILURE, code: 'reports:timeout', display: '1' }]
+  act(() => rememberLocalBundleCapture(bundle(tags)))
   fireEvent.click(screen.getByRole('button', { name: '關閉' }))
   expect(screen.queryByRole('status')).toBeNull()
-  // The same capture again stays closed; a new failure is news.
-  act(() => rememberLocalBundleCapture(bundle([{ system: FAILURE, code: 'reports:timeout', display: '1' }])))
+  rerender(<Banners />)
   expect(screen.queryByRole('status')).toBeNull()
-  act(() => rememberLocalBundleCapture(bundle([{ system: FAILURE, code: 'medications:network', display: '1' }])))
-  expect(screen.getByRole('status')).toHaveTextContent('用藥－無法連到北榮')
+  // The next Bundle stopping for the same reason is news.
+  act(() => { notifyBundleChanged(); rememberLocalBundleCapture(bundle(tags)) })
+  expect(screen.getByRole('status')).toHaveTextContent('檢查驗報告－北榮回應逾時')
+  fireEvent.click(screen.getByRole('button', { name: '關閉' }))
+  mockCurrent = { runId: 'run-2', importId: null, phase: 'source-unavailable' } as never
+  rerender(<Banners />)
+  mockCurrent = { runId: 'run-3', importId: null, phase: 'source-unavailable' } as never
+  fireEvent.click(screen.getByRole('button', { name: '關閉' }))
+  rerender(<Banners />)
+  expect(screen.getByRole('alert')).toHaveTextContent('無法確認來源病人')
+})
+
+test('an expanded row goes back to one line for the next message', () => {
+  const widths = jest.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockReturnValue(500)
+  mockCurrent = { importId: 'import-a', phase: 'partial' }
+  const { rerender } = render(<Banners />)
+  act(() => rememberLocalBundleCapture(bundle([{ system: FAILURE, code: 'reports:timeout', display: '1' }])))
+  fireEvent.click(screen.getByRole('button', { name: '展開全文' }))
+  expect(screen.getByRole('button', { name: '收合' })).toHaveAttribute('aria-expanded', 'true')
+  widths.mockReturnValue(0)
+  mockCurrent = { importId: 'import-a', phase: 'loaded' }
+  act(() => rememberLocalBundleCapture(bundle([])))
+  rerender(<Banners />)
+  expect(screen.queryByRole('button', { name: /收合|展開全文/ })).toBeNull()
+  widths.mockRestore()
 })
 
 test('a browser not signed in to the outpatient assistant is offered the sign-in link, alone or on the status row', () => {

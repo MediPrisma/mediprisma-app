@@ -1,6 +1,7 @@
 'use client'
 
-import { useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { BUNDLE_CHANGED_EVENT } from '@/src/shared/utils/reset-on-bundle-change'
 import { AlertTriangle, CheckCircle2, ChevronDown, Info, LoaderCircle, X } from 'lucide-react'
 import { useLanguage } from '@/src/application/providers/language.provider'
 import { useHospitalCaptureReasons } from '@/src/application/hooks/use-hospital-capture-reasons.hook'
@@ -27,14 +28,21 @@ export function ProgressiveImportStatus() {
   const missing = useHospitalCaptureReasonText()
   const english = locale === 'en'
   const textRef = useRef<HTMLSpanElement>(null)
-  const [expanded, setExpanded] = useState(false)
+  const [expandedFor, setExpandedFor] = useState<string | null>(null)
   const [overflowing, setOverflowing] = useState(false)
   const [dismissed, setDismissed] = useState<string | null>(null)
   const status = current && statusText(current, english)
   const note = storedRecord ? STORED_RECORD[storedRecord][english ? 1 : 0] : null
-  // One row for everything: what this import did, what is missing, and where it read from. Closing it hides
-  // exactly this wording; any new status, missing data or source brings the row back.
+  // One row for everything: what this import did, what is missing, and where it read from. Closing or expanding
+  // it holds for this capture and wording only; a new run, a new Bundle or new wording shows again, on one line.
   const key = [status?.message, missing, note].filter(Boolean).join('\n')
+  const shown = [current?.runId, current?.importId, key].join('\n')
+  const expanded = expandedFor === shown
+  useEffect(() => {
+    const forget = () => { setDismissed(null); setExpandedFor(null) }
+    window.addEventListener(BUNDLE_CHANGED_EVENT, forget)
+    return () => window.removeEventListener(BUNDLE_CHANGED_EVENT, forget)
+  }, [])
   // The chevron appears only when the one line cuts the wording off.
   useLayoutEffect(() => {
     const el = textRef.current
@@ -45,8 +53,8 @@ export function ProgressiveImportStatus() {
     const observer = new ResizeObserver(check)
     observer.observe(el)
     return () => observer.disconnect()
-  }, [key, expanded, dismissed])
-  if (!key || dismissed === key) return null
+  }, [shown, expanded, dismissed])
+  if (!key || dismissed === shown) return null
   const { waiting = false, warning = false, alert = false } = status ?? {}
   const tone = warning || missing ? 'amber' : waiting || !status ? 'muted' : 'emerald'
   const Icon = waiting ? LoaderCircle : warning || missing ? AlertTriangle : status ? CheckCircle2 : Info
@@ -59,12 +67,12 @@ export function ProgressiveImportStatus() {
       {/* Signing in once is all it takes; the link is the only thing here the physician can act on. */}
       {(status || missing) && note && ' '}{note && <span className="opacity-80">{note}{storedRecord === 'signed_out' && <a href="https://opd-ai-agent.mediprisma.tw/" target="_blank" rel="noopener noreferrer" className="ml-1 underline">{english ? 'Sign in to the outpatient assistant' : '登入門診助理'}</a>}</span>}
     </span>
-    {(expanded || overflowing) && <button type="button" onClick={() => setExpanded(v => !v)} aria-expanded={expanded}
+    {(expanded || overflowing) && <button type="button" onClick={() => setExpandedFor(expanded ? null : shown)} aria-expanded={expanded}
       aria-label={expanded ? (english ? 'Show less' : '收合') : (english ? 'Show all' : '展開全文')}
       className="shrink-0 rounded p-0.5 opacity-70 hover:bg-black/5 hover:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary dark:hover:bg-white/10">
       <ChevronDown aria-hidden="true" className={`h-4 w-4 transition-transform motion-reduce:transition-none ${expanded ? 'rotate-180' : ''}`} />
     </button>}
-    <button type="button" onClick={() => { setDismissed(key); setExpanded(false) }} aria-label={english ? 'Close' : '關閉'}
+    <button type="button" onClick={() => setDismissed(shown)} aria-label={english ? 'Close' : '關閉'}
       className="shrink-0 rounded p-0.5 opacity-70 hover:bg-black/5 hover:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary dark:hover:bg-white/10">
       <X aria-hidden="true" className="h-4 w-4" />
     </button>
