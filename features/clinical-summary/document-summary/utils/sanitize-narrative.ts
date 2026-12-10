@@ -37,7 +37,7 @@ const ALLOWED_ATTR = [
 // the browser fetch a URL the document's author chose the moment the document
 // is opened (telling them who opened it and when), or, for the relative paths
 // hospital exports contain, request a file this site does not have.
-const EMBEDDED_IMAGE_SRC = /^\s*(data:image\/|blob:)/i
+const EMBEDDED_IMAGE_SRC = /^\s*data:image\//i
 
 function restrictOutboundContent(node: Element): void {
   if (node.nodeName === 'IMG') {

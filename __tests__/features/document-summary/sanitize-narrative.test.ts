@@ -102,6 +102,7 @@ describe('sanitizeNarrative', () => {
       <div>
         <img src="https://tracker.example/open.gif" />
         <img src="//tracker.example/open.gif" />
+        <img src="blob:https://mediprisma.tw/0f0e1d2c" />
         <img src="emrGetMediaFromCDA.jsp?code=19005-8&amp;seq=1" />
         <img />
         <p>report text</p>
