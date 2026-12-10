@@ -13,6 +13,9 @@ const MEDCLOUD_NATIONAL_ID_SYSTEM = 'https://cloud-wildcatch.invalid/fhir/Identi
 const BIRTH_DATE = /^\d{4}-\d{2}-\d{2}$/
 const MRN_SYSTEM = 'urn:oid:his.patient.mrn'
 const MRN = /^[A-Za-z0-9][A-Za-z0-9-]{0,31}$/
+// Taiwan national ID (second digit 1/2) or the lifelong new-format resident ID
+// (統一證號, second digit 8/9). Old-format resident IDs change on renewal, so
+// they would split one patient's records and stay unsupported.
 
 function normalizedIdentifierSystem(system?: string): string {
   return system?.normalize('NFKC').trim() ?? ''
@@ -69,14 +72,14 @@ function nationalId(patient: PatientEntity): { system: string; value: string } {
     // ID never leaves the browser and the lookup key equals the one saved
     // from the masked header before.
     .map(identifier => isMedcloudSystem(identifier.system, MEDCLOUD_SOURCE_ID_SYSTEM)
-      && /^[A-Z][12]\d{8}$/.test(identifier.value)
+      && /^[A-Z][1289]\d{8}$/.test(identifier.value)
       ? { ...identifier, value: `${identifier.value.slice(0, 4)}***${identifier.value.slice(7)}` }
       : identifier)
   // Match the existing cloud identity's privacy boundary: discard hidden
   // digits before hashing as well as before constructing display fields.
   if (matches.length === 1 && matches[0].system === TVGH_NATIONAL_ID_SYSTEM) {
     const value = matches[0].value
-    if (!/^[A-Z][12][0-9]{8}$/.test(value)) throw new Error('cdss_identity_unavailable')
+    if (!/^[A-Z][1289][0-9]{8}$/.test(value)) throw new Error('cdss_identity_unavailable')
     return { system: TVGH_STORAGE_ID_SYSTEM, value: `${value.slice(0, 4)}XXX${value.slice(7)}` }
   }
   if (matches.length !== 1 || !MASKED_NATIONAL_ID.test(matches[0].value)
@@ -87,7 +90,7 @@ function nationalId(patient: PatientEntity): { system: string; value: string } {
   if (isMedcloudSystem(identifier.system, MEDCLOUD_SOURCE_ID_SYSTEM)) {
     // The bridge uses a generic namespace for unmasked-name exports. Only a
     // partially masked TW national-ID shape can enter the existing ID tuple.
-    if (!/^[A-Z][12][0-9X*＊○〇●Ｏ◯]{8}$/u.test(identifier.value)) {
+    if (!/^[A-Z][1289][0-9X*＊○〇●Ｏ◯]{8}$/u.test(identifier.value)) {
       throw new Error('cdss_identity_unavailable')
     }
     return { ...identifier, system: MEDCLOUD_NATIONAL_ID_SYSTEM }
