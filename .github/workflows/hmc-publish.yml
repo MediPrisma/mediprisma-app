@@ -186,8 +186,10 @@ jobs:
           # step outputs below, so anything but a commit id (a newline above
           # all) could set other outputs.
           # Checked on the JSON values themselves: the command substitutions
-          # above drop trailing newlines, so the shell copies would pass.
-          if ! jq -e '[.appSha, .personalizationSha] | all(type == "string" and length == 40 and test("^[0-9a-f]{40}"))' "$marker" > /dev/null; then
+          # above drop trailing newlines, so the shell copies would pass. The
+          # file must also be one object; jq would otherwise read each of
+          # several and report only on the last.
+          if ! jq -s -e 'length == 1 and (.[0] | type == "object") and ([.[0].appSha, .[0].personalizationSha] | all(type == "string" and length == 40 and test("^[0-9a-f]{40}")))' "$marker" > /dev/null; then
             echo "The marker names something that is not a commit id."
             exit 1
           fi
