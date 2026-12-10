@@ -277,7 +277,7 @@ jobs:
           retention-days: 1
 
   publish:
-    needs: [target, build]
+    needs: [verify, target, build]
     if: ${{ !cancelled() && needs.build.result == 'success' }}
     runs-on: ubuntu-latest
     environment: mediprisma-site-publish
@@ -299,11 +299,30 @@ jobs:
           ref: main
 
       # The marker the build wrote must name the commit this run chose.
+      # `target` compared that commit with what /app served then; this job can
+      # run much later (re-running a failed publish reuses the earlier target
+      # and build), so automatic mode compares again against the site as it is
+      # now and leaves /app alone unless the build is still ahead of it. Manual
+      # mode publishes the approved commit as before, rollback included.
       - name: Copy build into docs static/app
         env:
           SHA: ${{ needs.target.outputs.sha }}
+          MODE: ${{ needs.verify.outputs.mode }}
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
         run: |
+          set -euo pipefail
           test "$(jq -r '.appSha' app-out/deploy.json)" = "$SHA"
+          if [ "$MODE" != manual ]; then
+            live="$(jq -r '.appSha // empty' docs-site/static/app/deploy.json 2>/dev/null || true)"
+            if [[ "$live" =~ ^[0-9a-f]{40}$ ]] && [ "$live" != "$SHA" ]; then
+              relation="$(gh api "repos/$GITHUB_REPOSITORY/compare/$live...$SHA" --jq '.status')"
+              if [ "$relation" != ahead ]; then
+                echo "/app now serves $live; $SHA is $relation of it, so /app stays as it is."
+                exit 0
+              fi
+            fi
+          fi
           rm -rf docs-site/static/app
           mkdir -p docs-site/static/app
           cp -r app-out/. docs-site/static/app/
