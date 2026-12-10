@@ -97,6 +97,9 @@ export function useInferredProblems(): UseInferredProblemsResult {
   const [confirmedIds, setConfirmedIds] = useState<ReadonlySet<string>>(new Set())
   const [error, setError] = useState<string | null>(null)
   const [aiFallbackFrom, setAiFallbackFrom] = useState<string | null>(null)
+  // Each inference run gets an id; a patient change retires it so a late reply
+  // (e.g. a hospital-model fallback still on its way) cannot reach the next chart.
+  const runIdRef = useRef(0)
 
   const openAiCompatible = resolveDefaultOpenAiCompatibleProfile(
     openAiCompatibleProfiles,
@@ -130,6 +133,7 @@ export function useInferredProblems(): UseInferredProblemsResult {
   }, [problems])
 
   const reset = useCallback(() => {
+    runIdRef.current += 1
     setStatus('idle')
     setProblems([])
     setConfirmedIds(new Set())
@@ -205,6 +209,7 @@ export function useInferredProblems(): UseInferredProblemsResult {
     }
     if (!data) return
 
+    const runId = ++runIdRef.current
     setStatus('loading')
     setError(null)
     // Clear only the previous AI rows; visit-ICD rows (and their checks) stay.
@@ -233,6 +238,7 @@ export function useInferredProblems(): UseInferredProblemsResult {
 
     try {
       const result = await runProblemInference({ data, llm })
+      if (runId !== runIdRef.current) return
       if (llmError) {
         setError(getUserErrorMessage(llmError))
         setStatus('error')
@@ -242,6 +248,7 @@ export function useInferredProblems(): UseInferredProblemsResult {
       setAiFallbackFrom(result.length > 0 ? fallbackFrom : null)
       setStatus('ready')
     } catch (e) {
+      if (runId !== runIdRef.current) return
       setError(getUserErrorMessage(e))
       setStatus('error')
     }
