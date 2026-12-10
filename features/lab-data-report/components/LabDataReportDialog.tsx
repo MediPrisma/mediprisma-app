@@ -88,6 +88,11 @@ export interface LabDataReportDialogProps {
   panels: readonly LabDataReportPanel[]
   observations: readonly any[]
   nameMode: AnalyteNameMode
+  /** From the header's 回報 panel only. */
+  screenshot?: LabDataReportPayload['screenshot']
+  /** Its masking did not finish: attached only when the institution's own
+   *  Gateway is a destination, and only to that copy. */
+  screenshotInstitutionOnly?: boolean
 }
 
 type Strings = Record<string, any>
@@ -146,12 +151,16 @@ function connectionError(result: Exclude<LabDataReportConnectionResult, { ok: tr
   }
 }
 
-export function LabDataReportDialog({
+/** The report's state and actions. This dialog and the header's 回報 panel
+ *  both use it, so 資料錯誤 there sends exactly what this dialog sends. */
+export function useLabDataReportDraft({
   open,
   onOpenChange,
   panels,
   observations,
   nameMode,
+  screenshot: offeredScreenshot,
+  screenshotInstitutionOnly = false,
 }: LabDataReportDialogProps) {
   const { t, locale } = useLanguage()
   const strings = ((t as any).labDataReport ?? {}) as Strings
@@ -236,6 +245,7 @@ export function LabDataReportDialog({
   }, [institutionReady, mode])
   const institutionSkipped = mode === 'team-and-institution' && !institutionReady
   const institutionBlocked = mode === 'institution' && !institutionReady
+  const screenshot = screenshotInstitutionOnly && !destinations.includes('institution') ? undefined : offeredScreenshot
 
   // Raw rows are offered only for a 雲端病歷 patient on a page the extension
   // serves, with the imported Bundle.id to pair the capture with. Nothing is
@@ -323,7 +333,8 @@ export function LabDataReportDialog({
     description: description.trim(),
     ...(rawSource && { rawSource }),
     ...(wantsRaw && raw.status === 'failed' && { rawSourceError: raw.code }),
-  }), [built.payload, description, problemType, raw, rawSource, wantsRaw])
+    ...(screenshot && { screenshot }),
+  }), [built.payload, description, problemType, raw, rawSource, screenshot, wantsRaw])
 
   const rowCount = payload.rows.length
   const descriptionIssues = useMemo(() => findDescriptionIdentifiers(description), [description])
@@ -387,6 +398,7 @@ export function LabDataReportDialog({
       ...(rawRead && { raw: { read: rawRead, dayZero: built.dayZero, includeValues } }),
       destinations,
       institutionSkipped,
+      screenshotInstitutionOnly,
     }, {
       sending: strings.backgroundSending,
       readingRaw: strings.backgroundReadingRaw,
@@ -410,6 +422,31 @@ export function LabDataReportDialog({
       ? previous.filter((item) => item !== id)
       : [...previous, id])
   }
+
+  return {
+    t, locale, strings, ids, panelLabels, reportablePanels, flagged, toggleFlagged,
+    problemType, setProblemType, description, setDescription, includeValues, setIncludeValues,
+    detailsOpen, setDetailsOpen, previewOpen, setPreviewOpen, rawOpen, setRawOpen,
+    confirmOpen, setConfirmOpen, includeRaw, setIncludeRaw, raw, readRaw, sendRef,
+    delivery, setDelivery, connection, runConnectionTest, deliveryOffered, institutionReady,
+    mode, testingConnection, destinations, institutionBlocked, rawOffered, wantsRaw,
+    built, payload, rowCount, descriptionIssues, canSend, summary, confirmDestination,
+    handleOpenChange, requestSend, send,
+  }
+}
+
+export function LabDataReportDialog(props: LabDataReportDialogProps) {
+  const { open } = props
+  const {
+    locale, strings, ids, panelLabels, reportablePanels, flagged, toggleFlagged,
+    problemType, setProblemType, description, setDescription, includeValues, setIncludeValues,
+    detailsOpen, setDetailsOpen, previewOpen, setPreviewOpen, rawOpen, setRawOpen,
+    confirmOpen, setConfirmOpen, includeRaw, setIncludeRaw, raw, readRaw, sendRef,
+    delivery, setDelivery, connection, runConnectionTest, deliveryOffered, institutionReady,
+    mode, testingConnection, destinations, institutionBlocked, rawOffered, wantsRaw,
+    built, payload, rowCount, descriptionIssues, canSend, summary, confirmDestination,
+    handleOpenChange, requestSend, send,
+  } = useLabDataReportDraft(props)
 
   const identifierKinds = strings.identifierKinds ?? {}
   const descriptionErrorId = `${ids}-description-error`
@@ -707,7 +744,7 @@ export function LabDataReportDialog({
   )
 }
 
-function ConnectionTest({ connection, strings }: { connection: ConnectionState; strings: Strings }) {
+export function ConnectionTest({ connection, strings }: { connection: ConnectionState; strings: Strings }) {
   const names = strings.destinations ?? {}
   return (
     <section aria-label={strings.deliveryOptions?.['connection-test']} className="space-y-2">

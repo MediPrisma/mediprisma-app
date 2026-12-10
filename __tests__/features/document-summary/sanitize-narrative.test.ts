@@ -96,6 +96,50 @@ describe('sanitizeNarrative', () => {
     expect(out).not.toContain('display:none')
     expect(out).toContain('safe')
   })
+
+  it('drops images the browser would have to fetch from somewhere else', () => {
+    const out = sanitizeNarrative(`
+      <div>
+        <img src="https://tracker.example/open.gif" />
+        <img src="//tracker.example/open.gif" />
+        <img src="blob:https://mediprisma.tw/0f0e1d2c" />
+        <img src="emrGetMediaFromCDA.jsp?code=19005-8&amp;seq=1" />
+        <img />
+        <p>report text</p>
+      </div>
+    `)
+    expect(out).not.toContain('<img')
+    expect(out).not.toContain('tracker.example')
+    expect(out).toContain('report text')
+  })
+
+  it('keeps images embedded in the document itself', () => {
+    const out = sanitizeNarrative('<div><img src="data:image/png;base64,iVBORw0KGgo=" alt="CXR" /></div>')
+    expect(out).toContain('<img')
+    expect(out).toContain('data:image/png;base64,iVBORw0KGgo=')
+    expect(hasNarrativeContent('<div><img src="data:image/png;base64,iVBORw0KGgo=" /></div>')).toBe(true)
+  })
+
+  it('drops class and id so a document cannot borrow the styles of the app', () => {
+    const out = sanitizeNarrative('<div><p class="fixed inset-0 z-50" id="root">covering text</p></div>')
+    expect(out).not.toContain('class=')
+    expect(out).not.toContain('id=')
+    expect(out).toContain('covering text')
+  })
+
+  it('opens links in a new tab without handing over the opener or referrer', () => {
+    const out = sanitizeNarrative('<div><a href="https://example.org/report" rel="opener">source</a></div>')
+    expect(out).toContain('href="https://example.org/report"')
+    expect(out).toContain('target="_blank"')
+    expect(out).toContain('rel="noopener noreferrer"')
+  })
+
+  it('leaves the policy of the other DOMPurify callers alone', () => {
+    sanitizeNarrative('<div><img src="https://tracker.example/x.gif" /></div>')
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const DOMPurify = require('dompurify')
+    expect(DOMPurify.sanitize('<img src="https://example.org/x.png">')).toContain('<img')
+  })
 })
 
 describe('hasNarrativeContent', () => {

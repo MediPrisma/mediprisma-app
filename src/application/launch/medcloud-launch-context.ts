@@ -6,6 +6,21 @@ import { sanitizeApiKey } from '@/src/shared/utils/api-key.utils'
 export const VGTPE_TVGHBRAIN_PROFILE_ID = 'vghtpe-tvghbrain'
 export const VGTPE_TVGHBRAIN_BASE_URL = 'https://whisper.vghtpe.gov.tw:30001/v1'
 export const VGTPE_TVGHBRAIN_MODEL_ID = 'tvghbrain3.5'
+/** The HMC preview ran tvghbrain4 from 2026-12-07. The hospital endpoint no
+ * longer serves that name (HTTP 400 "Invalid model name", 2026-12-10), so it
+ * is back on tvghbrain3.5 (owner, 2026-12-10). */
+export const VGTPE_TVGHBRAIN_HMC_MODEL_ID = 'tvghbrain3.5'
+/** The model a 北榮 launch installs; the HMC preview has its own entry. */
+export function vghtpeTvghbrainModelIdForLaunch(href: string): string {
+  try {
+    const { pathname } = new URL(href)
+    return pathname === '/app-hmc' || pathname.startsWith('/app-hmc/')
+      ? VGTPE_TVGHBRAIN_HMC_MODEL_ID
+      : VGTPE_TVGHBRAIN_MODEL_ID
+  } catch {
+    return VGTPE_TVGHBRAIN_MODEL_ID
+  }
+}
 /** Agent sampling for tvghbrain3.5. Without a temperature the endpoint's
  * default produced Simplified characters and invented values; without an
  * output cap a runaway generation ran to the model limit and looked like a
@@ -17,6 +32,12 @@ export const VGTPE_TVGHBRAIN_AGENT_GENERATION = {
 } as const
 export const VGTPE_TVGHBRAIN_LOGICAL_MODEL_ID = customOpenAiModelIdForProfile(
   VGTPE_TVGHBRAIN_PROFILE_ID,
+)
+/** The same model reached through the 北榮 VM AI gateway, which holds its own
+ * key. It sits beside the direct profile; the direct one stays the default. */
+export const VGTPE_TVGHBRAIN_GATEWAY_PROFILE_ID = 'vghtpe-tvghbrain-gateway'
+export const VGTPE_TVGHBRAIN_GATEWAY_LOGICAL_MODEL_ID = customOpenAiModelIdForProfile(
+  VGTPE_TVGHBRAIN_GATEWAY_PROFILE_ID,
 )
 
 export const MEDCLOUD_LAUNCH_CONTEXT_SOURCE = 'medcloud2-extension'
@@ -132,13 +153,10 @@ export function isVghtpeLaunchUrl(value: string | URL): boolean {
 /**
  * The in-hospital hand-off: `medcloud2=auto` together with `site=vghtpe`.
  *
- * The unattended route hides every Beta surface, because a tester's switch
- * must not follow a clinician into a hand-off. The hospital's own launch is
- * the one Medcloud route where Beta is allowed again: the switch in 設定 is
- * offered and honoured exactly as on a plain visit, so a clinician who wants
- * the personalized guidance turns it on once in that browser, and one who
- * does not never sees it. Nothing turns on by itself. Reads the current page
- * when no URL is given.
+ * It no longer decides Beta: since 2026-12-04 every Medcloud hand-off, with
+ * or without `site=vghtpe`, offers and honours the Beta switch like a plain
+ * visit (see `use-beta-features.hook.ts`). Reads the current page when no URL
+ * is given.
  */
 export function isVghtpeUnattendedLaunch(value?: string | URL): boolean {
   const resolved = value ?? (typeof window === 'undefined' ? '' : window.location.href)
@@ -270,8 +288,21 @@ export function parseMedcloudLaunchContext(value: unknown): MedcloudLaunchContex
   }
 }
 
+export function createVghtpeTvghbrainGatewayRuntimeProfile(
+  intranetOrigin: string,
+): OpenAiCompatibleProfile {
+  return {
+    ...createVghtpeTvghbrainRuntimeProfile(''),
+    profileId: VGTPE_TVGHBRAIN_GATEWAY_PROFILE_ID,
+    baseUrl: `${new URL(intranetOrigin).origin}/v1`,
+    apiKey: null,
+    transport: 'intranet-ai-gateway',
+  }
+}
+
 export function createVghtpeTvghbrainRuntimeProfile(
   apiKey: string,
+  modelId: string = VGTPE_TVGHBRAIN_MODEL_ID,
 ): OpenAiCompatibleProfile {
   return {
     profileId: VGTPE_TVGHBRAIN_PROFILE_ID,
@@ -279,12 +310,10 @@ export function createVghtpeTvghbrainRuntimeProfile(
     trustedAgentRuntime: true,
     enabled: true,
     baseUrl: VGTPE_TVGHBRAIN_BASE_URL,
-    modelId: VGTPE_TVGHBRAIN_MODEL_ID,
+    modelId,
     apiKey,
     transport: 'direct',
-    contextWindowTokens: suggestedOpenAiCompatibleContextWindow(
-      VGTPE_TVGHBRAIN_MODEL_ID,
-    ),
+    contextWindowTokens: suggestedOpenAiCompatibleContextWindow(modelId),
     contextWindowSource: 'suggested',
     agentMode: 'auto',
     // The runtime trust flag above is provisioned only by the authenticated

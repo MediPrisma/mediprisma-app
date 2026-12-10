@@ -7,6 +7,7 @@ import { QueryProvider } from './query-provider'
 import { AuthProvider } from '@/src/application/providers/auth.provider'
 import { RightPanelProvider } from './right-panel.provider'
 import { MedcloudLaunchProvider } from './medcloud-launch.provider'
+import { IntranetTvghbrainProvider } from './intranet-tvghbrain.provider'
 
 interface AppProvidersProps {
   children: ReactNode
@@ -55,7 +56,7 @@ export function AppProviders({ children, launchHref }: AppProvidersProps) {
               <AuthProvider>
                 <RightPanelProvider>
                   <MedcloudLaunchProvider launchHref={launchHref}>
-                    {children}
+                    <IntranetTvghbrainProvider>{children}</IntranetTvghbrainProvider>
                   </MedcloudLaunchProvider>
                 </RightPanelProvider>
               </AuthProvider>

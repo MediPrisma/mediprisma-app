@@ -11,8 +11,11 @@
  *   the left panel at least this many CSS pixels — but never past `maxWidth`,
  *   and never narrower than `initialWidth`. A display too small to reach it
  *   simply keeps `initialWidth`, so a laptop is not handed a split that fits
- *   neither side. Applied on mount only: re-running it on resize would undo a
- *   width the user had dragged themselves.
+ *   neither side. Never applied over a width the reader set themselves.
+ * @param storageKey - localStorage key the reader's own width is kept under.
+ *   A width they chose (a drag, a divider control) outlives the patient and
+ *   the page load: a clinic day is one chart after another, and setting the
+ *   same split again for each of them is work nobody asked for.
  */
 import { useState, useRef, useEffect, useLayoutEffect, useCallback } from "react"
 
@@ -24,6 +27,30 @@ interface UseResizableLayoutOptions {
   minWidth?: number
   maxWidth?: number
   preferLeftContentPx?: number
+  storageKey?: string
+}
+
+/** The reader's stored width, or null when there is none inside the limits. */
+export function readStoredSplit(storageKey: string, minPct: number, maxPct: number): number | null {
+  try {
+    const raw = globalThis.localStorage?.getItem(storageKey)
+    if (!raw) return null
+    const value = Number(raw)
+    return Number.isFinite(value) && value >= minPct && value <= maxPct ? value : null
+  } catch {
+    // Storage can be blocked outright (a private window, a framing page's
+    // policy). The split then simply starts from its default.
+    return null
+  }
+}
+
+function writeStoredSplit(storageKey: string | undefined, percent: number) {
+  if (!storageKey) return
+  try {
+    globalThis.localStorage?.setItem(storageKey, String(Math.round(percent * 100) / 100))
+  } catch {
+    // Not remembered this time; the split itself still moved.
+  }
 }
 
 /**
@@ -49,34 +76,37 @@ export function useResizableLayout(options: UseResizableLayoutOptions = {}) {
     minWidth = 30,
     maxWidth = 70,
     preferLeftContentPx,
+    storageKey,
   } = options
 
   const [leftWidth, setLeftWidth] = useState(initialWidth)
   const [isDragging, setIsDragging] = useState(false)
   const containerRef = useRef<HTMLElement | null>(null)
-  // A split the reader chose is theirs; nothing recomputes it afterwards.
+  // A split the reader chose is theirs; nothing recomputes it afterwards —
+  // not a resize, not the next patient, not the next page load.
   const userAdjustedRef = useRef(false)
+  const draggedWidthRef = useRef<number | null>(null)
   // The workspace does not exist until a patient is loaded, so a plain ref
   // object is still null when the effects below first run — and nothing would
   // ever tell them it had arrived. This callback ref re-renders on attach,
   // which is what actually starts the measuring.
   const [containerEl, setContainerEl] = useState<HTMLElement | null>(null)
-  // null until measured. `false` means even `maxWidth` leaves the left panel
-  // short of `preferLeftContentPx` — the caller decides what to do about a
-  // display that simply cannot show the layout the split exists for.
-  const [preferredWidthReachable, setPreferredWidthReachable] =
-    useState<boolean | null>(null)
   const attachContainer = useCallback((element: HTMLElement | null) => {
-    // A width the reader chose belongs to the workspace they chose it in, not
-    // to the browser session. Clearing the patient unmounts the workspace and
-    // importing another mounts a fresh one, which is a new reading task and
-    // should start from the default split again — otherwise a single visit to
-    // 「回到左右各半」 silently disables the preferred width for every patient
-    // loaded afterwards.
-    if (element && element !== containerRef.current) userAdjustedRef.current = false
     containerRef.current = element
     setContainerEl(element)
   }, [])
+
+  // Read after mount, not in the initial state: the server render has no
+  // storage, and a first client render that disagreed with it would be a
+  // hydration mismatch. Declared before the measuring effect so a stored
+  // width is already in force when that one first runs.
+  useIsomorphicLayoutEffect(() => {
+    if (!storageKey) return
+    const stored = readStoredSplit(storageKey, minWidth, maxWidth)
+    if (stored === null) return
+    userAdjustedRef.current = true
+    setLeftWidth(stored)
+  }, [storageKey, minWidth, maxWidth])
 
   const handleMouseDown = useCallback(() => {
     setIsDragging(true)
@@ -91,8 +121,8 @@ export function useResizableLayout(options: UseResizableLayoutOptions = {}) {
   // mount-only version silently left the split at a percentage computed for
   // the old size — at 110% zoom the panel fell back under the target and the
   // layout it was widened for never appeared. `userAdjustedRef` is what keeps
-  // that from fighting the reader: the moment they drag the divider or use its
-  // controls, this stops touching the split for the rest of the session.
+  // that from fighting the reader: once they have dragged the divider or used
+  // its controls, this stops touching the split.
   const applyPreferredWidth = useCallback(() => {
     if (!preferLeftContentPx) return
     const container = containerRef.current
@@ -102,15 +132,14 @@ export function useResizableLayout(options: UseResizableLayoutOptions = {}) {
       - parseFloat(style.paddingLeft || '0')
       - parseFloat(style.paddingRight || '0')
     if (!(usable > 0)) return
-    // Reachability is a property of the DISPLAY, not of the reader's choices,
-    // so it is measured even after they have set their own width.
-    const reachable = preferredSplitPercent(usable, preferLeftContentPx, minWidth, maxWidth)
-    setPreferredWidthReachable(reachable !== null)
     if (userAdjustedRef.current) return
-    setLeftWidth((current) => (
-      preferredSplitPercent(usable, preferLeftContentPx, current, maxWidth) ?? current
-    ))
-  }, [maxWidth, minWidth, preferLeftContentPx])
+    // Always from `initialWidth`, never from the current width: a window
+    // narrowed past the point where the target fits goes back to the default
+    // split rather than keeping a widening that no longer buys the layout.
+    setLeftWidth(
+      preferredSplitPercent(usable, preferLeftContentPx, initialWidth, maxWidth) ?? initialWidth,
+    )
+  }, [initialWidth, maxWidth, preferLeftContentPx])
 
   useIsomorphicLayoutEffect(() => {
     if (!preferLeftContentPx || !containerEl) return
@@ -134,12 +163,18 @@ export function useResizableLayout(options: UseResizableLayoutOptions = {}) {
       // Limit between min and max
       if (newLeftWidth >= minWidth && newLeftWidth <= maxWidth) {
         userAdjustedRef.current = true
+        draggedWidthRef.current = newLeftWidth
         setLeftWidth(newLeftWidth)
       }
     }
     
     const handleMouseUp = () => {
       setIsDragging(false)
+      // Once, where the drag ends — not on every pixel of the way there.
+      if (draggedWidthRef.current !== null) {
+        writeStoredSplit(storageKey, draggedWidthRef.current)
+        draggedWidthRef.current = null
+      }
     }
     
     if (isDragging) {
@@ -155,24 +190,17 @@ export function useResizableLayout(options: UseResizableLayoutOptions = {}) {
       document.body.style.cursor = ''
       document.body.style.userSelect = ''
     }
-  }, [isDragging, minWidth, maxWidth])
+  }, [isDragging, minWidth, maxWidth, storageKey])
 
   // `setLeftWidth` is exported so the divider's controls can move the split to
   // a named stop (see the shell's step-then-collapse handlers) rather than
   // only ever jumping to a collapsed panel.
   const setWidth = useCallback((percent: number) => {
     userAdjustedRef.current = true
-    setLeftWidth(Math.min(maxWidth, Math.max(minWidth, percent)))
-  }, [maxWidth, minWidth])
-
-  // Forget the reader's manual split and measure again. The caller decides
-  // when the current reading task has ended — loading a DIFFERENT patient does
-  // not remount the workspace (only its data changes), so the container-attach
-  // reset above never fires on that path, which is the common one.
-  const resetPreferredWidth = useCallback(() => {
-    userAdjustedRef.current = false
-    applyPreferredWidth()
-  }, [applyPreferredWidth])
+    const next = Math.min(maxWidth, Math.max(minWidth, percent))
+    setLeftWidth(next)
+    writeStoredSplit(storageKey, next)
+  }, [maxWidth, minWidth, storageKey])
 
   return {
     leftWidth,
@@ -180,7 +208,5 @@ export function useResizableLayout(options: UseResizableLayoutOptions = {}) {
     containerRef: attachContainer,
     handleMouseDown,
     setLeftWidth: setWidth,
-    resetPreferredWidth,
-    preferredWidthReachable,
   }
 }

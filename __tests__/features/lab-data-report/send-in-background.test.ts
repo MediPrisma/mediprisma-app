@@ -105,6 +105,8 @@ describe('sendLabDataReportInBackground', () => {
       const [message, options] = (toast.error as jest.Mock).mock.calls[0]
       expect(message).toBe('institution: failed')
       expect(options.description).toBe('id LDR-1')
+      expect(options.duration).toBe(Number.POSITIVE_INFINITY)
+      expect(toast.success).not.toHaveBeenCalled()
 
       answer({ institution: { ok: true, reportId: 'GW-8' } })
       await options.action.onClick({ preventDefault: jest.fn() })
@@ -115,10 +117,43 @@ describe('sendLabDataReportInBackground', () => {
       expect(toast.success).toHaveBeenCalledWith('done', expect.objectContaining({ description: 'id LDR-1\nhospital GW-8' }))
     })
 
+    it('counts the institution receipt as sent when only the team missed it', async () => {
+      answer({ team: { ok: false, status: 'network' }, institution: { ok: true, reportId: 'GW-5' } })
+      const writeText = jest.fn(() => Promise.resolve())
+      Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true })
+      try {
+        const result = await sendLabDataReportInBackground({ base, destinations: ['team', 'institution'] }, both)
+        expect(result).toEqual({ team: { ok: false, status: 'network' }, institution: { ok: true, reportId: 'GW-5' } })
+        expect(toast.error).not.toHaveBeenCalled()
+        const [title, options] = (toast.success as jest.Mock).mock.calls[0]
+        expect(title).toBe('done')
+        expect(options.description).toBe('hospital GW-5\nteam: failed')
+        expect(options.duration).toBe(12_000)
+        expect(options.action.label).toBe('copy')
+        options.action.onClick({ preventDefault: jest.fn() })
+        expect(writeText).toHaveBeenCalledWith('GW-5')
+        expect(submitLabDataReport).toHaveBeenCalledTimes(2)
+      } finally {
+        delete (navigator as { clipboard?: unknown }).clipboard
+      }
+    })
+
+    it('still asks for a retry when the team alone was asked and failed', async () => {
+      answer({ team: { ok: false, status: 'network' } })
+      await sendLabDataReportInBackground({ base, destinations: ['team'] }, both)
+      expect(toast.success).not.toHaveBeenCalled()
+      const [message, options] = (toast.error as jest.Mock).mock.calls[0]
+      expect(message).toBe('failed')
+      expect(options.action.label).toBe('retry')
+    })
+
     it('names both destinations when both fail', async () => {
       answer({ team: { ok: false, status: 500 }, institution: { ok: false, status: 'timeout' } })
       await sendLabDataReportInBackground({ base, destinations: ['team', 'institution'] }, both)
-      expect((toast.error as jest.Mock).mock.calls[0][0]).toBe('team: failed\ninstitution: failed')
+      const [message, options] = (toast.error as jest.Mock).mock.calls[0]
+      expect(message).toBe('team: failed\ninstitution: failed')
+      expect(options.action.label).toBe('retry')
+      expect(toast.success).not.toHaveBeenCalled()
     })
 
     it('says the institution was left out when it has no Gateway', async () => {
@@ -145,5 +180,40 @@ describe('sendLabDataReportInBackground', () => {
         delete (navigator as { clipboard?: unknown }).clipboard
       }
     })
+  })
+})
+
+// Guard: a screenshot whose masking did not finish may show the patient's
+// name or IDs. An unmasked patient screen must not leave the hospital: only
+// the institution's own Gateway may receive it, never the team (Firebase),
+// on the first send or on 重試. If this fails, strip `screenshot` from every
+// non-institution payload when `screenshotInstitutionOnly` is set.
+describe('screenshotInstitutionOnly', () => {
+  const shot = { contentType: 'image/jpeg', data: '/9j/SYNTHETIC' }
+  const sentTo = (destination: string) => (submitLabDataReport as jest.Mock).mock.calls
+    .filter(([, options]) => options.destination === destination).map(([payload]) => payload)
+  beforeEach(() => jest.clearAllMocks())
+
+  it('sends the unmasked screenshot to the institution only, retries included', async () => {
+    ;(submitLabDataReport as jest.Mock)
+      .mockImplementationOnce(async () => ({ ok: false, status: 'network' }))
+      .mockImplementationOnce(async () => ({ ok: false, status: 'network' }))
+      .mockResolvedValue({ ok: true, reportId: 'LDR-9' })
+    await sendLabDataReportInBackground({
+      base: { ...base, screenshot: shot }, destinations: ['team', 'institution'], screenshotInstitutionOnly: true,
+    }, strings)
+    await (toast.error as jest.Mock).mock.calls[0][1].action.onClick({ preventDefault: () => {} })
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(sentTo('team').length).toBeGreaterThanOrEqual(2)
+    for (const payload of sentTo('team')) expect(payload).not.toHaveProperty('screenshot')
+    expect(sentTo('institution').length).toBeGreaterThanOrEqual(1)
+    for (const payload of sentTo('institution')) expect(payload.screenshot).toEqual(shot)
+  })
+
+  it('a masked screenshot still goes to both', async () => {
+    ;(submitLabDataReport as jest.Mock).mockResolvedValue({ ok: true, reportId: 'LDR-10' })
+    await sendLabDataReportInBackground({ base: { ...base, screenshot: shot }, destinations: ['team', 'institution'] }, strings)
+    expect(sentTo('team')[0].screenshot).toEqual(shot)
+    expect(sentTo('institution')[0].screenshot).toEqual(shot)
   })
 })

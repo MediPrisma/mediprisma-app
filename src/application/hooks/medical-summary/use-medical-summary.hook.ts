@@ -106,6 +106,7 @@ import { measureSummaryCardOutcomes } from './summary-result-measurement'
 import { toTraditionalChinese } from '@/src/core/utils/zh-hant-normalize.utils'
 import type { AiRunMetrics } from '@/src/application/hooks/ai-generation/run-generation-job'
 import { nowMs } from '@/src/application/telemetry/ai-outcome'
+import { sendSummaryFailureReport } from '@/src/application/telemetry/summary-report'
 import { taipeiDay } from '@/src/core/utils/calendar-day'
 
 export { useSummaryPrefsStore } from '@/src/application/stores/medical-summary-prefs.store'
@@ -289,7 +290,7 @@ export function useMedicalSummary(): UseMedicalSummaryReturn {
     )
   ), [])
 
-  const run = useCallback(async (ctx: AiSlotRunContext): Promise<MedicalSummaryResult | null> => {
+  const runOnce = useCallback(async (ctx: AiSlotRunContext): Promise<MedicalSummaryResult | null> => {
     // Monotonic: the number the redesign is judged on is "how long until the
     // clinician sees the first section", which a wall-clock adjustment must
     // not be able to change.
@@ -394,7 +395,7 @@ export function useMedicalSummary(): UseMedicalSummaryReturn {
       return {
         source: 'live' as const, modelId: ctx.modelId,
         modelName: modelExecutionLabel(execution), modelExecution: execution,
-        cardModelExecutions: { ...cardModelExecutions }, generatedAt,
+        cardModelExecutions: { ...cardModelExecutions }, generatedAt, diagnosticRunId,
         ...(firstCardMs === undefined ? {} : { firstCardMs }),
       }
     }
@@ -723,17 +724,22 @@ export function useMedicalSummary(): UseMedicalSummaryReturn {
       }
 
       await runAttempt(1, laneCards)
-      if (ctx.modelId === 'gpt-6-luna') return outcomes
+      // The hospital Luna draws on a shared monthly budget. A request that
+      // failed in transport is never sent again from here: a lost response may
+      // already be billed, and the gateway resends a connection failure itself.
+      // A reply that arrived but did not parse is asked for once more, for the
+      // failed cards only; without it one malformed reply is a missing card.
+      const hospitalLuna = ctx.modelId === 'gpt-6-luna'
+      const maxAttempts = hospitalLuna ? 2 : MAX_CARD_BATCH_ATTEMPTS
       // Retry every remaining failed card in ONE progressively smaller batch.
       // Successful cards remain visible and are never regenerated. Attempts are
       // capped at three total calls per lane (initial + two combined retries).
-      for (let attempt = 2; attempt <= MAX_CARD_BATCH_ATTEMPTS; attempt += 1) {
+      for (let attempt = 2; attempt <= maxAttempts; attempt += 1) {
         const cardsToRetry = laneCards
           .filter((card) => {
             const outcome = outcomes.get(card.id)
-            return !outcome || outcome.status === 'rejected' || (
-              outcome.status === 'fulfilled' && 'error' in outcome.value
-            )
+            const parseFailed = outcome?.status === 'fulfilled' && 'error' in outcome.value
+            return hospitalLuna ? parseFailed : !outcome || outcome.status === 'rejected' || parseFailed
           })
           // Overview first on every retry too: it is the section the user is
           // looking at while the rest is still being rewritten.
@@ -869,8 +875,10 @@ export function useMedicalSummary(): UseMedicalSummaryReturn {
         const { value, clinicalContext: sentReportsText } = await streamModelRequest({
           laneId: 'reports',
           cardIds: [card.id],
-          inspect: (text) => card.hasCompleteBatchBlock(text)
-            ? card.parseBatch(text, ctx.catalog) ? 'valid' : 'invalid' : 'incomplete',
+          inspect: (text) => inspectSummaryBlocks(text, [{
+            complete: (value) => card.hasCompleteBatchBlock(value),
+            parse: (value) => card.parseBatch(value, ctx.catalog),
+          }]),
           clinicalContext: digest.promptText,
           buildMessages: (reportsText) => generateMedicalSummaryUseCase.buildReportHighlightMessages({
             locale: outputLocale,
@@ -1017,6 +1025,26 @@ export function useMedicalSummary(): UseMedicalSummaryReturn {
       generation: generation(generatedAt),
     }
   }, [])
+
+  // A card left in cardErrors, or a run that threw, has already been through
+  // the lanes' own retry: it failed twice. On the 北榮 entry that run is sent
+  // to the in-hospital Collector automatically (see sendSummaryFailureReport).
+  // A user stop is not a failure.
+  const run = useCallback(async (ctx: AiSlotRunContext): Promise<MedicalSummaryResult | null> => {
+    const report = () => sendSummaryFailureReport(
+      useAiExecutionDiagnosticsStore.getState().records,
+      useAiExecutionDiagnosticsStore.getState().summaryRuns[ctx.operationKey],
+    )
+    let result: MedicalSummaryResult | null
+    try {
+      result = await runOnce(ctx)
+    } catch (error) {
+      if (!ctx.signal?.aborted && !(error instanceof Error && error.name === 'AbortError')) report()
+      throw error
+    }
+    if (result?.cardErrors && !ctx.signal?.aborted) report()
+    return result
+  }, [runOnce])
 
   // Demo bundle: runs through the SAME parse → finalize pipeline as a live
   // reply, so citations verify against the real catalog.

@@ -240,7 +240,7 @@ export function IpsDataScopePanel({ bundle, curatedData }: IpsDataScopePanelProp
                 <>
                   <div
                     className="ips-narrative overflow-x-auto px-3 py-2 text-xs [&_p]:mb-1 [&_p]:mt-2 [&_p]:text-muted-foreground [&_p:first-child]:mt-0 [&_p_strong]:font-semibold [&_p_strong]:text-foreground [&_table]:mb-2 [&_table]:w-full [&_table]:text-left [&_td]:border-t [&_td]:border-border/50 [&_td]:py-1 [&_td]:pr-3 [&_th]:py-1 [&_th]:pr-3 [&_th]:font-medium [&_th]:text-muted-foreground"
-                    dangerouslySetInnerHTML={{ __html: truncated.html }}
+                    data-report-mask-media dangerouslySetInnerHTML={{ __html: truncated.html }}
                   />
                   {isTruncatable && (
                     <div className="border-t px-3 py-1.5">

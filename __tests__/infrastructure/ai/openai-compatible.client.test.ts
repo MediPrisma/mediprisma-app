@@ -303,6 +303,20 @@ describe('OpenAI-compatible browser client', () => {
     })
   })
 
+  it('skips thinking in the connection test\'s own chat request for tvghbrain4 only', async () => {
+    for (const [modelId, thinkingOff] of [['tvghbrain4', true], ['tvghbrain3.5', false]] as const) {
+      const fetchImpl = jest.fn(async (
+        _input: Parameters<typeof fetch>[0],
+        _init?: Parameters<typeof fetch>[1],
+      ) => jsonResponse({ choices: [{ message: { content: 'OK' } }] })) as jest.MockedFunction<typeof fetch>
+      fetchImpl.mockResolvedValueOnce(jsonResponse({ error: 'model listing forbidden' }, 403))
+      await testOpenAiCompatibleConnection({ ...profile, modelId }, { fetchImpl })
+      const body = JSON.parse(String(fetchImpl.mock.calls[1][1]?.body))
+      expect(body.model).toBe(modelId)
+      expect(body.chat_template_kwargs).toEqual(thinkingOff ? { enable_thinking: false } : undefined)
+    }
+  })
+
   it('uses the configured model literally when /models is forbidden', async () => {
     const fetchImpl = jest.fn(async (
       _input: Parameters<typeof fetch>[0],
@@ -934,6 +948,34 @@ describe('hidden-reasoning-off request mapping', () => {
         messages: [],
         stream: true,
         chat_template_kwargs: { enable_thinking: false },
+      })
+    } finally {
+      global.fetch = originalFetch
+    }
+  })
+
+  it('skips thinking on every tvghbrain4 request, and leaves tvghbrain3.5 as it was', async () => {
+    const originalFetch = global.fetch
+    const fetchMock = jest.fn(async (
+      _input: Parameters<typeof fetch>[0],
+      _init?: Parameters<typeof fetch>[1],
+    ) => jsonResponse({})) as jest.MockedFunction<typeof fetch>
+    global.fetch = fetchMock
+    try {
+      for (const modelId of ['tvghbrain4', 'tvghbrain3.5']) {
+        await createConfiguredOpenAiCompatibleFetch({ ...profile, modelId })(
+          'https://llm.intra.example/v1/chat/completions',
+          { method: 'POST', body: JSON.stringify({ model: modelId, messages: [] }) },
+        )
+      }
+      expect(JSON.parse(String(fetchMock.mock.calls[0][1]?.body))).toEqual({
+        model: 'tvghbrain4',
+        messages: [],
+        chat_template_kwargs: { enable_thinking: false },
+      })
+      expect(JSON.parse(String(fetchMock.mock.calls[1][1]?.body))).toEqual({
+        model: 'tvghbrain3.5',
+        messages: [],
       })
     } finally {
       global.fetch = originalFetch

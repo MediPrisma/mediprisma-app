@@ -49,6 +49,7 @@ import {
 } from "../utils/cumulative-order.utils"
 import type { TrendWindow } from "../utils/trend-time-scale"
 import { LabDataReportButton } from "@/features/lab-data-report"
+import { useLabDataReportSourceStore } from "@/features/lab-data-report/report-source.store"
 
 interface CumulativeLabReportProps {
   observations: any[]
@@ -357,6 +358,12 @@ export const CumulativeLabReport = memo(function CumulativeLabReport({
       .map((pivot) => ({ id: pivot.category.id, label: categoryLabels[pivot.category.id] || pivot.category.id })),
     [categoryLabels, nonEmpty],
   )
+  // The header's 回報 → 資料錯誤 sends what this report's own 回報 sends.
+  const setReportSource = useLabDataReportSourceStore((state) => state.setSource)
+  useEffect(() => {
+    setReportSource(reportPanels.length > 0 ? { panels: reportPanels, observations, nameMode } : null)
+    return () => setReportSource(null)
+  }, [nameMode, observations, reportPanels, setReportSource])
 
   const stackedEntries = useMemo(
     () => nonEmpty.map((pivot) => ({

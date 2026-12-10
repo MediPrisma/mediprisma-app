@@ -6,6 +6,7 @@ import { checkIntervalSuffix, isUnranked } from './visit-decisions'
 import type { QueueStep } from './visit-decisions'
 import type { DecisionPointView, VisitAction } from '../../types'
 import styles from './VisitBookLayout.module.css'
+import { carriedLabel, useCarriedLookup } from './carried-answer-context'
 
 /**
  * After 「改」 the line that held it is gone; focus goes on to what the
@@ -49,6 +50,7 @@ export function BookDecisionControls({
   onDecide,
   onClear,
   safety,
+  plainPrimary = false,
 }: {
   point: DecisionPointView
   decision?: PointDecision
@@ -61,12 +63,19 @@ export function BookDecisionControls({
    * own state is safety. Without a row, the point's own state decides.
    */
   safety?: boolean
+  /**
+   * The first action is filled only where the pack marks it `primary` (or a
+   * safety row): the 「全部」 list, where a question to confirm is not one
+   * with an obvious answer (#695).
+   */
+  plainPrimary?: boolean
 }) {
   const otherId = useId()
   const [otherOpen, setOtherOpen] = useState(false)
   const decidedRef = useRef<HTMLParagraphElement>(null)
   const containerRef = useRef<HTMLDivElement>(null)
   const hadDecision = useRef(Boolean(decision))
+  const carried = useCarriedLookup()(decision ? `decision:${decision.key}` : '')
   const [primary, ...others] = point.actions
   const readOnly = !onDecide
 
@@ -100,6 +109,7 @@ export function BookDecisionControls({
             </button>
           ) : null}
         </p>
+        {carried ? <span className={styles.carriedNote} data-carried-from={carried}>{carriedLabel(carried, isEnglish)}</span> : null}
         {check ? (
           <p className={styles.decidedCheck} data-visit-response-check="">
             {check.text}{checkIntervalSuffix(check, isEnglish)}
@@ -146,7 +156,7 @@ export function BookDecisionControls({
       <div className={styles.controls}>
         <button
           type="button"
-          className={(safety ?? point.state === 'safety') ? styles.priSafety : styles.pri}
+          className={(safety ?? point.state === 'safety') ? styles.priSafety : plainPrimary && !primary.primary ? styles.btn : styles.pri}
           disabled={readOnly}
           onClick={() => decide(primary)}
           data-visit-primary={point.dp}
@@ -195,15 +205,18 @@ export function BookChainDone({ steps, isEnglish = false, onClear }: {
   isEnglish?: boolean
   onClear?: (step: QueueStep) => void
 }) {
+  const carriedLookup = useCarriedLookup()
   return (
     <>
       {steps.map((step) => {
         const label = step.decision?.record.actionLabel ?? step.decision?.action.label
+        const carried = step.decision ? carriedLookup(`decision:${step.decision.key}`) : null
         return (
           <p key={step.key} className={styles.chainDone} data-visit-chain-done={step.point.dp}>
             <Tick small />
             <span className={styles.dpTag}>{step.point.dp}</span>
             <span>{label}</span>
+            {carried ? <span className={styles.carriedNote} data-carried-from={carried}>{carriedLabel(carried, isEnglish)}</span> : null}
             {onClear ? (
               <button
                 type="button"

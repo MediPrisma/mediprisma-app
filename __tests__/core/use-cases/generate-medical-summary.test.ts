@@ -981,6 +981,13 @@ describe('初診快覽 prompt contract', () => {
       const healthBank = system('nhi-health-bank', profile)
       expect(healthBank).toContain('健康存摺')
       expect(healthBank).toContain("a visit's FIRST code is its primary diagnosis")
+      // A cancer known only from a later code is marked, not stated (owner, 2026-12-03).
+      expect(healthBank).toContain('(claim code only, unconfirmed)')
+      expect(healthBank).toContain('（僅申報碼，未確認）')
+      // The later-code wording is 健康存摺's; every source asks for the passage
+      // that establishes a cancer (owner, 2026-12-04).
+      expect(medcloud).not.toContain('rests ONLY on later codes')
+      expect(medcloud).toContain('CANCER EVIDENCE: a visit code does not establish a cancer.')
       expect(system(undefined, profile)).toContain('cross-facility health-record data')
     }
     // The local contract no longer calls every code a mere billing artefact.
@@ -1639,6 +1646,71 @@ describe('finalizeResult', () => {
     ])
   })
 
+  it('names medicines by the record\'s Chinese name in the Chinese patient version only', () => {
+    const med = (id: string, display: string, text: string) => ({
+      id, status: 'active', authoredOn: '2026-08-27',
+      medicationCodeableConcept: { coding: [{ display }], text },
+      drugTerminology: { source: 'nhi-official-drug-master', snapshotId: 's', ingredientText: 'DEMOGLIFLOZIN 10 MG' },
+    })
+    const medData = {
+      medications: [
+        med('a', 'DEMO-GLIF F.C. TABLETS 10MG', '示範佳膜衣錠10毫克'),
+        med('a-refill', 'DEMO-GLIF F.C. TABLETS 10MG', '示範佳膜衣錠10毫克'),
+        med('b', 'DEMO-EYE 50?g/ml', '示範坦\u3000眼藥水'),
+        med('english-only', 'DEMO PLAIN TABLET', 'DEMO PLAIN TABLET'),
+      ],
+    } as any
+    const medCatalog = buildSourceCatalog(medData)
+    const key = (id: string) => medCatalog.find((entry) => entry.resourceId === id)!.key
+    const ai = {
+      ...empty,
+      medicationEducation: [
+        { name: 'Demo-Glif', benefit: 'b', attention: 'a', sources: [key('a'), key('a-refill')] },
+        { name: 'Eye drops', benefit: 'b', attention: 'a', sources: [key('a'), key('b')] },
+        { name: 'Demo plain', benefit: 'b', attention: 'a', sources: [key('a'), key('english-only')] },
+      ],
+      problems: [{ label: 'x', kind: 'medication', medicationSources: [key('a'), key('english-only')] }],
+    } as any
+    const patient = useCase.finalizeResult(ai, medCatalog, { clinicalData: medData, audience: 'patient', locale: 'zh-TW' })
+    expect(patient.medicationEducation.map((item) => item.name)).toEqual([
+      '示範佳膜衣錠10毫克',
+      '示範佳膜衣錠10毫克、示範坦 眼藥水',
+      // One cited medicine has no Chinese name: the model's name stays.
+      'Demo plain',
+    ])
+    expect(patient.problems[0].medicationItems?.map((item) => item.name)).toEqual(['示範佳膜衣錠10毫克', 'Demogliflozin 10 mg'])
+    expect(patient.problems[0].medicationItems?.[0].fullName).toBe('DEMO-GLIF F.C. TABLETS 10MG')
+    for (const options of [
+      { audience: 'patient', locale: 'en' },
+      { audience: 'medical', locale: 'zh-TW' },
+    ] as const) {
+      const other = useCase.finalizeResult(ai, medCatalog, { clinicalData: medData, ...options })
+      expect(other.medicationEducation.map((item) => item.name)).toEqual(['Demo-Glif', 'Eye drops', 'Demo plain'])
+      expect(other.problems[0].medicationItems?.[0].name).toBe('Demogliflozin 10 mg')
+    }
+  })
+
+  it('reads a Chinese medicine name from the cited record, not another resource type with the same id', () => {
+    const medData = {
+      medications: [
+        { id: '1', _sourceResourceType: 'MedicationRequest', status: 'active', authoredOn: '2026-08-27', medicationCodeableConcept: { coding: [{ display: 'DEMO-A TABLETS' }], text: '示範甲錠' } },
+        { id: '1', _sourceResourceType: 'MedicationStatement', status: 'active', authoredOn: '2026-08-20', medicationCodeableConcept: { coding: [{ display: 'DEMO-B TABLETS' }], text: '示範乙錠' } },
+      ],
+    } as any
+    const medCatalog = buildSourceCatalog(medData)
+    const key = (type: string) => medCatalog.find((entry) => entry.resourceType === type)!.key
+    const result = useCase.finalizeResult({
+      ...empty,
+      medicationEducation: [
+        { name: 'Demo-A', benefit: 'b', attention: 'a', sources: [key('MedicationRequest')] },
+        { name: 'Demo-B', benefit: 'b', attention: 'a', sources: [key('MedicationStatement')] },
+      ],
+      problems: [{ label: 'x', kind: 'medication', medicationSources: [key('MedicationRequest'), key('MedicationStatement')] }],
+    } as any, medCatalog, { clinicalData: medData, audience: 'patient', locale: 'zh-TW' })
+    expect(result.medicationEducation.map((item) => item.name)).toEqual(['示範甲錠', '示範乙錠'])
+    expect(result.problems[0].medicationItems?.map((item) => item.name)).toEqual(['示範甲錠', '示範乙錠'])
+  })
+
   it('keeps a medicine whose class treats something else on the row, tagged for review', () => {
     const med = (id: string, text: string, atcCode: string) => ({
       id, status: 'active', authoredOn: '2026-08-27', medicationCodeableConcept: { text },
@@ -1861,5 +1933,55 @@ describe('problems module tolerates a medication list array', () => {
       '{"problems": [{"label": "慢性腎臟病", "basis": "檢驗", "kind": "lab", "medications": ["Drug A 10mg", "Drug B 80mg"], "sources": ["O1"]}]}',
     )
     expect(parsed?.problems[0].medications).toBe('Drug A 10mg、Drug B 80mg')
+  })
+})
+
+// Guard (2026-11-30): tvghbrain3.5 began answering the last instruction of the
+// user message. With only the language reminder there, it wrote a markdown
+// summary and every card failed to parse. Every summary request must END with
+// the output format. If this fails after adding a builder or a closing line,
+// keep `finalOutputFormatLine(...)` as the last text of the user message.
+describe('summary requests end with the output format', () => {
+  const input = {
+    clinicalContext: '[E1] 內分泌科門診',
+    catalog: buildSourceCatalog(CATALOG_INPUT),
+    locale: 'zh-TW' as const,
+    audience: 'medical' as const,
+  }
+  const lastLine = (messages: { content: string }[]) => messages[1].content.split('\n').pop() ?? ''
+  const between = (id: string) =>
+    `between its exact <<<MEDIPRISMA_MODULE:${id}>>> and <<<END_MEDIPRISMA_MODULE:${id}>>> markers`
+
+  it('names every block of a card batch, in order, on both harnesses', () => {
+    for (const harnessProfile of [undefined, 'local-small'] as const) {
+      const profiled = { ...input, harnessProfile }
+      const cards = registeredMedicalSummaryCards(profiled).filter((card) => card.id === 'problems' || card.id === 'safety')
+      const line = lastLine(useCase.buildRegisteredCardBatchMessages(
+        profiled, cards.map((card) => card.buildBatchInstruction(profiled)), ['problems'],
+      ))
+      expect(line).toBe(
+        'OUTPUT FORMAT (MANDATORY): return ONLY these blocks, in this order: ' +
+        `the problems JSON object ${between('problems')}, then the safety JSON object ${between('safety')}, ` +
+        'as the output contract states. No markdown, no headings, no prose.',
+      )
+    }
+  })
+
+  it('names the one block of a single-card batch and of the reports request', () => {
+    const expected = (id: string) =>
+      `OUTPUT FORMAT (MANDATORY): return ONLY the JSON object ${between(id)}, ` +
+      'as the output contract states. No markdown, no headings, no prose.'
+    expect(lastLine(useCase.buildBatchModuleMessages({ ...input, singleLanguageContract: true }, ['overview'])))
+      .toBe(expected('overview'))
+    expect(lastLine(useCase.buildReportHighlightMessages({
+      locale: 'zh-TW', reportsText: '[L1] CT chest\nImpression: nodule.', reportCount: 1, piiLiterals: [],
+    }))).toBe(expected('reports'))
+  })
+
+  it('asks a single-module retry, which has no markers, for one JSON object', () => {
+    expect(lastLine(useCase.buildModuleMessages(input, 'problems'))).toBe(
+      'OUTPUT FORMAT (MANDATORY): return ONLY one JSON object matching the schema in the output contract. ' +
+      'No markdown, no headings, no prose.',
+    )
   })
 })

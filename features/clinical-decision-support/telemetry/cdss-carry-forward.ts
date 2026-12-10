@@ -35,18 +35,52 @@ const phenotype = z.object({ answeredOn: day,
   modifiedAt: z.object({ hfSuspicion: storedTimestampV2.optional(), phenotype: storedTimestampV2.optional(), hfpEfConfirmed: storedTimestampV2.optional() }).optional(),
 })
 
-export type CarryForwardChoices = { inputs: boolean; decisions: boolean }
+/** `weight: false` leaves the saved weight to `carrySavedWeight`, which the carry on opening asks separately. */
+export type CarryForwardChoices = { inputs: boolean; decisions: boolean; weight?: boolean }
+
+/** A saved weight older than this is not brought in unasked: the DOAC dose rules would not use it. */
+export const SAVED_WEIGHT_MAX_AGE_DAYS = 90
+
+/** Whether today's record has no weight, or only one measured before the saved one (an undated one stands). */
+function savedWeightIsNewer(facts: CdssPatientProfile['facts'], measuredOn: string): boolean {
+  const onRecord = facts.bodyWeight
+  return !onRecord || (Boolean(onRecord.date) && onRecord.date!.slice(0, 10) < measuredOn)
+}
+
+/**
+ * Brings the weight a saved record holds into today's visit without being
+ * asked (owner decision 2026-11-25, #622) — the one measurement that is: it
+ * keeps its own measurement day, never replaces a weight entered today or a
+ * newer one on the record, and is left out once it is over 90 days old.
+ * Returns the weight brought in, if one was.
+ */
+export function carrySavedWeight(patientId: string, record: CdssHistoryRecord, currentRecordProfile: CdssPatientProfile,
+  now: Date = new Date()): { value: number; measuredOn: string } | undefined {
+  const vitals = useClinicVitalsStore.getState()
+  if (!patientId || !vitals.canCarryForward(patientId) || !useCarriedAnswersStore.getState().hydratedPatientIds[patientId]
+    || vitals.byPatientId[patientId]?.entries.bodyWeight) return undefined
+  const parsed = measurement.safeParse(object(object(object(record.save.physician_inputs).clinicVitals).entries).bodyWeight)
+  if (!parsed.success || parsed.data.value <= 0) return undefined
+  const { value, measuredOn } = parsed.data
+  const ageDays = Math.floor((Date.parse(todayIsoDate(now)) - Date.parse(measuredOn)) / 86_400_000)
+  if (ageDays < 0 || ageDays > SAVED_WEIGHT_MAX_AGE_DAYS || !savedWeightIsNewer(currentRecordProfile.facts, measuredOn)) return undefined
+  vitals.carryForward(patientId, { entries: { bodyWeight: parsed.data } }, { now })
+  useCarriedAnswersStore.getState().mark(patientId, { 'vital:bodyWeight': value },
+    todayIsoDate(new Date(storedTimestampForDisplay(record.save.saved_at))), now)
+  return { value, measuredOn }
+}
 
 /**
  * The every-visit questions a clinician answers afresh at each visit; never
- * carried. HF: breathlessness and weight since the last visit, breathlessness
- * today. HTN: DP-02's missed doses and dizziness/syncope/falls, and DP-03's
- * 「沒有量」 for the home reading — last visit's 「無」 is not today's answer.
+ * carried. HTN: DP-02's missed doses and DP-03's 「沒有量」 for the home
+ * reading — last visit's 「無」 is not today's answer.
+ *
+ * Owner decision 2026-11-25: symptoms are carried like the examination, marked
+ * with the record's day, so the clinician sees how the patient was last time —
+ * HF breathlessness and weight since the last visit and breathlessness today,
+ * HTN dizziness/syncope/falls.
  */
-export const EVERY_VISIT_ASK_IDS: readonly string[] = [
-  'dyspnoea-trend', 'weight-trend', 'dyspnoea-present',
-  'missed-antihypertensive', 'postural-symptoms', 'home-bp-measured',
-]
+export const EVERY_VISIT_ASK_IDS: readonly string[] = ['missed-antihypertensive', 'home-bp-measured']
 /**
  * The PREVENT answers only a clinician gives and today's record never fills.
  * Every other PREVENT input is a measurement or a record-derived answer, where
@@ -75,7 +109,9 @@ export function carryableAnswers(patientId: string, now: Date = new Date(), scop
   if (vitals?.nyhaClass && (held || (vitals.nyhaClass.assessedOn ?? calendarDayOf(vitals.nyhaClass.modifiedAt)) >= today)) answers.nyha = vitals.nyhaClass.value
   if (vitals?.compensationStatus) answers.compensation = vitals.compensationStatus.value
   put('echo:', useHfpefInputsStore.getState().byPatientId[patientId]?.entries, entry => (entry as { value: string }).value)
-  if (usePhenotypeAnswerStore.getState().byPatientId[patientId]) answers.phenotype = true
+  // The answer itself, so a changed type or suspicion loses its 「帶入」 mark.
+  const phenotypeHeld = usePhenotypeAnswerStore.getState().byPatientId[patientId]
+  if (phenotypeHeld) answers.phenotype = [phenotypeHeld.hfSuspicion ?? null, phenotypeHeld.diagnosis ?? null, phenotypeHeld.choice ?? null]
   put('visit:', visitAnswersOf(useVisitAnswersStore.getState().byPatientId[patientId], today))
   const af = useAfAnswersStore.getState(), lipid = useNhiLipidReviewStore.getState(), prevent = usePreventStore.getState()
   put('af:', af.patientId === patientId ? af.answers : undefined)
@@ -88,7 +124,7 @@ export function carryableAnswers(patientId: string, now: Date = new Date(), scop
   return answers
 }
 
-/** Explicitly confirmed, fill-only carry-forward. Historical results never enter the live evaluation. */
+/** Fill-only carry-forward, confirmed in the records or brought in on opening and announced. Historical results never enter the live evaluation. */
 export function carryForwardCdss(patientId: string, record: CdssHistoryRecord, packId: string, packVersion: string,
   currentRecordProfile: CdssPatientProfile, choices: CarryForwardChoices): number {
   if (!patientId || record.save.pack_id !== packId || record.save.result.packVersion !== packVersion)
@@ -120,7 +156,10 @@ export function carryForwardCdss(patientId: string, record: CdssHistoryRecord, p
       // Lab numbers and old examinations require a new entry at this visit.
       const fact = clinicFacts[key]
       const parsed = measurement.safeParse(oldVitals[key])
-      return fact && !facts[fact] && parsed.success && parsed.data.measuredOn <= today
+      // The record's own weight stands unless the saved one was measured after it (#622).
+      const open = parsed.success && key === 'bodyWeight'
+        ? choices.weight !== false && savedWeightIsNewer(facts, parsed.data.measuredOn) : !facts[fact]
+      return fact && open && parsed.success && parsed.data.measuredOn <= today
         && (!['systolic', 'diastolic'].includes(key) || bpPair)
         ? [[key, parsed.data]] : []
     }))
@@ -173,7 +212,7 @@ export function carryForwardCdss(patientId: string, record: CdssHistoryRecord, p
               ? { manualAction: provenance.manualAction } : {}) })
       }
     }
-    // Every-visit answers other than breathlessness and weight, given today as carried.
+    // Every-visit answers, symptoms included, given today as carried.
     const visit = useVisitAnswersStore.getState()
     const answeredToday = visitAnswersOf(visit.byPatientId[patientId], today) as Record<string, string | undefined>
     for (const [id, value] of Object.entries(object(inputs.visitAnswers))) {

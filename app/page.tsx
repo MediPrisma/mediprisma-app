@@ -4,12 +4,12 @@
 import { AppProviders } from "@/src/application/providers/app-providers"
 import { EmbeddedImportBridge } from '@/features/import-bundle/hooks/useEmbeddedImport'
 import { useLanguage } from "@/src/application/providers/language.provider"
-import { LanguageSwitcher } from "@/src/shared/components/LanguageSwitcher"
-import { AudienceSwitcher } from "@/src/shared/components/AudienceSwitcher"
 import { FirstRunOnboardingDialog } from "./_components/FirstRunOnboardingDialog"
-import { HeaderOverflowMenu } from "@/src/shared/components/HeaderOverflowMenu"
-import { ImportBundleButton } from "@/features/import-bundle/ImportBundleButton"
+import { HeaderMenuItems, PatientAudienceBadge } from "@/src/shared/components/HeaderMenuItems"
+import { DropdownMenuItem } from "@/components/ui/dropdown-menu"
+import { ImportBundleButton, type ImportBundleButtonHandle } from "@/features/import-bundle/ImportBundleButton"
 import { HeaderAuthButton } from "@/features/auth"
+import { QuickReportButton } from "@/features/quick-report/components/QuickReportButton"
 import { OVERVIEW_WIDE_PANEL_PX } from "@/features/clinical-summary/overview/overview.types"
 import { WorkspacePanelsProvider } from "@/src/application/providers/workspace-panels.provider"
 import { hasUnseenSummary, useSummaryActivityStore } from "@/src/application/stores/summary-activity.store"
@@ -27,8 +27,10 @@ import { useBackDismissibleLayer } from "@/src/shared/hooks/layout/use-back-dism
 import { usePatient } from "@/src/application/hooks/patient/use-patient-query.hook"
 import { useResourceNavigationStore } from "@/src/application/stores/resource-navigation.store"
 import { useRightPanel } from "@/src/application/providers/right-panel.provider"
+import { useEmbedViewStore } from "@/src/application/stores/embed-view.store"
+import { visiblePanel } from "@/features/import-bundle/services/embedded-import"
 import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState, type MouseEvent as ReactMouseEvent, type UIEvent } from "react"
-import { ChevronUp, ChevronDown } from "lucide-react"
+import { ChevronUp, ChevronDown, FileUp } from "lucide-react"
 import { AiDemographicsGateProvider } from "@/src/application/providers/ai-demographics-gate.provider"
 import { AiDemographicsGateDialog } from "@/features/medical-summary/components/AiDemographicsGateDialog"
 import { useLeftBrowserTourStore } from "@/features/left-browser-tour"
@@ -37,7 +39,6 @@ import {
   FirstRunTourOffer,
   GuidedTourOverlay,
   TourHub,
-  TourHubButton,
   TourHubMenuItem,
   WhatsNewHint,
   useGuidedTourStore,
@@ -71,13 +72,35 @@ const StableRightPanelFeature = memo(RightPanelFeature)
 const EVEN_SPLIT_PCT = 50
 const SPLIT_EPSILON_PCT = 1
 
+// Where the reader left the workspace: the divider, and a panel they folded
+// away. Both outlive the patient and the page load.
+const SPLIT_WIDTH_STORAGE_KEY = 'mediprisma:workspace-split-width'
+const COLLAPSED_PANEL_STORAGE_KEY = 'mediprisma:workspace-collapsed-panel'
+
+function readStoredCollapse(): 'left' | 'right' | null {
+  try {
+    const stored = window.localStorage.getItem(COLLAPSED_PANEL_STORAGE_KEY)
+    return stored === 'left' || stored === 'right' ? stored : null
+  } catch {
+    return null
+  }
+}
+
+function writeStoredCollapse(panel: 'left' | 'right' | null) {
+  try {
+    if (panel) window.localStorage.setItem(COLLAPSED_PANEL_STORAGE_KEY, panel)
+    else window.localStorage.removeItem(COLLAPSED_PANEL_STORAGE_KEY)
+  } catch {
+    // Storage blocked: the choice still holds for this page load.
+  }
+}
+
 function PageContent() {
   const { t } = useLanguage()
 
   // Resizable layout logic (extracted to custom hook)
   const {
     leftWidth, containerRef, handleMouseDown, setLeftWidth,
-    resetPreferredWidth, preferredWidthReachable,
   } = useResizableLayout({
     initialWidth: 50,
     minWidth: 30,
@@ -86,8 +109,10 @@ function PageContent() {
     // OVERVIEW_WIDE_BREAKPOINT_PX; an even split leaves most displays a few
     // pixels short of it, so the landing view falls back to the stacked list
     // for want of ~30px. Ask for just enough on mount. A display that cannot
-    // reach it inside the 70% cap keeps the even split (see the hook).
+    // reach it inside the 70% cap keeps the even split (see the hook) — both
+    // panels on screen, never the AI panel folded away to make room.
     preferLeftContentPx: OVERVIEW_WIDE_PANEL_PX,
+    storageKey: SPLIT_WIDTH_STORAGE_KEY,
   })
 
   // Responsive view logic (extracted to custom hook)
@@ -100,25 +125,20 @@ function PageContent() {
   const navSeq = useResourceNavigationStore((s) => s.seq)
 
   // Panel collapse (lg only): collapse either side to give the other full width.
-  // null = normal resizable split. Kept in-session (not persisted) to avoid the
-  // SSR/localStorage hydration mismatch class of bugs.
-  // The reader's own choice, and nothing else. Whether a panel is actually
-  // collapsed right now is derived below — keeping the two apart is what lets
-  // the automatic behaviour switch itself off permanently the moment they
-  // express a preference, without a second state to keep in step.
+  // null = normal resizable split. Only the reader folds a panel away; nothing
+  // does it for them, whatever the display's size. Their choice is remembered
+  // across patients and page loads, and read after mount rather than in the
+  // initial state so the first client render matches the server's.
   const [chosenCollapse, setChosenCollapse] = useState<'left' | 'right' | null>(null)
-  const [collapseChosen, setCollapseChosen] = useState(false)
-  const setCollapsedByUser = useCallback((panel: 'left' | 'right' | null) => {
-    setCollapseChosen(true)
-    setChosenCollapse(panel)
+  useEffect(() => {
+    const stored = readStoredCollapse()
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    if (stored) setChosenCollapse(stored)
   }, [])
-
-  // A display too small to fit 總覽's 2×2 even at the split's maximum gets the
-  // whole width instead of a layout that cannot appear — and gets it back the
-  // moment the window (or the zoom level) makes the split viable again.
-  // Derived rather than stored: an effect that wrote this into state would
-  // cascade a second render on every resize, and would have to be unwound
-  // correctly when the reader overrode it.
+  const setCollapsedByUser = useCallback((panel: 'left' | 'right' | null) => {
+    setChosenCollapse(panel)
+    writeStoredCollapse(panel)
+  }, [])
 
   // Divider controls step, they do not jump. Once the split opens wider than
   // half (the overview asks for ~64% so its 2×2 fits), a single click that
@@ -172,8 +192,7 @@ function PageContent() {
     if (anyTourActive) {
       if (!tourWasActiveRef.current) {
         tourWasActiveRef.current = true
-        // The reader's CHOICE is what a tour must give back; the automatic
-        // narrow-display collapse re-derives itself either way.
+        // The reader's choice is what a tour must give back.
         preTourLayoutRef.current = { mobileView, collapsed: chosenCollapse }
       }
       setMobileView(rightTourActive ? 'right' : 'left')
@@ -220,7 +239,6 @@ function PageContent() {
     // A request from an external context must make the panel visible.
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setChosenCollapse((c) => (c === 'right' ? null : c))
-    setCollapseChosen(true)
   }, [revealSeq, setMobileView])
 
   // And back: the page framing this app asked for the clinical record
@@ -233,11 +251,20 @@ function PageContent() {
     setChosenCollapse((c) => (c === 'left' ? null : c))
   }, [recordSeq, setMobileView])
 
+  // The 精簡 mode of a framing page (stores/embed-view.store.ts): its own tabs
+  // and patient line stand in for the brand, the patient line and the
+  // 臨床摘要／功能 switch. It is told which panel is on screen.
+  const embedCompact = useEmbedViewStore((state) => state.compact)
+  const embedFramed = useEmbedViewStore((state) => state.framed)
+  const setEmbedPanel = useEmbedViewStore((state) => state.setPanel)
+  const setEmbedDetailOpen = useEmbedViewStore((state) => state.setDetailOpen)
+
   // Header collapse: tuck the title/toolbar away into a slim strip so the
   // panels get the full viewport height. In-session only (same hydration
   // reasoning as `collapsed`). The less-used header controls (匯入資料 /
   // 語言 / 身份 …) come back with one click on the strip.
   const [headerCollapsed, setHeaderCollapsed] = useState(false)
+  const importRef = useRef<ImportBundleButtonHandle>(null)
 
   // Onboarding detection: when neither SMART nor a local bundle is available,
   // the data hooks return `patient: null` with no error. Show a welcome
@@ -257,6 +284,8 @@ function PageContent() {
     && onboardingReady
     && onboardingCompleted
     && !isMedcloudLaunchRoute()
+    // Framed by the 門診助理: no tour offer, no what's-new hint.
+    && !embedFramed
 
   // Right-pane detail: a left-panel card can push its expanded detail here
   // instead of expanding downward (see RightDetailProvider). When set, the right
@@ -267,6 +296,7 @@ function PageContent() {
   const deferredDetailClearFrameRef = useRef<number | null>(null)
   const deferredDetailClearTimerRef = useRef<number | null>(null)
   const detailVisible = !!detail && detail.sourceId !== closingDetailSourceId
+  useEffect(() => { setEmbedDetailOpen(detailVisible) }, [detailVisible, setEmbedDetailOpen])
 
   // A record detail (a trend, a visit) is drawn over the 功能 panel. When a
   // right-panel task is asked for (revealTab), it is underneath that detail,
@@ -275,18 +305,11 @@ function PageContent() {
     if (revealSeq) clearDetail()
   }, [revealSeq, clearDetail])
 
-  // What is actually collapsed right now. Derived, never stored: an effect
-  // writing this into state would cascade a render on every resize and would
-  // have to be unwound when the reader overrode it.
-  //
-  // A display too small to fit 總覽's 2×2 even at the split's maximum gets the
-  // whole width instead of a layout that cannot appear, and gets it back the
-  // moment the window or the zoom level makes the split viable again. Two
-  // things switch that off: the reader choosing a collapse state themselves,
-  // and a detail pane, which needs the right column to be there at all.
-  const collapsed: 'left' | 'right' | null = collapseChosen
-    ? chosenCollapse
-    : (preferredWidthReachable === false && !detailVisible ? 'right' : chosenCollapse)
+  const collapsed = chosenCollapse
+
+  // The panel the framing page is told is on screen: a collapsed side is not.
+  const embedPanel = visiblePanel({ isLargeScreen, collapsed, mobileView })
+  useEffect(() => { setEmbedPanel(embedPanel) }, [embedPanel, setEmbedPanel])
 
   const summaryReady = collapsed === 'right'
     && hasUnseenSummary({ completedAt: summaryCompletedAt, acknowledgedAt: summaryAcknowledgedAt })
@@ -518,6 +541,13 @@ function PageContent() {
   }, [detail, isLargeScreen])
   useEffect(() => {
     clearDetail()
+    // A panel the app opened for the last patient (a detail, a cited source)
+    // was open for that task only. A different patient starts from what the
+    // reader themselves chose, as a fresh page load would. Keyed on the
+    // patient, not on the bundle-changed event: saving this patient's own
+    // profile fires that event too, and must not fold a panel being read.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setChosenCollapse(readStoredCollapse())
   }, [patient?.id, clearDetail])
   useEffect(() => {
     const clearSnapshotDetail = () => {
@@ -528,20 +558,6 @@ function PageContent() {
     window.addEventListener(BUNDLE_CHANGED_EVENT, clearSnapshotDetail)
     return () => window.removeEventListener(BUNDLE_CHANGED_EVENT, clearSnapshotDetail)
   }, [cancelDeferredDetailClear, clearDetail])
-  // A new patient is a new reading task, so the split goes back to the width
-  // the landing view wants — even though importing over an open chart never
-  // unmounts the workspace. Without this, one visit to 「回到左右各半」 kept
-  // every patient loaded afterwards at half width.
-  useEffect(() => {
-    // Same shape as the resource-navigation effect above: an identity change
-    // arriving from outside React resets layout choices exactly once. There is
-    // nothing to derive this from — the previous patient's chosen split is not
-    // a function of the new patient's props.
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    setCollapseChosen(false)
-    setChosenCollapse(null)
-    resetPreferredWidth()
-  }, [patient?.id, resetPreferredWidth])
   useEffect(() => {
     if (rightTourActive) clearDetail()
   }, [clearDetail, rightTourActive])
@@ -603,21 +619,30 @@ function PageContent() {
 
   return (
     <ClinicalWorkspaceRoot>
-      {headerCollapsed ? (
+      {/* 精簡 (embed compact): the assistant around the frame already has the
+          sign-in, import and the rest of this row, so none of it is drawn —
+          not the buttons, not the collapse handle or its strip (#657). */}
+      {/* The collapse is a wide-layout choice only: below 768px the patient
+          lives in this row (#657), so a header collapsed on a wide window
+          comes back in full once the window narrows. */}
+      {embedCompact ? null : headerCollapsed && isLargeScreen ? (
         // Slim strip — reclaims the full header height for the panels. The
-        // whole strip is the expand affordance; the app icon + chevron make it
-        // read as a clickable control rather than a stray divider.
-        <button
-          type="button"
-          onClick={() => setHeaderCollapsed(false)}
-          aria-expanded={false}
-          aria-label={t.header.expandHeader}
-          title={t.header.expandHeader}
-          className="group flex min-h-[44px] shrink-0 items-center justify-center gap-1.5 border-b bg-background text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary sm:min-h-8"
-        >
-          <img src={`${process.env.NEXT_PUBLIC_BASE_PATH || ''}/icon.svg?v=3`} alt="" className="h-4 w-4 object-contain opacity-70" />
-          <ChevronDown className="h-3.5 w-3.5 transition-transform group-hover:translate-y-0.5" />
-        </button>
+        // strip is the expand affordance (the app icon + chevron make it read
+        // as a clickable control rather than a stray divider); 回報 stays.
+        <div className="flex shrink-0 items-stretch border-b bg-background">
+          <button
+            type="button"
+            onClick={() => setHeaderCollapsed(false)}
+            aria-expanded={false}
+            aria-label={t.header.expandHeader}
+            title={t.header.expandHeader}
+            className="group flex min-h-[44px] flex-1 items-center justify-center gap-1.5 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary sm:min-h-8"
+          >
+            <img src={`${process.env.NEXT_PUBLIC_BASE_PATH || ''}/icon.svg?v=3`} alt="" className="h-4 w-4 object-contain opacity-70" />
+            <ChevronDown className="h-3.5 w-3.5 transition-transform group-hover:translate-y-0.5" />
+          </button>
+          <QuickReportButton className="m-0.5 h-7 border-0" />
+        </div>
       ) : (
       <header className="@container relative shrink-0 border-b border-border bg-card px-3 py-1.5 sm:px-4">
         <div className="flex min-w-0 items-center justify-between gap-2">
@@ -625,31 +650,38 @@ function PageContent() {
             <div className="flex h-8 w-8 items-center justify-center overflow-hidden max-[359px]:hidden">
               <img src={`${process.env.NEXT_PUBLIC_BASE_PATH || ''}/icon.svg?v=3`} alt="App Icon" className="h-full w-full object-contain" />
             </div>
-            <h1 className="min-w-0 truncate text-sm font-semibold tracking-tight text-foreground sm:text-base">
+            {/* Below 768px the patient takes the brand's place in this row
+                (the logo stays), so the name, age and sex no longer need a
+                row of their own (#657). */}
+            <h1 className={patient
+              ? "min-w-0 truncate text-sm font-semibold tracking-tight text-foreground max-md:hidden sm:text-base"
+              : "min-w-0 truncate text-sm font-semibold tracking-tight text-foreground sm:text-base"}>
               <span>MediPrisma</span>
               <span className="max-lg:hidden @max-[80rem]:hidden"> · SMART on FHIR</span>
             </h1>
           </div>
           <ClinicalPatientContext patient={patient} />
-          {/* Header right cluster — kept lean (v0.4.0).
-              Less-used controls (theme, version, feedback, connection
-              info) live inside HeaderOverflowMenu (kebab); audience +
-              language collapse into the same menu only on mobile so the
-              bar never wraps on narrow screens. */}
-          <div className="flex shrink-0 items-center gap-1 sm:gap-3 @max-[72rem]:gap-1">
-            {/* iconOnlyOnMobile: header is space-constrained, so the
-                "匯入資料" label collapses on phones. The Welcome screen
-                mounts the same component without this flag so its big
-                CTA always reads as a labeled button. */}
-            <ImportBundleButton iconOnlyOnMobile />
-            <div className="flex items-center gap-2 max-lg:hidden lg:gap-3">
-              <AudienceSwitcher />
-              <LanguageSwitcher />
-            </div>
-            <TourHubButton disabled={!dataLoaded} />
-            <HeaderAuthButton />
-            <HeaderOverflowMenu
-              tourMenu={<TourHubMenuItem disabled={!dataLoaded} />}
+          {/* Header right cluster: the data-source badge, 回報, and one menu.
+              Import, tours, audience, language and 顯示與關於 are entries of
+              that menu on every screen size; only a non-default state (示範
+              資料 / 本地資料, the 民眾 view) takes room in the bar itself. */}
+          <div className="flex shrink-0 items-center gap-1 sm:gap-2">
+            <PatientAudienceBadge />
+            <ImportBundleButton ref={importRef} badgesOnly />
+            <QuickReportButton />
+            <HeaderAuthButton
+              menuItems={
+                <HeaderMenuItems
+                  importMenu={
+                    // The file picker must open inside this click.
+                    <DropdownMenuItem className="min-h-[36px] gap-2 max-md:min-h-[44px]" onSelect={() => importRef.current?.open()}>
+                      <FileUp className="h-4 w-4" aria-hidden="true" />
+                      {t.importBundle.button}
+                    </DropdownMenuItem>
+                  }
+                  tourMenu={<TourHubMenuItem disabled={!dataLoaded} />}
+                />
+              }
             />
           </div>
         </div>
@@ -667,7 +699,6 @@ function PageContent() {
       </header>
       )}
 
-      <ClinicalPatientContext patient={patient} variant="mobile" />
       
       {/* Email Verification Banner */}
       <div className="px-3 sm:px-6">
@@ -684,12 +715,14 @@ function PageContent() {
         </main>
       ) : (
       <>
-      <ClinicalMobilePanelSwitcher
-        activePanel={mobileView}
-        leftLabel={t.header.clinicalSummary}
-        rightLabel={t.header.features}
-        onChange={setMobileView}
-      />
+      {!embedCompact && (
+        <ClinicalMobilePanelSwitcher
+          activePanel={mobileView}
+          leftLabel={t.header.clinicalSummary}
+          rightLabel={t.header.features}
+          onChange={setMobileView}
+        />
+      )}
 
       <WorkspacePanelsProvider collapsed={collapsed} setCollapsed={setCollapsedByUser}>
       <ClinicalWorkspaceMain ref={containerRef}>

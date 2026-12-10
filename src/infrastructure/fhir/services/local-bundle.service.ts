@@ -46,18 +46,22 @@ import { expandRocheResources } from './roche-expander'
 import { reconcileOutpatientEncounters } from './outpatient-encounter-reconciliation'
 import { reconcileMedicationRequests } from './medication-reconciliation'
 import { isVghtpeSource } from '@/src/shared/utils/clinical-source-identity'
-import { applyNhiDictionaryErrata } from '../nhi-dictionary-errata'
+import {
+  attachEncounterRefsForMeds,
+  medicationEncounterIndex,
+  normalizeMedicationStatement,
+  stampMedicationRequest,
+} from '@mediprisma/clinical-data'
 import { hasVghtpeMedicationAtcCheck, hasVghtpeMedicationIdentityCheck } from '@/src/shared/utils/hospital-medication-index'
 import { complementHospitalOrderVisitContext } from './hospital-order-visit-context'
 import { toAwaitingOrder, type AwaitingOrder } from '@/src/shared/utils/awaiting-order'
 import {
-  isNhiDrugCodeSystem,
   NHI_DRUG_ENRICHMENT_POLICY_TAG_SYSTEM,
   NHI_DRUG_ENRICHMENT_POLICY_VERSION,
 } from './nhi-drug-terminology-enrichment.service'
 import { enrichBundleWithNhiDrugTerminologyOffMainThread } from './nhi-drug-terminology-enrichment.worker-client'
+import { scheduleNhiDrugTerminologyRowStoreSeed } from './nhi-drug-terminology-row-store.seed'
 import { serializeLocalBundleMutation } from './local-bundle-mutation-queue'
-import { referenceId } from '@/src/core/utils/observation-selectors'
 import {
   applyUserEnteredPatientProfile,
   parseUserEnteredPatientProfile,
@@ -67,7 +71,6 @@ import {
 import type {
   ClinicalDataCollection,
   ClinicalSourceMetadata,
-  MedicationEntity,
 } from '@/src/core/entities/clinical-data.entity'
 import {
   getSessionBundleKey,
@@ -862,8 +865,6 @@ function toDateStr(dateStr?: string): string | null {
 
 const NHI_DRUG_SNAPSHOT_TAG_SYSTEM =
   'https://nhi-fhir-bridge.github.io/CodeSystem/drug-terminology-snapshot'
-const NHI_DRUG_OFFICIAL_URL_IDENTIFIER_SYSTEM =
-  'https://nhi-fhir-bridge.github.io/IdentifierSystem/nhi-drug-official-url'
 const ATC_HIERARCHY_TAG_SYSTEM =
   'https://nhi-fhir-bridge.github.io/CodeSystem/atc-hierarchy-snapshot'
 
@@ -904,184 +905,63 @@ function hasNhiDrugTerminologyKnowledge(bundle: object): boolean {
   return hasCurrentHierarchy && hasCurrentAppPolicy
 }
 
-/** The NHI drug code of the first linked MedicationKnowledge that carries one. */
-function nhiDrugCodeOfKnowledge(request: any, knowledgeById: Map<string, any>): string | undefined {
-  const references = Array.isArray(request.supportingInformation) ? request.supportingInformation : []
-  for (const candidate of references) {
-    const id = typeof candidate?.reference === 'string' ? referenceId(candidate.reference) : undefined
-    const knowledge = id ? knowledgeById.get(id) : undefined
-    const coding = Array.isArray(knowledge?.code?.coding)
-      ? knowledge.code.coding.find((c: any) => isNhiDrugCodeSystem(c?.system) && typeof c?.code === 'string')
-      : undefined
-    if (coding) return coding.code
-  }
-  return undefined
+type InferredVisitFacility = { ref: string; name: string }
+type InferredVisitIndex = {
+  sameDay: Map<string, Array<{ id: string; facility: InferredVisitFacility }>>
+  stays: Array<{ id: string; facility: InferredVisitFacility; start: string; end: string }>
 }
 
-function terminologyFromMedicationKnowledge(
-  request: any,
-  knowledgeById: Map<string, any>,
-): MedicationEntity['drugTerminology'] | undefined {
-  const references = Array.isArray(request.supportingInformation)
-    ? request.supportingInformation
-    : []
-  for (const candidate of references) {
-    const ref = typeof candidate?.reference === 'string'
-      ? candidate.reference
-      : ''
-    if (!ref) continue
-    const id = referenceId(ref)
-    const knowledge = id ? knowledgeById.get(id) : undefined
-    if (!knowledge) continue
-
-    const snapshotTag = Array.isArray(knowledge.meta?.tag)
-      ? knowledge.meta.tag.find(
-        (tag: any) =>
-          tag?.system === NHI_DRUG_SNAPSHOT_TAG_SYSTEM
-          && typeof tag?.code === 'string',
-      )
-      : undefined
-    const drugCoding = Array.isArray(knowledge.code?.coding)
-      ? knowledge.code.coding.find(
-        (coding: any) => isNhiDrugCodeSystem(coding?.system),
-      )
-      : undefined
-    const snapshotId = snapshotTag?.code ?? drugCoding?.version
-    if (typeof snapshotId !== 'string' || !snapshotId) continue
-
-    const classifications = Array.isArray(
-      knowledge.medicineClassification?.[0]?.classification,
-    )
-      ? knowledge.medicineClassification[0].classification
-      : []
-    const atcConcepts = classifications
-      .map((classification: any) => {
-        const coding = Array.isArray(classification?.coding)
-          ? classification.coding.find(
-            (candidate: any) =>
-              candidate?.system === 'http://www.whocc.no/atc'
-              && typeof candidate?.code === 'string',
-          )
-          : undefined
-        return { classification, coding }
-      })
-      .filter(({ coding }: any) => coding)
-    const fullAtc = atcConcepts.find(
-      ({ coding }: any) => /^[A-Z]\d{2}[A-Z]{2}\d{2}$/.test(coding.code),
-    )
-    const level2Atc = atcConcepts.find(
-      ({ coding }: any) => /^[A-Z]\d{2}$/.test(coding.code),
-    )
-    const level3Atc = atcConcepts.find(
-      ({ coding }: any) => /^[A-Z]\d{2}[A-Z]$/.test(coding.code),
-    )
-    const level4Atc = atcConcepts.find(
-      ({ coding }: any) => /^[A-Z]\d{2}[A-Z]{2}$/.test(coding.code),
-    )
-    const atcCoding = fullAtc?.coding
-    const classification = fullAtc?.classification
-    const level2Coding = level2Atc?.coding
-    const level2Classification = level2Atc?.classification
-    const level3Coding = level3Atc?.coding
-    const level3Classification = level3Atc?.classification
-    const level4Coding = level4Atc?.coding
-    const level4Classification = level4Atc?.classification
-    const officialProductIdentifier = Array.isArray(knowledge.identifier)
-      ? knowledge.identifier.find(
-        (identifier: any) =>
-          identifier?.system === NHI_DRUG_OFFICIAL_URL_IDENTIFIER_SYSTEM,
-      )
-      : undefined
-
-    const officialNameZh = typeof knowledge.code?.text === 'string'
-      ? knowledge.code.text
-      : undefined
-    const officialNameEn = typeof drugCoding?.display === 'string'
-      ? drugCoding.display
-      : undefined
-    const atcNameEn = typeof atcCoding?.display === 'string'
-      ? atcCoding.display
-      : undefined
-    const classificationText = typeof classification?.text === 'string'
-      ? classification.text
-      : undefined
-    const atcLevel2NameEn = typeof level2Coding?.display === 'string'
-      ? level2Coding.display
-      : undefined
-    const atcLevel2NameZh =
-      typeof level2Classification?.text === 'string'
-      && level2Classification.text !== atcLevel2NameEn
-        ? level2Classification.text
-        : undefined
-    const atcLevel3NameEn = typeof level3Coding?.display === 'string'
-      ? level3Coding.display
-      : undefined
-    const atcLevel3NameZh =
-      typeof level3Classification?.text === 'string'
-      && level3Classification.text !== atcLevel3NameEn
-        ? level3Classification.text
-        : undefined
-    const atcLevel4NameEn = typeof level4Coding?.display === 'string'
-      ? level4Coding.display
-      : undefined
-    const atcLevel4NameZh =
-      typeof level4Classification?.text === 'string'
-      && level4Classification.text !== atcLevel4NameEn
-        ? level4Classification.text
-        : undefined
-
-    return {
-      source: 'nhi-official-drug-master',
-      snapshotId,
-      ...(officialNameZh ? { officialNameZh } : {}),
-      ...(officialNameEn && officialNameEn !== officialNameZh
-        ? { officialNameEn }
-        : {}),
-      ...(typeof knowledge.ingredient?.[0]?.itemCodeableConcept?.text === 'string'
-        ? { ingredientText: knowledge.ingredient[0].itemCodeableConcept.text }
-        : {}),
-      ...(typeof knowledge.doseForm?.text === 'string'
-        ? { doseForm: knowledge.doseForm.text }
-        : {}),
-      ...(typeof atcCoding?.code === 'string'
-        ? { atcCode: atcCoding.code }
-        : {}),
-      ...(atcNameEn ? { atcNameEn } : {}),
-      ...(classificationText && classificationText !== atcNameEn
-        ? { atcNameZh: classificationText }
-        : {}),
-      ...(typeof level2Coding?.code === 'string'
-        ? { atcLevel2Code: level2Coding.code }
-        : {}),
-      ...(atcLevel2NameEn ? { atcLevel2NameEn } : {}),
-      ...(atcLevel2NameZh ? { atcLevel2NameZh } : {}),
-      ...(typeof level3Coding?.code === 'string'
-        ? { atcLevel3Code: level3Coding.code }
-        : {}),
-      ...(atcLevel3NameEn ? { atcLevel3NameEn } : {}),
-      ...(atcLevel3NameZh ? { atcLevel3NameZh } : {}),
-      ...(typeof level4Coding?.code === 'string'
-        ? { atcLevel4Code: level4Coding.code }
-        : {}),
-      ...(atcLevel4NameEn ? { atcLevel4NameEn } : {}),
-      ...(atcLevel4NameZh ? { atcLevel4NameZh } : {}),
-      ...(typeof (level4Coding?.version ?? level3Coding?.version ?? level2Coding?.version) === 'string'
-        ? { atcHierarchySnapshotId: level4Coding?.version ?? level3Coding?.version ?? level2Coding?.version }
-        : {}),
-      ...(typeof officialProductIdentifier?.value === 'string'
-        ? { officialProductUrl: officialProductIdentifier.value }
-        : {}),
-    }
+function inferredVisitFacility(ref: any): InferredVisitFacility {
+  const target = ref?.actor ?? ref
+  return {
+    ref: typeof target?.reference === 'string' ? target.reference : '',
+    name: String(target?.display ?? '').split(/[;；]/)[0].normalize('NFKC').trim().replace(/\s+/g, ' '),
   }
-  return undefined
 }
 
-// Attach encounter references for non-medication resources by same-day match.
-// Used by Observation / Procedure / Condition / DiagnosticReport / ImagingStudy — these
-// don't carry a "requester / provider" field, so date alone is the best we
-// have. Multi-encounter same-day collisions take the first match (existing
-// VGH behaviour).
-function attachEncounterRefsByDate(resources: any[], encounterDateMap: Map<string, string>, sourceKeys?: WeakMap<object, string>): any[] {
+// References decide when both sides carry one. A source may reference the
+// facility on the visit and only name it on the result, so otherwise the
+// names decide; with nothing comparable the pair is unknown, not the same.
+function sameInferredFacility(left: InferredVisitFacility, right: InferredVisitFacility): boolean {
+  if (left.ref && right.ref) return left.ref === right.ref
+  return !!left.name && left.name === right.name
+}
+
+function buildInferredVisitIndex(encounters: any[]): InferredVisitIndex {
+  const index: InferredVisitIndex = { sameDay: new Map(), stays: [] }
+  for (const enc of encounters) {
+    const start = toDateStr(enc.period?.start)
+    if (!start || !enc.id) continue
+    const facility = inferredVisitFacility(enc.serviceProvider)
+    index.sameDay.set(start, [...(index.sameDay.get(start) ?? []), { id: enc.id, facility }])
+    const end = toDateStr(enc.period?.end)
+    if (enc.class?.code === 'IMP' && end && end >= start) index.stays.push({ id: enc.id, facility, start, end })
+  }
+  return index
+}
+
+// Which visit a result with no source encounter link most plausibly belongs to:
+// a same-day visit at the result's own facility, then the one discharged stay
+// at that facility whose period contains the day, then (as before) the first
+// visit that started that day. A result taken on day 3 of an admission used to
+// match nothing, and one taken on admission day landed on whichever visit came
+// first, usually the clinic or emergency visit that led to the admission.
+function inferEncounterId(index: InferredVisitIndex, day: string, facility: InferredVisitFacility): string | undefined {
+  const sameDay = index.sameDay.get(day) ?? []
+  const sameFacilityVisit = sameDay.find((visit) => sameInferredFacility(visit.facility, facility))
+  if (sameFacilityVisit) return sameFacilityVisit.id
+  const containing = index.stays.filter((stay) => stay.start <= day && day <= stay.end)
+  const sameFacilityStays = containing.filter((stay) => sameInferredFacility(stay.facility, facility))
+  if (sameFacilityStays.length === 1) return sameFacilityStays[0].id
+  if (sameDay.length > 0) return sameDay[0].id
+  // Facility unknown: only a single containing stay is unambiguous.
+  return !facility.ref && !facility.name && containing.length === 1 ? containing[0].id : undefined
+}
+
+// Attach encounter references for non-medication resources that carry no
+// source link. Used by Observation / Procedure / Condition / DiagnosticReport /
+// ImagingStudy. See inferEncounterId for the order of preference.
+function attachEncounterRefsByDate(resources: any[], visitIndex: InferredVisitIndex, sourceKeys?: WeakMap<object, string>): any[] {
   return resources.map((r) => {
     if (r.encounter?.reference || hasUnresolvedClaimEncounterSource(r)) return r // preserve an explicit unresolved source relation
 
@@ -1093,15 +973,17 @@ function attachEncounterRefsByDate(resources: any[], encounterDateMap: Map<strin
       r.started,              // ImagingStudy
       r.period?.start,
     ]
+    const facility = inferredVisitFacility(Array.isArray(r.performer) ? r.performer[0] : undefined)
 
     for (const d of dateFields) {
       const key = toDateStr(d)
-      if (key && encounterDateMap.has(key)) {
+      const encounterId = key ? inferEncounterId(visitIndex, key, facility) : undefined
+      if (encounterId) {
         const attached = {
           ...r,
-          encounter: { reference: `Encounter/${encounterDateMap.get(key)}` },
+          encounter: { reference: 'Encounter/' + encounterId },
           // Preserve the difference between a source encounter reference and
-          // this date-only convenience link. Conservative report grouping must
+          // this inferred convenience link. Conservative report grouping must
           // never use an inferred encounter as proof that two orders belong to
           // the same encounter.
           _encounterInferred: true,
@@ -1114,28 +996,6 @@ function attachEncounterRefsByDate(resources: any[], encounterDateMap: Map<strin
     }
 
     return r
-  })
-}
-
-// Attach encounter references for MedicationRequests. REQUIRES provider
-// match in addition to same-day match — otherwise pharmacy-only refills get
-// silently merged into an unrelated same-day clinic visit (e.g. an ENT
-// outpatient encounter ends up "containing" the patient's BPH chronic
-// refills). Unmatched meds remain orphans here; synthesizePharmacyEncounters()
-// downstream gives each orphan group its own synthetic 藥局 Encounter.
-function attachEncounterRefsForMeds(
-  meds: any[],
-  encounterByDateProvider: Map<string, string>,
-  originalResources?: ReadonlyMap<string, object>,
-): any[] {
-  return meds.map((m) => {
-    if (m.encounter || hasUnresolvedClaimEncounterSource(m) || hasUnresolvedClaimEncounterSource(originalResources?.get(m.clinicalSourceNodeKey))) return m
-    const date = toDateStr(m.authoredOn || m.effectiveDateTime)
-    const requester = m.requester?.display?.trim() || ''
-    if (!date || !requester) return m
-    const id = encounterByDateProvider.get(`${date}|${requester}`)
-    if (!id) return m
-    return { ...m, encounter: { reference: `Encounter/${id}` }, _encounterInferred: true }
   })
 }
 
@@ -1854,30 +1714,13 @@ export const LocalBundleService = {
         || encounter._sourceEncounterRecords?.some((source: any) => source && isVghtpeSource(source)))) encounter._orderCount = 0
     }
 
-    // Build encounter date map: { "YYYY-MM-DD" -> encounterId }
-    // VGH data has one encounter per day per department; use first match if multiple same-day.
+    // Index visits by start day and inpatient period for results with no source link.
     const encounters = byType('Encounter')
-    const encounterDateMap = new Map<string, string>()
+    const encounterDateMap = buildInferredVisitIndex(encounters)
     // Also build (date, provider) → encounterId so medication attachment can
     // disambiguate when multiple same-day encounters exist across providers
     // (e.g. ENT clinic + pharmacy refill on the same day).
-    const encounterByDateProvider = new Map<string, string>()
-    const ambiguousDateProviders = new Set<string>()
-    for (const enc of encounters) {
-      const d = toDateStr(enc.period?.start)
-      if (d && !encounterDateMap.has(d)) {
-        encounterDateMap.set(d, enc.id)
-      }
-      const provider = enc.serviceProvider?.display?.trim() || ''
-      const providerKey = `${d}|${provider}`
-      if (d && provider && !ambiguousDateProviders.has(providerKey)) {
-        const previous = encounterByDateProvider.get(providerKey)
-        if (previous && previous !== enc.id) {
-          ambiguousDateProviders.add(providerKey)
-          encounterByDateProvider.delete(providerKey)
-        } else encounterByDateProvider.set(providerKey, enc.id)
-      }
-    }
+    const encounterByDateProvider = medicationEncounterIndex(encounters)
 
     // Build Medication resource map for resolving medicationReference. BOTH
     // MedicationRequest and MedicationStatement can carry the drug as a
@@ -1916,38 +1759,14 @@ export const LocalBundleService = {
     // without needing to know which resource type they came from. The original
     // resource type is preserved as `_sourceResourceType` so the medications
     // panel can surface "目前服用中" when an IPS dataset is loaded.
-    const medicationStatements = byType('MedicationStatement').map((ms: any) => {
-      const resolved = resolveMedicationCode(ms)
-      // Normalize field names that differ between MedicationRequest and MedicationStatement
-      return {
-        ...resolved,
-        _sourceResourceType: 'MedicationStatement' as const,
-        _sourceCapturedAt: sourceCapturedAt,
-        authoredOn: resolved.authoredOn
-          ?? resolved.effectivePeriod?.start
-          ?? resolved.effectiveDateTime,
-        dosageInstruction: resolved.dosageInstruction ?? resolved.dosage,
-      }
-    })
+    const medicationStatements = byType('MedicationStatement').map((ms: any) =>
+      normalizeMedicationStatement(resolveMedicationCode(ms), sourceCapturedAt))
 
     // Stamp MedicationRequest with its source type too so downstream code can
     // tell a mixed-source list from a pure one. Resolve its medicationReference
     // as well (IPS-style orders reference a Medication rather than inlining it).
-    const medicationRequests = byType('MedicationRequest').map((m: any) => {
-      const resolved = resolveMedicationCode(m)
-      const officialTerminology = terminologyFromMedicationKnowledge(
-        m,
-        medicationKnowledgeMap,
-      )
-      const drugTerminology = officialTerminology
-        && applyNhiDictionaryErrata(nhiDrugCodeOfKnowledge(m, medicationKnowledgeMap), officialTerminology)
-      return {
-        ...resolved,
-        _sourceResourceType: 'MedicationRequest' as const,
-        _sourceCapturedAt: sourceCapturedAt,
-        ...(drugTerminology ? { drugTerminology } : {}),
-      }
-    })
+    const medicationRequests = byType('MedicationRequest').map((m: any) =>
+      stampMedicationRequest(m, resolveMedicationCode(m), medicationKnowledgeMap, sourceCapturedAt))
 
     // Pre-process resources: attach encounter refs where missing.
     // Medications use provider-aware matching (date + requester); everything
@@ -1962,7 +1781,8 @@ export const LocalBundleService = {
     const meds = attachEncounterRefsForMeds(
       [...medicationRequests, ...medicationStatements],
       encounterByDateProvider,
-      claimEncounterResourcesByKey,
+      (m: any) => hasUnresolvedClaimEncounterSource(m)
+        || hasUnresolvedClaimEncounterSource(claimEncounterResourcesByKey.get(m.clinicalSourceNodeKey)),
     )
 
     const obs    = attachEncounterRefsByDate(byType('Observation'), encounterDateMap, sourceKeyByResource)
@@ -2055,6 +1875,9 @@ export const LocalBundleService = {
   async parseStored(): Promise<LocalBundleData | null> {
     let bundle = await this.load()
     if (!bundle) return null
+    // Every restored chart, enriched already or not: a chart imported before
+    // the row store existed, or closed before it was filled, fills it here.
+    scheduleNhiDrugTerminologyRowStoreSeed(bundle as Record<string, unknown>)
 
     // Bundles persisted before App-side drug terminology existed, or before
     // the current exact-code/latest-covered-date policy, do not carry the

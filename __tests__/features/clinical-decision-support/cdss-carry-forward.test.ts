@@ -1,4 +1,4 @@
-import { carryableAnswers, carryForwardCdss } from '@/features/clinical-decision-support/telemetry/cdss-carry-forward'
+import { carryableAnswers, carryForwardCdss, carrySavedWeight } from '@/features/clinical-decision-support/telemetry/cdss-carry-forward'
 import { createMemoryPatientAnswerBacking, setPatientAnswerBacking } from '@/features/clinical-decision-support/stores/patient-answer-backing'
 import { useClinicVitalsStore } from '@/features/clinical-decision-support/stores/clinic-vitals.store'
 import { useHfpefInputsStore } from '@/features/clinical-decision-support/stores/hfpef-inputs.store'
@@ -43,11 +43,11 @@ beforeEach(() => {
   usePreventStore.setState({ patientId: 'p', inputs: {} })
 })
 
-test('confirmed carry-forward retains dates, fills gaps, marks what it carried and never installs the old profile/result or the every-visit questions', () => {
+test('confirmed carry-forward retains dates, fills gaps, marks what it carried, symptoms included, and never installs the old profile/result', () => {
   const saved = record(), original = JSON.stringify(saved)
   const profile = { id: 'p', facts: { current: { zh: 'current', en: 'current' } } }
-  // weight, echo, phenotype, decision, lipid, NYHA, PREVENT smoking, evidence switch, one every-visit trigger
-  expect(carryForwardCdss('p', saved, 'synthetic', '1', profile, { inputs: true, decisions: true })).toBe(9)
+  // weight, echo, phenotype, decision, lipid, NYHA, PREVENT smoking, evidence switch, one every-visit trigger, three symptoms
+  expect(carryForwardCdss('p', saved, 'synthetic', '1', profile, { inputs: true, decisions: true })).toBe(12)
   expect(useClinicVitalsStore.getState().byPatientId.p.entries).toEqual({ bodyWeight: measurement })
   // Owner decision 2026-10-07: the NYHA grade is carried as today's, marked with the record's day.
   expect(useClinicVitalsStore.getState().byPatientId.p.nyhaClass).toMatchObject({ value: 'IV', assessedOn: todayIsoDate() })
@@ -55,8 +55,8 @@ test('confirmed carry-forward retains dates, fills gaps, marks what it carried a
   expect(usePhysicianDecisionsStore.getState().byPatientId.p.synthetic).toEqual(decision)
   expect(useNhiLipidReviewStore.getState().answers).toEqual({ smoking: 'yes' })
   expect(useNhiLipidReviewStore.getState().provenance.smoking.reviewedAt).toBe(at)
-  // Breathlessness and weight since last visit, and breathlessness today, are asked afresh.
-  expect(Object.keys(useVisitAnswersStore.getState().byPatientId.p)).toEqual(['trigger-infection'])
+  // Owner decision 2026-11-25: last visit's symptoms are carried as today's, marked with the record's day.
+  expect(Object.keys(useVisitAnswersStore.getState().byPatientId.p).sort()).toEqual(['dyspnoea-present', 'dyspnoea-trend', 'trigger-infection', 'weight-trend'])
   // A manual eGFR or statin answer would outrank today's record; only smoking and family history carry.
   expect(usePreventStore.getState().inputs).toEqual({ smoking: 'yes' })
   expect(useEvidenceOverridesStore.getState().byPatientId.p).toEqual({ synthetic: false })
@@ -65,19 +65,23 @@ test('confirmed carry-forward retains dates, fills gaps, marks what it carried a
   expect(carriedFrom(marks, 'visit:trigger-infection', 'yes')).toBe('2026-09-01')
   // A changed answer is no longer the carried one.
   expect(carriedFrom(marks, 'nyha', 'II')).toBeNull()
-  expect(carriedFrom(marks, 'visit:dyspnoea-trend', 'worse')).toBeNull()
+  // The type keeps its mark only while it is the carried one.
+  expect(carriedFrom(marks, 'phenotype', carryableAnswers('p', new Date(), 'held').phenotype)).toBe('2026-09-01')
+  expect(carriedFrom(marks, 'phenotype', ['suspected', null, 'preserved'])).toBeNull()
+  expect(carriedFrom(marks, 'visit:dyspnoea-trend', 'worse')).toBe('2026-09-01')
+  expect(carriedFrom(marks, 'visit:dyspnoea-trend', 'stable')).toBeNull()
   expect(profile.facts).toEqual({ current: { zh: 'current', en: 'current' } })
   expect(JSON.stringify(saved)).toBe(original)
 })
 
-test('HTN: DP-02 and DP-03 every-visit answers are asked afresh; the family history carries', () => {
+test('HTN: missed doses and the home reading are asked afresh; dizziness/syncope/falls and the family history carry', () => {
   const saved = record()
   ;(saved.save.physician_inputs as Record<string, unknown>).visitAnswers = {
     'missed-antihypertensive': 'no', 'postural-symptoms': 'no', 'home-bp-measured': 'no',
     'family-primary-aldosteronism': 'no', 'family-early-onset-hypertension': 'yes',
   }
   carryForwardCdss('p', saved, 'synthetic', '1', { id: 'p', facts: {} }, { inputs: true, decisions: false })
-  expect(Object.keys(useVisitAnswersStore.getState().byPatientId.p).sort()).toEqual(['family-early-onset-hypertension', 'family-primary-aldosteronism'])
+  expect(Object.keys(useVisitAnswersStore.getState().byPatientId.p).sort()).toEqual(['family-early-onset-hypertension', 'family-primary-aldosteronism', 'postural-symptoms'])
 })
 
 test('current edits win even if entered after the history dialog opened; a second carry-forward is a no-op', () => {
@@ -246,4 +250,63 @@ test('carries CAD DP-01\'s class with the day it was given, so the pack ages it;
   useCoronaryPhaseStore.setState({ answer: { phase: 'chronic-mi', answeredOn: todayIsoDate() } })
   carryForwardCdss('p', saved, 'synthetic', '1', profile, { inputs: true, decisions: false })
   expect(useCoronaryPhaseStore.getState().answer?.phase).toBe('chronic-mi')
+})
+
+describe('the saved weight (#622)', () => {
+  const now = new Date('2026-10-20T04:00:00Z')
+  const withWeight = (measuredOn: string, value = 61) => {
+    const saved = record()
+    saved.save.physician_inputs.clinicVitals = { entries: { bodyWeight: { value, measuredOn, modifiedAt: at }, potassium: measurement } }
+    return saved
+  }
+  const weightFact = (date?: string) => ({ zh: '65 kg', en: '65 kg', numericValue: 65, unit: 'kg', ...(date ? { date } : {}) })
+
+  test('comes in unasked with its own measurement day, is marked with the record’s day, and brings nothing else', () => {
+    expect(carrySavedWeight('p', withWeight('2026-09-01'), { id: 'p', facts: {} }, now)).toEqual({ value: 61, measuredOn: '2026-09-01' })
+    expect(useClinicVitalsStore.getState().byPatientId.p).toMatchObject({ entries: { bodyWeight: { value: 61, measuredOn: '2026-09-01' } }, signAnswers: {} })
+    expect(useClinicVitalsStore.getState().byPatientId.p.nyhaClass).toBeUndefined()
+    expect(Object.keys(useClinicVitalsStore.getState().byPatientId.p.entries)).toEqual(['bodyWeight'])
+    expect(carriedFrom(useCarriedAnswersStore.getState().byPatientId.p, 'vital:bodyWeight', 61)).toBe('2026-09-01')
+  })
+
+  test('replaces a record weight measured before it, expired or not, and yields to a newer one', () => {
+    expect(carrySavedWeight('p', withWeight('2026-09-01'), { id: 'p', facts: { bodyWeight: weightFact('2026-03-01T08:00:00Z') } }, now)).toBeDefined()
+    useClinicVitalsStore.setState({ byPatientId: {}, hydratedPatientIds: { p: true } })
+    expect(carrySavedWeight('p', withWeight('2026-09-01'), { id: 'p', facts: { bodyWeight: weightFact('2026-09-15') } }, now)).toBeUndefined()
+    expect(useClinicVitalsStore.getState().byPatientId.p).toBeUndefined()
+  })
+
+  test('is left out at 91 days, when dated after today, and when a weight was already entered this visit', () => {
+    expect(carrySavedWeight('p', withWeight('2026-07-21'), { id: 'p', facts: {} }, now)).toBeUndefined()
+    expect(carrySavedWeight('p', withWeight('2026-10-21'), { id: 'p', facts: {} }, now)).toBeUndefined()
+    expect(carrySavedWeight('p', withWeight('2026-07-22'), { id: 'p', facts: {} }, now)).toMatchObject({ measuredOn: '2026-07-22' })
+    useClinicVitalsStore.setState({ byPatientId: {}, hydratedPatientIds: { p: true } })
+    void useClinicVitalsStore.getState().setVitals('p', { entries: { bodyWeight: { value: 70, measuredOn: '2026-10-20' } } })
+    expect(carrySavedWeight('p', withWeight('2026-09-01'), { id: 'p', facts: {} }, now)).toBeUndefined()
+    expect(useClinicVitalsStore.getState().byPatientId.p.entries.bodyWeight?.value).toBe(70)
+  })
+
+  test('waits for the stores it writes to be read back', () => {
+    useClinicVitalsStore.setState({ byPatientId: {}, hydratedPatientIds: {} })
+    expect(carrySavedWeight('p', withWeight('2026-09-01'), { id: 'p', facts: {} }, now)).toBeUndefined()
+  })
+
+  test('the carry on opening leaves the weight to the newest record: an older or expired one in the disease record is not brought in', () => {
+    carryForwardCdss('p', record(), 'synthetic', '1', { id: 'p', facts: {} }, { inputs: true, decisions: false, weight: false })
+    expect(useClinicVitalsStore.getState().byPatientId.p.entries.bodyWeight).toBeUndefined()
+    expect(useClinicVitalsStore.getState().byPatientId.p.nyhaClass?.value).toBe('IV')
+    // 2026-09-01 in the disease record, 2026-10-15 in the newest one: the newest is the one taken.
+    expect(carrySavedWeight('p', withWeight('2026-10-15', 58), { id: 'p', facts: {} }, now)).toEqual({ value: 58, measuredOn: '2026-10-15' })
+  })
+
+  test('the confirmed carry also brings it over an older record weight, never over a newer one', () => {
+    const older = { id: 'p', facts: { bodyWeight: weightFact('2026-03-01') } }
+    carryForwardCdss('p', record(), 'synthetic', '1', older, { inputs: true, decisions: false })
+    expect(useClinicVitalsStore.getState().byPatientId.p.entries.bodyWeight).toEqual(measurement)
+    useClinicVitalsStore.setState({ byPatientId: {}, hydratedPatientIds: { p: true } })
+    useCarriedAnswersStore.setState({ byPatientId: {}, hydratedPatientIds: { p: true } })
+    const newer = { id: 'p', facts: { bodyWeight: weightFact('2026-09-15') } }
+    carryForwardCdss('p', record(), 'synthetic', '1', newer, { inputs: true, decisions: false })
+    expect(useClinicVitalsStore.getState().byPatientId.p.entries.bodyWeight).toBeUndefined()
+  })
 })

@@ -4,8 +4,8 @@
  * from `NEXT_PUBLIC_HMC_DEV_EXTRA_PACKS`, and only when NODE_ENV is
  * development — a deployed build lists exactly the host's own packs whatever
  * the variable says. An extra pack is still subject to the visibility rule:
- * unreleased guidance needs Beta, and the unattended Medcloud hand-off shows
- * released guidance only.
+ * unreleased guidance needs Beta, on a plain visit and on every Medcloud
+ * hand-off alike.
  *
  * The extra pack is stubbed rather than named. What the escape hatch is for is
  * a pack that exists on a rules branch and nowhere else, so naming a real id
@@ -17,11 +17,6 @@ let mockMedcloudLaunchRoute = false
 
 jest.mock('@/src/application/launch/medcloud-launch-route', () => ({
   isMedcloudLaunchRoute: () => mockMedcloudLaunchRoute,
-}))
-
-jest.mock('@/src/application/launch/medcloud-launch-context', () => ({
-  ...jest.requireActual('@/src/application/launch/medcloud-launch-context'),
-  isVghtpeUnattendedLaunch: () => false,
 }))
 
 jest.mock('@voho0000/personalized-care', () => {
@@ -136,12 +131,16 @@ describe('development-only extra care packs', () => {
     expect(registry.getDefaultClinicalGuidelinePack().id).toBe(EXTRA)
   })
 
-  it('shows no extra pack on the Medcloud launch route even with Beta on', () => {
+  it('follows the Beta switch on the Medcloud launch route too', () => {
+    // Owner decision, 2026-12-04: every Medcloud hand-off follows the switch.
     const { registry, beta } = load('development', EXTRA)
-    beta.useBetaFeaturesStore.getState().setBetaFeaturesEnabled('user-a', true)
     mockMedcloudLaunchRoute = true
 
     expect(registry.getEnabledClinicalGuidelinePacks().map((pack) => pack.id)).not.toContain(EXTRA)
     expect(registry.getClinicalGuidelinePack(EXTRA)).toBeUndefined()
+
+    beta.useBetaFeaturesStore.getState().setBetaFeaturesEnabled('user-a', true)
+    expect(registry.getEnabledClinicalGuidelinePacks().map((pack) => pack.id)).toContain(EXTRA)
+    expect(registry.getClinicalGuidelinePack(EXTRA)?.id).toBe(EXTRA)
   })
 })

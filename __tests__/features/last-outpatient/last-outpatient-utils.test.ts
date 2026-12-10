@@ -3,12 +3,11 @@ import {
   hasHospitalOutpatientVisit,
   isHospitalOutpatientEncounter,
   isHospitalSourcedEncounter,
-  isSameClinician,
+  clinicianCode,
+  isOwnVisit,
   lastOwnVisitBefore,
   mergeVisitDetails,
-  normalizeClinicianName,
   orderingVisitIds,
-  recentHospitalPhysicians,
   displayClinicianName,
   resultsOrderedAt,
 } from '@/features/clinical-summary/last-outpatient/utils/last-outpatient'
@@ -75,18 +74,20 @@ describe('hospital outpatient visibility', () => {
   })
 })
 
-describe('clinician name matching', () => {
-  it('folds width, spacing and a trailing title', () => {
-    expect(normalizeClinicianName(' 王 志明 醫師 ')).toBe('王志明')
-    expect(isSameClinician('王志明', '王志明醫師')).toBe(true)
-    expect(isSameClinician('Dr. Wang', 'wang')).toBe(true)
+describe('the viewing doctor, by staff code', () => {
+  it('reads the staff code HIS appends to a visit physician', () => {
+    expect(clinicianCode('王志明 (DOC1234A)')).toBe('DOC1234A')
+    expect(clinicianCode('王志明（doc1234a）')).toBe('DOC1234A')
+    expect(clinicianCode('王志明')).toBeUndefined()
+    expect(clinicianCode(undefined)).toBeUndefined()
+    expect(displayClinicianName('王志明 (DOC1234A)')).toBe('王志明')
   })
 
-  it('never matches a different or empty name', () => {
-    expect(isSameClinician('王志明', '王志銘')).toBe(false)
-    expect(isSameClinician('王志明', '王志')).toBe(false)
-    expect(isSameClinician('', '')).toBe(false)
-    expect(isSameClinician(undefined, '王志明')).toBe(false)
+  it('is the own visit only when the codes match, never by name', () => {
+    expect(isOwnVisit({ physicianId: 'DOC1234A' }, 'DOC1234A')).toBe(true)
+    expect(isOwnVisit({ physicianId: 'DOC9999Z' }, 'DOC1234A')).toBe(false)
+    expect(isOwnVisit({}, 'DOC1234A')).toBe(false)
+    expect(isOwnVisit({ physicianId: 'DOC1234A' }, null)).toBe(false)
   })
 })
 
@@ -174,44 +175,19 @@ describe('previous lab values', () => {
   })
 })
 
-describe('recent hospital physicians', () => {
-  const doctor = (id: string, date: string, name: string, department: string, meta: any = HOSPITAL_META, extra: Record<string, unknown> = {}) =>
-    encounter(id, meta, { period: { start: `${date}T09:00:00+08:00` }, participant: [{ individual: { display: name } }], serviceType: { text: department }, ...extra })
-
-  it('lists this chart\'s hospital physicians of the past year, newest first, without staff codes', () => {
-    const list = recentHospitalPhysicians([
-      doctor('a1', '2026-10-09', '陳怡君 (DOC0001A)', '心臟內科'),
-      doctor('a2', '2026-07-10', '陳怡君(DOC0001A)', '心臟內科'),
-      doctor('b1', '2026-10-20', '李建國 (DOC0002B)', '腎臟內科'),
-      doctor('old', '2025-09-01', '張舊 (DOC0003C)', '家醫科'),
-      doctor('cloud', '2026-10-25', '雲端醫師', '家醫科', CLOUD_META),
-      doctor('imp', '2026-10-01', '住院醫師', '內科', HOSPITAL_META, { class: { code: 'IMP' } }),
-    ], new Date('2026-10-28T00:00:00+08:00'))
-    expect(list).toEqual([
-      { name: '李建國', departments: ['腎臟內科'], visits: 1, lastVisit: '2026-10-20' },
-      { name: '陳怡君', departments: ['心臟內科'], visits: 2, lastVisit: '2026-10-09' },
-    ])
-  })
-
-  it('treats a staff code as part of the record, not of the name', () => {
-    expect(displayClinicianName('王志明 (DOC1234A)')).toBe('王志明')
-    expect(isSameClinician('王志明 (DOC1234A)', '王志明')).toBe(true)
-  })
-})
-
 describe('lastOwnVisitBefore', () => {
   const visits = [
-    { date: '2026-11-07T09:00:00+08:00', physician: '陳怡君' },
-    { date: '2026-10-20T09:00:00+08:00', physician: '李建國' },
-    { date: '2026-10-09T09:00:00+08:00', physician: '陳怡君 醫師' },
+    { date: '2026-11-07T09:00:00+08:00', physician: '陳怡君', physicianId: 'DOC1234A' },
+    { date: '2026-10-20T09:00:00+08:00', physician: '陳怡君', physicianId: 'DOC9999Z' },
+    { date: '2026-10-09T09:00:00+08:00', physician: '陳怡君', physicianId: 'DOC1234A' },
   ]
-  it('is the clinician’s newest visit before today', () => {
-    expect(lastOwnVisitBefore(visits, '陳怡君', '2026-11-07')).toBe(visits[2])
-    expect(lastOwnVisitBefore(visits, '陳怡君', '2026-11-08')).toBe(visits[0])
+  it('is the doctor’s newest visit before today, a namesake with another code left out', () => {
+    expect(lastOwnVisitBefore(visits, 'DOC1234A', '2026-11-07')).toBe(visits[2])
+    expect(lastOwnVisitBefore(visits, 'DOC1234A', '2026-11-08')).toBe(visits[0])
   })
-  it('is nothing without a name or an own visit', () => {
+  it('is nothing without a code or an own visit', () => {
     expect(lastOwnVisitBefore(visits, null, '2026-11-07')).toBeUndefined()
-    expect(lastOwnVisitBefore(visits, '王志明', '2026-11-07')).toBeUndefined()
+    expect(lastOwnVisitBefore(visits, 'DOC0000X', '2026-11-07')).toBeUndefined()
   })
 })
 

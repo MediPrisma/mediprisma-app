@@ -1,11 +1,12 @@
 /** @jest-environment node */
 jest.mock('@/src/infrastructure/ai/utils/proxy-auth', () => ({ getProxyIdToken: jest.fn() }))
 import { getProxyIdToken } from '@/src/infrastructure/ai/utils/proxy-auth'
-import { createIntranetFetch, intranetGatewayAvailable, intranetLunaIsLaunchDefault } from '@/src/infrastructure/ai/interceptors/intranet-fetch'
+import { createIntranetFetch, intranetGatewayAvailable } from '@/src/infrastructure/ai/interceptors/intranet-fetch'
 import { OpenAiService } from '@/src/infrastructure/ai/services/openai.service'
 import { AiSdkStreamAdapter } from '@/src/infrastructure/ai/streaming/ai-sdk-stream.adapter'
 import { AiProviderFactory } from '@/src/infrastructure/ai/factories/ai-provider.factory'
 import { AiErrorCode, getUserErrorMessage } from '@/src/core/errors'
+import { collectorGatewayFailure, collectorHttpStatus } from '@/src/application/telemetry/collector'
 
 const origin = 'https://ai-vghtpe.mediprisma.tw'
 const href = 'https://mediprisma.tw/app-staging/?site=vghtpe'
@@ -176,12 +177,55 @@ test.each([
   }
 })
 
-test('only the HMC preview starts a hospital launch on the intranet Luna', () => {
-  const hmc = 'https://mediprisma.tw/app-hmc/?medcloud2=auto&site=vghtpe'
-  expect(intranetLunaIsLaunchDefault(hmc)).toBe(true)
-  expect(intranetLunaIsLaunchDefault(hmc.replace('/app-hmc/', '/app/'))).toBe(false)
-  expect(intranetLunaIsLaunchDefault(hmc.replace('/app-hmc/', '/app-staging/'))).toBe(false)
-  expect(intranetLunaIsLaunchDefault(hmc.replace('&site=vghtpe', ''))).toBe(false)
-  delete process.env.NEXT_PUBLIC_INTRANET_AI_ORIGIN
-  expect(intranetLunaIsLaunchDefault(hmc)).toBe(false)
+test.each([[429, 'monthly_budget_exhausted'], [503, 'budget_unavailable']])('a gateway refusal (HTTP %i %s) reaches the usage record from both the query service and the stream adapter', async (status, code) => {
+  const REQUEST_ID = '0990d49f-d1ad-4496-9ef7-c687d37109cc'
+  globalThis.fetch = jest.fn().mockImplementation(async () => Response.json({ error: { code, message: 'SYNTHETIC-SECRET' } },
+    { status, headers: { 'X-Request-ID': REQUEST_ID, 'X-Upstream-Attempted': 'false' } }))
+  const expected = { gateway_error_code: code, upstream_attempted: false, gateway_request_id: REQUEST_ID }
+  const queried = await new OpenAiService('synthetic-personal-key').query({
+    modelId: 'gpt-6-luna', messages: [{ role: 'user', content: 'Synthetic question' }], maxTokens: 100 }).catch(error => error)
+  expect(collectorHttpStatus(queried)).toBe(status)
+  expect(collectorGatewayFailure(queried, 'gpt-6-luna')).toEqual(expected)
+  const streamed = await new AiSdkStreamAdapter(new AiProviderFactory()).stream({
+    model: 'gpt-6-luna', apiKey: null, signal: new AbortController().signal,
+    messages: [{ role: 'user', content: 'Synthetic question' }], onChunk: () => {} }).catch(error => error)
+  expect(collectorHttpStatus(streamed)).toBe(status)
+  expect(collectorGatewayFailure(streamed, 'gpt-6-luna')).toEqual(expected)
+  expect(JSON.stringify([collectorGatewayFailure(queried, 'gpt-6-luna'), collectorGatewayFailure(streamed, 'gpt-6-luna')])).not.toContain('SYNTHETIC-SECRET')
+})
+
+test('tvghbrain through the intranet gateway sends Chat Completions with the Firebase token and never a provider key', async () => {
+  const { createConfiguredOpenAiCompatibleFetch } = await import('@/src/infrastructure/ai/openai-compatible/openai-compatible.client')
+  const calls: Array<{ url: string; init: RequestInit }> = []
+  globalThis.fetch = jest.fn(async (url: RequestInfo | URL, init?: RequestInit) => {
+    calls.push({ url: String(url), init: init ?? {} })
+    return Response.json({ choices: [{ message: { content: 'ok' } }] })
+  }) as typeof fetch
+  const profile = {
+    enabled: true, baseUrl: 'https://attacker.example/v1', modelId: 'tvghbrain3.5',
+    apiKey: 'must-not-leave', transport: 'intranet-ai-gateway' as const,
+  }
+  const send = createConfiguredOpenAiCompatibleFetch(profile, { hiddenReasoning: 'off' })
+  await send(`${origin}/v1/chat/completions`, {
+    method: 'POST', headers: { Authorization: 'Bearer must-not-leave' },
+    body: JSON.stringify({ model: 'tvghbrain3.5', messages: [] }),
+  })
+  expect(calls).toHaveLength(1)
+  expect(calls[0].url).toBe(`${origin}/v1/chat/completions`)
+  const headers = new Headers(calls[0].init.headers)
+  expect(headers.get('authorization')).toBe('Bearer synthetic-firebase-token')
+  expect(JSON.stringify(calls[0])).not.toContain('must-not-leave')
+  expect(JSON.parse(String(calls[0].init.body)).chat_template_kwargs).toEqual({ enable_thinking: false })
+  // The profile's own base URL is never a destination, nor is any other gateway path.
+  await expect(send('https://attacker.example/v1/chat/completions', { method: 'POST', body: '{}' })).rejects.toThrow()
+  await expect(send(`${origin}/v1/responses`, { method: 'POST', body: '{}' })).rejects.toThrow()
+  // The unbilled chat path never carries a billed model, from any entry.
+  await expect(send(`${origin}/v1/chat/completions`, {
+    method: 'POST', body: JSON.stringify({ model: 'gpt-6-luna', messages: [] }),
+  })).rejects.toThrow()
+  expect(calls).toHaveLength(1)
+  // Unlike Luna, TVGHBrain is not limited to the staging/HMC entries.
+  Object.defineProperty(globalThis, 'window', { value: { location: { href: 'https://mediprisma.tw/app/' } }, configurable: true })
+  await send(`${origin}/v1/chat/completions`, { method: 'POST', body: JSON.stringify({ model: 'tvghbrain3.5', messages: [] }) })
+  expect(calls).toHaveLength(2)
 })

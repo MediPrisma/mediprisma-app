@@ -1,6 +1,6 @@
 import type { NextConfig } from "next";
 import path from "path";
-import { optionalBuildConfig, writeOptionalBuildTsconfig } from "./scripts/optional-build-config.mjs";
+import { assertConfiguredPackages, optionalBuildConfig, writeOptionalBuildTsconfig } from "./scripts/optional-build-config.mjs";
 import { execFileSync } from 'node:child_process';
 import { resolveAppVersion, writeVersionFile } from './scripts/app-version.mjs';
 
@@ -21,6 +21,12 @@ const isGhPages = process.env.GITHUB_PAGES === "true";
 const deployBasePath = process.env.DEPLOY_BASE_PATH || "";
 const isStaticExport = isGhPages || deployBasePath !== "";
 
+// 病人自填問卷 (PROMs) panel: built into /app-hmc only (issue #751). Local
+// development may opt in with NEXT_PUBLIC_PROMS_PANEL=on; every other static
+// build (/app, /app-staging, GH Pages) leaves it out.
+const promsPanel = deployBasePath === "/app-hmc"
+  || (!isStaticExport && process.env.NEXT_PUBLIC_PROMS_PANEL === "on");
+
 const basePath = deployBasePath
   ? deployBasePath
   : isGhPages
@@ -34,6 +40,7 @@ const isWorktree = __dirname.includes('.claude/worktrees/');
 const projectRoot = isWorktree ? path.join(__dirname, '../../..') : __dirname;
 
 const optional = optionalBuildConfig(__dirname);
+assertConfiguredPackages(optional);
 const buildTsconfig = writeOptionalBuildTsconfig(__dirname, optional);
 
 const nextConfig: NextConfig = {
@@ -91,6 +98,7 @@ const nextConfig: NextConfig = {
   // 暴露 basePath 給客戶端
   env: {
     NEXT_PUBLIC_BASE_PATH: basePath,
+    NEXT_PUBLIC_PROMS_PANEL: promsPanel ? "on" : "",
     ...optional.env,
     NEXT_PUBLIC_COLLECTOR_APP_VERSION: appVersion,
     NEXT_PUBLIC_COLLECTOR_BUILD_REVISION: collectorRevision,

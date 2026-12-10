@@ -26,7 +26,8 @@ import { fileURLToPath } from 'node:url'
 import { normalizeIngredient, splitIngredients } from '../src/core/utils/ingredient-name.utils'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
-const TERMINOLOGY_DIR = path.join(ROOT, 'vendor/nhi-fhir-bridge-nhi-drug-terminology/data')
+// The NHI drug master snapshot ships in @mediprisma/clinical-data (mediprisma-ai-assistant#435).
+const TERMINOLOGY_DIR = path.join(ROOT, 'node_modules/@mediprisma/clinical-data/dist/vendor/nhi-drug-terminology/data')
 const OUT = path.join(ROOT, 'src/shared/constants/drug-mechanism.generated.ts')
 const ACB_FILE = path.join(ROOT, 'scripts/data/anticholinergic-burden.json')
 const cacheArg = process.argv.indexOf('--cache')
@@ -86,7 +87,7 @@ async function pool<T>(items: T[], size: number, fn: (item: T) => Promise<void>)
 
 async function main() {
   // ---- the drug master
-  const terminologyFile = fs.readdirSync(TERMINOLOGY_DIR).find((name) => /^nhi-drug-terminology-\d+\.json$/.test(name))
+  const terminologyFile = fs.readdirSync(TERMINOLOGY_DIR).find((name) => /^nhi-drug-terminology-\d+\.data\.json$/.test(name))
   if (!terminologyFile) throw new Error(`No drug master snapshot in ${TERMINOLOGY_DIR}`)
   const terminology = JSON.parse(fs.readFileSync(path.join(TERMINOLOGY_DIR, terminologyFile), 'utf8')) as {
     manifest: { snapshotId: string }

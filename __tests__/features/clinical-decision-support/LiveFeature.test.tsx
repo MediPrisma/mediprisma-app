@@ -96,6 +96,12 @@ jest.mock('@/features/clinical-decision-support/renderers/ClinicalDecisionSuppor
   ),
 }))
 
+
+/** Two decision-map pages apply, so the panel opens on 「全部」 (#695); these tests read the heart-failure page. */
+function openHeartFailure() {
+  fireEvent.click(screen.getByTestId('cdss-disease-switch-heart-failure-cdss'))
+}
+
 describe('Live personalized-guidance pathway list', () => {
   afterEach(() => { jest.useRealTimers(); jest.restoreAllMocks() })
   beforeEach(() => {
@@ -237,6 +243,7 @@ describe('Live personalized-guidance pathway list', () => {
   // Owner decision 2026-11-19: 三區塊 is gone, only the decision map, no switch.
   it('opens on the decision map with no layout switch', () => {
     render(<LiveClinicalDecisionSupportFeature />)
+    openHeartFailure()
 
     expect(screen.getByTestId('mock-cdss-result')).toHaveAttribute('data-layout', 'map')
     expect(screen.queryByTestId('cdss-layout-switch')).not.toBeInTheDocument()
@@ -245,6 +252,7 @@ describe('Live personalized-guidance pathway list', () => {
   it('ignores a layout an older version stored in this browser', () => {
     window.localStorage.setItem('cdss-layout-preference', JSON.stringify({ state: { layout: 'sections' }, version: 0 }))
     render(<LiveClinicalDecisionSupportFeature />)
+    openHeartFailure()
     expect(screen.getByTestId('mock-cdss-result')).toHaveAttribute('data-layout', 'map')
   })
 
@@ -258,6 +266,7 @@ describe('Live personalized-guidance pathway list', () => {
     useClinicVitalsStore.setState({ byPatientId: {}, hydratedPatientIds: { [patientId]: true } })
     usePhenotypeAnswerStore.setState({ byPatientId: { [patientId]: { choice: 'reduced', lvef: 35, answeredOn: '2026-10-05' } }, hydratedPatientIds: { [patientId]: true } })
     const view = render(<LiveClinicalDecisionSupportFeature />)
+    openHeartFailure()
     const findSign = (value: unknown): Record<string, unknown> | undefined => {
       if (!value || typeof value !== 'object') return undefined
       const row = value as Record<string, unknown>
@@ -286,6 +295,7 @@ describe('Live personalized-guidance pathway list', () => {
     const patientId = 'switch-patient'
     useClinicVitalsStore.setState({ byPatientId: {}, hydratedPatientIds: { [patientId]: true } })
     const view = render(<LiveClinicalDecisionSupportFeature />)
+    openHeartFailure()
     const nyha = () => within(screen.getByRole('group', { name: 'NYHA 分級' }))
     try {
       fireEvent.click(nyha().getByRole('button', { name: 'I 一般活動無症狀' }))
@@ -356,6 +366,7 @@ describe('Live personalized-guidance pathway list', () => {
     usePhysicianDecisionsStore.setState({ byPatientId: { [patientId]: { 'heart-failure-sglt2': { decision: 'deferred', reasons: [], recordedAt: '2026-09-12T10:00:00.000Z', packVersion: '2.0.0' } } } })
 
     render(<LiveClinicalDecisionSupportFeature />)
+    openHeartFailure()
     fireEvent.click(screen.getByTestId('cdss-hf-reset-page-defaults'))
 
     expect(useEvidenceOverridesStore.getState().byPatientId[patientId]).toEqual({})
@@ -373,6 +384,7 @@ describe('Live personalized-guidance pathway list', () => {
     window.localStorage.setItem(afAnswersStorageKey(patientId), '{"v":1,"iv":"x","data":"y","t":0}')
 
     render(<LiveClinicalDecisionSupportFeature />)
+    openHeartFailure()
     fireEvent.click(screen.getByTestId('cdss-hf-reset-page-defaults'))
 
     expect(useAfAnswersStore.getState().answers).toEqual({})
@@ -402,6 +414,7 @@ describe('Live personalized-guidance pathway list', () => {
 
   it('lists heart failure, hypertension and lipid while keeping other pathways unlisted', () => {
     render(<LiveClinicalDecisionSupportFeature />)
+    openHeartFailure()
 
     const heartFailureButton = screen.getByTestId('cdss-disease-switch-heart-failure-cdss')
     expect(screen.getByTestId('cdss-disease-switch-hyperlipidemia-cdss')).toBeInTheDocument()
@@ -520,6 +533,7 @@ describe('Live personalized-guidance on a record with no heart-failure diagnosis
 
   it('opens on the pathway and builds it instead of an unactivated state', () => {
     render(<LiveClinicalDecisionSupportFeature />)
+    openHeartFailure()
 
     expect(screen.getByTestId('cdss-disease-switch-heart-failure-cdss'))
       .toHaveAttribute('aria-pressed', 'true')

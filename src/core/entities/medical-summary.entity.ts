@@ -621,6 +621,9 @@ export type MedicalSummaryGeneration = {
   /** Immutable display name captured at generation time (especially
    * important for user-configured upstream model ids). */
   modelName: string
+  /** Random diagnostic run ID of the run that produced this result (correlation
+   * only), so a rating names the run on screen. Absent on legacy caches. */
+  diagnosticRunId?: string
   /** When the structured summary itself finished. Also serves as the stable
    * identity used to attach app-authored batch metadata. */
   generatedAt: number

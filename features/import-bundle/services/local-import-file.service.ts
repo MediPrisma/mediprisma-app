@@ -1,6 +1,8 @@
 import { SDK_IMPORT_AVAILABLE } from '@/src/shared/config/optional-capabilities'
 import type { PreparedLocalImport } from './sdk-import-converter'
 import { enrichLocalFhirImport } from '@/src/application/services/local-fhir-import-enrichment.service'
+import { prepareNextLocalFhirImport } from '@/src/application/services/local-fhir-import-cache.service'
+import { isZipBytes, unlockZip } from './encrypted-zip'
 export type { PreparedLocalImport } from './sdk-import-converter'
 
 type WorkerSuccess = {
@@ -101,8 +103,19 @@ function convertInWorker(bytes: ArrayBuffer): Promise<PreparedLocalImport> {
   })
 }
 
-export async function prepareLocalImportFile(file: File): Promise<PreparedLocalImport> {
-  const bytes = await file.arrayBuffer()
+/**
+ * `zipPassword` opens a 健保快易通 encrypted zip; it is used for decryption
+ * only and goes no further than unlockZip.
+ */
+export async function prepareLocalImportFile(file: File, zipPassword?: string): Promise<PreparedLocalImport> {
+  const prepared = await convertLocalImportFile(file, zipPassword)
+  prepareNextLocalFhirImport(prepared.bundle)
+  return prepared
+}
+
+async function convertLocalImportFile(file: File, zipPassword?: string): Promise<PreparedLocalImport> {
+  const fileBytes = await file.arrayBuffer()
+  const bytes = isZipBytes(fileBytes) ? await unlockZip(fileBytes, zipPassword) : fileBytes
   if (typeof Worker === 'undefined' || process.env.NODE_ENV === 'development') {
     return convertOnMainThread(bytes)
   }

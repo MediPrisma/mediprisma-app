@@ -110,6 +110,11 @@ jest.mock('@/src/application/hooks/ai-generation/use-ai-slot-generation.hook', (
     }
   },
 }))
+const mockSendFailureReport = jest.fn()
+jest.mock('@/src/application/telemetry/summary-report', () => ({
+  ...jest.requireActual('@/src/application/telemetry/summary-report'),
+  sendSummaryFailureReport: (...args: unknown[]) => mockSendFailureReport(...args),
+}))
 jest.mock('@/src/application/providers/audience.provider', () => ({ useAudience: () => ({ audience: mockAudience }) }))
 jest.mock('@/src/application/providers/ai-demographics-gate.provider', () => ({ useAiDemographicsGate: () => ({ demographicsReadyForAi: true }) }))
 
@@ -118,6 +123,7 @@ beforeEach(() => {
   mockAudience = 'medical'
   contextLimit = 120_000
   mockStream.mockReset()
+  mockSendFailureReport.mockReset()
   medicalSummaryStore.setState({ byKey: {}, running: { [SLOT]: true } } as any)
   jest.spyOn(console, 'info').mockImplementation(() => {})
   jest.spyOn(console, 'warn').mockImplementation(() => {})
@@ -157,6 +163,32 @@ test.each(['Network error', '503 Service Unavailable', 'monthly_budget_exhausted
   expect(narrative.filter(([messages]) => !isFastLaneRequest(messages))).toHaveLength(1)
   expect(mockResult.cardErrors).toHaveProperty('reports')
   expect(mockResult.cardErrors).toHaveProperty('problems')
+})
+
+test.each([
+  ['recovers on the one retry', 1, false],
+  ['stops after one retry', 5, true],
+] as const)('hospital Luna asks once more for a card whose reply did not parse: %s', async (_name, badReplies, stillFailed) => {
+  renderHook(() => useMedicalSummary())
+  answerEverything()
+  const answer = mockStream.getMockImplementation()!
+  const isProblemsRequest = (messages: any[]) => contentOf(messages).includes('Final problem-list evidence check')
+  let problemsCalls = 0
+  mockStream.mockImplementation(async (messages: any[], options: any) => {
+    if (!isProblemsRequest(messages) || ++problemsCalls > badReplies) return answer(messages, options)
+    options.onChunk('SYNTHETIC-NOT-A-MODULE')
+    return 'SYNTHETIC-NOT-A-MODULE'
+  })
+  await act(async () => runGeneration({ modelId: 'gpt-6-luna', requestedModelId: 'gpt-6-luna' }))
+  expect(problemsCalls).toBe(2)
+  // The lanes that parsed the first time are not asked again.
+  expect(mockStream.mock.calls.filter(([messages]) => !isProblemsRequest(messages) && !isReportsRequest(messages))).toHaveLength(1)
+  expect(reportsCalls()).toHaveLength(1)
+  if (stillFailed) expect(mockResult.cardErrors).toMatchObject({ problems: 'PARSE_FAILED' })
+  else {
+    expect(mockResult.cardErrors).toBeUndefined()
+    expect(mockResult.completedCardIds).toContain('problems')
+  }
 })
 
 test('hospital Luna summary asks for low reasoning on every request; other built-in models send none', async () => {
@@ -535,4 +567,53 @@ test.each([120_000, 1_000_000])('fixed severity and trend cases hold through the
   expect(mockResult.problems[1].metricNeedsReview).toBe(true)
   expect(mockResult.problems[1].metric.indexOf('2026-01-01')).toBeLessThan(mockResult.problems[1].metric.indexOf('2026-02-01'))
   expect(mockResult.cardErrors).toBeUndefined()
+})
+
+// 北榮 entry: a run whose card still failed after the lane's own retry is handed
+// to the automatic failure report with that run's id; the sender itself checks
+// the site (ai-failure-report.test.ts).
+const failureReportRun = () => mockSendFailureReport.mock.calls.map(([, runId]) => runId)
+
+test('a card that fails again after its retry is reported once, with this run', async () => {
+  renderHook(() => useMedicalSummary())
+  answerEverything(() => 'SYNTHETIC-NOT-A-MODULE')
+  await act(async () => runGeneration())
+  expect(mockResult.cardErrors).toHaveProperty('reports')
+  const runId = (await import('@/src/application/stores/ai-execution-diagnostics.store')).useAiExecutionDiagnosticsStore.getState().summaryRuns[SLOT]
+  expect(runId).toBeTruthy()
+  expect(failureReportRun()).toEqual([runId])
+})
+
+test('a run whose lanes all fail is reported; a success or a recovered retry is not', async () => {
+  renderHook(() => useMedicalSummary())
+  answerEverything()
+  await act(async () => runGeneration())
+  expect(mockResult.cardErrors).toBeUndefined()
+  expect(mockSendFailureReport).not.toHaveBeenCalled()
+
+  answerEverything((keys, callIndex) => {
+    if (callIndex === 0) throw new Error('Network error')
+    return reportsReply(keys)
+  })
+  await act(async () => runGeneration())
+  expect(mockResult.cardErrors).toBeUndefined()
+  expect(mockSendFailureReport).not.toHaveBeenCalled()
+
+  mockStream.mockReset().mockRejectedValue(new Error('Network error'))
+  await act(async () => runGeneration())
+  expect(mockSendFailureReport).toHaveBeenCalledTimes(1)
+})
+
+test('a user stop is never reported', async () => {
+  const controller = new AbortController()
+  mockStream.mockImplementation((_messages: any[], options: any) => new Promise((_resolve, reject) => {
+    options.signal?.addEventListener('abort', () => reject(Object.assign(new Error('stopped'), { name: 'AbortError' })), { once: true })
+  }))
+  renderHook(() => useMedicalSummary())
+  let generation!: Promise<void>
+  act(() => { generation = runGeneration({ signal: controller.signal }) })
+  const rejected = expect(generation).rejects.toMatchObject({ name: 'AbortError' })
+  await waitFor(() => expect(mockStream).toHaveBeenCalled())
+  await act(async () => { controller.abort(); await rejected })
+  expect(mockSendFailureReport).not.toHaveBeenCalled()
 })

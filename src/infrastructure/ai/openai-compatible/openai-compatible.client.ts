@@ -11,6 +11,7 @@ import { ENV_CONFIG } from '@/src/shared/config/env.config'
 import { getAppCheckToken } from '@/src/infrastructure/ai/utils/app-check'
 import { getProxyIdToken } from '@/src/infrastructure/ai/utils/proxy-auth'
 import { createFhirTools } from '@/src/infrastructure/ai/tools/fhir-tools'
+import { createIntranetFetch } from '@/src/infrastructure/ai/interceptors/intranet-fetch'
 import {
   isOpenAiCompatibleReady,
   isOpenRouterApiEndpoint,
@@ -249,18 +250,38 @@ export function createOpenAiCompatibleGatewayFetch(
   }
 }
 
+/** Chat Completions through the 北榮 VM gateway. The profile's base URL is
+ * never trusted for the destination: only the build-time intranet origin is. */
+function createIntranetOpenAiCompatibleFetch(): typeof fetch {
+  const origin = process.env.NEXT_PUBLIC_INTRANET_AI_ORIGIN
+  if (!origin) {
+    return async () => { throw new Error('院內 AI 入口未設定') }
+  }
+  return createIntranetFetch(origin, undefined, '/v1/chat/completions')
+}
+
 export function createConfiguredOpenAiCompatibleFetch(
   config: OpenAiCompatibleConfig,
   options: { hiddenReasoning?: 'off' } = {},
 ): typeof fetch {
-  const transportFetch = normalizeOpenAiCompatibleTransport(config.transport) ===
-    'mediprisma-gateway'
-    ? createOpenAiCompatibleGatewayFetch(config)
-    : createOpenAiCompatibleFetch(config.apiKey)
+  const transport = normalizeOpenAiCompatibleTransport(config.transport)
+  const transportFetch = transport === 'intranet-ai-gateway'
+    ? createIntranetOpenAiCompatibleFetch()
+    : transport === 'mediprisma-gateway'
+      ? createOpenAiCompatibleGatewayFetch(config)
+      : createOpenAiCompatibleFetch(config.apiKey)
   const nemotronFetch = createNvidiaNemotronRequestFetch(config, transportFetch)
-  return options.hiddenReasoning === 'off'
+  return options.hiddenReasoning === 'off' || answersWithoutThinking(config)
     ? createHiddenReasoningOffFetch(config, nemotronFetch)
     : nemotronFetch
+}
+
+/** tvghbrain4 thinks about eight times as long as tvghbrain3.5 when left to its
+ * default (measured 2026-12-05: ~49.5K reasoning tokens and 98 s on a
+ * summary-sized request), so every request to it skips thinking, not only the
+ * summary's (owner, 2026-12-08). */
+function answersWithoutThinking(config: Pick<OpenAiCompatibleConfig, 'modelId'>): boolean {
+  return config.modelId.trim() === 'tvghbrain4'
 }
 
 /**
@@ -390,7 +411,9 @@ export async function testOpenAiCompatibleConnection(
   // A cold Firebase v2 instance plus provider discovery can exceed the direct
   // LAN probe budget. This still stays bounded and never contains patient data.
   const timeoutMs = options.timeoutMs ?? (usesGateway ? 30_000 : 10_000)
-  const rawFetch = options.fetchImpl ?? globalThis.fetch.bind(globalThis)
+  const givenFetch = options.fetchImpl ?? globalThis.fetch.bind(globalThis)
+  // The connection test's own chat request skips thinking where every request does.
+  const rawFetch = answersWithoutThinking(config) ? createHiddenReasoningOffFetch(config, givenFetch, { origin: options.origin }) : givenFetch
   const fetchImpl = usesGateway
     ? createOpenAiCompatibleGatewayFetch(config, {
       fetchImpl: rawFetch,
@@ -632,7 +655,8 @@ export async function testOpenAiCompatibleAgentCapability(
       ? NVIDIA_NEMOTRON_AGENT_CAPABILITY_PROBE_TIMEOUT_MS
       : AGENT_CAPABILITY_PROBE_TIMEOUT_MS
   )
-  const rawFetch = options.fetchImpl ?? globalThis.fetch.bind(globalThis)
+  const givenFetch = options.fetchImpl ?? globalThis.fetch.bind(globalThis)
+  const rawFetch = answersWithoutThinking(config) ? createHiddenReasoningOffFetch(config, givenFetch, { origin: options.origin }) : givenFetch
   const usesGateway = normalizeOpenAiCompatibleTransport(config.transport) ===
     'mediprisma-gateway'
   const configuredFetch = usesGateway

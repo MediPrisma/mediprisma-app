@@ -1,154 +1,110 @@
 {
   "metadata": {
-    "modelId": "gemini-3.8-flash",
-    "modelName": "Gemini 3.8 Flash"
+    "modelId": "gemini-4-hydrogen",
+    "modelName": "Gemini 4 Hydrogen"
   },
   "sourceResourceIds": {
     "D1": "demo-documentreference-1",
     "D2": "demo-documentreference-2",
-    "E1": "demo-encounter-47",
-    "E2": "demo-encounter-48",
-    "E3": "demo-encounter-46",
-    "E4": "demo-encounter-57",
-    "E6": "demo-encounter-58",
-    "E7": "demo-encounter-59",
-    "E8": "demo-encounter-50",
-    "E9": "demo-encounter-51",
-    "E10": "demo-encounter-52",
-    "E11": "demo-encounter-53",
-    "E12": "demo-encounter-54",
-    "E13": "demo-encounter-55",
-    "E14": "demo-encounter-56",
-    "E15": "demo-encounter-60",
-    "E16": "demo-encounter-61",
-    "E17": "demo-encounter-62",
-    "E18": "demo-encounter-63",
-    "E19": "demo-encounter-40",
-    "E20": "demo-encounter-41",
-    "E21": "demo-encounter-42",
-    "E25": "demo-encounter-30",
-    "E26": "demo-encounter-31",
-    "E27": "demo-encounter-32",
-    "E28": "demo-encounter-33",
-    "E29": "demo-encounter-34",
-    "E30": "demo-encounter-35",
-    "E31": "demo-encounter-36",
-    "E32": "demo-encounter-37",
-    "E33": "demo-encounter-38",
-    "E34": "demo-encounter-39",
-    "E36": "demo-encounter-27",
-    "E37": "demo-encounter-28",
-    "E38": "demo-encounter-25",
-    "E39": "demo-encounter-26",
-    "E40": "demo-encounter-24",
-    "E41": "demo-encounter-9",
-    "E43": "demo-encounter-11",
-    "E46": "demo-encounter-12",
-    "E47": "demo-encounter-13",
-    "E48": "demo-encounter-7",
-    "E49": "demo-encounter-8",
-    "E50": "demo-encounter-3",
-    "E51": "demo-encounter-4",
-    "E52": "demo-encounter-5",
-    "E53": "demo-encounter-6",
-    "E54": "demo-encounter-14",
+    "E1": "demo-encounter-65",
+    "E3": "demo-encounter-64",
+    "E4": "demo-encounter-67",
+    "E5": "demo-encounter-70",
+    "E6": "demo-encounter-71",
+    "E11": "demo-encounter-46",
+    "E12": "demo-encounter-57",
+    "E14": "demo-encounter-58",
+    "E15": "demo-encounter-59",
+    "E16": "demo-encounter-50",
+    "E19": "demo-encounter-53",
+    "E20": "demo-encounter-54",
+    "E22": "demo-encounter-56",
+    "E25": "demo-encounter-62",
+    "E29": "demo-encounter-42",
+    "E33": "demo-encounter-30",
+    "E36": "demo-encounter-33",
+    "E37": "demo-encounter-34",
+    "E38": "demo-encounter-35",
+    "E40": "demo-encounter-37",
+    "E41": "demo-encounter-38",
+    "E44": "demo-encounter-27",
+    "E45": "demo-encounter-28",
+    "E47": "demo-encounter-26",
+    "E48": "demo-encounter-24",
+    "E49": "demo-encounter-9",
+    "E51": "demo-encounter-6",
+    "E52": "demo-encounter-14",
     "K1": "demo-careplan-1",
     "K2": "demo-careplan-2",
-    "L4": "demo-diagnosticreport-96",
-    "L19": "demo-diagnosticreport-1",
-    "L30": "demo-diagnosticreport-3",
-    "L31": "demo-diagnosticreport-4",
-    "L32": "demo-diagnosticreport-5",
-    "L33": "demo-diagnosticreport-6",
-    "L34": "demo-diagnosticreport-2",
-    "L59": "demo-diagnosticreport-7",
-    "L60": "demo-diagnosticreport-8",
-    "L97": "demo-diagnosticreport-echo",
-    "M1": "demo-medicationrequest-149",
-    "M2": "demo-medicationrequest-150",
-    "M3": "demo-medicationrequest-151",
-    "M4": "demo-medicationrequest-152",
-    "M5": "demo-medicationrequest-153",
-    "M6": "demo-medicationrequest-154",
-    "M7": "demo-medicationrequest-155",
-    "M8": "demo-medicationrequest-156",
-    "M10": "demo-medicationrequest-158",
-    "M11": "demo-medicationrequest-159",
-    "M12": "demo-medicationrequest-160",
-    "M35": "demo-medicationrequest-183",
-    "M36": "demo-medicationrequest-184",
-    "M37": "demo-medicationrequest-185",
-    "M49": "demo-medicationrequest-135",
-    "M65": "demo-medicationrequest-108",
-    "M66": "demo-medicationrequest-109",
-    "M79": "demo-medicationrequest-122",
-    "M81": "demo-medicationrequest-124",
-    "M82": "demo-medicationrequest-125",
-    "M83": "demo-medicationrequest-126",
-    "M84": "demo-medicationrequest-127",
-    "O4": "demo-observation-1",
-    "O9": "demo-observation-6",
-    "O10": "demo-observation-7",
-    "O12": "demo-observation-9",
-    "O13": "demo-observation-10",
-    "O17": "demo-observation-14",
-    "O18": "demo-observation-15",
-    "O20": "demo-observation-25",
-    "O21": "demo-observation-26",
-    "O23": "demo-observation-28",
-    "O26": "demo-observation-37",
-    "O33": "demo-observation-23",
-    "O49": "demo-observation-80",
-    "O51": "demo-observation-77",
-    "O54": "demo-observation-88",
-    "O59": "demo-observation-60",
-    "O73": "demo-observation-51",
-    "O82": "demo-observation-66",
-    "O83": "demo-observation-67",
-    "O84": "demo-observation-68",
-    "O88": "demo-observation-79",
-    "O104": "demo-observation-101",
-    "O122": "demo-observation-127",
-    "O146": "demo-observation-157"
+    "L15": "demo-diagnosticreport-111",
+    "L19": "demo-diagnosticreport-96",
+    "L21": "demo-diagnosticreport-1",
+    "L24": "demo-diagnosticreport-3",
+    "L25": "demo-diagnosticreport-4",
+    "L26": "demo-diagnosticreport-5",
+    "L27": "demo-diagnosticreport-6",
+    "L28": "demo-diagnosticreport-2",
+    "L33": "demo-diagnosticreport-7",
+    "L34": "demo-diagnosticreport-8",
+    "M1": "demo-medicationrequest-193",
+    "M3": "demo-medicationrequest-195",
+    "M4": "demo-medicationrequest-196",
+    "M5": "demo-medicationrequest-197",
+    "M6": "demo-medicationrequest-198",
+    "M7": "demo-medicationrequest-199",
+    "M8": "demo-medicationrequest-200",
+    "O6": "demo-observation-197",
+    "O7": "demo-observation-198",
+    "O9": "demo-observation-200",
+    "O10": "demo-observation-201",
+    "O14": "demo-observation-205",
+    "O15": "demo-observation-206",
+    "O19": "demo-observation-1",
+    "O26": "demo-observation-68"
   },
   "medicalSummary": {
     "zh-TW": {
       "medical": {
-        "headline": "94M with CKD stage 3b, T2DM, BPH/LUTS, OAG, and history of delirium, managed across 示範長青醫院 and 示範嘉恩醫院",
+        "headline": "94M with CKD stage 3b, T2DM, BPH, delirium, glaucoma, and recent pneumonia, followed mainly at 示範長青醫院 and 示範嘉恩醫院.",
         "medicationEducation": [],
         "problems": [
           {
-            "label": "Chronic kidney disease, stage 3b",
-            "basis": "6 visits, N18.32; 2 care plans; 2 discharge summaries; 7 lab results",
+            "label": "Tinea cruris",
+            "basis": "1 outpatient visit, medication",
             "kind": "diagnosis",
             "basisSources": [
               "E1",
-              "E18",
-              "E21",
-              "E31",
-              "E38",
+              "M1"
+            ],
+            "managedBy": "示範康健診所",
+            "managedByRef": "E1",
+            "medicationSources": [
+              "M1"
+            ],
+            "flag": false
+          },
+          {
+            "label": "CKD stage 3b",
+            "basis": "3 outpatient visits, 2 care plans, 2 discharge summaries, 1 lab result",
+            "kind": "diagnosis",
+            "basisSources": [
+              "E3",
+              "E4",
+              "E29",
               "K1",
               "K2",
               "D1",
               "D2",
-              "O9",
-              "O10",
-              "O20",
-              "O21",
-              "O49",
-              "O88",
-              "O104"
+              "O7"
             ],
-            "metric": "eGFR 35 → 33 → 32 mL/min/1.73m2 ▼",
+            "metric": "eGFR 34.43 mL/min/1.73m² (single)",
             "metricSources": [
-              "O49",
-              "O21",
-              "O10"
+              "O7"
             ],
             "managedBy": "示範長青醫院",
-            "managedByRef": "E21",
+            "managedByRef": "E3",
             "medicationSources": [
-              "M5"
+              "M6"
             ],
             "flag": false,
             "documentEvidence": [
@@ -158,36 +114,75 @@
               },
               {
                 "source": "D2",
-                "quote": "10. Chronic kidney disease stage 3b"
+                "quote": "Chronic kidney disease stage 3b"
               }
             ]
           },
           {
-            "label": "Type 2 diabetes mellitus",
-            "basis": "5 visits, E11.9; 2 discharge summaries; 5 lab results; medication",
+            "label": "Delirium",
+            "basis": "2 outpatient visits",
             "kind": "diagnosis",
             "basisSources": [
-              "E1",
-              "E18",
-              "E21",
-              "E48",
-              "D1",
-              "D2",
-              "O13",
-              "O17",
-              "O26",
-              "O54",
-              "O73",
-              "M5"
-            ],
-            "metric": "HbA1c 6.6% (single)",
-            "metricSources": [
-              "O13"
+              "E6",
+              "E41"
             ],
             "managedBy": "示範長青醫院",
-            "managedByRef": "E21",
+            "managedByRef": "E6",
+            "medicationSources": [],
+            "flag": true
+          },
+          {
+            "label": "Pneumonia",
+            "basis": "4 outpatient visits, 1 discharge summary, 4 chest X-rays",
+            "kind": "diagnosis",
+            "basisSources": [
+              "E11",
+              "E33",
+              "E38",
+              "E45",
+              "D2",
+              "L19",
+              "L21",
+              "L26",
+              "L34"
+            ],
+            "metric": "CXR: bilateral lower lung consolidation → mild interstitial infiltration",
+            "metricSources": [
+              "L26",
+              "L21",
+              "L19"
+            ],
+            "managedBy": "示範長青醫院",
+            "managedByRef": "E11",
+            "medicationSources": [],
+            "flag": false,
+            "documentEvidence": [
+              {
+                "source": "D2",
+                "quote": "1.Bilateral pneumonia"
+              }
+            ]
+          },
+          {
+            "label": "T2DM",
+            "basis": "2 outpatient visits (secondary claim code), 2 discharge summaries, 1 lab result, medication",
+            "kind": "diagnosis",
+            "basisSources": [
+              "E4",
+              "E29",
+              "D1",
+              "D2",
+              "O10",
+              "M6"
+            ],
+            "metric": "HbA1c 6.4% (single)",
+            "metricSources": [
+              "O10"
+            ],
+            "managedBy": "示範長青醫院",
+            "managedByRef": "E4",
             "medicationSources": [
-              "M5"
+              "M6"
             ],
             "flag": false,
             "documentEvidence": [
@@ -202,142 +197,117 @@
             ]
           },
           {
-            "label": "Benign prostatic hyperplasia with lower urinary tract symptoms",
-            "basis": "8 visits, N40.0; 1 discharge summary; medication",
+            "label": "BPH",
+            "basis": "3 outpatient visits, medication",
             "kind": "diagnosis",
             "basisSources": [
-              "E2",
-              "E17",
-              "E27",
-              "E28",
-              "E34",
-              "E40",
-              "E46",
-              "D2",
-              "M6",
-              "M7"
-            ],
-            "metric": "PSA 1.32 → 0.64 ng/mL",
-            "metricSources": [
-              "O4"
-            ],
-            "managedBy": "示範長青醫院",
-            "managedByRef": "E17",
-            "medicationSources": [
-              "M6",
-              "M7"
-            ],
-            "flag": false,
-            "documentEvidence": [
-              {
-                "source": "D2",
-                "quote": "7. Enlarged prostate and right seminal vessicle, prostate Ca with local invasion is suspected\n-2/10 PSA: 1.32"
-              }
-            ]
-          },
-          {
-            "label": "Recurrent pneumonia",
-            "basis": "6 visits, J18.9; 1 discharge summary; 4 chest X-rays",
-            "kind": "diagnosis",
-            "basisSources": [
-              "E3",
               "E25",
-              "E30",
-              "E37",
-              "E43",
-              "E54",
-              "D2",
-              "L4",
-              "L19",
-              "L32",
-              "L60"
-            ],
-            "metric": "Not in cloud record: sputum culture",
-            "metricSources": [],
-            "managedBy": "示範長青醫院",
-            "managedByRef": "E3",
-            "medicationSources": [
+              "E36",
+              "E48",
+              "M7",
               "M8"
             ],
-            "flag": false,
-            "documentEvidence": [
-              {
-                "source": "D2",
-                "quote": "1.Bilateral pneumonia"
-              }
-            ]
-          },
-          {
-            "label": "Primary open-angle glaucoma, right eye",
-            "basis": "6 visits, H40.1110; medication",
-            "kind": "diagnosis",
-            "basisSources": [
-              "E16",
-              "E19",
-              "E29",
-              "E36",
-              "E41",
-              "E47",
-              "M35",
-              "M36",
-              "M37"
+            "metric": "PSA 0.64 ng/mL (single)",
+            "metricSources": [
+              "O19"
             ],
-            "metric": "Not in cloud record: intraocular pressure",
-            "metricSources": [],
-            "managedBy": "示範嘉恩醫院",
-            "managedByRef": "E29",
+            "managedBy": "示範長青醫院",
+            "managedByRef": "E25",
             "medicationSources": [
-              "M35",
-              "M36",
-              "M37"
+              "M7",
+              "M8"
             ],
             "flag": false
           },
           {
-            "label": "Delirium and post-concussion syndrome",
-            "basis": "5 visits, F05; 1 brain CT; medication",
+            "label": "Right primary open-angle glaucoma",
+            "basis": "3 outpatient visits",
             "kind": "diagnosis",
             "basisSources": [
-              "E20",
-              "E26",
-              "E33",
-              "E50",
-              "E51",
-              "L59",
-              "M49",
-              "M65"
+              "E37",
+              "E44",
+              "E49"
             ],
-            "metric": "Not in cloud record: cognitive assessment score",
+            "metric": "Not in cloud record: IOP",
             "metricSources": [],
+            "managedBy": "示範嘉恩醫院",
+            "managedByRef": "E37",
+            "medicationSources": [],
+            "flag": false
+          },
+          {
+            "label": "Anemia",
+            "basis": "4 outpatient visits (secondary claim code), 2 discharge summaries, 1 lab result, medication",
+            "kind": "diagnosis",
+            "basisSources": [
+              "E11",
+              "E33",
+              "E38",
+              "E45",
+              "D1",
+              "D2",
+              "O9",
+              "M4"
+            ],
+            "metric": "Hb 12 g/dL (single)",
+            "metricSources": [
+              "O9"
+            ],
             "managedBy": "示範長青醫院",
-            "managedByRef": "E33",
+            "managedByRef": "E11",
             "medicationSources": [
-              "M49"
+              "M4"
+            ],
+            "flag": false,
+            "documentEvidence": [
+              {
+                "source": "D1",
+                "quote": "mild anemia (Hb:11)"
+              },
+              {
+                "source": "D2",
+                "quote": "4. Chronic normocytic anemia"
+              }
+            ]
+          },
+          {
+            "label": "Chronic gout",
+            "basis": "2 outpatient visits (secondary claim code), 1 lab result, medication",
+            "kind": "diagnosis",
+            "basisSources": [
+              "E4",
+              "E29",
+              "O15",
+              "M5"
+            ],
+            "metric": "Uric acid 4.3 mg/dL (single)",
+            "metricSources": [
+              "O15"
+            ],
+            "managedBy": "示範長青醫院",
+            "managedByRef": "E4",
+            "medicationSources": [
+              "M5"
             ],
             "flag": false
           },
           {
             "label": "Hypothyroidism",
-            "basis": "2 discharge summaries; 1 visit code, E03.9; 2 lab results; medication",
-            "kind": "diagnosis",
+            "basis": "2 discharge summaries, 1 lab result",
+            "kind": "lab",
             "basisSources": [
-              "E53",
               "D1",
               "D2",
-              "O83",
-              "O84",
-              "M4"
+              "O26"
             ],
-            "metric": "TSH 15.2 → 14.7 uIU/mL ▲",
+            "metric": "TSH 14.7 uIU/mL (2026-01-14)",
             "metricSources": [
-              "O84"
+              "O26"
             ],
             "managedBy": "示範長青醫院",
-            "managedByRef": "E21",
-            "medicationSources": [
-              "M4"
-            ],
-            "flag": false,
+            "managedByRef": "D1",
+            "medicationSources": [],
+            "flag": true,
             "documentEvidence": [
               {
                 "source": "D1",
@@ -345,118 +315,71 @@
               },
               {
                 "source": "D2",
-                "quote": "Follow thyroid function showed hypothyroid, adjust Thyroxine dose 1-> 2PC QD."
+                "quote": "Hypothyrodism"
               }
             ]
           },
           {
-            "label": "Gout and hyperuricemia",
-            "basis": "2 visits, M1A.00X0; 1 lab result; medication",
+            "label": "GERD and peptic ulcer disease",
+            "basis": "3 outpatient visits, 1 discharge summary",
             "kind": "diagnosis",
             "basisSources": [
-              "E21",
-              "E48",
-              "O18",
-              "M3"
-            ],
-            "metric": "UA 4.4 mg/dL (single)",
-            "metricSources": [
-              "O18"
+              "E5",
+              "E40",
+              "E47",
+              "D1"
             ],
             "managedBy": "示範長青醫院",
-            "managedByRef": "E21",
-            "medicationSources": [
-              "M3"
-            ],
-            "flag": false
-          },
-          {
-            "label": "Pressure ulcer of buttock, stage 1",
-            "basis": "8 visits, L89.301; medication",
-            "kind": "diagnosis",
-            "basisSources": [
-              "E4",
-              "E6",
-              "E7",
-              "E8",
-              "E9",
-              "E10",
-              "E11",
-              "E12",
-              "E13",
-              "E14",
-              "E15",
-              "M10",
-              "M11",
-              "M12"
-            ],
-            "managedBy": "示範仁心外科診所",
-            "managedByRef": "E4",
-            "medicationSources": [],
-            "flag": false
-          },
-          {
-            "label": "Monocytosis and normocytic anemia, suspect primary bone marrow disorder",
-            "basis": "5 visits, secondary claim codes D72.821, D64.9; 1 discharge summary; 6 CBC panels",
-            "kind": "diagnosis",
-            "basisSources": [
-              "E3",
-              "E25",
-              "E30",
-              "E37",
-              "E43",
-              "D2",
-              "O12",
-              "O23",
-              "O33",
-              "O51",
-              "O59",
-              "O122",
-              "O146"
-            ],
-            "metric": "Hb 12.9 → 11.2 → 12.1 g/dL",
-            "metricSources": [
-              "O51",
-              "O23",
-              "O12"
-            ],
-            "managedBy": "示範長青醫院",
-            "managedByRef": "E3",
-            "medicationSources": [
-              "M2"
-            ],
-            "flag": true,
-            "documentEvidence": [
-              {
-                "source": "D2",
-                "quote": "3.Peripheral monocytosis, suspect primary bone marrow disorders (CMMoL), should rule out reative monocytosis\n4. Chronic normocytic anemia, may be primary bone marrow disorders (CMMoL) related"
-              }
-            ]
-          },
-          {
-            "label": "Gastroesophageal reflux disease and gastric ulcer/polyps",
-            "basis": "5 visits, K31.7, K25.9; 1 panendoscopy; 1 discharge summary",
-            "kind": "diagnosis",
-            "basisSources": [
-              "E32",
-              "E39",
-              "E49",
-              "E52",
-              "E53",
-              "D1",
-              "M79",
-              "M81",
-              "M82",
-              "M83"
-            ],
-            "managedBy": "示範嘉恩醫院",
-            "managedByRef": "E32",
+            "managedByRef": "E5",
             "medicationSources": [],
             "flag": false,
             "documentEvidence": [
               {
                 "source": "D1",
-                "quote": "Reflux esophagitis, L.A. grade A\nErythematous gastritis"
+                "quote": "2.Reflux esophagitis, L.A. grade A; Erythematous gastritis"
+              }
+            ]
+          },
+          {
+            "label": "Multiple myeloma (claim code only, unconfirmed)",
+            "basis": "4 outpatient visits (secondary claim code), 1 discharge summary",
+            "kind": "diagnosis",
+            "basisSources": [
+              "E11",
+              "E33",
+              "E38",
+              "E45",
+              "D2"
+            ],
+            "managedBy": "示範長青醫院",
+            "managedByRef": "E11",
+            "medicationSources": [],
+            "flag": true,
+            "documentEvidence": [
+              {
+                "source": "D2",
+                "quote": "should rule out nutrient factor deficiency, bleeding, anemia of chronic disease, myeloma"
+              }
+            ]
+          },
+          {
+            "label": "Constipation",
+            "basis": "1 discharge summary, medication",
+            "kind": "medication",
+            "basisSources": [
+              "D2",
+              "M3"
+            ],
+            "managedBy": "示範長青醫院",
+            "managedByRef": "E3",
+            "medicationSources": [
+              "M3"
+            ],
+            "flag": false,
+            "documentEvidence": [
+              {
+                "source": "D2",
+                "quote": "6. constipate"
               }
             ]
           }
@@ -467,48 +390,64 @@
               "organ": "chest-lung",
               "points": [
                 {
-                  "text": "Bilateral lower lung consolidation and infiltration",
+                  "text": "Bilateral lower lung consolidation, patchy lesions, and interstitial infiltration",
                   "sources": [
-                    "L4",
                     "L19",
-                    "L32",
-                    "L60"
+                    "L21",
+                    "L26",
+                    "L34"
                   ],
                   "quotes": [
                     {
-                      "source": "L60",
-                      "quote": "Patchy consolidation over left lower lung field(s)."
+                      "source": "L34",
+                      "quote": "Consolidation in right lower lung field with volume shrinkage."
                     },
                     {
-                      "source": "L60",
-                      "quote": "Consolidation in right lower lung field with volume shrinkage."
+                      "source": "L19",
+                      "quote": "Mild increased interstitial infiltration in bilateral lower lungs."
                     }
                   ]
                 },
                 {
-                  "text": "Suspicious for bronchiectasis in bilateral lower lungs",
+                  "text": "Bilateral pleural effusion or pleural change with costophrenic angle obliteration",
                   "sources": [
-                    "L60"
+                    "L19",
+                    "L21",
+                    "L26",
+                    "L34"
                   ],
                   "quotes": [
                     {
-                      "source": "L60",
+                      "source": "L21",
+                      "quote": "Bilateral pleural change with effusion."
+                    },
+                    {
+                      "source": "L26",
+                      "quote": "Obliteration of bilateral lateral costophrenic angles"
+                    }
+                  ]
+                },
+                {
+                  "text": "Suspicious for bronchiectasis in bilateral lower lung fields",
+                  "sources": [
+                    "L34"
+                  ],
+                  "quotes": [
+                    {
+                      "source": "L34",
                       "quote": "Suspicious for bronchiectasis over bilateral lower lung field."
                     }
                   ]
                 },
                 {
-                  "text": "Bilateral pleural effusion and pleural change",
+                  "text": "Widening of upper mediastinum",
                   "sources": [
-                    "L4",
-                    "L19",
-                    "L32",
-                    "L60"
+                    "L26"
                   ],
                   "quotes": [
                     {
-                      "source": "L19",
-                      "quote": "Bilateral pleural change with effusion."
+                      "source": "L26",
+                      "quote": "Widening of upper mediastinum."
                     }
                   ]
                 }
@@ -518,46 +457,115 @@
               "organ": "heart",
               "points": [
                 {
-                  "text": "Anteroseptal and inferior myocardial infarction, age undetermined",
+                  "text": "Anteroseptal and inferior infarct, age undetermined",
                   "sources": [
-                    "L30",
-                    "L31",
-                    "L33"
+                    "L24",
+                    "L25",
+                    "L27"
                   ],
                   "quotes": [
                     {
-                      "source": "L30",
-                      "quote": "Anteroseptal infarct , age undetermined"
+                      "source": "L25",
+                      "quote": "Inferior infarct , age undetermined    Anteroseptal infarct , age undetermined"
                     },
                     {
-                      "source": "L31",
-                      "quote": "Inferior infarct , age undetermined"
+                      "source": "L24",
+                      "quote": "Anteroseptal infarct , age undetermined"
                     }
                   ]
                 },
                 {
-                  "text": "Cardiomegaly",
+                  "text": "Sinus bradycardia with premature atrial complexes, incomplete RBBB, and left axis deviation",
                   "sources": [
-                    "L19",
-                    "L32",
-                    "L60"
+                    "L24",
+                    "L25",
+                    "L27"
                   ],
                   "quotes": [
                     {
-                      "source": "L32",
+                      "source": "L27",
+                      "quote": "Sinus bradycardia with premature atrial complexes"
+                    },
+                    {
+                      "source": "L24",
+                      "quote": "Left axis deviation"
+                    }
+                  ]
+                },
+                {
+                  "text": "Cardiomegaly (borderline to present)",
+                  "sources": [
+                    "L21",
+                    "L26",
+                    "L34"
+                  ],
+                  "quotes": [
+                    {
+                      "source": "L26",
                       "quote": "Cardiomegaly."
                     }
                   ]
-                },
+                }
+              ]
+            },
+            {
+              "organ": "abdomen-liver-biliary",
+              "points": [
                 {
-                  "text": "Grade 1 LV diastolic dysfunction",
+                  "text": "Parenchymal liver disease (score 6) and fatty liver",
                   "sources": [
-                    "L97"
+                    "L15",
+                    "L28"
                   ],
                   "quotes": [
                     {
-                      "source": "L97",
-                      "quote": "LV diastolic dysfunction: Grade 1"
+                      "source": "L15",
+                      "quote": "Parenchymal liver disease (score 6)."
+                    },
+                    {
+                      "source": "L28",
+                      "quote": "Fatty liver"
+                    }
+                  ]
+                },
+                {
+                  "text": "Gallbladder sludge",
+                  "sources": [
+                    "L28"
+                  ],
+                  "quotes": [
+                    {
+                      "source": "L28",
+                      "quote": "Gallbladder sludge"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "organ": "kidney-urinary",
+              "points": [
+                {
+                  "text": "Bilateral renal cysts",
+                  "sources": [
+                    "L15"
+                  ],
+                  "quotes": [
+                    {
+                      "source": "L15",
+                      "quote": "Bilateral renal cysts"
+                    }
+                  ]
+                },
+                {
+                  "text": "Renal stones",
+                  "sources": [
+                    "L28"
+                  ],
+                  "quotes": [
+                    {
+                      "source": "L28",
+                      "quote": "RENAL STONES"
                     }
                   ]
                 }
@@ -569,11 +577,11 @@
                 {
                   "text": "Senile cortical atrophy and cerebral small vessel disease",
                   "sources": [
-                    "L59"
+                    "L33"
                   ],
                   "quotes": [
                     {
-                      "source": "L59",
+                      "source": "L33",
                       "quote": "Senile cortical atrophy and cerebral small vessel disease."
                     }
                   ]
@@ -586,46 +594,12 @@
                 {
                   "text": "Pan-paranasal sinusitis",
                   "sources": [
-                    "L59"
+                    "L33"
                   ],
                   "quotes": [
                     {
-                      "source": "L59",
+                      "source": "L33",
                       "quote": "Pan-paranasal sinusitis."
-                    }
-                  ]
-                }
-              ]
-            },
-            {
-              "organ": "kidney-urinary",
-              "points": [
-                {
-                  "text": "Renal stones",
-                  "sources": [
-                    "L34"
-                  ],
-                  "quotes": [
-                    {
-                      "source": "L34",
-                      "quote": "RENAL STONES"
-                    }
-                  ]
-                }
-              ]
-            },
-            {
-              "organ": "abdomen-liver-biliary",
-              "points": [
-                {
-                  "text": "Fatty liver and gallbladder sludge",
-                  "sources": [
-                    "L34"
-                  ],
-                  "quotes": [
-                    {
-                      "source": "L34",
-                      "quote": "Gallbladder sludge"
                     }
                   ]
                 }
@@ -635,14 +609,32 @@
               "organ": "abdomen-other",
               "points": [
                 {
-                  "text": "Colonic gas interposed in right subphrenic region",
+                  "text": "Colonic gas interposed in right subphrenic region between liver and diaphragm",
                   "sources": [
-                    "L32"
+                    "L26"
                   ],
                   "quotes": [
                     {
-                      "source": "L32",
+                      "source": "L26",
                       "quote": "Colonic gas interposed in right subphrenic region between liver and diaphragm."
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "organ": "vascular",
+              "points": [
+                {
+                  "text": "Tortuous thoracic aorta with calcified aortic knob",
+                  "sources": [
+                    "L21",
+                    "L26"
+                  ],
+                  "quotes": [
+                    {
+                      "source": "L26",
+                      "quote": "Tortuous thoracic aorta with calcified aortic knob."
                     }
                   ]
                 }
@@ -653,285 +645,485 @@
         }
       },
       "patient": {
-        "headline": "94歲男性，患有慢性腎臟病、糖尿病、甲狀腺低下與良性攝護腺肥大，近期於長青醫院、嘉恩醫院及基層診所追蹤與領藥。",
+        "headline": "94歲男性，主要於示範長青醫院追蹤慢性腎臟病、第二型糖尿病、痛風、攝護腺增生與貧血等狀況，並於示範嘉恩醫院追蹤眼科。",
         "medicationEducation": [
           {
             "name": "Forxiga Film-coated Tablets 10mg",
-            "benefit": "此藥物有助於調節血糖，並在醫師評估下對保護腎臟與心血管功能有正面助益。",
-            "attention": "請依醫囑規律服用，平時補充足夠水分，若有任何不適請與醫師或藥師討論。",
+            "benefit": "幫助控制血糖，並有助於保護腎臟與心臟功能。",
+            "attention": "請依醫囑每日按時服用，平時注意適度補充水分，若出現排尿不適或頭暈，可於回診時與醫師討論。",
+            "sources": [
+              "M6"
+            ]
+          },
+          {
+            "name": "Feuri F.C. Tablets 80mg",
+            "benefit": "幫助降低體內尿酸濃度，減少痛風發作的機會。",
+            "attention": "請依醫師指示規律服用，即使沒有關節疼痛也請勿自行停藥，並定期抽血追蹤尿酸與腎功能。",
             "sources": [
               "M5"
             ]
           },
           {
-            "name": "Eltroxin Tablets 100mcg 〝Germany〞",
-            "benefit": "用於補充身體所需的甲狀腺素，協助維持正常的新陳代謝與身體機能運作。",
-            "attention": "建議通常於早晨空腹時依照醫師指示服用，並定期抽血追蹤甲狀腺功能數值。",
+            "name": "FOLACIN F.C. TABLETS 5MG (FOLIC ACID) \"JOHNSON\"",
+            "benefit": "補充葉酸，有助於支持紅血球製造、改善貧血狀況。",
+            "attention": "請依醫囑按時服用，回診時醫師會透過抽血持續追蹤血紅素變化。",
             "sources": [
               "M4"
             ]
           },
           {
-            "name": "Feuri F.C. Tablets 80mg",
-            "benefit": "有助於減少體內尿酸的生成，協助維持穩定的尿酸濃度以預防痛風發作。",
-            "attention": "請按照指示劑量服用，日常宜維持充足的水分攝取，勿隨意自行增減藥量。",
+            "name": "Betmiga Prolonged-release Tablets 50mg",
+            "benefit": "幫助放鬆膀胱肌肉，改善頻尿或急尿等排尿不適。",
+            "attention": "請依醫囑整顆吞服（勿磨碎或嚼碎），若覺得排尿變得困難或有頭暈情形，請於回診時告知醫師。",
             "sources": [
-              "M3"
-            ]
-          },
-          {
-            "name": "Oxbu Extended-release Tablets 5mg 及 Betmiga Prolonged-release Tablets 50mg",
-            "benefit": "此類藥物有助於放鬆膀胱平滑肌，改善頻尿或急尿的困擾，提升日常排尿舒適度。",
-            "attention": "請整顆吞服勿壓碎或咀嚼，若排尿時感覺困難或口乾較明顯，請於回診時向醫師反映。",
-            "sources": [
-              "M6",
-              "M7"
+              "M8"
             ]
           }
         ],
         "problems": [
           {
-            "label": "慢性腎臟疾病，第3b期",
-            "basis": "7 次門診 N18.32，2 項照護計畫，出院病摘",
-            "kind": "diagnosis",
-            "basisSources": [
-              "E1",
-              "E18",
-              "E21",
-              "E31",
-              "E38",
-              "K1",
-              "K2",
-              "D1",
-              "D2"
-            ],
-            "metric": "eGFR 35 → 33 → 32 mL/min/1.73m2",
-            "metricSources": [
-              "O49",
-              "O21",
-              "O10"
-            ],
-            "managedBy": "示範長青醫院",
-            "managedByRef": "E21",
-            "medicationSources": [
-              "M5"
-            ],
-            "flag": false,
-            "documentEvidence": [
-              {
-                "source": "D1",
-                "quote": "Chronic kidney disease"
-              },
-              {
-                "source": "D2",
-                "quote": "Chronic kidney disease stage 3b"
-              }
-            ]
-          },
-          {
-            "label": "第二型糖尿病",
-            "basis": "4 次門診 E11.9，出院病摘，用藥紀錄",
-            "kind": "diagnosis",
-            "basisSources": [
-              "E1",
-              "E18",
-              "E21",
-              "D1",
-              "D2",
-              "M5"
-            ],
-            "metric": "HbA1c 6.6%",
-            "metricSources": [
-              "O13"
-            ],
-            "managedBy": "示範長青醫院",
-            "managedByRef": "E21",
-            "medicationSources": [
-              "M5"
-            ],
-            "flag": false,
-            "documentEvidence": [
-              {
-                "source": "D1",
-                "quote": "Type2 Diebetes mellitus"
-              },
-              {
-                "source": "D2",
-                "quote": "Diebetes mellitus"
-              }
-            ]
-          },
-          {
-            "label": "甲狀腺低下",
-            "basis": "出院病摘，檢驗報告，用藥紀錄",
-            "kind": "diagnosis",
-            "basisSources": [
-              "D1",
-              "D2",
-              "O84",
-              "M4"
-            ],
-            "metric": "TSH 14.7 uIU/mL (單次)",
-            "metricSources": [
-              "O84"
-            ],
-            "managedBy": "示範長青醫院",
-            "managedByRef": "E21",
-            "medicationSources": [
-              "M4"
-            ],
-            "flag": false,
-            "documentEvidence": [
-              {
-                "source": "D1",
-                "quote": "Hypothyrodism, under Levothyroxine"
-              },
-              {
-                "source": "D2",
-                "quote": "Hypothyrodism, under Levothyroxine"
-              }
-            ]
-          },
-          {
-            "label": "良性攝護腺增生",
-            "basis": "8 次門診 N40.0，出院病摘，用藥紀錄",
-            "kind": "diagnosis",
-            "basisSources": [
-              "E2",
-              "E17",
-              "E27",
-              "E28",
-              "E34",
-              "E40",
-              "E46",
-              "D2",
-              "M6",
-              "M7"
-            ],
-            "metric": "PSA 0.64 ng/mL (單次)",
-            "metricSources": [
-              "O4"
-            ],
-            "managedBy": "示範長青醫院",
-            "managedByRef": "E17",
-            "medicationSources": [
-              "M6",
-              "M7"
-            ],
-            "flag": false,
-            "documentEvidence": [
-              {
-                "source": "D2",
-                "quote": "Enlarged prostate and right seminal vessicle, prostate Ca with local invasion is suspected"
-              }
-            ]
-          },
-          {
-            "label": "慢性痛風／高尿酸血症",
-            "basis": "1 次門診 M1A.00X0，用藥紀錄",
-            "kind": "diagnosis",
-            "basisSources": [
-              "E21",
-              "M3"
-            ],
-            "metric": "尿酸 4.4 mg/dL (單次)",
-            "metricSources": [
-              "O18"
-            ],
-            "managedBy": "示範長青醫院",
-            "managedByRef": "E21",
-            "medicationSources": [
-              "M3"
-            ],
-            "flag": false
-          },
-          {
-            "label": "原發性隅角開放性青光眼",
-            "basis": "6 次門診 H40.1110，用藥紀錄",
-            "kind": "diagnosis",
-            "basisSources": [
-              "E16",
-              "E19",
-              "E29",
-              "E36",
-              "E41",
-              "E47",
-              "M35",
-              "M36",
-              "M37"
-            ],
-            "metric": "雲端紀錄無：眼壓",
-            "metricSources": [],
-            "managedBy": "示範嘉恩醫院",
-            "managedByRef": "E29",
-            "medicationSources": [
-              "M35",
-              "M36",
-              "M37"
-            ],
-            "flag": false
-          },
-          {
-            "label": "臀部壓迫性潰瘍（第一期）",
-            "basis": "9 次門診 L89.301",
-            "kind": "diagnosis",
-            "basisSources": [
-              "E4",
-              "E6",
-              "E7",
-              "E8",
-              "E9",
-              "E10",
-              "E11",
-              "E12",
-              "E13",
-              "E14",
-              "E15"
-            ],
-            "managedBy": "示範仁心外科診所",
-            "managedByRef": "E4",
-            "flag": false
-          },
-          {
-            "label": "肺炎",
-            "basis": "5 次門診 J18.9，出院病摘，影像報告",
+            "label": "慢性腎臟疾病（第3b期）",
+            "basis": "3 次門診診斷、2 項照護計畫與檢驗紀錄",
             "kind": "diagnosis",
             "basisSources": [
               "E3",
-              "E25",
-              "E30",
-              "E37",
-              "E43",
-              "D2",
-              "L4",
-              "L19"
+              "E4",
+              "E29",
+              "K1",
+              "K2",
+              "O6",
+              "O7"
+            ],
+            "metric": "eGFR 34.43 mL/min/1.73m²（單次）；肌酸酐 1.8 mg/dL（單次）",
+            "metricSources": [
+              "O7",
+              "O6"
             ],
             "managedBy": "示範長青醫院",
             "managedByRef": "E3",
             "medicationSources": [
-              "M8"
+              "M6"
+            ]
+          },
+          {
+            "label": "第二型糖尿病",
+            "basis": "2 次門診次診斷、檢驗與用藥紀錄",
+            "kind": "diagnosis",
+            "basisSources": [
+              "E4",
+              "E29",
+              "O10",
+              "O14",
+              "M6"
             ],
-            "flag": false,
+            "metric": "糖化血色素 6.4%（單次）；血糖 147 mg/dL（單次）",
+            "metricSources": [
+              "O10",
+              "O14"
+            ],
+            "managedBy": "示範長青醫院",
+            "managedByRef": "E4",
+            "medicationSources": [
+              "M6"
+            ]
+          },
+          {
+            "label": "貧血",
+            "basis": "4 次門診次診斷、檢驗與用藥紀錄",
+            "kind": "diagnosis",
+            "basisSources": [
+              "E11",
+              "E33",
+              "E38",
+              "E45",
+              "O9",
+              "M4"
+            ],
+            "metric": "血紅素 12 g/dL（單次）",
+            "metricSources": [
+              "O9"
+            ],
+            "managedBy": "示範長青醫院",
+            "managedByRef": "E11",
+            "medicationSources": [
+              "M4"
+            ]
+          },
+          {
+            "label": "肺炎",
+            "basis": "4 次門診主診斷與胸部X光檢查",
+            "kind": "diagnosis",
+            "basisSources": [
+              "E11",
+              "E33",
+              "E38",
+              "E45",
+              "L19"
+            ],
+            "metric": "2026-10-14 胸部X光：雙側下肺葉輕微間質浸潤",
+            "metricSources": [
+              "L19"
+            ],
+            "managedBy": "示範長青醫院",
+            "managedByRef": "E11"
+          },
+          {
+            "label": "譫妄",
+            "basis": "2 次門診主診斷",
+            "kind": "diagnosis",
+            "basisSources": [
+              "E6",
+              "E41"
+            ],
+            "metric": "雲端紀錄無：譫妄評估量表",
+            "metricSources": [],
+            "managedBy": "示範長青醫院",
+            "managedByRef": "E6"
+          },
+          {
+            "label": "良性攝護腺增生",
+            "basis": "3 次門診主診斷與檢驗紀錄",
+            "kind": "diagnosis",
+            "basisSources": [
+              "E25",
+              "E36",
+              "E48",
+              "O19"
+            ],
+            "metric": "PSA 0.64 ng/mL（單次）",
+            "metricSources": [
+              "O19"
+            ],
+            "managedBy": "示範長青醫院",
+            "managedByRef": "E25",
+            "medicationSources": [
+              "M7",
+              "M8"
+            ]
+          },
+          {
+            "label": "高尿酸血症與慢性痛風",
+            "basis": "2 次門診次診斷、檢驗與用藥紀錄",
+            "kind": "diagnosis",
+            "basisSources": [
+              "E4",
+              "E29",
+              "O15",
+              "M5"
+            ],
+            "metric": "尿酸 4.3 mg/dL（單次）",
+            "metricSources": [
+              "O15"
+            ],
+            "managedBy": "示範長青醫院",
+            "managedByRef": "E4",
+            "medicationSources": [
+              "M5"
+            ]
+          },
+          {
+            "label": "右側原發性隅角開放性青光眼",
+            "basis": "3 次門診主診斷",
+            "kind": "diagnosis",
+            "basisSources": [
+              "E37",
+              "E44",
+              "E49"
+            ],
+            "metric": "雲端紀錄無：眼壓",
+            "metricSources": [],
+            "managedBy": "示範嘉恩醫院",
+            "managedByRef": "E37"
+          },
+          {
+            "label": "消化性潰瘍與胃食道逆流",
+            "basis": "3 次門診診斷與出院病摘",
+            "kind": "diagnosis",
+            "basisSources": [
+              "E5",
+              "E40",
+              "E47",
+              "D1"
+            ],
+            "metric": "2025-05-19 胃鏡：逆流性食道炎（LA A級）及紅斑性胃炎",
+            "metricSources": [
+              "D1"
+            ],
+            "managedBy": "示範長青醫院",
+            "managedByRef": "E5",
             "documentEvidence": [
               {
-                "source": "D2",
-                "quote": "Bilateral pneumonia"
+                "source": "D1",
+                "quote": "Reflux esophagitis, L.A. grade A; Erythematous gastritis"
               }
             ]
           },
           {
-            "label": "胃潰瘍與胃十二指腸息肉",
-            "basis": "4 次門診 K31.7，出院病摘",
+            "label": "臀部第一期壓迫性潰瘍",
+            "basis": "6 次門診主診斷",
             "kind": "diagnosis",
             "basisSources": [
-              "E32",
-              "E39",
-              "E49",
+              "E12",
+              "E14",
+              "E15",
+              "E16",
+              "E19",
+              "E20"
+            ],
+            "managedBy": "示範仁心外科診所",
+            "managedByRef": "E12"
+          },
+          {
+            "label": "股癬",
+            "basis": "1 次門診主診斷與用藥紀錄",
+            "kind": "diagnosis",
+            "basisSources": [
+              "E1",
+              "M1"
+            ],
+            "managedBy": "示範康健診所",
+            "managedByRef": "E1",
+            "medicationSources": [
+              "M1"
+            ]
+          },
+          {
+            "label": "便秘",
+            "basis": "用藥紀錄",
+            "kind": "medication",
+            "basisSources": [
+              "M3"
+            ],
+            "managedBy": "示範長青醫院",
+            "managedByRef": "E4",
+            "medicationSources": [
+              "M3"
+            ]
+          }
+        ]
+      }
+    },
+    "en": {
+      "medical": {
+        "headline": "94M with CKD stage 3b, T2DM, delirium, BPH, chronic gout, and recurrent pneumonia, followed mainly at 示範長青醫院.",
+        "medicationEducation": [],
+        "problems": [
+          {
+            "label": "CKD stage 3b",
+            "basis": "3 visits, 2 care plans",
+            "kind": "diagnosis",
+            "basisSources": [
+              "E3",
+              "E4",
+              "E29",
+              "K1",
+              "K2"
+            ],
+            "metric": "eGFR 34.43 (single); Cr 1.8 (single)",
+            "metricSources": [
+              "O7",
+              "O6"
+            ],
+            "managedBy": "示範長青醫院",
+            "managedByRef": "E3",
+            "medicationSources": [],
+            "flag": false
+          },
+          {
+            "label": "T2DM",
+            "basis": "2 visits, secondary claim code; medication",
+            "kind": "diagnosis",
+            "basisSources": [
+              "E4",
+              "E29",
+              "M6"
+            ],
+            "metric": "HbA1c 6.4% (single); Glucose 147 (single)",
+            "metricSources": [
+              "O10",
+              "O14"
+            ],
+            "managedBy": "示範長青醫院",
+            "managedByRef": "E4",
+            "medicationSources": [
+              "M6"
+            ],
+            "flag": false
+          },
+          {
+            "label": "Delirium due to known physiological condition",
+            "basis": "2 visits, F05",
+            "kind": "diagnosis",
+            "basisSources": [
+              "E6",
+              "E41"
+            ],
+            "managedBy": "示範長青醫院",
+            "managedByRef": "E6",
+            "medicationSources": [],
+            "flag": true
+          },
+          {
+            "label": "Benign prostatic hyperplasia",
+            "basis": "3 visits, N40.0; medication",
+            "kind": "diagnosis",
+            "basisSources": [
+              "E25",
+              "E36",
+              "E48",
+              "M7",
+              "M8"
+            ],
+            "metric": "PSA 0.64 (single)",
+            "metricSources": [
+              "O19"
+            ],
+            "managedBy": "示範長青醫院",
+            "managedByRef": "E25",
+            "medicationSources": [
+              "M7",
+              "M8"
+            ],
+            "flag": false
+          },
+          {
+            "label": "Chronic gout",
+            "basis": "2 visits, secondary claim code; medication",
+            "kind": "diagnosis",
+            "basisSources": [
+              "E4",
+              "E29",
+              "M5"
+            ],
+            "metric": "UA 4.3 (single)",
+            "metricSources": [
+              "O15"
+            ],
+            "managedBy": "示範長青醫院",
+            "managedByRef": "E4",
+            "medicationSources": [
+              "M5"
+            ],
+            "flag": false
+          },
+          {
+            "label": "Pneumonia",
+            "basis": "5 visits, J18.9; 3 CXRs",
+            "kind": "diagnosis",
+            "basisSources": [
+              "E11",
+              "E33",
+              "E38",
+              "E45",
               "E52",
+              "L19",
+              "L21",
+              "L26"
+            ],
+            "metric": "CXR (2026-10-14): mild bilateral lower lung interstitial infiltration",
+            "metricSources": [
+              "L19"
+            ],
+            "managedBy": "示範長青醫院",
+            "managedByRef": "E11",
+            "medicationSources": [],
+            "flag": false
+          },
+          {
+            "label": "Anemia",
+            "basis": "5 visits, secondary claim code; medication",
+            "kind": "diagnosis",
+            "basisSources": [
+              "E11",
+              "E33",
+              "E38",
+              "E45",
+              "E52",
+              "M4"
+            ],
+            "metric": "Hb 12 (single)",
+            "metricSources": [
+              "O9"
+            ],
+            "managedBy": "示範長青醫院",
+            "managedByRef": "E11",
+            "medicationSources": [
+              "M4"
+            ],
+            "flag": false
+          },
+          {
+            "label": "Multiple myeloma (claim code only, unconfirmed)",
+            "basis": "5 visits, secondary claim code",
+            "kind": "diagnosis",
+            "basisSources": [
+              "E11",
+              "E33",
+              "E38",
+              "E45",
+              "E52"
+            ],
+            "managedBy": "示範長青醫院",
+            "managedByRef": "E11",
+            "medicationSources": [],
+            "flag": true
+          },
+          {
+            "label": "Primary open-angle glaucoma, right eye",
+            "basis": "3 visits, H40.1110",
+            "kind": "diagnosis",
+            "basisSources": [
+              "E37",
+              "E44",
+              "E49"
+            ],
+            "metric": "Not in cloud record: IOP",
+            "metricSources": [],
+            "managedBy": "示範嘉恩醫院",
+            "managedByRef": "E37",
+            "medicationSources": [],
+            "flag": false
+          },
+          {
+            "label": "Hypothyroidism",
+            "basis": "1 admission, discharge summary",
+            "kind": "discharge",
+            "basisSources": [
+              "E51",
+              "D1",
+              "D2"
+            ],
+            "metric": "TSH 14.7 (single, 2026-01-14)",
+            "metricSources": [
+              "O26"
+            ],
+            "managedBy": "示範長青醫院",
+            "managedByRef": "E51",
+            "medicationSources": [],
+            "flag": false,
+            "documentEvidence": [
+              {
+                "source": "D1",
+                "quote": "Hypothyrodism, under Levothyroxine"
+              },
+              {
+                "source": "D2",
+                "quote": "Follow　thyroid function showed hypothyroid, adjust Thyroxine dose 1-＞ 2PC QD."
+              }
+            ]
+          },
+          {
+            "label": "Peptic ulcer disease and GERD",
+            "basis": "1 visit, 1 admission, discharge summary",
+            "kind": "diagnosis",
+            "basisSources": [
+              "E5",
+              "E51",
               "D1"
             ],
-            "managedBy": "示範嘉恩醫院",
-            "managedByRef": "E32",
+            "managedBy": "示範長青醫院",
+            "managedByRef": "E5",
+            "medicationSources": [],
             "flag": false,
             "documentEvidence": [
               {
@@ -941,351 +1133,57 @@
             ]
           },
           {
-            "label": "貧血",
-            "basis": "5 次門診次診斷 D64.9，出院病摘，檢驗報告",
-            "kind": "lab",
-            "basisSources": [
-              "E3",
-              "E25",
-              "E30",
-              "E37",
-              "E43",
-              "D2",
-              "O51",
-              "O23",
-              "O12"
-            ],
-            "metric": "Hb 12.9 → 11.2 → 12.1 g/dL",
-            "metricSources": [
-              "O51",
-              "O23",
-              "O12"
-            ],
-            "managedBy": "示範長青醫院",
-            "managedByRef": "E3",
-            "medicationSources": [
-              "M2"
-            ],
-            "flag": false,
-            "documentEvidence": [
-              {
-                "source": "D2",
-                "quote": "Chronic normocytic anemia, may be primary bone marrow disorders (CMMoL) related"
-              }
-            ]
-          },
-          {
-            "label": "譫妄症狀就醫史",
-            "basis": "5 次門診 F05",
-            "kind": "diagnosis",
-            "basisSources": [
-              "E20",
-              "E26",
-              "E33",
-              "E50",
-              "E51"
-            ],
-            "managedBy": "示範長青醫院",
-            "managedByRef": "E33",
-            "flag": false
-          }
-        ]
-      }
-    },
-    "en": {
-      "medical": {
-        "headline": "94M with CKD 3b, T2DM, primary open-angle glaucoma, BPH, and hypothyroidism followed across 示範長青醫院 and 示範嘉恩醫院.",
-        "medicationEducation": [],
-        "problems": [
-          {
-            "label": "CKD, stage 3b",
-            "basis": "7 visits, N18.32; 2 care plans; 2 discharge summaries; medication",
+            "label": "Tinea cruris",
+            "basis": "1 visit, B35.6; medication",
             "kind": "diagnosis",
             "basisSources": [
               "E1",
-              "E18",
-              "E21",
-              "E31",
-              "E38",
-              "K1",
-              "K2",
-              "D1",
-              "D2",
-              "M5"
+              "M1"
             ],
-            "metric": "eGFR 35 → 33 → 32 mL/min/1.73m2 ▼",
-            "metricSources": [
-              "O49",
-              "O21",
-              "O10"
-            ],
-            "managedBy": "示範長青醫院",
-            "managedByRef": "E21",
+            "managedBy": "示範康健診所",
+            "managedByRef": "E1",
             "medicationSources": [
-              "M5"
-            ],
-            "flag": false,
-            "documentEvidence": [
-              {
-                "source": "D1",
-                "quote": "Chronic kidney disease"
-              },
-              {
-                "source": "D2",
-                "quote": "Chronic kidney disease stage 3b"
-              }
-            ]
-          },
-          {
-            "label": "Type 2 diabetes mellitus",
-            "basis": "6 visits, E11.9; 2 discharge summaries; medication",
-            "kind": "diagnosis",
-            "basisSources": [
-              "E1",
-              "E18",
-              "E21",
-              "D1",
-              "D2",
-              "M5"
-            ],
-            "metric": "HbA1c 6.6% (single)",
-            "metricSources": [
-              "O13"
-            ],
-            "managedBy": "示範長青醫院",
-            "managedByRef": "E21",
-            "medicationSources": [
-              "M5"
-            ],
-            "flag": false,
-            "documentEvidence": [
-              {
-                "source": "D1",
-                "quote": "Diebetes mellitus"
-              },
-              {
-                "source": "D2",
-                "quote": "Diebetes mellitus"
-              }
-            ]
-          },
-          {
-            "label": "Hypothyroidism",
-            "basis": "2 discharge summaries; 1 abnormal lab result; medication",
-            "kind": "medication",
-            "basisSources": [
-              "D1",
-              "D2",
-              "O84",
-              "M4"
-            ],
-            "metric": "TSH 14.7 uIU/mL (single) ▲",
-            "metricSources": [
-              "O84"
-            ],
-            "managedBy": "示範長青醫院",
-            "managedByRef": "E21",
-            "medicationSources": [
-              "M4"
-            ],
-            "flag": false,
-            "documentEvidence": [
-              {
-                "source": "D1",
-                "quote": "Hypothyrodism, under Levothyroxine"
-              },
-              {
-                "source": "D2",
-                "quote": "Hypothyrodism, under Levothyroxine"
-              }
-            ]
-          },
-          {
-            "label": "Gout / Hyperuricemia",
-            "basis": "1 visit, M1A.00X0; medication",
-            "kind": "diagnosis",
-            "basisSources": [
-              "E21",
-              "M3"
-            ],
-            "metric": "UA 4.4 mg/dL (single)",
-            "metricSources": [
-              "O18"
-            ],
-            "managedBy": "示範長青醫院",
-            "managedByRef": "E21",
-            "medicationSources": [
-              "M3"
+              "M1"
             ],
             "flag": false
-          },
-          {
-            "label": "Primary open-angle glaucoma",
-            "basis": "6 visits, H40.1110; medication",
-            "kind": "diagnosis",
-            "basisSources": [
-              "E16",
-              "E19",
-              "E29",
-              "E36",
-              "E41",
-              "E47",
-              "M35",
-              "M36",
-              "M37"
-            ],
-            "metric": "Not in cloud record: IOP",
-            "metricSources": [],
-            "managedBy": "示範嘉恩醫院",
-            "managedByRef": "E29",
-            "medicationSources": [
-              "M35",
-              "M36",
-              "M37"
-            ],
-            "flag": false
-          },
-          {
-            "label": "BPH with lower urinary tract symptoms",
-            "basis": "7 visits, N40.0; 1 discharge summary; medication",
-            "kind": "diagnosis",
-            "basisSources": [
-              "E2",
-              "E17",
-              "E27",
-              "E28",
-              "E34",
-              "E40",
-              "E46",
-              "D2",
-              "M6",
-              "M7"
-            ],
-            "metric": "PSA 0.64 ng/mL (single)",
-            "metricSources": [
-              "O4"
-            ],
-            "managedBy": "示範長青醫院",
-            "managedByRef": "E17",
-            "medicationSources": [
-              "M6",
-              "M7"
-            ],
-            "flag": false,
-            "documentEvidence": [
-              {
-                "source": "D2",
-                "quote": "Enlarged prostate and right seminal vessicle, prostate Ca with local invasion is suspected"
-              }
-            ]
           },
           {
             "label": "Pressure ulcer of buttock, stage 1",
-            "basis": "8 visits, L89.301",
+            "basis": "7 visits, L89.301",
             "kind": "diagnosis",
             "basisSources": [
-              "E4",
-              "E6",
-              "E7",
-              "E8",
-              "E9",
-              "E10",
-              "E11",
               "E12",
-              "E13",
               "E14",
-              "E15"
+              "E15",
+              "E16",
+              "E19",
+              "E20",
+              "E22"
             ],
             "managedBy": "示範仁心外科診所",
-            "managedByRef": "E4",
+            "managedByRef": "E12",
             "medicationSources": [],
             "flag": false
           },
           {
-            "label": "Delirium",
-            "basis": "5 visits, F05",
-            "kind": "diagnosis",
+            "label": "Constipation",
+            "basis": "1 admission, discharge summary; medication",
+            "kind": "medication",
             "basisSources": [
-              "E20",
-              "E26",
-              "E33",
-              "E50",
-              "E51"
-            ],
-            "metric": "Ammonia 33 ug/dL (single)",
-            "metricSources": [
-              "O82"
-            ],
-            "managedBy": "示範長青醫院",
-            "managedByRef": "E33",
-            "medicationSources": [],
-            "flag": false
-          },
-          {
-            "label": "Anemia, chronic",
-            "basis": "4 visits, D64.9; 1 discharge summary; 3 abnormal lab results",
-            "kind": "diagnosis",
-            "basisSources": [
-              "E3",
-              "E25",
-              "E30",
-              "E37",
+              "E52",
               "D2",
-              "O12",
-              "O23",
-              "O51"
-            ],
-            "metric": "Hb 12.9 → 11.2 → 12.1 g/dL ▼",
-            "metricSources": [
-              "O51",
-              "O23",
-              "O12"
+              "M3"
             ],
             "managedBy": "示範長青醫院",
-            "managedByRef": "E3",
+            "managedByRef": "E52",
             "medicationSources": [
-              "M2"
+              "M3"
             ],
             "flag": false,
             "documentEvidence": [
               {
                 "source": "D2",
-                "quote": "Chronic normocytic anemia, may be primary bone marrow disorders (CMMoL) related"
-              }
-            ]
-          },
-          {
-            "label": "Pneumonia",
-            "basis": "5 visits, J18.9; 2 discharge summaries; 3 chest X-rays",
-            "kind": "diagnosis",
-            "basisSources": [
-              "E3",
-              "E25",
-              "E30",
-              "E37",
-              "E43",
-              "D1",
-              "D2",
-              "L4",
-              "L19",
-              "L32"
-            ],
-            "metric": "CXR: interstitial infiltration in bilateral lower lungs",
-            "metricSources": [],
-            "managedBy": "示範長青醫院",
-            "managedByRef": "E3",
-            "medicationSources": [
-              "M8"
-            ],
-            "flag": false,
-            "documentEvidence": [
-              {
-                "source": "D1",
-                "quote": "Hemoptysis, favor pulmonary origin"
-              },
-              {
-                "source": "D2",
-                "quote": "Bilateral pneumonia"
+                "quote": "Go on Prokinetic drugs use for constipate."
               }
             ]
           }
@@ -1293,42 +1191,113 @@
         "reports": {
           "groups": [
             {
-              "organ": "chest-lung",
+              "organ": "heart",
               "points": [
                 {
-                  "text": "Bilateral lower lung consolidation and infiltration",
+                  "text": "Anteroseptal infarct, age undetermined",
                   "sources": [
-                    "L4",
-                    "L19",
-                    "L32",
-                    "L60"
+                    "L24",
+                    "L25",
+                    "L27"
                   ],
                   "quotes": [
                     {
-                      "source": "L60",
-                      "quote": "Consolidation in right lower lung field with volume shrinkage."
+                      "source": "L24",
+                      "quote": "Anteroseptal infarct , age undetermined"
                     },
                     {
-                      "source": "L4",
-                      "quote": "Mild increased interstitial infiltration in bilateral lower lungs."
+                      "source": "L27",
+                      "quote": "Anteroseptal infarct , age undetermined"
                     }
                   ]
                 },
                 {
-                  "text": "Bilateral pleural effusion or pleural thickening",
+                  "text": "Inferior infarct, age undetermined",
                   "sources": [
-                    "L4",
-                    "L19",
-                    "L32",
-                    "L60"
+                    "L25"
                   ],
                   "quotes": [
                     {
-                      "source": "L19",
+                      "source": "L25",
+                      "quote": "Inferior infarct , age undetermined"
+                    }
+                  ]
+                },
+                {
+                  "text": "Sinus bradycardia with PACs, left axis deviation, and incomplete RBBB",
+                  "sources": [
+                    "L24",
+                    "L25",
+                    "L27"
+                  ],
+                  "quotes": [
+                    {
+                      "source": "L24",
+                      "quote": "Sinus bradycardia    Left axis deviation"
+                    },
+                    {
+                      "source": "L27",
+                      "quote": "Sinus bradycardia with premature atrial complexes"
+                    }
+                  ]
+                },
+                {
+                  "text": "Cardiomegaly / borderline cardiomegaly",
+                  "sources": [
+                    "L21",
+                    "L26",
+                    "L34"
+                  ],
+                  "quotes": [
+                    {
+                      "source": "L26",
+                      "quote": "Cardiomegaly."
+                    },
+                    {
+                      "source": "L21",
+                      "quote": "Borderline cardiomegaly ."
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "organ": "chest-lung",
+              "points": [
+                {
+                  "text": "Bilateral lower lung consolidation, patchy lesions, and interstitial infiltration",
+                  "sources": [
+                    "L19",
+                    "L21",
+                    "L26",
+                    "L34"
+                  ],
+                  "quotes": [
+                    {
+                      "source": "L26",
+                      "quote": "Consolidation over bilateral lower lung fields"
+                    },
+                    {
+                      "source": "L34",
+                      "quote": "Consolidation in right lower lung field with volume shrinkage."
+                    }
+                  ]
+                },
+                {
+                  "text": "Bilateral pleural effusion / pleural change with costophrenic angle blunting",
+                  "sources": [
+                    "L19",
+                    "L21",
+                    "L26",
+                    "L34"
+                  ],
+                  "quotes": [
+                    {
+                      "source": "L21",
                       "quote": "Bilateral pleural change with effusion."
                     },
                     {
-                      "source": "L4",
+                      "source": "L19",
                       "quote": "Bilateral costophrenic angle blunting, pleural effusion or pleural change could be considered."
                     }
                   ]
@@ -1336,73 +1305,92 @@
                 {
                   "text": "Suspicious for bronchiectasis in bilateral lower lung fields",
                   "sources": [
-                    "L60"
+                    "L34"
                   ],
                   "quotes": [
                     {
-                      "source": "L60",
+                      "source": "L34",
                       "quote": "Suspicious for bronchiectasis over bilateral lower lung field."
+                    }
+                  ]
+                },
+                {
+                  "text": "Upper mediastinal widening and inferiorly displaced right pulmonary hilum",
+                  "sources": [
+                    "L26",
+                    "L34"
+                  ],
+                  "quotes": [
+                    {
+                      "source": "L26",
+                      "quote": "Widening of upper mediastinum."
+                    },
+                    {
+                      "source": "L34",
+                      "quote": "Inferiorly displaced right pulmonary hilum."
                     }
                   ]
                 }
               ]
             },
             {
-              "organ": "heart",
+              "organ": "abdomen-liver-biliary",
               "points": [
                 {
-                  "text": "Anteroseptal myocardial infarction, age undetermined",
+                  "text": "Parenchymal liver disease (score 6) / fatty liver",
                   "sources": [
-                    "L30",
-                    "L31",
-                    "L33"
+                    "L15",
+                    "L28"
                   ],
                   "quotes": [
                     {
-                      "source": "L30",
-                      "quote": "Anteroseptal infarct , age undetermined"
-                    }
-                  ]
-                },
-                {
-                  "text": "Inferior myocardial infarction, age undetermined",
-                  "sources": [
-                    "L31"
-                  ],
-                  "quotes": [
-                    {
-                      "source": "L31",
-                      "quote": "Inferior infarct , age undetermined"
-                    }
-                  ]
-                },
-                {
-                  "text": "Cardiomegaly",
-                  "sources": [
-                    "L19",
-                    "L32",
-                    "L60"
-                  ],
-                  "quotes": [
-                    {
-                      "source": "L32",
-                      "quote": "Cardiomegaly."
+                      "source": "L15",
+                      "quote": "Parenchymal liver disease (score 6)."
                     },
                     {
-                      "source": "L19",
-                      "quote": "Borderline cardiomegaly ."
+                      "source": "L28",
+                      "quote": "Fatty liver"
                     }
                   ]
                 },
                 {
-                  "text": "Grade 1 LV diastolic dysfunction",
+                  "text": "Gallbladder sludge",
                   "sources": [
-                    "L97"
+                    "L28"
                   ],
                   "quotes": [
                     {
-                      "source": "L97",
-                      "quote": "LV diastolic dysfunction: Grade 1"
+                      "source": "L28",
+                      "quote": "Gallbladder sludge"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "organ": "kidney-urinary",
+              "points": [
+                {
+                  "text": "Bilateral renal cysts",
+                  "sources": [
+                    "L15"
+                  ],
+                  "quotes": [
+                    {
+                      "source": "L15",
+                      "quote": "Bilateral renal cysts"
+                    }
+                  ]
+                },
+                {
+                  "text": "Renal stones",
+                  "sources": [
+                    "L28"
+                  ],
+                  "quotes": [
+                    {
+                      "source": "L28",
+                      "quote": "RENAL STONES"
                     }
                   ]
                 }
@@ -1414,11 +1402,11 @@
                 {
                   "text": "Senile cortical atrophy and cerebral small vessel disease",
                   "sources": [
-                    "L59"
+                    "L33"
                   ],
                   "quotes": [
                     {
-                      "source": "L59",
+                      "source": "L33",
                       "quote": "Senile cortical atrophy and cerebral small vessel disease."
                     }
                   ]
@@ -1431,11 +1419,11 @@
                 {
                   "text": "Pan-paranasal sinusitis",
                   "sources": [
-                    "L59"
+                    "L33"
                   ],
                   "quotes": [
                     {
-                      "source": "L59",
+                      "source": "L33",
                       "quote": "Pan-paranasal sinusitis."
                     }
                   ]
@@ -1446,61 +1434,15 @@
               "organ": "vascular",
               "points": [
                 {
-                  "text": "Thoracic aortic tortuosity with calcification",
+                  "text": "Tortuous thoracic aorta with calcified aortic knob",
                   "sources": [
-                    "L19",
-                    "L32"
+                    "L21",
+                    "L26"
                   ],
                   "quotes": [
                     {
-                      "source": "L32",
+                      "source": "L26",
                       "quote": "Tortuous thoracic aorta with calcified aortic knob."
-                    }
-                  ]
-                }
-              ]
-            },
-            {
-              "organ": "kidney-urinary",
-              "points": [
-                {
-                  "text": "Nephrolithiasis",
-                  "sources": [
-                    "L34"
-                  ],
-                  "quotes": [
-                    {
-                      "source": "L34",
-                      "quote": "RENAL STONES"
-                    }
-                  ]
-                }
-              ]
-            },
-            {
-              "organ": "abdomen-liver-biliary",
-              "points": [
-                {
-                  "text": "Fatty liver",
-                  "sources": [
-                    "L34"
-                  ],
-                  "quotes": [
-                    {
-                      "source": "L34",
-                      "quote": "Fatty liver"
-                    }
-                  ]
-                },
-                {
-                  "text": "Gallbladder sludge",
-                  "sources": [
-                    "L34"
-                  ],
-                  "quotes": [
-                    {
-                      "source": "L34",
-                      "quote": "Gallbladder sludge"
                     }
                   ]
                 }
@@ -1510,13 +1452,13 @@
               "organ": "abdomen-other",
               "points": [
                 {
-                  "text": "Colonic interposition in right subphrenic space",
+                  "text": "Colonic gas interposed in right subphrenic region between liver and diaphragm",
                   "sources": [
-                    "L32"
+                    "L26"
                   ],
                   "quotes": [
                     {
-                      "source": "L32",
+                      "source": "L26",
                       "quote": "Colonic gas interposed in right subphrenic region between liver and diaphragm."
                     }
                   ]
@@ -1528,363 +1470,276 @@
         }
       },
       "patient": {
-        "headline": "A 94-year-old male with chronic kidney disease stage 3b, type 2 diabetes, hypothyroidism, and glaucoma, managed across multiple clinics and hospitals.",
+        "headline": "94-year-old male with stage 3b chronic kidney disease, type 2 diabetes, gout, benign prostatic hyperplasia, glaucoma, and recent pneumonia/delirium, followed primarily at Demo Evergreen Hospital.",
         "medicationEducation": [
           {
-            "name": "Eltroxin Tablets 100mcg 〝Germany〞",
-            "benefit": "Supplies the thyroid hormone your body needs to maintain normal energy levels and overall metabolism.",
-            "attention": "Take this tablet once daily on an empty stomach with a full glass of water, usually before breakfast.",
-            "sources": [
-              "M4",
-              "E1"
-            ]
-          },
-          {
             "name": "Forxiga Film-coated Tablets 10mg",
-            "benefit": "Helps manage blood sugar and protects long-term kidney function by removing excess glucose through the urine.",
-            "attention": "Drink adequate fluids throughout the day and contact your healthcare provider if you notice signs of urinary discomfort.",
+            "benefit": "Helps manage blood sugar levels and supports kidney health.",
+            "attention": "Take it as directed each day, stay well hydrated, and let your doctor know if you notice dizziness or unusual urinary symptoms.",
             "sources": [
-              "M5",
-              "E1"
+              "M6",
+              "E4"
             ]
           },
           {
             "name": "Feuri F.C. Tablets 80mg",
-            "benefit": "Helps lower uric acid levels in the blood to reduce the likelihood of painful gout flare-ups.",
-            "attention": "Take your dose consistently as directed by your physician, even when you feel well and have no joint pain.",
+            "benefit": "Helps lower uric acid levels in the blood to prevent gout flares.",
+            "attention": "Take it regularly as prescribed, and check with your doctor if you notice any joint discomfort or skin rash.",
             "sources": [
-              "M3",
-              "E1"
+              "M5",
+              "E4"
+            ]
+          },
+          {
+            "name": "Betmiga Prolonged-release Tablets 50mg",
+            "benefit": "Helps relax the bladder muscle to ease urinary frequency or urgency.",
+            "attention": "Swallow the tablet whole as directed, and let your doctor know if you experience a fast heartbeat or blood pressure changes.",
+            "sources": [
+              "M8",
+              "E25"
             ]
           },
           {
             "name": "Oxbu Extended-release Tablets 5mg",
-            "benefit": "Calms the bladder muscle to help relieve frequent urges to urinate and improve bladder control.",
-            "attention": "Swallow the extended-release tablet whole without chewing or crushing, and let your doctor know if dry mouth or constipation occurs.",
+            "benefit": "Helps calm bladder spasms to reduce urinary urgency and frequency.",
+            "attention": "Swallow the tablet whole as directed, and ask your doctor or pharmacist if you notice dry mouth, constipation, or confusion.",
             "sources": [
-              "M6",
-              "E2"
+              "M7",
+              "E25"
             ]
           },
           {
-            "name": "BRIMONIN OPHTHALMIC SOLUTION 0.15% / XALATAN 50?g/ml (0.005%) / COSOPT OPHTHALMIC SOLUTION",
-            "benefit": "Work together to lower and regulate fluid pressure inside your eyes to protect your vision.",
-            "attention": "Space different eye drops at least five minutes apart so each medicine can be properly absorbed.",
+            "name": "FOLACIN F.C. TABLETS 5MG (FOLIC ACID) \"JOHNSON\"",
+            "benefit": "Provides folic acid to support healthy red blood cell production.",
+            "attention": "Take it as directed by your doctor, and keep up with your regular blood count checks.",
             "sources": [
-              "M35",
-              "M36",
-              "M37",
-              "E16"
+              "M4",
+              "E11"
             ]
           }
         ],
         "problems": [
           {
             "label": "Chronic kidney disease, stage 3b",
-            "basis": "6 visits, N18.32; 2 care plans; 2 discharge summaries; 6 lab results; medication",
-            "kind": "diagnosis",
-            "basisSources": [
-              "E1",
-              "E18",
-              "E21",
-              "E31",
-              "E38",
-              "K1",
-              "K2",
-              "D1",
-              "D2"
-            ],
-            "metric": "eGFR 35 → 33 → 32",
-            "metricSources": [
-              "O49",
-              "O21",
-              "O10"
-            ],
-            "managedBy": "示範長青醫院",
-            "managedByRef": "E21",
-            "medicationSources": [
-              "M5"
-            ],
-            "flag": false,
-            "documentEvidence": [
-              {
-                "source": "D1",
-                "quote": "Chronic kidney disease"
-              },
-              {
-                "source": "D2",
-                "quote": "Chronic kidney disease stage 3b"
-              }
-            ]
-          },
-          {
-            "label": "Type 2 diabetes mellitus",
-            "basis": "4 visits, E11.9; 2 discharge summaries; 3 lab results; medication",
-            "kind": "diagnosis",
-            "basisSources": [
-              "E1",
-              "E18",
-              "E21",
-              "D1",
-              "D2"
-            ],
-            "metric": "HbA1c 6.6%",
-            "metricSources": [
-              "O13"
-            ],
-            "managedBy": "示範長青醫院",
-            "managedByRef": "E21",
-            "medicationSources": [
-              "M5"
-            ],
-            "flag": false,
-            "documentEvidence": [
-              {
-                "source": "D1",
-                "quote": "Type2 Diebetes mellitus"
-              },
-              {
-                "source": "D2",
-                "quote": "Diebetes mellitus"
-              }
-            ]
-          },
-          {
-            "label": "Primary open-angle glaucoma",
-            "basis": "7 visits, H40.1110; medication",
-            "kind": "diagnosis",
-            "basisSources": [
-              "E16",
-              "E19",
-              "E29",
-              "E36",
-              "E41",
-              "E47"
-            ],
-            "metric": "Not in cloud record: IOP",
-            "metricSources": [],
-            "managedBy": "示範嘉恩醫院",
-            "managedByRef": "E29",
-            "medicationSources": [
-              "M35",
-              "M36",
-              "M37"
-            ],
-            "flag": false
-          },
-          {
-            "label": "Hypothyroidism",
-            "basis": "2 discharge summaries; 1 abnormal lab result; medication",
-            "kind": "medication",
-            "basisSources": [
-              "D1",
-              "D2",
-              "O84"
-            ],
-            "metric": "TSH 14.7 uIU/mL",
-            "metricSources": [
-              "O84"
-            ],
-            "managedBy": "示範長青醫院",
-            "managedByRef": "E21",
-            "medicationSources": [
-              "M4"
-            ],
-            "flag": false,
-            "documentEvidence": [
-              {
-                "source": "D1",
-                "quote": "Hypothyrodism, under Levothyroxine"
-              },
-              {
-                "source": "D2",
-                "quote": "Hypothyrodism, under Levothyroxine"
-              }
-            ]
-          },
-          {
-            "label": "Benign prostatic hyperplasia",
-            "basis": "7 visits, N40.0; 1 discharge summary; medication",
-            "kind": "diagnosis",
-            "basisSources": [
-              "E2",
-              "E17",
-              "E27",
-              "E28",
-              "E34",
-              "E40",
-              "E46",
-              "D2"
-            ],
-            "metric": "PSA 0.64 ng/mL",
-            "metricSources": [
-              "O4"
-            ],
-            "managedBy": "示範長青醫院",
-            "managedByRef": "E17",
-            "medicationSources": [
-              "M6",
-              "M7",
-              "M66"
-            ],
-            "flag": false,
-            "documentEvidence": [
-              {
-                "source": "D2",
-                "quote": "Enlarged prostate and right seminal vessicle, prostate Ca with local invasion is suspected"
-              }
-            ]
-          },
-          {
-            "label": "Gout and hyperuricemia",
-            "basis": "1 visit, M1A.00X0; medication",
-            "kind": "medication",
-            "basisSources": [
-              "E21"
-            ],
-            "metric": "UA 4.4 mg/dL",
-            "metricSources": [
-              "O18"
-            ],
-            "managedBy": "示範長青醫院",
-            "managedByRef": "E21",
-            "medicationSources": [
-              "M3"
-            ],
-            "flag": false
-          },
-          {
-            "label": "Normocytic anemia",
-            "basis": "6 visits, D64.9; 2 discharge summaries; 3 serial lab results; medication",
+            "basis": "3 outpatient visits, N18.32; 2 care plans; 2 lab results",
             "kind": "diagnosis",
             "basisSources": [
               "E3",
-              "E25",
-              "E30",
-              "E37",
-              "E43",
-              "D1",
-              "D2"
+              "E4",
+              "E29",
+              "K1",
+              "K2"
             ],
-            "metric": "Hb 12.9 → 11.2 → 12.1",
+            "metric": "eGFR 34.43 mL/min/1.73m2 (single); Creatinine 1.8 mg/dL (single)",
             "metricSources": [
-              "O51",
-              "O23",
-              "O12"
+              "O7",
+              "O6"
             ],
-            "managedBy": "示範長青醫院",
+            "managedBy": "Demo Evergreen Hospital",
             "managedByRef": "E3",
             "medicationSources": [
-              "M2"
+              "M6"
             ],
-            "flag": false,
-            "documentEvidence": [
-              {
-                "source": "D1",
-                "quote": "Laboratory data showed mild anemia (Hb:11)."
-              },
-              {
-                "source": "D2",
-                "quote": "Chronic normocytic anemia, may be primary bone marrow disorders (CMMoL) related"
-              }
-            ]
+            "flag": false
           },
           {
-            "label": "Pressure ulcer of buttock",
-            "basis": "8 visits, L89.301",
+            "label": "Type 2 diabetes mellitus",
+            "basis": "2 visits, E11.9; 2 lab results; medication",
             "kind": "diagnosis",
             "basisSources": [
               "E4",
-              "E6",
-              "E7",
-              "E8",
-              "E9",
-              "E10",
-              "E11",
-              "E12",
-              "E13",
-              "E14",
-              "E15"
+              "E29",
+              "M6"
             ],
-            "managedBy": "示範仁心外科診所",
+            "metric": "HbA1c 6.4% (single); Glucose 147 mg/dL (single)",
+            "metricSources": [
+              "O10",
+              "O14"
+            ],
+            "managedBy": "Demo Evergreen Hospital",
             "managedByRef": "E4",
-            "medicationSources": [],
+            "medicationSources": [
+              "M6"
+            ],
             "flag": false
           },
           {
             "label": "Pneumonia",
-            "basis": "5 visits, J18.9; 1 discharge summary; 3 chest imaging reports; medication",
+            "basis": "5 visits, J18.9; chest X-ray; discharge summary",
             "kind": "diagnosis",
             "basisSources": [
-              "E3",
-              "E25",
-              "E30",
-              "E37",
-              "E43",
-              "D2",
-              "L4",
+              "E11",
+              "E33",
+              "E38",
+              "E45",
+              "E52",
               "L19",
-              "L32"
+              "D2"
             ],
-            "metric": "Chest X-ray patchy lesions in bilateral lower lung field",
+            "metric": "Chest X-ray: mild bilateral lower lung infiltration",
             "metricSources": [
               "L19"
             ],
-            "managedBy": "示範長青醫院",
-            "managedByRef": "E3",
-            "medicationSources": [
-              "M8"
-            ],
+            "managedBy": "Demo Evergreen Hospital",
+            "managedByRef": "E11",
             "flag": false,
             "documentEvidence": [
               {
                 "source": "D2",
-                "quote": "Bilateral pneumonia"
+                "quote": "1.Bilateral pneumonia"
               }
             ]
           },
           {
             "label": "Delirium",
-            "basis": "6 visits, F05; 1 brain CT report",
+            "basis": "2 outpatient visits, F05",
             "kind": "diagnosis",
             "basisSources": [
-              "E20",
-              "E26",
+              "E6",
+              "E41"
+            ],
+            "managedBy": "Demo Evergreen Hospital",
+            "managedByRef": "E6",
+            "flag": true
+          },
+          {
+            "label": "Anemia",
+            "basis": "4 visits, D64.9; 1 lab result; medication",
+            "kind": "diagnosis",
+            "basisSources": [
+              "E11",
               "E33",
-              "E50",
-              "E51",
-              "L59"
+              "E38",
+              "E45",
+              "M4"
             ],
-            "metric": "Brain CT senile cortical atrophy and cerebral small vessel disease",
+            "metric": "Hb 12 g/dL (single)",
             "metricSources": [
-              "L59"
+              "O9"
             ],
-            "managedBy": "示範長青醫院",
-            "managedByRef": "E33",
+            "managedBy": "Demo Evergreen Hospital",
+            "managedByRef": "E11",
             "medicationSources": [
-              "M49"
+              "M4"
             ],
             "flag": false
           },
           {
-            "label": "Constipation",
-            "basis": "1 discharge summary; medication",
-            "kind": "medication",
+            "label": "Benign prostatic hyperplasia",
+            "basis": "3 outpatient visits, N40.0; 1 lab result; medication",
+            "kind": "diagnosis",
             "basisSources": [
+              "E25",
+              "E36",
+              "E48",
+              "M7",
+              "M8"
+            ],
+            "metric": "PSA 0.64 ng/mL (single)",
+            "metricSources": [
+              "O19"
+            ],
+            "managedBy": "Demo Evergreen Hospital",
+            "managedByRef": "E25",
+            "medicationSources": [
+              "M7",
+              "M8"
+            ],
+            "flag": false
+          },
+          {
+            "label": "Idiopathic chronic gout",
+            "basis": "2 visits, M1A.00X0; 1 lab result; medication",
+            "kind": "diagnosis",
+            "basisSources": [
+              "E4",
+              "E29",
+              "M5"
+            ],
+            "metric": "Uric acid 4.3 mg/dL (single)",
+            "metricSources": [
+              "O15"
+            ],
+            "managedBy": "Demo Evergreen Hospital",
+            "managedByRef": "E4",
+            "medicationSources": [
+              "M5"
+            ],
+            "flag": false
+          },
+          {
+            "label": "Primary open-angle glaucoma, right eye",
+            "basis": "3 outpatient visits, H40.1110",
+            "kind": "diagnosis",
+            "basisSources": [
+              "E37",
+              "E44",
+              "E49"
+            ],
+            "metric": "Not in cloud record: intraocular pressure (IOP)",
+            "metricSources": [],
+            "managedBy": "Demo Jiaen Hospital",
+            "managedByRef": "E37",
+            "flag": false
+          },
+          {
+            "label": "Hypothyroidism",
+            "basis": "1 lab result; 2 discharge summaries",
+            "kind": "lab",
+            "basisSources": [
+              "O26",
+              "D1",
               "D2"
             ],
-            "managedBy": "示範長青醫院",
-            "managedByRef": "E21",
-            "medicationSources": [
-              "M1"
+            "metric": "TSH 14.7 uIU/mL (single)",
+            "metricSources": [
+              "O26"
             ],
+            "managedBy": "Demo Evergreen Hospital",
+            "managedByRef": "E51",
             "flag": false,
             "documentEvidence": [
               {
+                "source": "D1",
+                "quote": "Hypothyrodism, under Levothyroxine"
+              },
+              {
                 "source": "D2",
-                "quote": "constipate"
+                "quote": "Hypothyrodism, under Levothyroxine"
               }
             ]
+          },
+          {
+            "label": "Pressure ulcer of buttock, stage 1",
+            "basis": "7 outpatient visits, L89.301",
+            "kind": "diagnosis",
+            "basisSources": [
+              "E12",
+              "E14",
+              "E15",
+              "E16",
+              "E19",
+              "E20",
+              "E22"
+            ],
+            "managedBy": "Demo Renxin Surgery Clinic",
+            "managedByRef": "E12",
+            "flag": false
+          },
+          {
+            "label": "Tinea cruris",
+            "basis": "1 outpatient visit, B35.6; medication",
+            "kind": "diagnosis",
+            "basisSources": [
+              "E1",
+              "M1"
+            ],
+            "managedBy": "Demo Kangjian Clinic",
+            "managedByRef": "E1",
+            "medicationSources": [
+              "M1"
+            ],
+            "flag": false
           }
         ]
       }
@@ -1895,13 +1750,13 @@
       "medical": {
         "changes": {
           "prompt": "比較病人最近的臨床資料與先前資訊，列出狀態、治療或結果中最重要的變化。強調需要注意的差異。",
-          "text": "根據提供的臨床紀錄，這位 94 歲男性病人的重要臨床變化、治療調整及檢查結果差異總結如下：\n\n**重要狀態變化與趨勢**\n\n*   **腎功能持續惡化**：\n    *   **先前（2018/02/12）**：肌酸酐 (CREA) 為 1.6 mg/dL，腎絲球過濾率 (eGFR) 為 45.4 mL/min/1.73m²。\n    *   **最近（2026/06/02）**：CREA 上升至 1.93 mg/dL，eGFR 下降至 32 mL/min/1.73m²。\n    *   **臨床意義**：病人的慢性腎臟病已由 2025 年紀錄的 Stage 3a 進展至 2026 年就醫紀錄中標註的 Stage 3b (ICD-10: N18.32)。目前已列入「末期腎臟病前期 (Pre-ESRD) 照護計畫」（2024/06/13 啟用）。\n\n*   **血液學異常（疑似骨髓增生疾病）**：\n    *   **單核球增多症 (Monocytosis)**：單核球比例持續偏高且有上升趨勢（2025/05 為 12.8%，2026/05 上升至 14.5% H）。2025/02 出院病摘曾強烈懷疑為原發性骨髓疾病，如慢性單核球性白血病 (CMML)。\n    *   **血小板計數下降**：2025/05/18 為 151 K/µL（正常），但 2026/05/25 已降至 116 K/µL L，呈現血小板減少趨勢。\n    *   **貧血**：血色素 (Hb) 持續偏低（2026/05/25 為 11.2 g/dL L），性質為正球性貧血。\n\n*   **認知功能與神經系統**：\n    *   **新發紀錄**：2026 年多次就醫紀錄中出現「已知生理狀況引起的譫妄」(ICD-10: F05) 與「腦震盪後症候群」(ICD-10: F07.81)。\n    *   **影像發現**：2026/01/14 腦部 CT 顯示大腦皮質萎縮 (Senile cortical atrophy) 及腦小血管疾病 (Small vessel disease)。\n    *   **治療調整**：病人於 2026/07 開始穩定使用 ARICEPT F.C. TABLETS 5MG。\n\n*   **心肺狀態變化**：\n    *   **肺部影像**：2026/06/02 胸部 X 光顯示雙側下肺野有斑塊狀病灶 (Patchy lesions) 伴隨胸水 (Pleural effusion)，較 2026/01/14 的影像紀錄（右下肺實變與支氣管擴張疑似）更具進展性。\n    *   **心臟狀態**：心電圖持續顯示竇性緩脈 (Sinus bradycardia) 且有前中隔心肌梗塞 (Anteroseptal infarct, age undetermined) 之徵象。\n\n*   **皮膚完整性損害**：\n    *   **新發問題**：2026/09/24 起多次門診紀錄顯示有「未明示側性臀部壓迫性潰瘍，第一期」(ICD-10: L89.301)。病人近期接受了 CEPHALEXIN CAPSULES 250mg \"TBC\" 與 GENTADERM CREAM 的短期治療。\n\n**治療藥物調整摘要**\n\n*   **當前維持藥物（截至 2026/10/23）**：\n    *   **腎臟/糖尿病控制**：Forxiga Film-coated Tablets 10mg。\n    *   **泌尿系統（BPH/過動膀胱）**：Oxbu Extended-release Tablets 5mg、Betmiga Prolonged-release Tablets 50mg。\n    *   **甲狀腺/痛風/貧血**：Eltroxin Tablets 100mcg 〝Germany〞、Feuri F.C. Tablets 80mg (0.25 顆/日)、FOLACIN F.C. TABLETS 5MG (FOLIC ACID) \"JOHNSON\"。\n    *   **腸道/呼吸道**：THROUGH F.C. TABLETS \"C.M.\"(SENNOSIDES)、MUSCO TABLETS 30MG \"STANDARD\"(AMBROXOL HYDROCHLORLDE)。\n\n*   **重要變動**：\n    *   2026 年曾使用多種眼藥水（如 XALATAN、COSOPT、BRIMONIN），但在 10 月 17 日後顯示為完成 (completed)，最新 regimen 未列入眼科用藥，需確認是否仍需點藥。\n    *   Aricept 近期（2026/08-09）有給藥紀錄，但 10 月 23 日的藥局領藥清單中未見此藥，需注意認知功能用藥是否中斷。\n\n**需要注意的差異與風險**\n\n1.  **腎功能警訊**：eGFR 穩定下降至 30 附近，應密切監控是否進入 Stage 4，並評估藥物（如 Forxiga）在目前腎功能下的適應性。\n2.  **血液學追蹤**：單核球持續增多與血小板下降，若體力轉差或有出血傾向，應依據 2025 年血液腫瘤科之建議，評估骨髓檢查之必要性。\n3.  **褥瘡護理**：臀部壓迫性潰瘍（褥瘡）雖然目前為第一期，但對 94 歲高齡且有虛弱 (ICD-10: R53.1) 紀錄的病人，需加強翻身護理與營養支持。\n4.  **呼吸道症狀**：近期 X 光顯示胸水與肺部浸潤，且持續處方咳痰藥物 (Ambroxol)，需警惕是否有慢性心衰竭急性惡化或反覆性肺炎。"
+          "text": "### 資料涵蓋範圍與判讀前提\n\n* **確認診斷與申報代碼之區分**：本份紀錄的結構化「Problem List（問題清單）」無來源資料（0 筆），因此 2025 年的臨床確認診斷僅來自兩份出院病摘（2025/02/25、2025/05/23）；2026 年門診與藥局紀錄所列的 ICD 代碼皆屬申報或調劑紀錄，**不能直接視為已確認診斷**。\n* **部分收錄限制（Data Coverage Manifest）**：現行供應資料僅涵蓋部分來源紀錄，包括就醫紀錄 53/72 筆（2025-01-28 至 2026-12-01）、檢驗報告 27/112 筆（2025-05-18 至 2026-11-17）、影像報告 10/12 筆、現行用藥 8/201 筆（僅涵蓋 2026-11-16、11-17、12-01）、生命徵象 5/10 筆（獨立欄位僅見 2018-02-12）及病摘文件 2/3 筆。未出現於本份資料的項目，不能推論為該期間內未曾發生、未檢查或已停藥。\n\n---\n\n### 一、檢驗數據與生理指標之重要變化\n\n* **腎功能（較 2025 年 5 月出院前惡化，與住院高峰期相近）**：\n  * **先前**：2025 年 2 月住院期間 BUN 14.6 → 28.6 mg/dL、Creatinine 1.36 → 2.02 mg/dL（出院診斷為 CKD stage 3b）；2025 年 5 月住院期間 BUN 25.1 mg/dL，Creatinine 由 2.01 mg/dL（05/18）改善至 1.58 mg/dL（05/20），eGFR 由 31 升至 41 mL/min/1.73m²。\n  * **近期（2026-11-17）**：BUN 28.5 mg/dL（標記 A）、CREA 1.8 mg/dL（標記 A）、EGFR(M) 34.43 mL/min/1.73m²（標記 A）。與 2025 年 5 月出院前相比肌酸酐升高且 eGFR 下降，但與 2025 年 2 月出院前相近；病人持續登錄於「末期腎臟病前期（Pre-ESRD）之病人照護與衛教計畫」（active，2024/6/13）。\n* **貧血與血液學指標**：\n  * **先前**：2025 年 2 月住院期間 Hb 11.1～11.4 g/dL，合併周邊單核球增多（Monocyte 17%～26%）及低白血球（WBC 3.3 ×1000/uL），當時血液科懷疑原發性骨髓疾病（如 CMMoL）並建議門診安排骨髓切片。2025 年 5 月 Hb 11.4～12.7 g/dL（05/20 為 11.4 g/dL），WBC 2.8～2.9 ×1000/uL，PLT 151 → 123 ×1000/uL。\n  * **近期（2026-11-17）**：Hb 12 g/dL（標記 A）、HCT 38.3%（標記 A）。血紅素較 2025 年 2 月及 5 月出院前略高但仍標記異常（A）；本次供應的 2026-11-17 檢驗缺乏 WBC、PLT 及白血球分類數據。\n* **白蛋白（Albumin）**：\n  * **先前**：2025 年 2 月住院期間明顯偏低（2.99 g/dL，蛋白質電泳為 2.3 g/dL）；2025 年 5 月已回升至 3.94 g/dL。\n  * **近期（2026-11-17）**：ALB 3.83 g/dL，維持於與 2025 年 5 月相近之水準。\n* **血糖與糖化血色素**：\n  * **先前**：2025 年 2 月急診血糖 174 mg/dL、2025 年 5 月住院血糖 131 mg/dL，無供應 HbA1c 數據。\n  * **近期（2026-11-17）**：Glucose 147 mg/dL（標記 A）、HbA1c 6.4%（標記 A）。\n* **腫瘤標記（近期新增）**：\n  * 2026-10-14 紀錄顯示 AFP 2 ng/mL、CEA 3.5 ng/mL、CA 19-9 23.6 U/mL（供應紀錄未附參考範圍，且無先前數據可供比較）。\n* **體重與生命徵象演變（資料斷層）**：\n  * 獨立生命徵象欄位僅有 2018/02/12 紀錄（身高 168 cm、體重 78 kg、BMI 27.6 kg/m²、血壓 154/88 mmHg）。2025 年兩次病摘紀錄體重呈現下降趨勢：2025 年 2 月為 73.7 kg（BMI 26.87，急診血壓 156/90 mmHg），2025 年 5 月降至 69.3 kg（BMI 25.27，檢傷血壓 140/74 mmHg）。2026 年無任何體重或生命徵象紀錄。\n\n---\n\n### 二、影像檢查之重要變化\n\n* **胸部 X 光（雙側肺實質化與心臟擴大表現較先前減輕，但仍殘留肋膜異常）**：\n  * **先前（2025-02-21、2025-05-21 站姿 P-A，以及 2026-01-14、05-25、06-02 仰臥 A-P）**：反覆出現雙側下肺葉斑塊狀實質化（patchy consolidations）、肺浸潤、邊緣性或明確心臟擴大（cardiomegaly），以及雙側或右側肋膜積液併肋膈角消失；2026/5/25 另曾見上縱膈腔變寬及肝臟與橫膈膜間大腸氣體嵌入（Colonic gas interposed in right subphrenic region）。\n  * **近期（2026/10/14 站姿 P-A）**：報告為「無心臟擴大（No cardiomegaly）」，雙側下肺改為輕度間質性浸潤增加（mild increased interstitial infiltration），但雙側肋膈角仍呈變鈍（可能為肋膜積液或肋膜變化）。判讀時需同時考量站姿 P-A 與仰臥 A-P 投照體位之差異。\n* **腹部超音波（2026/2/5 vs. 2026/11/9）**：\n  * **先前（2026/2/5）**：診斷為脂肪肝（Fatty liver）、膽囊膽泥（Gallbladder sludge）及腎結石（RENAL STONES）。\n  * **近期（2026/11/9）**：改為「肝實質病變（Parenchymal liver disease, score 6）」，描述肝臟實質不均質、表面不平整（無腹水及肝腫塊），並見雙側腎囊腫（與 2025/2/13 胸部 CT 所見相符），膽囊及膽道正常，未再記載膽泥或腎結石；惟報告註明因病人配合度不佳致檢查不完整（Incomplete study），且胰尾因腸氣遮蔽未能顯影。\n* **心電圖與腦部電腦斷層（2026 上半年基線變化）**：\n  * **心電圖**：2025/2/8 為竇性心律（Sinus rhythm）併 PVC／融合波及年齡未定之前側壁梗塞；2026/2/10 與 2026/5/25 則轉為竇性心搏過緩（Sinus bradycardia）、年齡未定之前中膈梗塞（Anteroseptal infarct），2026/5/25 另見左軸偏移及下壁梗塞（Inferior infarct, age undetermined）。\n  * **腦部無顯影劑 CT（2026/1/14）**：無明顯顱內出血，呈老年性皮質萎縮、腦小血管病變及全副鼻竇炎。\n\n---\n\n### 三、臨床狀態、就醫事件與照護轉折\n\n* **由住院治療轉為門診／藥局追蹤**：2025 年 1 至 5 月曾有 3 次住院紀錄（分別為 COVID-19、雙側肺炎、疑似上消化道出血／咳血與逆流性食道炎）；2026 年 6 月至 12 月所供應的就醫紀錄全為門診與藥局，未見新的住院紀錄（但 72 筆就醫紀錄僅供應 53 筆）。\n* **2026 年下半年新出現的門診／藥局就醫代碼（需評估實際臨床事件）**：\n  * **譫妄與腦震盪後症候群**：2026-07-09、08-05、08-27 及 11-17 門診或藥局紀錄均出現 `F05 - 已知生理狀況引起的譫妄`（前三次同時列有 `F07.81 - 腦震盪後症候群`），且 2026-08-17 曾因 `S01.512A - 口腔撕裂傷` 就醫領藥，提示近期可能曾有跌倒／頭部外傷與持續或反覆譫妄狀況。\n  * **臀部壓迫性潰瘍**：2026-09-24 至 2026-10-08 期間密集於門診與藥局紀錄出現 `L89.301 - 未明示側性臀部壓迫性潰瘍，第一期`（10-08 之後供應之就醫紀錄未再出現）。\n  * **血液腫瘤相關代碼**：2026-07-01 至 2026-10-14 多筆門診紀錄列有 `C90.00 - 多發性骨髓瘤，未達到緩解`、`D72.821 - 單核球增多症（有症狀）`、`D64.9 - 貧血` 與 `J18.9 - 肺炎`。\n  * **股癬、上消化道症狀與五官科追蹤**：2026-12-01 最新就醫代碼為 `B35.6 - 股癬`；2026-11-17 另一門診紀錄出現 `R10.9 - 腹痛`、`K27.9 - 消化性潰瘍` 及 `K21.00 - 胃食道逆流性疾病`；2026-06 至 11 月持續有雙側耳垢嵌塞／慢性外耳炎，以及 2026-06 至 09 月眼科代碼（右側隅角開放性青光眼、黃斑部皺褶、視網膜水腫、第三對腦神經麻痺）。\n\n---\n\n### 四、用藥與治療方案之重要變化\n\n*註：現行「Patient's Medications」清單僅收錄 201 筆中的 8 筆（2026-11-16 至 12-01），以下僅能就目前供應之活性處方與 2025 年出院用藥進行比較。*\n\n* **延續使用之用藥（藥名依原紀錄保留）**：\n  * `Forxiga Film-coated Tablets 10mg`（每日 1 顆）：延續自 2025 年 2 月之 Dapagliflozin 10mg 治療。\n  * `FOLACIN F.C. TABLETS 5MG (FOLIC ACID) \"JOHNSON\"`（每日 1 顆）：延續自 2025 年 2 月之 Folic acid 5mg。\n  * `Feuri F.C. Tablets 80mg`（給藥總量 8 / 30 天，平均每日 0.27 顆）：與 2025 年 2 月出院時之 Febuxostat 80mg 0.5PC QD 相比，平均每日劑量較低。\n  * `THROUGH F.C. TABLETS \"C.M.\"(SENNOSIDES)`（給藥總量 75 / 30 天，平均每日 2.5 顆）：較 2025 年 2 月之 Sennoside A+B 12mg 2PC HS 平均每日用量略增。\n* **近期新見之現行用藥**：\n  * **泌尿道雙藥併用（2026-11-16 藥局領藥）**：目前同時使用 `Oxbu Extended-release Tablets 5mg`（oxybutynin 5mg，每日 1 顆）與 `Betmiga Prolonged-release Tablets 50mg`（mirabegron 50mg，每日 1 顆），取代或不同於 2025 年 2 月出院時開立的 `Tamsulosin D 0.2mg/tab`。\n  * **局部皮膚複方製劑（2026-12-01）**：新開立 `CHU-FU CREAM \"WINSTON\"`（3 天療程，對應股癬代碼）。\n* **未出現在目前供應活性清單之先前重要用藥（需確認是否停用或屬未收錄紀錄）**：\n  * `Thyroxine sodium 0.1mg/tab(Eltroxin,Aspen)`（2025 年 2 月因甲狀腺低下調升為 2PC QD，2025 年 5 月病摘仍列持續使用）。\n  * `Dabigatran 110mg/cap`（2025 年 2 月出院時開立，2025 年 5 月因疑似吐血／咳血住院後出院未見再開立，但該次住院帳務代碼仍列長期使用抗凝血劑）。\n  * 其餘 2025 年出院用藥如 `Furosemide 40mg`、`Nicorandil 5mg`、`Rosuvastatin 10mg`、`Lansoprazole O.D. 30mg`、`Tamsulosin D 0.2mg` 等皆未見於目前供應的 8 筆清單中。\n\n---\n\n### 五、需要注意的臨床差異、潛在風險與資料缺口\n\n1. **高齡譫妄風險與抗膽鹼藥物衝突**：\n   * 病人已 94 歲且 eGFR 降至 34.43 mL/min/1.73m²，最近至 2026-11-17 門診代碼仍出現 `F05 - 已知生理狀況引起的譫妄`，卻同時於 2026-11-16 領取具抗膽鹼作用的 `Oxbu Extended-release Tablets 5mg`（oxybutynin）併用 `Betmiga Prolonged-release Tablets 50mg`。需審慎評估 `Oxbu` 是否加劇譫妄、認知惡化、急性尿滯留或便祕（目前 `THROUGH F.C. TABLETS \"C.M.\"(SENNOSIDES)` 需求量偏高）。\n2. **用藥紀錄與領藥代碼不一致**：\n   * 2026-11-16 藥局領藥紀錄所附之代碼為 `N40.0 - 良性攝護腺增生未伴有下泌尿道症狀`，與實際領取兩種膀胱過動／排尿症狀控制藥物（`Oxbu`、`Betmiga`）之臨床情境有所出入。\n3. **SGLT2 抑制劑使用下之皮膚真菌感染**：\n   * 病人持續使用 `Forxiga Film-coated Tablets 10mg`（dapagliflozin），近期（2026-12-01）出現股癬代碼並獲開立含類固醇（betamethasone）、抗生素及抗黴菌劑之複方乳膏 `CHU-FU CREAM \"WINSTON\"`，需留意會陰／腹股溝局部感染控制與用藥療程追蹤。\n4. **未經確認文件佐證的重大腫瘤代碼差異**：\n   * **多發性骨髓瘤（C90.00）**：2025 年 2 月病摘僅提及單核球增多與正球性貧血、懷疑骨髓疾病（如 CMMoL）並排門診骨髓切片；2026 年門診代碼卻反覆出現 `C90.00 - 多發性骨髓瘤，未達到緩解`，但現有資料缺乏骨髓切片報告、免疫固定電泳或游離輕鏈結果予以確認。\n   * **攝護腺癌代碼消失**：2025 年 2 月住院影像曾懷疑攝護腺癌（當時 PSA 1.32，家屬決定不做 MRI），住院帳務曾列 `C61 - 攝護腺惡性腫瘤`，但 2026 年所有門診／藥局代碼皆僅見 `N40.0`（良性攝護腺增生），需核實先前是否已排除惡性腫瘤。\n5. **關鍵追蹤與資料缺口**：\n   * **甲狀腺功能與甲狀腺素**：2025 年 2 月曾測得明顯甲狀腺低下（TSH 15.200 uIU/mL、Free-T4 0.49 ng/dL）並加倍劑量，但 2026 年供應之檢驗與現行用藥清單皆無甲狀腺功能數據或甲狀腺素紀錄。\n   * **心血管與抗凝血狀態**：2026 年心電圖呈現竇性心搏過緩及未定時期前中膈／下壁梗塞變化，且過往病摘載有肺栓塞病史與長期抗凝血劑疑問，但現行資料未見心臟科評估、抗凝血劑狀態或最新血壓／心跳測量。\n   * **白血球、血小板與體重缺漏**：2025 年曾有持續性輕度白血球低下、單核球增多及體重下降（78 → 73.7 → 69.3 kg），2026 年 11 月檢驗缺 WBC／PLT、且 2026 年無體重紀錄，建議核對未收錄於本次匯出範圍內的檢驗與門診病歷。"
         }
       },
       "patient": {
         "health-overview": {
           "prompt": "請用我匯入的個人健康資料，幫我整理一份白話版的健康總覽：目前的慢性病、正在使用的藥物，以及近期較需要關注的檢驗結果。專有名詞請在括號中簡單說明。最後提醒我若有疑慮應與醫師討論。",
-          "text": "這是一份根據您提供的醫療紀錄整理而成的健康總覽。這份報告旨在將複雜的醫學資訊轉化為易懂的白話文字，協助您了解目前的健康狀態。\n\n**目前慢性病紀錄**（經由出院病摘與照護計畫確認之診斷）：\n\n*   **慢性腎臟病（第 3b 期）**：您的腎臟過濾功能大約剩餘正常人的 32-35% 左右，目前正參與腎臟病照護計畫，重點在於延緩功能惡化。\n*   **第二型糖尿病**：血糖偏高，目前透過藥物控制中。\n*   **甲狀腺功能低下**：甲狀腺無法產生足夠的荷爾蒙，目前需每日口服藥物補充。\n*   **良性攝護腺增生（攝護腺肥大）**：因年長攝護腺組織增生，可能導致頻尿或排尿不順，目前有使用相關藥物改善症狀。\n*   **慢性貧血**：血液中的紅血球或血紅素偏低，可能與慢性病或營養攝取有關。\n*   **胃食道逆流與胃炎**：胃酸逆流造成食道或胃部黏膜發炎，曾有紀錄顯示有胃部紅斑與食道輕微發炎。\n*   **高血脂**：血液中的膽固醇偏高，需長期注意心血管健康。\n*   **青光眼及黃斑部病變**：眼部有相關慢性變化，曾接受過玻璃體切除等治療，需定期追蹤視力。\n\n**正在使用的藥物**（依據最新紀錄）：\n\n*   **Forxiga Film-coated Tablets 10mg**：糖尿病用藥，除控制血糖外，也能保護腎臟，減少腎功能惡化。\n*   **Eltroxin Tablets 100mcg 〝Germany〞**：補充甲狀腺素，治療甲狀腺功能低下。\n*   **Feuri F.C. Tablets 80mg**：降低血液中的尿酸，預防痛風發作（目前劑量為每日四分之一錠）。\n*   **FOLACIN F.C. TABLETS 5MG (FOLIC ACID) \"JOHNSON\"**：葉酸，用於改善貧血狀況。\n*   **Betmiga Prolonged-release Tablets 50mg**：改善膀胱過動造成的頻尿、急尿感。\n*   **Oxbu Extended-release Tablets 5mg**：放鬆膀胱肌肉，改善儲尿症狀。\n*   **THROUGH F.C. TABLETS \"C.M.\"(SENNOSIDES)**：軟便劑，協助緩解便秘。\n*   **MUSCO TABLETS 30MG \"STANDARD\"(AMBROXOL HYDROCHLORLDE)**：化痰藥，協助稀釋痰液以利咳出。\n\n**近期較需要關注的檢驗結果**：\n\n*   **腎功能指標**：2026 年 6 月的肌酸酐（CREA，評估腎功能的數值）為 1.93 mg/dL，腎絲球過濾率（EGFR，腎臟過濾毒素的速度）為 32。這代表腎功能處於中重度受損狀態，需嚴格控制水分、鹽分攝取，並避免使用可能傷害腎臟的止痛藥（如非類固醇抗發炎藥）。\n*   **血糖控制**：2026 年 6 月的糖化血色素（HbA1c，代表近三個月平均血糖）為 6.6%，雖然接近目標值，但仍稍高於正常範圍；尿液檢查也出現尿糖 4+（強陽性），這與您使用的 Forxiga 藥物特性有關（該藥會讓糖分從尿液排出），需注意泌尿道清潔以防感染。\n*   **甲狀腺數值**：2026 年 1 月的甲狀腺刺激素（TSH）偏高（14.7 uIU/mL），顯示雖然有補充藥物，但體內甲狀腺功能可能仍略顯不足，建議回診時與醫師討論藥物劑量是否合適。\n*   **貧血與血小板**：血紅素（Hb）近期約在 11.2 - 12.1 g/dL 之間，血小板（PLT）約 116 K/µL，均低於標準值。這可能讓您容易感到疲倦、虛弱，或受傷時凝血較慢。\n*   **影像檢查發現**（2026 年 6 月胸部 X 光）：顯示有「輕微心臟肥大」及「胸腔積液（肺部積水）」。這可能與心臟負荷或腎臟排水功能有關，若出現呼吸喘、腳踝水腫加重或無法平躺睡覺，請務必立即就醫。\n\n以上資訊僅供參考，若對檢驗數值或藥物服用有任何疑慮或不適，請務必回診與您的主治醫師討論，以利調整治療計畫。"
+          "text": "這份健康總覽是依據您目前匯入的個人健康資料（94 歲男性）所整理的白話版摘要。由於這份匯入檔案僅包含部分紀錄（例如：門診／住院紀錄顯示 72 筆中的 53 筆、檢驗報告顯示 112 筆中的 27 筆、用藥紀錄顯示 201 筆中的 8 筆），且系統中「已確診疾病清單（Problem List）」目前無資料，因此未在文件中看到的項目不代表沒有發生或沒有使用，以下僅就現有資料為您整理重點。\n\n---\n\n### 一、目前的慢性病與健康狀況\n\n由於您的資料中沒有獨立的「已確診疾病清單」，以下區分為「照護計畫與住院出院病摘記載之疾病」以及「門診／藥局就醫紀錄上的健保申報代碼」兩部分說明：\n\n#### 1. 照護計畫與 2025 年出院病摘記載的慢性狀況\n* **慢性腎臟病（腎臟過濾與排泄廢物的能力長期下降）**：您目前參與兩項積極追蹤的照護計畫，分別是「初期慢性腎病追蹤」（2017/10/3 起）以及「末期腎臟病前期（Pre-ESRD，指腎功能明顯下降、但尚未進入洗腎階段前的專責照護與衛教計畫）」（2024/6/13 起）。2025 年 2 月的出院病摘也記載為「慢性腎臟病第 3b 期」（屬於中重度腎功能減退）。\n* **第二型糖尿病（血糖調節異常、血糖容易偏高的慢性代謝疾病）**：2025 年 2 月及 5 月的出院病摘皆列為既有慢性病。\n* **甲狀腺機能低下（甲狀腺分泌的荷爾蒙不足，可能影響新陳代謝）**：見於 2025 年 2 月及 5 月出院病摘（當時病摘記載曾使用甲狀腺素治療，但此次匯入的近期用藥清單未包含該藥品）。\n* **高血脂症（血中膽固醇或三酸甘油酯偏高）**：見於 2025 年 2 月及 5 月出院病摘。\n* **胃食道逆流（胃酸逆流刺激食道）與胃炎**：2025 年 5 月的胃鏡檢查結果顯示有逆流性食道炎（L.A. grade A，屬輕度黏膜發炎）及紅斑性胃炎。\n* **大腸息肉切除術後病史與十二指腸憩室**：2025 年 2 月大腸鏡曾切除多顆大腸息肉，當時檢查亦發現十二指腸憩室（腸道壁向外膨出的小囊袋）。\n* **下背痛及腰椎退化問題**：2025 年出院病摘記載有 L2/3 與 L3/4 脊椎向後滑脫（脊椎骨位置輕微向後移位）及脊柱後彎（駝背）。\n* **攝護腺肥大、頻尿與雙側腎囊腫（腎臟水泡）**：見於 2025 年 2 月出院病摘，2026 年 11 月腹部超音波亦再次看到雙側腎囊腫。\n* **重度聽力障礙**：見於 2025 年 2 月出院病摘。\n\n#### 2. 近期就醫紀錄上曾登載的健保申報代碼（不代表已確診）\n> **重要說明**：以下項目是出現在 2026 年門診或藥局就醫紀錄中的 ICD 疾病代碼。這類代碼通常用於健保申報或開立處方，**不一定代表醫師最終確診的疾病**，僅供您與醫師核對參考：\n* **心血管與代謝**：高血壓性慢性腎臟病、特發性慢性痛風（尿酸結晶堆積引起的關節發炎）、良性攝護腺增生（男性常見的攝護腺良性腫大）。\n* **血液相關**：多發性骨髓瘤（未達到緩解，一種血液漿細胞異常的疾病）、單核球增多症（白血球中單核球比例或數量偏高）、貧血。（註：2025 年 2 月出院病摘曾提到單核球增多與慢性貧血，當時醫師曾懷疑原發性骨髓疾病並建議門診評估骨髓切片，因本次匯入資料未含後續病理報告，實際是否確診需向醫師確認。）\n* **眼科與耳鼻喉**：右側原發性隅角開放性青光眼（與眼壓及視神經相關的慢性眼疾）、黃斑部皺褶（視網膜中心區域出現薄膜拉扯）、視網膜水腫、乾眼症、動眼神經麻痺、雙側耳垢嵌塞與慢性外耳炎。\n* **神經與精神症狀**：譫妄（因身體發炎、感染或代謝變化引發的急性意識混亂或注意力下降）、腦震盪後症候群。\n* **腸胃與皮膚**：胃潰瘍／消化性潰瘍、胃及十二指腸息肉、股癬（皮膚黴菌感染）、臀部第一期壓迫性潰瘍（初期褥瘡，皮膚發紅但尚未破皮）。\n\n---\n\n### 二、目前正在使用的藥物\n\n以下為匯入資料中「目前使用中藥物」清單（涵蓋 2026 年 11 月中旬至 12 月初的紀錄）。清單上顯示 8 筆，其中外用乳膏在診所開立與藥局領藥各紀錄一次，實際共有 **7 種藥品**。\n（註：下方的藥品成分與分類是依據健保藥品主檔對照該藥品所得，實際開立原因與服用方式仍須以您的醫師指示為準。）\n\n1. **Forxiga Film-coated Tablets 10mg**\n   * **健保分類與成分**：糖尿病用藥（成分為 dapagliflozin 10 mg，屬幫助血糖經由尿液排出的口服藥）。\n   * **紀錄用法與效期**：給藥總量 30 粒，開立 30 天份（平均每日 1 粒），效期至 2026-12-16。\n2. **Feuri F.C. Tablets 80mg**\n   * **健保分類與成分**：抗痛風製劑（成分為 febuxostat 80 mg，屬降尿酸藥物）。\n   * **紀錄用法與效期**：給藥總量 8 粒，給藥日數 30 天（平均每日 0.27 粒，可能為依醫囑間隔或減量服用），效期至 2026-12-16。\n3. **FOLACIN F.C. TABLETS 5MG (FOLIC ACID) \"JOHNSON\"**\n   * **健保分類與成分**：抗貧血製劑（成分為 folic acid 葉酸 5 mg，屬造血所需的維生素）。\n   * **紀錄用法與效期**：給藥總量 30 粒，開立 30 天份（平均每日 1 粒），效期至 2026-12-16。\n4. **THROUGH F.C. TABLETS \"C.M.\"(SENNOSIDES)**\n   * **健保分類與成分**：便秘用藥（成分為 sennoside A+B 12 mg，屬促進腸道蠕動的軟便／緩瀉劑）。\n   * **紀錄用法與效期**：給藥總量 75 粒，給藥日數 30 天（平均每日 2.5 粒），效期至 2026-12-16。\n5. **Oxbu Extended-release Tablets 5mg**\n   * **健保分類與成分**：泌尿系統用藥（成分為 oxybutynin 5 mg 緩釋錠，常調節膀胱收縮以改善頻尿或急尿）。\n   * **紀錄用法與效期**：給藥總量 30 粒，調劑 30 天份（平均每日 1 粒），效期至 2026-12-15。\n6. **Betmiga Prolonged-release Tablets 50mg**\n   * **健保分類與成分**：泌尿系統用藥（成分為 mirabegron 50 mg 持續性藥效錠，為另一類幫助放鬆膀胱、減少頻尿或尿急的藥物）。\n   * **紀錄用法與效期**：給藥總量 30 粒，調劑 30 天份（平均每日 1 粒），效期至 2026-12-15。\n7. **CHU-FU CREAM \"WINSTON\"**\n   * **健保分類與成分**：皮膚用抗黴菌劑（複方外用乳膏，含類固醇 betamethasone、抗生素 gentamicin 與抗黴菌成分 clotrimazole）。\n   * **紀錄用法與效期**：給藥總量 1 條，給藥日數 3 天，效期至 2026-12-03（同一日期的門診紀錄曾登載股癬）。\n\n---\n\n### 三、近期較需要關注的檢驗與檢查結果\n\n#### 1. 近期抽血檢驗（2026-11-17）\n系統匯入的檢驗報告並未附上標準參考值範圍，僅在異常數值旁標註「**A**」。以下為該次被標記為異常（A）且較需要關注的項目：\n\n* **腎臟功能指標（最需持續追蹤）**\n  * **肌酸酐（CREA）**：**1.8 mg/dL（A）**（肌酸酐是肌肉代謝產物，需由腎臟排出，數值升高代表腎臟過濾功能下降）。\n  * **尿素氮（BUN）**：**28.5 mg/dL（A）**（蛋白質代謝後的廢物指標，同樣經由腎臟排泄）。\n  * **預估腎絲球過濾率（EGFR(M)）**：**34.43 mL/min/1.73m²（A）**（代表腎臟每分鐘過濾血液廢物的能力，數值越低表示腎功能越差，目前符合第 3b 期慢性腎病照護的範圍）。\n* **血糖指標**\n  * **血糖（Glucose）**：**147 mg/dL（A）**（註：紀錄未標明抽血時是空腹或飯後）。\n  * **糖化血色素（HbA1c）**：**6.4 %（A）**（反映抽血前約 2 至 3 個月的平均血糖控制狀態）。\n* **血球／貧血相關指標**\n  * **血紅素（Hb）**：**12 g/dL（A）**（紅血球中負責攜帶氧氣的蛋白質，偏低代表可能有輕度貧血）。\n  * **血比容（HCT）**：**38.3 %（A）**（紅血球在血液中所佔的體積比例）。\n\n*(補充：同一天其他未被標記為異常的檢驗包含：尿酸 4.3 mg/dL、鈉 144 mmol/L、鉀 3.6 mmol/L、二氧化碳 26.3 mEq/L、鈣 8.8 mg/dL、無機磷 2.8 mg/dL、肝功能 ALT 9 U/L、白蛋白 3.83 g/dL；另於 2026-10-14 檢驗的三項腫瘤標記 AFP 2 ng/mL、CEA 3.5 ng/mL、CA 19-9 23.6 U/mL 也都未標示異常。)*\n\n#### 2. 近期影像與心電圖檢查重點（供回診一併留意）\n* **腹部超音波（2026/11/9）**：顯示**肝實質病變（score 6，代表肝臟質地較不均勻、表面較不平滑）**與**雙側腎囊腫（腎臟水泡）**；該次檢查因受檢時配合度不佳，屬於未完整檢查（Incomplete study）。\n* **胸部 X 光（2026/10/14）**：無心臟擴大，但可見**雙側下肺葉間質浸潤輕微增加**、**雙側肋膈角變鈍（可能為肋膜積液〔肺部外圍積水〕或肋膜變化）**，以及胸腰椎退化伴骨刺形成。\n* **心電圖（2026/5/25、2026/2/10）**：顯示**竇性心搏過緩（心跳速度較慢）**，以及發生時間不明的**前中隔／下壁心肌梗塞跡象（過去可能曾有心臟局部血流不足或受損的變化）**。\n* **腦部無顯影劑電腦斷層（2026/1/14）**：無明顯顱內出血，顯示**老化性大腦皮質萎縮**、**腦小血管病變**與**全副鼻竇炎**。\n\n---\n\n### 貼心提醒\n\n高齡長輩同時涉及腎功能、血糖、泌尿、肺部與血液等多方面的健康照護，加上這份匯入紀錄可能尚未包含您所有的用藥（例如過去病摘曾提到的甲狀腺素等）與檢驗報告，若您對上述任何疾病診斷、藥物是否需配合腎功能調整劑量、或是抽血／影像結果有任何疑慮，**請務必於下次門診時帶給主治醫師（或家庭醫師）與藥師評估並充分討論，切勿自行增減或停用任何藥物**。"
         }
       }
     },
@@ -1909,13 +1764,13 @@
       "medical": {
         "changes": {
           "prompt": "Compare the patient's recent clinical data to prior information and list the most important changes in status, therapy, or results. Emphasize deltas that require attention.",
-          "text": "This clinical summary for a 94-year-old male identifies significant status changes and therapeutic adjustments based on the available records.\n\n**Status Changes and Deltas Requiring Attention**\n\n*   **Hematologic Profile (Monocytosis and Anemia)**: The patient exhibits persistent monocytosis, which has increased from 12.8% (2025-05-18) to 14.5% (2026-05-25). A clinical document from 2025-02-11 noted a suspicion of primary bone marrow disorders, specifically Chronic Myelomonocytic Leukemia (CMMoL), and suggested a bone marrow biopsy which was deferred to outpatient follow-up. Chronic normocytic anemia persists with Hemoglobin at 12.1 g/dL (2026-06-02).\n*   **Active Pressure Ulcer Management**: Between 2026-09-24 and 2026-10-08, the patient had approximately seven visits recorded for a Stage 1 pressure ulcer of the buttock (ICD: L89.301). This represents a new dermatologic concern requiring ongoing nursing care and offloading strategies.\n*   **Recent Pulmonary Changes**: A chest X-ray on 2026-10-14 showed mild increased interstitial infiltration in bilateral lower lungs and possible pleural effusion. This follows a history of bilateral pneumonia in early 2025 and a recent billing record for pneumonia on 2026-10-14.\n*   **Renal Function Decline**: Chronic kidney disease (recorded on visits as stage 3b) shows a gradual decline. Creatinine has risen from 1.6 mg/dL (2018-02-12) to 1.93 mg/dL (2026-06-02), with a corresponding EGFR of 32 mL/min/1.73m².\n*   **Endocrine Status**: TSH was significantly elevated at 14.7 uIU/mL on 2026-01-14, though Free T4 was within the reported range (1.38 ng/dL). The patient continues on **Eltroxin Tablets 100mcg 〝Germany〞**.\n\n**Therapy Changes**\n\n*   **Urological Regimen**: The patient was recently started on **Betmiga Prolonged-release Tablets 50mg** and **Oxbu Extended-release Tablets 5mg** (mirabegron and oxybutynin) as of 2026-10-22, likely for lower urinary tract symptoms or overactive bladder. Previous records from 2025 indicated the use of **Tamlosin D Tablets 0.2mg** and **Urief F.C. Tablets 8 mg**.\n*   **New Respiratory Support**: **MUSCO TABLETS 30MG \"STANDARD\"(AMBROXOL HYDROCHLORLDE)** was prescribed on 2026-10-14, corresponding with the recent findings of interstitial infiltration.\n*   **Gout/Urate Management**: The patient is currently taking **Feuri F.C. Tablets 80mg** (febuxostat) at a low dose (0.25 tablets daily). A prior record from 2026-06-02 noted a stable Uric Acid level of 4.4 mg/dL.\n\n**Recent Results and Imaging Findings**\n\n*   **Metabolic**: HbA1c was recorded at 6.6% on 2026-06-02, and Glucose was 124 mg/dL. The patient remains on **Forxiga Film-coated Tablets 10mg**.\n*   **Cardiovascular**: A 2026-05-25 ECG showed sinus bradycardia and evidence of an anteroseptal infarct of undetermined age. A 2024-09-09 Echocardiogram showed a preserved Ejection Fraction (72.6%) but Grade 1 diastolic dysfunction.\n*   **Neurological**: A brain CT on 2026-01-14 showed senile cortical atrophy and cerebral small vessel disease, but no acute intracranial hemorrhage. The patient was recently prescribed **ARICEPT F.C. TABLETS 5MG** (donepezil), with the last active dispensing recorded on 2026-08-27.\n*   **Tumor Markers**: Recent PSA was 0.64 ng/mL (2026-06-02), which is down from 1.32 ng/mL in Feb 2025, decreasing the suspicion of prostate malignancy previously noted in hospital records.\n\n**Current Medication Regimen (as of 2026-10-23)**\n\n*   **MUSCO TABLETS 30MG \"STANDARD\"(AMBROXOL HYDROCHLORLDE)**\n*   **THROUGH F.C. TABLETS \"C.M.\"(SENNOSIDES)**\n*   **FOLACIN F.C. TABLETS 5MG (FOLIC ACID) \"JOHNSON\"**\n*   **Feuri F.C. Tablets 80mg**\n*   **Eltroxin Tablets 100mcg 〝Germany〞**\n*   **Forxiga Film-coated Tablets 10mg**\n*   **Oxbu Extended-release Tablets 5mg**\n*   **Betmiga Prolonged-release Tablets 50mg**"
+          "text": "### Data Coverage & Documentation Caveats\n\n* **Partial Record Coverage**: Several categories in the Data Coverage Manifest contain only a subset of source records—**Visits** (53 of 72; `2025-01-28` to `2026-12-01`), **Lab Results** (27 of 112; `2025-05-18` to `2026-11-17`), **Imaging** (10 of 12; `2026-01-14` to `2026-11-09`), **Medications** (8 of 201; `2026-11-16` to `2026-12-01`), **Vital Signs** (5 of 10; `2018-02-12`), and **Documents** (2 of 3; `2025-02-25` and `2025-05-23`). Absence of a test, visit, or medication from the supplied records does not establish that it did not occur or is no longer active.\n* **Diagnosis Confirmation**: The **Problem List** contains 0 source records (`status=no-source-records`). ICD codes listed under **Visits & Treatment History** are billing/dispensing codes recorded on visits rather than confirmed diagnoses; clinically documented diagnoses/impressions appear only in the 2025 inpatient discharge summaries.\n\n---\n\n### Most Important Deltas Requiring Clinical Attention\n\n1. **New Urologic Regimen Amid Recorded Delirium, Constipation, and BPH**:\n   * **Change**: As of `2026-11-16`, the active medication list includes dual bladder therapy with `Oxbu Extended-release Tablets 5mg` (oxybutynin chloride 5 mg) and `Betmiga Prolonged-release Tablets 50mg` (mirabegron 50 mg). Prior discharge medications from `2025-02-25` included `Tamsulosin D 0.2mg/tab` (not among the 8 supplied current medication records) without oxybutynin or mirabegron.\n   * **Why It Needs Attention**: In this 94-year-old male, visit billing codes for `F05 - Delirium due to known physiological condition` were recorded on `2026-07-09`, `2026-08-05`, `2026-08-27`, and `2026-11-17` (one day after the `2026-11-16` pharmacy dispensing), alongside `N40.0 - Benign prostatic hyperplasia without lower urinary tract symptoms` (`2026-11-16`) and an increased average daily dispensing of `THROUGH F.C. TABLETS \"C.M.\"(SENNOSIDES)` (2.5 tablets/day vs. 2 tablets/day at `2025-02-25` discharge). *(General medication information: oxybutynin is an antimuscarinic/anticholinergic agent associated in older adults with risks of delirium, worsening cognitive status, constipation, and urinary retention, particularly in patients with benign prostatic hyperplasia.)*\n\n2. **Decline in Renal Function Compared with May 2025 Discharge Baseline**:\n   * **Change**: On `2026-11-17`, **CREA** is `1.8` mg/dL (flagged `A`) and **EGFR(M)** is `34.43` mL/min/1.73m² (flagged `A`), compared with `1.58` mg/dL and `41` mL/min/1.73m² at `2025-05-20` discharge (**BUN** `28.5` mg/dL [flagged `A`] vs. `25.1` mg/dL on `2025-05-18`).\n   * **Why It Needs Attention**: Although better than the acute `2025-02-24` (`2.02` mg/dL) and `2025-05-18` (`2.01` mg/dL, eGFR `31`) values, renal function remains substantially impaired, with an active Pre-ESRD care plan (`2024/6/13`).\n\n3. **New Parenchymal Liver Disease Impression and Incomplete Pancreatic Evaluation on Ultrasound**:\n   * **Change**: Abdominal ultrasound on `2026-11-09` reported **Parenchymal liver disease (score 6)** (heterogeneous parenchyma, uneven liver surface) and **Bilateral renal cysts**, compared with `2026-02-05` ultrasound findings of `Fatty liver`, `Gallbladder sludge`, and `RENAL STONES`. The `2026-11-09` study was explicitly marked **incomplete due to poor patient cooperation**, and the pancreatic tail was not visualized due to bowel air.\n   * **Why It Needs Attention**: The change from fatty liver to parenchymal liver disease with an uneven surface warrants clinical correlation, and the prior `2025-02-13` non-contrast chest CT had identified a **cystic lesion in the pancreatic tail (R/O simple cyst)** and **pancreatic calcification (R/O chronic pancreatitis)**, which could not be reassessed on the `2026-11-09` ultrasound.\n\n4. **Medication Reconciliation Gaps (Thyroid, Anticoagulation, Gastric Protection, Cardiovascular)**:\n   * **Change**: Because only 8 of 201 medication records are supplied, several key therapies documented in the `2025-02-25` and `2025-05-22` discharge summaries do not appear among the current active medications:\n     * `Thyroxine sodium 0.1mg/tab(Eltroxin,Aspen)` (increased to 2 tablets daily in Feb 2025 for **TSH** `15.200` uIU/mL and **Free-T4** `0.49` ng/dL; no follow-up thyroid labs are in the supplied 2026 lab records).\n     * `Dabigatran 110mg/cap` BID (listed in Feb 2025 discharge meds and May 2025 history of pulmonary embolism, though May 2025 EGD pre-procedure noted no anticoagulant use while the inpatient visit still carried `Z79.01 - Long term (current) use of anticoagulants`).\n     * `Lansoprazole O.D.30mg/tab` (discharged on it in May 2025 for L.A. grade A reflux esophagitis and erythematous gastritis; a `2026-11-17` visit still recorded billing codes for `R10.9 - Unspecified abdominal pain`, `K27.9 - Peptic ulcer`, and `K21.00 - Gastro-esophageal reflux disease with esophagitis, without bleeding`).\n     * `Furosemide 40mg/tab`, `Nicorandil 5mg/tab`, `Rosuvastatin 10mg/tab`, and `Tamsulosin D 0.2mg/tab` (from Feb 2025 discharge).\n   * **Why It Needs Attention**: Verify whether these therapies were intentionally discontinued or remain prescribed outside the 8 supplied medication rows, and confirm whether follow-up thyroid function testing has been performed.\n\n5. **Evolving Neurocognitive, Functional, and Dermatologic Status in 2026**:\n   * **Change**: Whereas the `2025-02` discharge summary described the patient as ADL-independent with intact skin and no wounds, 2026 ambulatory visits document new billing codes for **delirium** (`F05`) and **postconcussional syndrome** (`F07.81`, `2026-07-09` to `2026-11-17`), **oral cavity laceration** (`S01.512A`, `2026-08-17`), a cluster of 11 encounters for **stage 1 buttock pressure ulcer** (`L89.301`, `2026-09-24` to `2026-10-08`), and **tinea cruris** (`B35.6`, `2026-12-01`) with short-term topical therapy.\n   * **Why It Needs Attention**: Recurrent delirium codes, poor cooperation during ultrasound (`2026-11-09`), oral laceration, and a stage 1 pressure ulcer suggest potential functional decline, falls/trauma, or mobility/care-support vulnerability requiring geriatric assessment.\n\n---\n\n### Detailed Comparison: Recent (2026) vs. Prior (2018 / 2025) Data\n\n#### 1. Laboratory Results\n\n| Parameter | Prior Inpatient Values (2025-02 / 2025-05) | Recent Supplied Values (2026-10 / 2026-11) | Key Delta / Note |\n| :--- | :--- | :--- | :--- |\n| **CREA (mg/dL)** | `1.36` -> `1.80` -> `2.02` (`2025-02`); `2.01` -> `1.58` (`2025-05`) | `1.8` **A** (`2026-11-17`) | Higher than `2025-05-20` (`1.58`), similar to `2025-02-17` (`1.80`). |\n| **EGFR(M) (mL/min/1.73m²)** | `31` -> `41` (`2025-05-18` -> `05-20`) | `34.43` **A** (`2026-11-17`) | Lower than `2025-05-20` discharge (`41`). |\n| **BUN (mg/dL)** | `14.6` -> `28.6` (`2025-02`); `25.1` (`2025-05-18`) | `28.5` **A** (`2026-11-17`) | Elevated, comparable to `2025-02-24` (`28.6`). |\n| **Hb (g/dL) / HCT (%)** | `11.1–11.4` / `32.9–35.2%` (`2025-02`); `11.7` -> `12.7` -> `11.4` / `37.3` -> `40.5` -> `36.0%` (`2025-05`) | `12` **A** / `38.3` **A** (`2026-11-17`) | Slightly higher than Feb and May 2025 discharge values, still flagged `A`. No recent WBC, PLT, or monocyte count supplied. |\n| **Glucose (mg/dL) / HbA1c (%)** | Glucose `174` (`2025-02` ER), `131` (`2025-05-18`); no prior HbA1c supplied | Glucose `147` **A**, HbA1c `6.4` **A** (`2026-11-17`) | First supplied HbA1c (`6.4%`, flagged `A`). |\n| **ALB (g/dL)** | `2.99` -> `2.3` (`2025-02`); `3.94` (`2025-05-18`) | `3.83` (`2026-11-17`, unflagged) | Sustained improvement compared with `2025-02` hypoalbuminemia (`2.3`). |\n| **Electrolytes & Liver** | K `3.2–3.4` (`2025-02`), `3.6` (`2025-05`); Na `134–141` (`2025-02`), `141` (`2025-05`); ALT `19–53` (`2025-02`), `8` (`2025-05`) | K `3.6`, Na `144`, CO₂ `26.3`, Ca `8.8`, IP `2.8`, UA `4.3`, ALT `9` (`2026-11-17`, all unflagged) | Stable compared with `2025-05`; K improved vs. `2025-02`. |\n| **Tumor Markers** | Not in supplied 2025 records | AFP `2`, CEA `3.5`, CA 19-9 `23.6` (`2026-10-14`, all unflagged) | No prior values supplied for comparison. |\n| **Thyroid (TSH / Free-T4)** | TSH `15.200`, Free-T4 `0.49` (`2025-02-12`) | None in supplied 2026 records | No follow-up thyroid labs supplied. |\n\n*(Note: `A` indicates an abnormal flag as recorded in the EHR lab tables; numeric reference ranges are not supplied in the record for the 2026 panels.)*\n\n#### 2. Imaging & Cardiac Studies\n\n* **Chest Radiography (`2026-10-14` vs. `2026-06-02`, `2026-05-25`, `2026-01-14`, `2025-02/05`)**:\n  * **Earlier findings**: Recurrent bilateral lower lung consolidations/infiltrations, cardiomegaly or borderline cardiomegaly, and bilateral costophrenic angle obliteration across `2025-02` through `2026-06-02`. Additionally, `2026-05-25` supine A-P chest X-ray showed **widening of the upper mediastinum** and **colonic gas interposed in the right subphrenic region between liver and diaphragm** (recommended clinical follow-up).\n  * **Recent (`2026-10-14` standing P-A)**: Showed **no cardiomegaly**, **mild increased interstitial infiltration in bilateral lower lungs** (less consolidation than earlier films), persistent **bilateral costophrenic angle blunting** (effusion or pleural change), and thoracic/lumbar spine degenerative osteophytes.\n* **Abdominal Ultrasound (`2026-11-09` vs. `2026-02-05`)**:\n  * Shifted from `Fatty liver`, `Gallbladder sludge`, and `RENAL STONES` (`2026-02-05`) to `Parenchymal liver disease (score 6)` with heterogeneous parenchyma and uneven liver surface, `Normal gallbladder`, and `Bilateral renal cysts` (`2026-11-09`), though the `2026-11-09` exam was incomplete due to poor patient cooperation and bowel gas obscuring the pancreatic tail.\n* **Electrocardiogram (`2026-05-25` vs. `2026-02-10` vs. `2025-02-08/09`)**:\n  * Progressed from sinus rhythm with PVCs/fusion complexes and **anterolateral infarct, age undetermined** (`2025-02-08`) to **sinus bradycardia** with PACs, incomplete RBBB, and **anteroseptal infarct, age undetermined** (`2026-02-10`), and on `2026-05-25` (two ECGs) showed **sinus bradycardia**, **left axis deviation**, **anteroseptal infarct, age undetermined**, and on one tracing **inferior infarct, age undetermined**.\n* **Brain CT without Contrast (`2026-01-14`)**:\n  * Showed **senile cortical atrophy**, **cerebral small vessel disease**, **diffusely dilated ventricles**, and **pan-paranasal sinusitis**, with no apparent intracranial hemorrhage (no prior or subsequent brain imaging supplied).\n\n#### 3. Medication & Therapy Changes\n\n* **Continued Therapies (`2026-11-17` vs. `2025-02-25` discharge)**:\n  * `Forxiga Film-coated Tablets 10mg` (30 days, 1/day) — continued (`Dapagliflozin 10mg/tab` 1/day in Feb 2025).\n  * `FOLACIN F.C. TABLETS 5MG (FOLIC ACID) \"JOHNSON\"` (30 days, 1/day) — continued (`Folic acid 5mg/tab` 1/day in Feb 2025).\n  * `Feuri F.C. Tablets 80mg` (8 tablets over 30 days, average `0.27`/day) — reduced average daily tablet quantity compared with `Febuxostat 80mg/tab (Feburic)` `0.5` tablet/day in Feb 2025.\n  * `THROUGH F.C. TABLETS \"C.M.\"(SENNOSIDES)` (75 tablets over 30 days, average `2.5`/day) — increased average daily quantity compared with `Sennoside A+B calcium 12mg/tab` `2` tablets HS in Feb 2025.\n* **New Therapies in Supplied Current List**:\n  * `Oxbu Extended-release Tablets 5mg` (1/day, 30 days from `2026-11-16`) and `Betmiga Prolonged-release Tablets 50mg` (1/day, 30 days from `2026-11-16`).\n  * `CHU-FU CREAM \"WINSTON\"` (3 days from `2026-12-01` for visit code `B35.6 - Tinea cruris`; listed twice in the record as clinic prescription and pharmacy dispensing).\n\n#### 4. Clinical Status, Care Setting & Visit-Recorded Conditions\n\n* **Care Setting**: Shifted from three inpatient hospitalizations in early/mid-2025 (`2025-01-28` COVID-19; `2025-02-11` to `2025-02-25` bilateral pneumonia, suspected CMMoL, colon polypectomy; `2025-05-18` to `2025-05-22` hemoptysis/UGI workup) to exclusively ambulatory clinic and pharmacy encounters across the 50 supplied visits from `2026-06-08` to `2026-12-01`.\n* **New or Evolving Visit-Level Billing Codes (Not Confirmed Diagnoses)**:\n  * **Hematologic coding**: In `2025-02`, Hematology suspected primary bone marrow disorder (CMMoL) vs. reactive monocytosis and suggested outpatient bone marrow biopsy while listing myeloma among differentials to rule out. In 2026 (`2026-07-01`, `2026-07-22`, `2026-08-12`, `2026-10-14`), ambulatory visits repeatedly recorded `C90.00 - Multiple myeloma not having achieved remission` alongside `D72.821 - Monocytosis (symptomatic)`, `D64.9 - Anemia, unspecified`, and `J18.9 - Pneumonia, unspecified organism`. Because the Problem List is empty and no bone marrow/SPEP/monocyte results from 2026 are supplied, it is uncertain whether multiple myeloma was clinically confirmed or represents a billing code.\n  * **Neurocognitive / Trauma / Skin**: New 2026 visit codes for `F05 - Delirium due to known physiological condition`, `F07.81 - Postconcussional syndrome`, `S01.512A - Laceration without foreign body of oral cavity` (`2026-08-17`), `L89.301 - Pressure ulcer of unspecified buttock, stage 1` (`2026-09-24` to `2026-10-08`), and `B35.6 - Tinea cruris` (`2026-12-01`).\n  * **Ophthalmology / ENT**: Ongoing 2026 visits recording right primary open-angle glaucoma (`H40.1110`), macular puckering (`H35.379`), retinal edema (`H35.81`), third nerve palsy (`H49.00`), visual field defects (`H53.40`), and recurrent bilateral impacted cerumen/chronic otitis externa (`H61.23`, `H60.63`, `H62.8X3`, most recently `2026-11-11`).\n\n#### 5. Vital Signs & Anthropometrics\n\n* **Trend**: Standalone Vital Signs exist only for `2018-02-12` (Height `168` cm, Weight `78` kg, BMI `27.6` kg/m², Waist `97` cm, BP `154/88` mmHg). Subsequent inpatient summaries documented progressive decreases in weight and height: `73.7` kg / `165.6` cm (BMI `26.87`) in `2025-02` and `69.3` kg / `165.6` cm (BMI `25.27`) in `2025-05` (triage BP `140/74` mmHg). No 2026 height, weight, or blood pressure measurements are among the supplied records."
         }
       },
       "patient": {
         "health-overview": {
           "prompt": "Using the imported personal health records, write a friendly plain-language overview of my current health: ongoing conditions, current medications, and any recent results that stand out. Define medical terms briefly when needed. End with a reminder that I should discuss specifics with my doctor.",
-          "text": "Hello! It is a pleasure to help you review your health records. Based on your recent history and lab results, here is a friendly summary of your current health status.\n\n### Ongoing Conditions\n\nYour records show several health conditions that you and your doctors are currently managing:\n\n*   **Chronic Kidney Disease (Stage 3b)**: This means your kidneys are working at a moderately reduced level. You are currently enrolled in a care plan to monitor this closely.\n*   **Type 2 Diabetes**: A condition where your blood sugar levels are higher than normal. It is being managed with medication and regular testing.\n*   **Hypothyroidism**: Your thyroid gland is underactive and does not produce enough hormones. You take replacement therapy for this.\n*   **Benign Prostatic Hyperplasia (BPH)**: This is a non-cancerous enlargement of the prostate, which can affect how you urinate.\n*   **Glaucoma**: A condition that increases pressure in the eye. You have used several eye drops recently to help protect your vision.\n*   **Anemia**: Your red blood cell counts are lower than normal, which can sometimes make you feel tired or weak.\n*   **Gout**: A type of arthritis caused by high uric acid levels, which can cause joint pain.\n\n### Current Medications\n\nAccording to your most recent records, you are currently taking these 8 medications:\n\n1.  **MUSCO TABLETS 30MG \"STANDARD\"(AMBROXOL HYDROCHLORLDE)**: Used to help thin mucus and make it easier to cough up.\n2.  **THROUGH F.C. TABLETS \"C.M.\"(SENNOSIDES)**: A laxative used to treat constipation.\n3.  **FOLACIN F.C. TABLETS 5MG (FOLIC ACID) \"JOHNSON\"**: A B-vitamin (folic acid) often used to help with blood health and anemia.\n4.  **Feuri F.C. Tablets 80mg**: Also known as Febuxostat, this is used to lower uric acid levels and prevent gout.\n5.  **Eltroxin Tablets 100mcg 〝Germany〞**: A hormone replacement for an underactive thyroid.\n6.  **Forxiga Film-coated Tablets 10mg**: A medication used to manage blood sugar and provide protection for the kidneys and heart.\n7.  **Oxbu Extended-release Tablets 5mg**: Used to help manage an overactive bladder or urinary symptoms.\n8.  **Betmiga Prolonged-release Tablets 50mg**: Another medication used to treat overactive bladder symptoms.\n\n### Recent Health Findings\n\nSeveral results from your tests in early to mid-2026 stand out:\n\n*   **Kidney Function**: Your **Creatinine** (a waste product filtered by the kidneys) was measured at 1.93 mg/dL in June 2026. This level has been rising slightly over the last few months, which reflects your ongoing kidney condition.\n*   **Blood Sugar Control**: Your **HbA1c** (a test that shows your average blood sugar over the last 3 months) was 6.6% in June. This is slightly above the typical target, but near the goal for many people.\n*   **Blood Counts**: Your **Hemoglobin** (the part of red blood cells that carries oxygen) was 12.1 g/dL in June. While this is slightly low (anemia), it is consistent with your recent history.\n*   **Heart and Lungs**: A chest X-ray in June 2026 showed **borderline cardiomegaly** (a slightly enlarged heart) and a **tortuous thoracic aorta** (a twisted or curvy shape to the main artery in your chest). There were also signs of some fluid around the lungs (**effusion**).\n*   **Heart Rhythm**: An **ECG** (heart tracing) in May 2026 showed **sinus bradycardia** (a heart rate that is slower than average) and signs of a past heart attack of an unknown date.\n\nThis overview is based on your imported records and is intended to help you prepare for your next appointment. Please discuss these findings and any symptoms you may have with your doctor to ensure your care plan is right for you."
+          "text": "Here is a plain-language overview of your imported personal health records. Please keep in mind that this export includes only a portion of your full medical file (for example, 53 of 72 visits, 27 of 112 lab results, 10 of 12 imaging reports, 8 of 201 medication entries, and no standalone \"Problem List\"), so some details or recent updates may simply not be included in these files.\n\n---\n\n### 1. Ongoing Health Focus & Conditions\n\nBecause there is no formal **Problem List** (the official list of confirmed diagnoses) in this imported file, we can look at your **active care plans**, your **2025 hospital discharge summaries**, and recent **2026 visit codes**—while noting where there is uncertainty.\n\n#### Active Care Plans\n* **Kidney Health Follow-Up**: You are enrolled in two active kidney care plans: **初期慢性腎病追蹤** (early chronic kidney disease follow-up, active since 2017/10/3) and **末期腎臟病前期（Pre-ESRD）之病人照護與衛教計畫** (a pre-end-stage renal disease care and education plan, active since 2024/6/13).\n  * *What this means*: **Chronic kidney disease (CKD)** means the kidneys are filtering waste from the blood more slowly over time. **Pre-ESRD** is a care program focused on protecting your remaining kidney function and managing symptoms so your kidneys stay as healthy as possible without needing dialysis.\n\n#### Conditions Documented in Your 2025 Hospital Summaries\nYour hospital discharge summaries from February 2025 and May 2025 list several ongoing medical conditions that your doctors were managing at that time:\n* **Type 2 diabetes mellitus** (elevated blood sugar), **hyperlipidemia** (high blood fats/cholesterol), and **hypothyroidism** (an underactive thyroid gland).\n* **Chronic kidney disease** (noted as stage 3b in February 2025, which indicates moderate-to-more-advanced reduction in kidney filtering) and **bilateral renal cysts** (fluid-filled sacs in both kidneys).\n* **Digestive conditions**: **GERD** (gastroesophageal reflux disease, where stomach acid travels back up into the food pipe), **reflux esophagitis** and **gastritis** (mild irritation/inflammation of the food pipe and stomach lining), a **duodenal diverticulum** (a small pouch in the upper small intestine), and **colon polyps** that were removed during a procedure in February 2025.\n* **Spine and hearing**: Low back pain with age-related spine curvature and alignment changes (**kyphosis** and **retrolisthesis**), as well as **severe hearing impairment**.\n* **Blood findings under review (2025)**: In February 2025, hospital doctors also noted **chronic normocytic anemia** (mildly low red blood cell levels) and **monocytosis** (an elevated level of a type of white blood cell called monocytes), as well as an **enlarged prostate** with urinary frequency.\n\n#### Conditions Recorded on 2026 Visits (Billing & Dispensing Codes)\nIn your 2026 clinic and pharmacy visits, several medical codes appear on visit records. **Important note**: Visit-level codes come from billing and pharmacy records and may not always represent confirmed diagnoses—sometimes they are entered for administrative or prescribing reasons. Themes recorded on your 2026 visits include:\n* **Kidney, blood sugar, and gout**: Chronic kidney disease (stage 3b), hypertensive chronic kidney disease (high blood pressure affecting the kidneys), type 2 diabetes, and **idiopathic chronic gout** (a type of joint inflammation linked to uric acid buildup).\n* **Prostate/urinary**: **Benign prostatic hyperplasia** (non-cancerous enlargement of the prostate gland).\n* **Blood, lung, and stomach visits**: Codes for **anemia**, **monocytosis**, **multiple myeloma not having achieved remission** (a bone marrow condition), **pneumonia** (lung infection), **diverticulosis** of the small intestine, **gastric/peptic ulcer**, **stomach/duodenal polyp**, **GERD**, and **abdominal pain** were recorded on visits. Because there is no confirmed Problem List in this export, it is uncertain from these records alone which of these are confirmed ongoing diagnoses versus items being monitored or billed.\n* **Eyes, ears, skin, and memory/thinking**: Visits also included codes for **glaucoma** (high pressure/nerve strain in the eye), **macular puckering** / **retinal edema** (changes at the back of the eye), **dry eye**, and **third nerve palsy**; earwax buildup (**impacted cerumen**) and chronic outer ear inflammation (**otitis externa**); a **stage 1 buttock pressure ulcer** (early skin redness from pressure) and **tinea cruris** (a fungal skin rash in the groin); and **delirium** (temporary confusion) and **postconcussional syndrome**.\n\n---\n\n### 2. Current Medications\n\nYour **Patient's Medications** list shows 8 active entries representing **7 distinct medications** (the skin cream appears twice because both the prescribing clinic and the dispensing pharmacy recorded it). Below are the exact product names, ingredients, and general drug categories listed in your record. *(As general information, the drug classes are explained briefly below, though your record does not state the exact personal reason your doctor prescribed each one or confirm how you are taking them at home.)*\n\n* **CHU-FU CREAM \"WINSTON\"** (listed until 2026-12-03): Contains *betamethasone dipropionate 0.5 mg/gm*, *gentamicin sulfate 1 mg/gm*, and *clotrimazole 10 mg/gm*. Listed under dermatological antifungals. *General information*: Combination creams like this are typically used on the skin to treat fungal infections along with inflammation or surface bacteria.\n* **Oxbu Extended-release Tablets 5mg** (listed until 2026-12-15): Contains *oxybutynin chloride 5 mg*. Listed under urologicals. *General information*: Oxybutynin is commonly used to relax the bladder muscle and reduce urinary urgency or frequency.\n* **Betmiga Prolonged-release Tablets 50mg** (listed until 2026-12-15): Contains *mirabegron 50 mg*. Listed under urologicals. *General information*: Mirabegron is commonly used to help the bladder hold urine more comfortably.\n* **THROUGH F.C. TABLETS \"C.M.\"(SENNOSIDES)** (listed until 2026-12-16): Contains *sennoside A+B (calcium) 12 mg*. Listed under drugs for constipation. *General information*: Sennosides are laxatives used to help relieve constipation.\n* **FOLACIN F.C. TABLETS 5MG (FOLIC ACID) \"JOHNSON\"** (listed until 2026-12-16): Contains *folic acid 5 mg*. Listed under antianemic preparations. *General information*: Folic acid is a B vitamin often used to support healthy red blood cell production.\n* **Feuri F.C. Tablets 80mg** (listed until 2026-12-16): Contains *febuxostat 80 mg*. Listed under antigout preparations. *General information*: Febuxostat lowers uric acid levels in the blood and is generally used to help manage or prevent gout.\n* **Forxiga Film-coated Tablets 10mg** (listed until 2026-12-16): Contains *dapagliflozin 10 mg*. Listed under drugs used in diabetes. *General information*: Dapagliflozin is commonly used to lower blood sugar in type 2 diabetes and, in general medical practice, is also frequently used to help protect kidney and heart function.\n\n*Note on older medications*: Your 2025 hospital discharge summaries mentioned other medicines (such as thyroid hormone, cholesterol medicine, a blood thinner, a water pill, and a prostate medication). Because only 8 of 201 medication records are included in this export, it is not possible to tell from these files alone whether those older prescriptions were stopped or simply not included in this subset.\n\n---\n\n### 3. Recent Results That Stand Out\n\n#### Recent Blood Tests\n*(Note: The supplied lab tables do not include numerical reference ranges, so only the values flagged as abnormal (`A`) by the lab are highlighted below.)*\n\n* **Kidney Function (2026-11-17)**:\n  * **BUN**: `28.5 mg/dL` (flagged abnormal)\n  * **Creatinine (CREA)**: `1.8 mg/dL` (flagged abnormal)\n  * **eGFR**: `34.43 mL/min/1.73m²` (flagged abnormal)\n  * *What these mean*: **BUN** and **creatinine** are normal body waste products filtered out by the kidneys; higher levels suggest the kidneys are working harder to clear them. **eGFR** estimates how well your kidneys filter blood—a value of `34.43` reflects reduced kidney function, which matches your active Pre-ESRD kidney care plan.\n* **Blood Sugar (2026-11-17)**:\n  * **Glucose**: `147 mg/dL` (flagged abnormal)\n  * **HbA1c**: `6.4 %` (flagged abnormal)\n  * *What these mean*: **HbA1c** reflects your average blood sugar level over the past 2 to 3 months.\n* **Blood Counts (2026-11-17)**:\n  * **Hemoglobin (Hb)**: `12 g/dL` (flagged abnormal)\n  * **Hematocrit (HCT)**: `38.3 %` (flagged abnormal)\n  * *What these mean*: **Hemoglobin** and **hematocrit** measure oxygen-carrying red blood cells. Mildly lower levels are consistent with mild **anemia** (a reduced red blood cell level).\n* **Other Tests**: Other chemistry tests on 2026-11-17 (including sodium `144 mmol/L`, potassium `3.6 mmol/L`, uric acid `4.3 mg/dL`, calcium `8.8 mg/dL`, and albumin `3.83 g/dL`) and tumor marker tests on 2026-10-14 (AFP `2 ng/mL`, CEA `3.5 ng/mL`, CA 19-9 `23.6 U/mL`) were not flagged as abnormal in the report.\n\n#### Recent Imaging & Heart Studies (2026)\n* **Abdominal Ultrasound (2026/11/9)**: Marked as an incomplete exam because it was difficult to cooperate during the scan. It showed **parenchymal liver disease (score 6)** (changes in the texture of the liver tissue) and **bilateral renal cysts** (fluid-filled sacs in both kidneys), with no liver mass or fluid buildup (*ascites*), and a normal gallbladder and spleen. (An earlier ultrasound on 2026/2/5 also noted fatty liver, gallbladder sludge, and kidney stones.)\n* **Chest X-Rays (most recent 2026/10/14)**: Showed **no cardiomegaly** (meaning the heart size looked normal on this standing view), mild **interstitial infiltration** in both lower lungs (mildly increased lung markings), age-related wear-and-tear in the spine, and **costophrenic angle blunting** (rounding at the bottom corners of the lungs, which can be due to a small amount of fluid called a *pleural effusion* or thickening of the lung lining). Earlier X-rays from January, May, and June 2026 had noted patchy lung spots, fluid around the lungs, and heart enlargement.\n* **Heart Tracings / ECGs (2026/2/10 and 2026/5/25)**: Showed **sinus bradycardia** (a slower-than-average, regular heartbeat) and patterns suggesting a past **infarct** (an area of prior heart muscle injury, age undetermined), labeled as an abnormal ECG.\n* **Brain CT Scan (2026/1/14)**: Showed no brain bleeding (*no apparent ICH*), age-related brain shrinkage (**senile cortical atrophy**), **cerebral small vessel disease** (age-related wear in tiny blood vessels in the brain), and sinus inflammation (**pan-paranasal sinusitis**).\n\n*(Your standalone Vital Signs section—height 168 cm, weight 78 kg, BMI 27.6 kg/m², blood pressure 154/88 mmHg—only has measurements from 2018/02/12, so more recent vital signs are not shown in that section.)*\n\n---\n\n### Next Steps\n\nBecause this health summary is based on a partial export and includes billing codes that may differ from your confirmed diagnoses, **please discuss these details directly with your doctor**. They can confirm which conditions are active, review your complete medication list (including any prescriptions not shown here), and explain what your latest kidney, blood sugar, heart, and imaging results mean for your day-to-day care."
         }
       }
     }
@@ -1923,170 +1778,118 @@
   "safetyScan": {
     "zh-TW": {
       "medical": {
-        "scannedCount": 192,
+        "scannedCount": 8,
         "alerts": [
           {
             "severity": "medium",
-            "title": "High anticholinergic burden in elderly patient with delirium and BPH",
-            "detail": "Patient was co-dispensed oxybutynin (ACB 3) and imipramine (ACB 3) within the past 90 days, presenting marked cumulative anticholinergic toxicity in a 94-year-old with BPH and recurrent delirium.",
+            "title": "High anticholinergic burden (oxybutynin) with delirium and BPH",
+            "detail": "Oxbu Extended-release Tablets 5mg (oxybutynin, anticholinergic ACB 3) is active in a 94M with delirium and BPH.",
             "evidence": [
-              "Oxbu Extended-release Tablets 5mg dispensed 2026-10-22",
-              "IMIMINE S.C. TABLETS 25MG dispensed 2026-08-05",
-              "Diagnosis codes F05 (delirium) and N40.0 (BPH)"
+              "Oxbu Extended-release Tablets 5mg (oxybutynin, ACB 3)",
+              "Delirium (2026-11-17)",
+              "BPH"
             ],
             "sources": [
-              "M6",
-              "M65",
-              "E2",
-              "E20"
+              "M7",
+              "E6",
+              "E25"
             ],
             "category": "other",
-            "recommendation": "Review indications for oxybutynin and imipramine; consider tapering or replacing with non-anticholinergic alternatives (such as mirabegron alone for OAB) to reduce delirium and urinary retention risks."
+            "recommendation": "Review need for oxybutynin or consider a lower-burden alternative."
           },
           {
             "severity": "medium",
-            "title": "Pharmacodynamic antagonism between donepezil and anticholinergics",
-            "detail": "Concurrent use of acetylcholinesterase inhibitor Donepezil with potent anticholinergic agents (oxybutynin, imipramine) counteracts therapeutic cognitive effects and exacerbates anticholinergic adverse events.",
+            "title": "Renal function monitoring with Forxiga at eGFR 34.43",
+            "detail": "Forxiga Film-coated Tablets 10mg (dapagliflozin) is active with eGFR 34.43 mL/min/1.73m² on 2026-11-17.",
             "evidence": [
-              "ARICEPT F.C. TABLETS 5MG dispensed 2026-08-27",
-              "Oxbu Extended-release Tablets 5mg active until 2026-11-20"
+              "Forxiga Film-coated Tablets 10mg",
+              "eGFR 34.43 mL/min/1.73m² (2026-11-17)"
             ],
             "sources": [
               "M6",
-              "M49"
+              "O7"
             ],
-            "category": "other",
-            "recommendation": "Re-evaluate the cognitive benefit of donepezil versus the necessity of bladder antimuscarinic therapy; consider prioritizing beta-3 agonists over antimuscarinics."
-          },
-          {
-            "severity": "medium",
-            "title": "Elevated TSH under levothyroxine replacement therapy",
-            "detail": "TSH was elevated at 14.7 uIU/mL (Free T4 1.38 ng/dL) on 2026-01-14 while receiving Eltroxin 100mcg daily.",
-            "evidence": [
-              "TSH 14.7 uIU/mL on 2026-01-14",
-              "Eltroxin Tablets 100mcg active until 2026-11-19"
-            ],
-            "sources": [
-              "O84",
-              "M4"
-            ],
-            "category": "monitoring",
-            "recommendation": "Check recent thyroid function panel to ensure adequate replacement and assess adherence or dose requirements."
+            "category": "renal",
+            "recommendation": "Continue periodic renal function monitoring."
           }
         ]
       },
       "patient": {
-        "scannedCount": 269,
+        "scannedCount": 101,
         "alerts": [
           {
             "severity": "medium",
-            "title": "抗膽鹼作用藥物累積評估提醒",
-            "detail": "近90天內曾有歐舒緩釋錠（oxybutynin）與益伊神糖衣錠（imipramine）之開立紀錄，皆具較顯著之抗膽鹼作用特性，且病患有攝護腺增生及譫妄病史。",
+            "title": "抗膽鹼藥物與譫妄風險提醒",
+            "detail": "紀錄顯示您有譫妄就診紀錄，而歐舒緩釋錠（Oxbu Extended-release Tablets 5mg）具有較強的抗膽鹼作用（ACB 3），高齡長輩使用時建議由醫師定期評估。",
             "evidence": [
-              "oxybutynin [M6] ACB 3",
-              "imipramine [M65] ACB 3"
+              "Oxbu Extended-release Tablets 5mg (ACB 3)",
+              "譫妄就診紀錄 (2026-11-17)"
             ],
             "sources": [
-              "M6",
-              "M65",
-              "E17",
-              "E33"
+              "M7",
+              "E6"
             ],
             "category": "other",
-            "recommendation": "建議於門診回診時與醫師共同檢視用藥清單，由醫師評估排尿狀況及精神認知反應，並討論是否需要調整處方或選用其他替代藥物。"
-          },
-          {
-            "severity": "medium",
-            "title": "中度腎功能狀態下藥物定期監測提醒",
-            "detail": "2026-06-02 最近一次檢驗 eGFR 為 32 mL/min/1.73m2，持續處方中包含福適佳（dapagliflozin 10mg）。",
-            "evidence": [
-              "eGFR 32 mL/min/1.73m2 (2026-06-02)",
-              "Forxiga 10mg [M5]"
-            ],
-            "sources": [
-              "O10",
-              "M5"
-            ],
-            "category": "renal",
-            "recommendation": "依藥品仿單說明，在此腎功能區間使用此藥物時建議定期追蹤腎功能與電解質，請配合醫師安排之抽血檢查。"
+            "recommendation": "請於下次看診時與醫師或藥師確認是否仍需使用此藥物，或是否有其他替代選擇，請勿自行停藥。"
           }
         ]
       }
     },
     "en": {
       "medical": {
-        "scannedCount": 192,
+        "scannedCount": 8,
         "alerts": [
           {
             "severity": "medium",
-            "title": "High anticholinergic burden in elderly patient with delirium",
-            "detail": "Active supply of oxybutynin (ACB 3) combined with recent imipramine (ACB 3) in a 94-year-old patient with repeated delirium visits.",
+            "title": "High anticholinergic burden in delirium and BPH: oxybutynin",
+            "detail": "Oxbu Extended-release Tablets 5mg (oxybutynin, ACB 3) was dispensed on 2026-11-16 in a 94-year-old male with delirium (F05, 2026-11-17) and BPH (N40.0).",
             "evidence": [
-              "Oxbu Extended-release Tablets 5mg active until 2026-11-20",
-              "IMIMINE S.C. TABLETS 25MG supplied through 2026-09-03",
-              "5 encounters for Delirium (F05)"
+              "Oxbu Extended-release Tablets 5mg (ACB 3)",
+              "Delirium (F05, 2026-11-17)",
+              "BPH (N40.0)"
             ],
             "sources": [
-              "M6",
-              "M65",
-              "E20",
-              "E26",
-              "E33",
-              "E50",
-              "E51"
+              "M7",
+              "E6",
+              "E25"
             ],
             "category": "other",
-            "recommendation": "Review indication for oxybutynin and avoid strong anticholinergics given high risk of cognitive impairment, falls, and worsening delirium."
+            "recommendation": "Review ongoing need for oxybutynin or consider a lower-anticholinergic-burden alternative."
           },
           {
             "severity": "medium",
-            "title": "Cognitive and motor impairment risk with clonazepam",
-            "detail": "Clonazepam 0.5 mg daily was dispensed with supply through 2026-08-16 in a 94-year-old patient with history of delirium and falls.",
+            "title": "Renal dosing review: dapagliflozin at eGFR 34.43",
+            "detail": "Forxiga Film-coated Tablets 10mg (dapagliflozin) is active with eGFR 34.43 mL/min/1.73m2 on 2026-11-17.",
             "evidence": [
-              "RIVOTRIL 0.5MG TABLET dispensed on 2026-07-20"
+              "Forxiga Film-coated Tablets 10mg",
+              "eGFR 34.43 mL/min/1.73m2 (2026-11-17)"
             ],
             "sources": [
-              "M84"
+              "M6",
+              "O7"
             ],
-            "category": "other",
-            "recommendation": "Confirm whether clonazepam is still being taken; consider gradual taper to reduce risk of sedation, confusion, and falls."
+            "category": "renal",
+            "recommendation": "Confirm indication (CKD/T2DM) and monitor renal function as eGFR is below 45 mL/min/1.73m2."
           }
         ]
       },
       "patient": {
-        "scannedCount": 64,
+        "scannedCount": 90,
         "alerts": [
           {
             "severity": "medium",
-            "title": "Combined anticholinergic medication burden",
-            "detail": "Recent dispensing records include oxybutynin and imipramine, which both possess potent anticholinergic activity.",
+            "title": "Review oxybutynin use with delirium history",
+            "detail": "Oxbu Extended-release Tablets 5mg (oxybutynin, anticholinergic ACB 3) is in your records, which warrants a routine review in a 94-year-old with a history of delirium.",
             "evidence": [
-              "Oxbu Extended-release Tablets 5mg (oxybutynin, ACB 3) dispensed on 2026-10-22",
-              "IMIMINE S.C. TABLETS 25MG (imipramine, ACB 3) dispensed on 2026-08-05"
+              "Oxbu Extended-release Tablets 5mg (oxybutynin, ACB 3)",
+              "Delirium (F05)"
             ],
             "sources": [
-              "M6",
-              "M65",
-              "E2",
-              "E26"
+              "M7",
+              "E6"
             ],
             "category": "other",
-            "recommendation": "Review the clinical need for concurrent anticholinergic agents with the prescriber, especially considering risks of confusion or urinary retention in an older adult."
-          },
-          {
-            "severity": "medium",
-            "title": "Elevated TSH under levothyroxine therapy",
-            "detail": "Thyroid stimulating hormone was elevated at 14.7 uIU/mL on 2026-01-14 during levothyroxine treatment.",
-            "evidence": [
-              "TSH: 14.7 uIU/mL (2026-01-14)",
-              "Eltroxin Tablets 100mcg actively dispensed"
-            ],
-            "sources": [
-              "O84",
-              "M4"
-            ],
-            "category": "monitoring",
-            "recommendation": "Consider routine follow-up of thyroid function tests to evaluate levothyroxine dose adequacy."
+            "recommendation": "Ask your doctor or pharmacist at your next visit whether continuing this medicine or using a lower-burden alternative is best."
           }
         ]
       }

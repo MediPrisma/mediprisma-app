@@ -1,5 +1,7 @@
 import { selectCdssClinicalInputs, type ExcludedClinicalRecordVariant } from './clinical-record-inputs'
-import { assessMedicationCurrentness, medicationExpectedStartTimestamp } from '@/src/core/utils/clinical-context-selection.utils'
+import { assessMedicationCurrentness, durationToDays, medicationExpectedEndTimestamp, medicationRecordedTreatmentEnd, medicationExpectedStartTimestamp } from '@/src/core/utils/clinical-context-selection.utils'
+import { isChronicPrescription } from '@/src/shared/utils/fhir-display-helpers'
+import { chronicSlipFills, hasExplicitChronicNote } from '@/src/shared/utils/medication-source-markers'
 import {
   classifyCurrentMedications,
   createFhirCdssPatientProfile,
@@ -84,7 +86,7 @@ function withUnresolvedMedicationInventory(profile: HospitalAwareCdssProfile): H
   return { ...profile, facts, medicationClassContexts: contexts, hospitalMedicationInventoryUnresolved: { sources } }
 }
 
-export const HOSPITAL_MEDICATION_POLICY_VERSION = 'vgh-cdss-medications-20261001-v2'
+export const HOSPITAL_MEDICATION_POLICY_VERSION = 'vgh-cdss-medications-20261208-v3'
 
 /** Native exposure facts used outside medication class contexts, including AF. */
 export const HOSPITAL_MEDICATION_EXPOSURE_FACT_KEYS = [
@@ -133,6 +135,28 @@ const ANTICOAGULANT_FACT_KEYS = ['currentDoac', 'currentVitaminKAntagonist', 'cu
 /** Class-context fact keys whose mere presence means the class is being taken. */
 const PRESENCE_ONLY_CLASS_FACT_KEYS: ReadonlySet<string> = new Set(['currentDoac', 'currentVitaminKAntagonist'])
 
+/** Days after a 慢箋's last fill during which it still counts as in use (owner 2026-12-08). */
+export const CHRONIC_SLIP_GRACE_DAYS = 30
+const DAY_MS = 24 * 60 * 60 * 1000
+
+/** A 慢箋 the hospital still lists as active: the record holds the first fill
+ * only, and the later fills may be collected at a community pharmacy the
+ * hospital never sees. It counts as in use through the slip's last fill and
+ * CHRONIC_SLIP_GRACE_DAYS more, the usual gap before the renewal visit. Any
+ * other order whose supply ran out stays a historical record to reconcile. */
+function withinChronicSlipGrace(medication: MedicationEntity, nowMs: number): boolean {
+  if (!isChronicPrescription(medication) && !hasExplicitChronicNote(medication)) return false
+  const fillEndMs = medicationExpectedEndTimestamp(medication)
+  if (fillEndMs === undefined) return false
+  // A recorded end of treatment already is the whole course: no fills are added to it.
+  // The days of one fill are read in the order the supply end itself reads them.
+  const fillDays = medicationRecordedTreatmentEnd(medication) ? undefined
+    : [medication.dispenseRequest?.expectedSupplyDuration, (medication.dosageInstruction?.[0]?.timing?.repeat as { boundsDuration?: unknown } | undefined)?.boundsDuration]
+      .map((duration) => durationToDays(duration)).find((days) => days !== undefined)
+  const laterFills = fillDays ? (chronicSlipFills(medication, fillDays) ?? 1) - 1 : 0
+  return nowMs <= fillEndMs + (laterFills * (fillDays ?? 0) + CHRONIC_SLIP_GRACE_DAYS) * DAY_MS
+}
+
 /** Use the hospital's order status and the same supply calculation as the chart.
  * This is the app's recorded-medication policy, not an assertion of adherence. */
 function hospitalUseState(medication: MedicationEntity, now: Date): HospitalMedicationUseState {
@@ -144,6 +168,7 @@ function hospitalUseState(medication: MedicationEntity, now: Date): HospitalMedi
   if (future) return 'not-current'
   const assessment = assessMedicationCurrentness(medication, now.getTime())
   if (assessment.current || status === 'active' && assessment.uncertain) return 'confirmed-current'
+  if (status === 'active' && withinChronicSlipGrace(medication, now.getTime())) return 'confirmed-current'
   return assessment.uncertain ? 'active-order-unconfirmed' : 'not-current'
 }
 
