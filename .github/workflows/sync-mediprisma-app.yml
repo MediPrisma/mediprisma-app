@@ -140,11 +140,14 @@ jobs:
           if [ "$live" != "$SHA" ]; then echo "/app-staging now serves ${live:-nothing}, not $SHA; start a new promotion."; exit 1; fi
 
       # Read first: it holds static/app/deploy.json, the record of what /app serves.
-      - name: Checkout docs site (mediprisma-site)
+      # Read-only: the deploy key is not left on disk, so the dependency install
+      # and build below cannot reach it. The publishing checkout comes after them.
+      - name: Read docs site (mediprisma-site)
         uses: actions/checkout@v7
         with:
           repository: MediPrisma/mediprisma-site
           ssh-key: ${{ secrets.MEDIPRISMA_SITE_DEPLOY_KEY }}
+          persist-credentials: false
           path: docs-site
           ref: main
 
@@ -254,6 +257,17 @@ jobs:
         run: |
           test "$(git rev-parse HEAD)" = "$APP_SHA"
           jq -n --arg appSha "$APP_SHA" '{channel: "production", appSha: $appSha}' > out/deploy.json
+
+      # Only now, with install and build finished, does the deploy key stay on
+      # disk for the push. Keep this step after the build.
+      - name: Checkout docs site for publishing
+        if: ${{ steps.target.outputs.sha != '' }}
+        uses: actions/checkout@v7
+        with:
+          repository: MediPrisma/mediprisma-site
+          ssh-key: ${{ secrets.MEDIPRISMA_SITE_DEPLOY_KEY }}
+          path: docs-site
+          ref: main
 
       - name: Copy build into docs static/app
         if: ${{ steps.target.outputs.sha != '' }}
