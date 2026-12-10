@@ -1,6 +1,7 @@
 /** @jest-environment node */
 
 import { guardOpenAiResponsesProxyStream } from '@/src/infrastructure/ai/interceptors/openai-responses-stream.guard'
+import { getUserErrorMessage } from '@/src/core/errors'
 import { createOpenAI } from '@ai-sdk/openai'
 import { streamText } from 'ai'
 
@@ -73,17 +74,12 @@ describe('guardOpenAiResponsesProxyStream', () => {
       // Drain the provider stream so its Responses schema validates each event.
     }
 
+    // The parser must accept the normalized event (no schema-validation
+    // error) and surface the proxy's message, which maps to the user-facing
+    // "AI 服務暫時無法回應" text.
     expect(errors).toHaveLength(1)
-    expect(errors[0]).toMatchObject({
-      type: 'error',
-      sequence_number: 0,
-      error: {
-        type: 'upstream_error',
-        code: 'upstream_error',
-        message: 'Upstream request failed',
-        param: null,
-      },
-    })
+    expect(errors[0]).toMatchObject({ message: 'Upstream request failed' })
+    expect(getUserErrorMessage(errors[0])).toBe('AI 服務暫時無法回應，請稍後重試；若持續發生，請改用其他模型。')
   })
 
   it('does not touch non-SSE responses', () => {
