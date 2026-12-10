@@ -261,6 +261,7 @@ export default function IpsExportFeature() {
                   onRemoveEncounterIcds={inferred.removeEncounterIcds}
                   onRemoveAiProblems={inferred.removeAiProblems}
                   encounterIcdCount={inferred.encounterIcdCount}
+                  aiFallbackFrom={inferred.aiFallbackFrom}
                 />
               </div>
 

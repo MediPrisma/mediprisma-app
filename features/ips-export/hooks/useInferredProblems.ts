@@ -71,6 +71,9 @@ export interface UseInferredProblemsResult {
    *  — run() will import those instead of running a fresh inference, and the
    *  trigger button should say so. */
   summaryProblemCount: number
+  /** The hospital model whose failure made GPT-6 Luna（院內） infer the current
+   *  AI rows (issue #755); null otherwise. */
+  aiFallbackFrom: string | null
 }
 
 /** True when at least one LLM provider is usable. */
@@ -93,6 +96,7 @@ export function useInferredProblems(): UseInferredProblemsResult {
   const [problems, setProblems] = useState<InferredProblem[]>([])
   const [confirmedIds, setConfirmedIds] = useState<ReadonlySet<string>>(new Set())
   const [error, setError] = useState<string | null>(null)
+  const [aiFallbackFrom, setAiFallbackFrom] = useState<string | null>(null)
 
   const openAiCompatible = resolveDefaultOpenAiCompatibleProfile(
     openAiCompatibleProfiles,
@@ -130,6 +134,7 @@ export function useInferredProblems(): UseInferredProblemsResult {
     setProblems([])
     setConfirmedIds(new Set())
     setError(null)
+    setAiFallbackFrom(null)
   }, [])
 
   // Suggestions are PATIENT-specific. The IPS tab is force-mounted so this
@@ -182,6 +187,7 @@ export function useInferredProblems(): UseInferredProblemsResult {
 
     const candidates = mapSummaryProblemsToIpsCandidates(summary.problems, summary.sourceIndex)
     replaceOriginRows('ai', candidates)
+    setAiFallbackFrom(null)
     setStatus('ready')
     // This path is deterministic and instant — on a rerun the rows look
     // identical, which read as "the button did nothing". Announce completion.
@@ -203,6 +209,8 @@ export function useInferredProblems(): UseInferredProblemsResult {
     setError(null)
     // Clear only the previous AI rows; visit-ICD rows (and their checks) stay.
     replaceOriginRows('ai', [])
+    setAiFallbackFrom(null)
+    let fallbackFrom: string | null = null
 
     // Wrap the unified-AI query as the engine's injected LLM. The engine
     // defensively swallows LLM failures (returns []), so we capture the error
@@ -215,6 +223,7 @@ export function useInferredProblems(): UseInferredProblemsResult {
           responseFormat: 'json',
           temperature: 0.2,
           diagnosticFeature: 'ips-problem-inference',
+          onModelExecution: (execution) => { fallbackFrom = execution.fallbackFrom ?? fallbackFrom },
         })
       } catch (e) {
         llmError = e
@@ -230,6 +239,7 @@ export function useInferredProblems(): UseInferredProblemsResult {
         return
       }
       replaceOriginRows('ai', result)
+      setAiFallbackFrom(result.length > 0 ? fallbackFrom : null)
       setStatus('ready')
     } catch (e) {
       setError(getUserErrorMessage(e))
@@ -273,6 +283,7 @@ export function useInferredProblems(): UseInferredProblemsResult {
   const removeAiProblems = useCallback(() => {
     replaceOriginRows('ai', [])
     setError(null)
+    setAiFallbackFrom(null)
     if (!problems.some((p) => p.origin === 'encounter-icd')) setStatus('idle')
     else setStatus('ready')
   }, [problems, replaceOriginRows])
@@ -299,5 +310,6 @@ export function useInferredProblems(): UseInferredProblemsResult {
     available,
     error,
     summaryProblemCount,
+    aiFallbackFrom,
   }
 }

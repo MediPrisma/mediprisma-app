@@ -19,6 +19,7 @@ import {
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { useLanguage } from '@/src/application/providers/language.provider'
+import { hospitalFallbackNotice } from '@/src/shared/utils/ai-model-execution'
 import type { InferredProblem, ProblemEvidence } from '../utils/inferred-problems-types'
 import type { InferenceStatus } from '../hooks/useInferredProblems'
 
@@ -63,6 +64,8 @@ interface InferredProblemsReviewProps {
   onRemoveAiProblems?: () => void
   /** Count of importable recent visit ICD codes — 0 hides the ICD button. */
   encounterIcdCount?: number
+  /** Set when GPT-6 Luna（院內） inferred the AI rows after the hospital model failed. */
+  aiFallbackFrom?: string | null
 }
 
 export function InferredProblemsReview({
@@ -80,8 +83,9 @@ export function InferredProblemsReview({
   onRemoveEncounterIcds,
   onRemoveAiProblems,
   encounterIcdCount = 0,
+  aiFallbackFrom = null,
 }: InferredProblemsReviewProps) {
-  const { t } = useLanguage()
+  const { t, locale } = useLanguage()
   const x = t.ipsExport
   const p = x.inferredProblems
   const elapsedSeconds = useElapsedSeconds(status === 'loading')
@@ -209,6 +213,11 @@ export function InferredProblemsReview({
               </span>
             </div>
           </div>
+          {aiFallbackFrom && (
+            <p role="status" className="text-[0.6875rem] text-muted-foreground">
+              {locale === 'zh-TW' ? 'AI 推論的問題' : 'AI-inferred problems: '}{hospitalFallbackNotice({ fallbackFrom: aiFallbackFrom }, locale)}
+            </p>
+          )}
           {problems.map((problem) => (
             <InferredProblemRow
               key={problem.id}
