@@ -20,15 +20,35 @@ const ALLOWED_TAGS = [
 ]
 
 // Safe presentational attributes only. `href` / `src` are kept for anchors
-// and images but DOMPurify's URL filter strips javascript:/data: schemes.
+// and images; DOMPurify's URL filter strips javascript: and the hook below
+// narrows them further.
+// `class` / `id` are omitted: a document could otherwise borrow the app's own
+// compiled classes (`fixed inset-0 z-50` …) to cover the screen with its text.
 const ALLOWED_ATTR = [
-  'class', 'id', 'lang', 'dir', 'title',
+  'lang', 'dir', 'title',
   'href', 'target', 'rel',
   'src', 'alt', 'width', 'height',
   'colspan', 'rowspan', 'scope',
   // `style` intentionally omitted — FHIR Narrative shouldn't ship colours/
   // sizes that override the host app's design system.
 ]
+
+// Only images carried inside the document itself. Anything else would make
+// the browser fetch a URL the document's author chose the moment the document
+// is opened (telling them who opened it and when), or, for the relative paths
+// hospital exports contain, request a file this site does not have.
+const EMBEDDED_IMAGE_SRC = /^\s*(data:image\/|blob:)/i
+
+function restrictOutboundContent(node: Element): void {
+  if (node.nodeName === 'IMG') {
+    if (!EMBEDDED_IMAGE_SRC.test(node.getAttribute('src') ?? '')) node.remove()
+    return
+  }
+  if (node.nodeName === 'A' && node.hasAttribute('href')) {
+    node.setAttribute('target', '_blank')
+    node.setAttribute('rel', 'noopener noreferrer')
+  }
+}
 
 /**
  * Sanitize a FHIR Narrative XHTML string to a safe HTML fragment.
@@ -48,17 +68,23 @@ export function sanitizeNarrative(rawXhtml?: string): string {
   // (`"use client"`) so this branch should never fire in practice, but
   // returning empty rather than crashing keeps the renderer defensive.
   if (typeof window === 'undefined') return ''
-  const cleaned = DOMPurify.sanitize(rawXhtml, {
-    ALLOWED_TAGS,
-    ALLOWED_ATTR,
-    // Force anchors to open in a new tab when present (helps for any
-    // narrative that links out to source attachments).
-    ADD_ATTR: ['target'],
-    // Reject any URL with a script-y scheme.
-    ALLOW_DATA_ATTR: false,
-    FORBID_TAGS: ['script', 'style', 'iframe', 'object', 'embed', 'form', 'input', 'button'],
-    FORBID_ATTR: ['onerror', 'onload', 'onclick', 'onmouseover', 'onfocus', 'onblur'],
-  })
+  // The hook runs inside DOMPurify's own inert document, before any markup
+  // reaches this page, so a dropped image is never requested. It is added and
+  // removed around this one call because DOMPurify hooks are global and the
+  // other sanitize callers have their own policies.
+  DOMPurify.addHook('afterSanitizeAttributes', restrictOutboundContent)
+  let cleaned: string
+  try {
+    cleaned = DOMPurify.sanitize(rawXhtml, {
+      ALLOWED_TAGS,
+      ALLOWED_ATTR,
+      ALLOW_DATA_ATTR: false,
+      FORBID_TAGS: ['script', 'style', 'iframe', 'object', 'embed', 'form', 'input', 'button'],
+      FORBID_ATTR: ['onerror', 'onload', 'onclick', 'onmouseover', 'onfocus', 'onblur'],
+    })
+  } finally {
+    DOMPurify.removeHook('afterSanitizeAttributes', restrictOutboundContent)
+  }
   return postProcessNarrative(cleaned)
 }
 
