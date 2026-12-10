@@ -1,0 +1,192 @@
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { PromsCard, promsDay } from '@/features/clinical-summary/proms/PromsCard'
+import { promsAnswerRows, promsChartNumber, promsScales } from '@/features/clinical-summary/proms/proms-api'
+
+// Synthetic patients, questionnaire and answers only.
+let mockPatient: any
+let mockUser: any
+let mockAnonymous = false
+let mockSite = true
+
+jest.mock('@/src/application/providers/auth.provider', () => ({
+  useAuth: () => ({ user: mockUser, isAnonymous: mockAnonymous }),
+}))
+jest.mock('@/src/application/hooks/patient/use-patient-query.hook', () => ({
+  usePatient: () => ({ patient: mockPatient, loading: false, error: null }),
+}))
+jest.mock('@/src/application/providers/language.provider', () => ({
+  useLanguage: () => ({ locale: 'zh-TW', t: {} }),
+}))
+jest.mock('@/src/application/telemetry/collector', () => ({ isCollectorSite: () => mockSite }))
+const mockAuth: { currentUser: any } = { currentUser: null }
+jest.mock('@/src/shared/config/firebase.config', () => ({ auth: mockAuth }))
+process.env.NEXT_PUBLIC_CDSS_ADMISSION = 'firebase'
+
+const MRN = '1000001'
+const patient = { id: 'p1', resourceType: 'Patient', identifier: [{ system: 'urn:oid:his.patient.mrn', value: MRN }] }
+const URL_DEMO = 'https://example.org/Questionnaire/syn-demo'
+const choice = (code: string, display: string) => ({ valueCoding: { system: 'https://example.org/CodeSystem/f', code, display } })
+const questionnaire = {
+  resourceType: 'Questionnaire', url: URL_DEMO, version: '1.0.0', title: '合成示範量表', status: 'active',
+  item: [
+    { linkId: 'intro', type: 'display', text: '說明文字' },
+    { linkId: 'activity', type: 'group', text: '日常活動', item: [
+      { linkId: 'q1', type: 'choice', text: '我能輕鬆做完家事' },
+      { linkId: 'q2', type: 'choice', text: '我能出門散步十分鐘' },
+    ] },
+    { linkId: 'q7', type: 'integer', text: '過去一週有幾天出門活動' },
+  ],
+}
+const record = (id: string, authored: string, scales: object[], items: object[] = []) => ({
+  submissionId: id, responseId: `r-${id}`, receivedAt: authored, authored,
+  questionnaire: { url: URL_DEMO, version: '1.0.0' }, schemaVersion: 2,
+  score: { ruleSet: { id: 'syn-demo-scoring', version: '1.0.0', digest: 'a'.repeat(64) }, questionnaire: `${URL_DEMO}|1.0.0`, scales },
+  questionnaireResponse: { resourceType: 'QuestionnaireResponse', questionnaire: `${URL_DEMO}|1.0.0`, status: 'completed', authored,
+    subject: { identifier: { system: 'https://mediprisma.tw/fhir/pilot/hospital-mrn/vghtpe', value: MRN } }, item: items },
+})
+const latest = record('00000000-0000-4000-8000-000000000003', '2026-12-10T09:00:00+08:00',
+  [{ scaleId: 'total', status: 'scored', score: 12, raw: 12, answered: 3, total: 3 }, { scaleId: 'physical', status: 'scored', score: 5, raw: 5, answered: 1, total: 2 }],
+  [{ linkId: 'activity', item: [{ linkId: 'q1', text: '我能輕鬆做完家事', answer: [choice('often', '經常')] }] },
+    { linkId: 'q7', text: '過去一週有幾天出門活動', answer: [{ valueInteger: 0 }] }])
+const notScored = record('00000000-0000-4000-8000-000000000002', '2026-11-10T09:00:00+08:00',
+  [{ scaleId: 'total', status: 'notScored', reason: 'tooFewAnswers', answered: 1, total: 3, minAnswered: 2 }])
+const older = record('00000000-0000-4000-8000-000000000001', '2026-10-05T09:00:00+08:00',
+  [{ scaleId: 'total', status: 'scored', score: 14, raw: 14, answered: 3, total: 3 }])
+
+let listBody: unknown
+let listStatus = 200
+const requests: { path: string; body: any }[] = []
+beforeEach(() => {
+  mockPatient = patient
+  mockUser = { uid: 'physician-uid' }
+  mockAuth.currentUser = { uid: 'physician-uid', isAnonymous: false, getIdToken: async () => 'synthetic-token' }
+  mockAnonymous = false
+  mockSite = true
+  listStatus = 200
+  listBody = { records: [latest, notScored, older], nextBefore: null }
+  requests.length = 0
+  global.fetch = jest.fn(async (url: string, init: any) => {
+    const path = new URL(url).pathname
+    const body = JSON.parse(init.body)
+    requests.push({ path, body })
+    if (path === '/proms/v1/responses/list') return { status: listStatus, text: async () => JSON.stringify(listBody) }
+    if (path === '/proms/v1/questionnaires/read') return { status: 200, text: async () => JSON.stringify(questionnaire) }
+    return { status: 404, text: async () => '{}' }
+  }) as any
+})
+
+describe('PromsCard', () => {
+  it('shows the stored score, the date filled in and the trend, asking by the hospital 病歷號', async () => {
+    render(<PromsCard />)
+    expect(await screen.findByText('合成示範量表')).toBeTruthy()
+    expect(requests[0]).toEqual({ path: '/proms/v1/responses/list', body: { site: 'vghtpe', mrn: MRN, page_size: 50 } })
+    expect((global.fetch as jest.Mock).mock.calls[0][1].headers.Authorization).toBe('Bearer synthetic-token')
+    expect(screen.getByText('2026-12-10')).toBeTruthy()
+    const section = document.querySelector('[data-proms-instrument]')!
+    // Scales are named by their stored id; a scale's `total` (number of questions) is not shown as a score.
+    expect(section.textContent).toContain('total 12')
+    expect(section.textContent).toContain('physical 5')
+    expect(section.textContent).not.toContain('physical 2')
+    // Oldest to newest; the unscored one says so instead of a number.
+    expect(document.querySelector('[data-proms-trend-scale="total"]')!.textContent).toBe('total：10/05 14 → 11/10 不計分（作答 1／3 題，少於 2 題） → 12/10 12')
+    // A scale with a single stored value has no trend row.
+    expect(document.querySelector('[data-proms-trend-scale="physical"]')).toBeNull()
+  })
+
+  it('shows "not scored" with its reason, never 0, when the latest one could not be scored', async () => {
+    listBody = { records: [notScored], nextBefore: null }
+    render(<PromsCard />)
+    expect(await screen.findByText(/不計分/)).toBeTruthy()
+    expect(screen.getByText('（作答 1／3 題，少於 2 題）')).toBeTruthy()
+    expect(screen.queryByText('0')).toBeNull()
+    expect(document.querySelector('[data-proms-trend]')).toBeNull()
+  })
+
+  it('lists every question in order with the answer, marking skipped ones, once opened', async () => {
+    render(<PromsCard />)
+    fireEvent.click(await screen.findByText('逐題答案'))
+    const details = document.querySelector('details')!
+    details.open = true
+    fireEvent(details, new Event('toggle'))
+    expect(await screen.findByText('我能出門散步十分鐘')).toBeTruthy()
+    expect(screen.getByText('經常')).toBeTruthy()
+    expect(screen.getByText('未答')).toBeTruthy()
+    // 0 days is a real answer, shown as 0.
+    expect(screen.getByText('0')).toBeTruthy()
+    expect(screen.queryByText('說明文字')).toBeNull()
+  })
+
+  it.each([
+    ['no results', () => { listBody = { records: [], nextBefore: null } }],
+    ['the service refuses (no permission or unreachable)', () => { listStatus = 403 }],
+    ['an anonymous account', () => { mockAnonymous = true }],
+    ['a patient without a 病歷號', () => { mockPatient = { ...patient, identifier: [] } }],
+    ['another site', () => { mockSite = false }],
+    ['a different Firebase account than the one shown', () => { mockAuth.currentUser = { ...mockAuth.currentUser, uid: 'someone-else' } }],
+  ])('shows nothing for %s', async (_label, arrange) => {
+    arrange()
+    const { container } = render(<PromsCard />)
+    await waitFor(() => expect(requests.length).toBeLessThanOrEqual(2))
+    await new Promise(resolve => setTimeout(resolve, 20))
+    expect(container.innerHTML).toBe('')
+  })
+})
+
+describe('proms-api', () => {
+  it('dates a response by the Taipei calendar day, whatever offset it is written with', () => {
+    expect(promsDay('2026-12-09T23:30:00Z')).toBe('2026-12-10')
+    expect(promsDay('2026-12-10T07:30:00+08:00')).toBe('2026-12-10')
+    expect(promsDay('2026-12-10T23:59:00+08:00')).toBe('2026-12-10')
+  })
+
+  it('uses one unambiguous 病歷號 only', () => {
+    expect(promsChartNumber(patient as any)).toBe(MRN)
+    expect(promsChartNumber({ ...patient, identifier: [...patient.identifier, { system: 'urn:oid:his.patient.mrn', value: '1000002' }] } as any)).toBeNull()
+  })
+
+  it('without the questionnaire, still shows the answered questions', () => {
+    expect(promsAnswerRows(latest as any, null).map(row => row.text)).toEqual(['我能輕鬆做完家事', '過去一週有幾天出門活動'])
+  })
+
+  it('reads the stored score as scales; not scored stays not scored', () => {
+    expect(promsScales(latest.score, 2)).toEqual([{ id: 'total', status: 'scored', value: 12 }, { id: 'physical', status: 'scored', value: 5 }])
+    expect(promsScales(notScored.score, 2)).toEqual([{ id: 'total', status: 'notScored', reason: 'tooFewAnswers', answered: 1, questions: 3, minAnswered: 2 }])
+    // The #21 test records (schemaVersion 1).
+    expect(promsScales({ status: 'scored', rule_version: '1', total: 9, subscales: { a: 4 } }, 1)).toEqual([{ id: 'total', status: 'scored', value: 9 }, { id: 'a', status: 'scored', value: 4 }])
+    expect(promsScales({ status: 'not-scored', rule_version: '1', reason: 'x' }, 1)).toEqual([{ id: 'total', status: 'notScored', reason: 'x' }])
+    expect(promsScales({ status: 'something-else' }, 2)).toBeNull()
+    expect(promsScales(latest.score, 1)).toBeNull()
+  })
+
+  it('shows each scale on its own; one not scored does not hide the others', async () => {
+    listBody = { records: [record('00000000-0000-4000-8000-000000000009', '2026-12-10T09:00:00+08:00', [
+      { scaleId: 'activity', status: 'scored', score: 87.5, raw: 3.5, answered: 2, total: 3 },
+      { scaleId: 'total', status: 'notScored', reason: 'tooFewAnswers', answered: 4, total: 6, minAnswered: 5 },
+    ])], nextBefore: null }
+    render(<PromsCard />)
+    const section = await waitFor(() => { const found = document.querySelector('[data-proms-instrument]'); if (!found) throw new Error('not yet'); return found })
+    expect(section.textContent).toContain('activity 87.5')
+    expect(section.textContent).toContain('total 不計分（作答 4／6 題，少於 5 題）')
+  })
+
+  it('keeps the history of a scale the latest response no longer carries', async () => {
+    const scored = (scaleId: string, score: number) => ({ scaleId, status: 'scored', score, raw: score, answered: 3, total: 3 })
+    listBody = { records: [
+      record('00000000-0000-4000-8000-000000000013', '2026-12-10T09:00:00+08:00', [scored('total', 12)]),
+      record('00000000-0000-4000-8000-000000000012', '2026-11-10T09:00:00+08:00', [scored('activity', 50), scored('total', 13)]),
+      record('00000000-0000-4000-8000-000000000011', '2026-10-05T09:00:00+08:00', [scored('activity', 40), scored('total', 14)]),
+    ], nextBefore: null }
+    render(<PromsCard />)
+    const section = await waitFor(() => { const found = document.querySelector('[data-proms-instrument]'); if (!found) throw new Error('not yet'); return found })
+    expect(section.textContent).not.toContain('activity 50')
+    expect(section.querySelector('[data-proms-trend-scale="total"]')!.textContent).toBe('total：10/05 14 → 11/10 13 → 12/10 12')
+    expect(section.querySelector('[data-proms-trend-scale="activity"]')!.textContent).toBe('activity：10/05 40 → 11/10 50')
+  })
+
+  it('leaves out a response whose score shape it cannot read', async () => {
+    listBody = { records: [{ ...latest, score: { status: 'unknown-shape' } }, older], nextBefore: null }
+    render(<PromsCard />)
+    expect(await screen.findByText('2026-10-05')).toBeTruthy()
+    expect(screen.queryByText('2026-12-10')).toBeNull()
+  })
+})
