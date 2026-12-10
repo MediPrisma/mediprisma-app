@@ -118,15 +118,6 @@ export const CLINICAL_SUMMARY_FEATURES: FeatureConfig[] = [
     order: 1,
     enabled: true,
   },
-  // 病人自填問卷 (PROMs): /app-hmc only; null (and disabled) in every other build.
-  {
-    id: 'proms',
-    name: 'PROMs',
-    component: PromsPanel ?? (() => null),
-    tab: 'patient',
-    order: 1.5,
-    enabled: PromsPanel !== null,
-  },
   {
     id: 'problem-list',
     name: 'Problem List',
@@ -134,6 +125,15 @@ export const CLINICAL_SUMMARY_FEATURES: FeatureConfig[] = [
     tab: 'patient',
     order: 2,
     enabled: true,
+  },
+  // 病人自填問卷 (PROMs), right below 問題清單: /app-hmc only; null (and disabled) in every other build.
+  {
+    id: 'proms',
+    name: 'PROMs',
+    component: PromsPanel ?? (() => null),
+    tab: 'patient',
+    order: 2.5,
+    enabled: PromsPanel !== null,
   },
   {
     id: 'advance-directives',
