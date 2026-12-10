@@ -83,7 +83,7 @@ jobs:
           set -euo pipefail
           if [ "$EVENT" = workflow_run ]; then
             # The event only says that master moved. Which commit to publish is
-            # decided in the sync job, at publish time, so no ordering of events,
+            # decided in the target job, at publish time, so no ordering of events,
             # cancelled runs or re-runs can publish anything but the newest.
             echo "mode=auto" >> "$GITHUB_OUTPUT"
             echo "CI passed for master $CI_SHA; publishing the newest master commit that passed CI."
