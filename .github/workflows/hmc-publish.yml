@@ -185,12 +185,12 @@ jobs:
           # The marker comes from the pilot branch's build. Both values go into
           # step outputs below, so anything but a commit id (a newline above
           # all) could set other outputs.
-          for sha in "$app_sha" "$personalization_sha"; do
-            if [[ ! "$sha" =~ ^[0-9a-f]{40}$ ]]; then
-              echo "The marker names something that is not a commit id."
-              exit 1
-            fi
-          done
+          # Checked on the JSON values themselves: the command substitutions
+          # above drop trailing newlines, so the shell copies would pass.
+          if ! jq -e '[.appSha, .personalizationSha] | all(type == "string" and length == 40 and test("^[0-9a-f]{40}"))' "$marker" > /dev/null; then
+            echo "The marker names something that is not a commit id."
+            exit 1
+          fi
           # A push build is the commit it ran on; a personalization relay tag is
           # not, so only the first is worth asserting.
           if [ "$RUN_HEAD_BRANCH" = 'pilot/hmc' ] && [ "$app_sha" != "$RUN_HEAD_SHA" ]; then
