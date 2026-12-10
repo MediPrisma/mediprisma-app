@@ -76,7 +76,7 @@ describe('on production /app', () => {
     send.mockClear()
     await adapter.stream({ model: 'gpt-6-luna', apiKey: null, signal: new AbortController().signal,
       messages: question, onChunk: () => {} }).catch(() => undefined)
-    expect(send.mock.calls.map(([url]) => String(url)).some(url => url.startsWith(origin))).toBe(false)
+    expect(send.mock.calls.map(([url]) => String(url)).some(url => new URL(url).origin === origin)).toBe(false)
   })
 
   test('a fallback query goes to the intranet Luna only', async () => {

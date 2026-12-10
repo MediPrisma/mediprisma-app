@@ -18,6 +18,7 @@ import { useLanguage } from '@/src/application/providers/language.provider'
 import { isQuotaExceededError } from '@/src/core/errors'
 import { useCopyToClipboard } from '@/src/shared/hooks/use-copy-to-clipboard'
 import { MarkdownRenderer } from '@/src/shared/components/MarkdownRenderer'
+import { hospitalFallbackNotice } from '@/src/shared/utils/ai-model-execution'
 import {
   trackEvent,
   type ReportInterpretHost,
@@ -211,6 +212,11 @@ export function ReportInterpretationPanel(props: ReportInterpretationPanelProps)
 
       {result && (
         <div className="space-y-3">
+          {result.fallbackFrom && (
+            <p role="status" className="text-xs text-muted-foreground">
+              {hospitalFallbackNotice(result, locale)}
+            </p>
+          )}
           {result.truncated && (
             <div className="flex items-start gap-1.5 rounded-md bg-amber-50 px-2 py-1 text-[0.6875rem] leading-relaxed text-amber-800 dark:bg-amber-500/10 dark:text-amber-200">
               <AlertTriangle className="mt-0.5 h-3 w-3 shrink-0" />

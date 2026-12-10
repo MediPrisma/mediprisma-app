@@ -12,4 +12,6 @@ export interface AiModelExecution {
   /** The hospital model that failed, when this result came from its automatic
    *  fallback (the intranet Luna). */
   fallbackFrom?: string
+  /** Merged content where only some parts came from that fallback. */
+  fallbackPartial?: boolean
 }
