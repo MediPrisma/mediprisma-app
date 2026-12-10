@@ -6,10 +6,11 @@ import { sanitizeApiKey } from '@/src/shared/utils/api-key.utils'
 export const VGTPE_TVGHBRAIN_PROFILE_ID = 'vghtpe-tvghbrain'
 export const VGTPE_TVGHBRAIN_BASE_URL = 'https://whisper.vghtpe.gov.tw:30001/v1'
 export const VGTPE_TVGHBRAIN_MODEL_ID = 'tvghbrain3.5'
-export const VGTPE_TVGHBRAIN_HMC_MODEL_ID = 'tvghbrain4'
-/** The model a 北榮 launch installs. The HMC preview runs tvghbrain4 (owner,
- * 2026-12-07; its unattended launch started on the intranet Luna from
- * 2026-11-11). Every other workspace keeps tvghbrain3.5. */
+/** The HMC preview ran tvghbrain4 from 2026-12-07. The hospital endpoint no
+ * longer serves that name (HTTP 400 "Invalid model name", 2026-12-10), so it
+ * is back on tvghbrain3.5 (owner, 2026-12-10). */
+export const VGTPE_TVGHBRAIN_HMC_MODEL_ID = 'tvghbrain3.5'
+/** The model a 北榮 launch installs; the HMC preview has its own entry. */
 export function vghtpeTvghbrainModelIdForLaunch(href: string): string {
   try {
     const { pathname } = new URL(href)

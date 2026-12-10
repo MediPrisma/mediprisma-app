@@ -1,5 +1,10 @@
 # Launch-route gates — what the app hides or suppresses, and why
 
+2026-12-10 owner decision (supersedes 2026-12-07 below): `/app-hmc` launches
+install `tvghbrain3.5` again. The hospital endpoint stopped serving
+`tvghbrain4` (every request returned HTTP 400 "Invalid model name"), so the
+HMC preview failed every summary and insight that morning.
+
 2026-12-07 owner decision (supersedes the launch default of 2026-11-11 below):
 every 北榮 launch on `/app-hmc` — automatic or site-only — installs the hospital
 endpoint as `tvghbrain4` and starts on it; the automatic launch no longer starts
