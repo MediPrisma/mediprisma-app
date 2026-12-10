@@ -84,7 +84,7 @@ test('the patient tab shows the stored questionnaire results by 病歷號', asyn
   await expect(panel).toBeVisible()
   expect(asked[0]).toEqual({ site: 'vghtpe', mrn: MRN, page_size: 50 })
   await expect(panel).toContainText('total 70')
-  await expect(panel.locator('[data-proms-trend-scale="total"]')).toHaveText('total：10/08 50 → 11/12 不計分 → 12/10 70')
+  await expect(panel.locator('[data-proms-trend-scale="total"]')).toHaveText('total：10/08 50 → 11/12 不計分（作答 3／6 題，少於 5 題） → 12/10 70')
   await expect(panel.locator('[data-proms-trend-scale="activity"]')).toHaveText('activity：10/08 41.7 → 11/12 50 → 12/10 75')
   await panel.getByText('逐題答案').click()
   await expect(panel.getByText('未答')).toHaveCount(2)

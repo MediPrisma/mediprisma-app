@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { PromsCard } from '@/features/clinical-summary/proms/PromsCard'
+import { PromsCard, promsDay } from '@/features/clinical-summary/proms/PromsCard'
 import { promsAnswerRows, promsChartNumber, promsScales } from '@/features/clinical-summary/proms/proms-api'
 
 // Synthetic patients, questionnaire and answers only.
@@ -18,9 +18,9 @@ jest.mock('@/src/application/providers/language.provider', () => ({
   useLanguage: () => ({ locale: 'zh-TW', t: {} }),
 }))
 jest.mock('@/src/application/telemetry/collector', () => ({ isCollectorSite: () => mockSite }))
-jest.mock('@/features/clinical-decision-support/telemetry/fhir-auth', () => ({
-  captureFhirRequestAuth: async (uid: string) => ({ uid, isCurrent: () => true, getToken: async () => 'synthetic-token' }),
-}))
+const mockAuth: { currentUser: any } = { currentUser: null }
+jest.mock('@/src/shared/config/firebase.config', () => ({ auth: mockAuth }))
+process.env.NEXT_PUBLIC_CDSS_ADMISSION = 'firebase'
 
 const MRN = '1000001'
 const patient = { id: 'p1', resourceType: 'Patient', identifier: [{ system: 'urn:oid:his.patient.mrn', value: MRN }] }
@@ -59,6 +59,7 @@ const requests: { path: string; body: any }[] = []
 beforeEach(() => {
   mockPatient = patient
   mockUser = { uid: 'physician-uid' }
+  mockAuth.currentUser = { uid: 'physician-uid', isAnonymous: false, getIdToken: async () => 'synthetic-token' }
   mockAnonymous = false
   mockSite = true
   listStatus = 200
@@ -79,6 +80,7 @@ describe('PromsCard', () => {
     render(<PromsCard />)
     expect(await screen.findByText('合成示範量表')).toBeTruthy()
     expect(requests[0]).toEqual({ path: '/proms/v1/responses/list', body: { site: 'vghtpe', mrn: MRN, page_size: 50 } })
+    expect((global.fetch as jest.Mock).mock.calls[0][1].headers.Authorization).toBe('Bearer synthetic-token')
     expect(screen.getByText('2026-12-10')).toBeTruthy()
     const section = document.querySelector('[data-proms-instrument]')!
     // Scales are named by their stored id; a scale's `total` (number of questions) is not shown as a score.
@@ -86,7 +88,7 @@ describe('PromsCard', () => {
     expect(section.textContent).toContain('physical 5')
     expect(section.textContent).not.toContain('physical 2')
     // Oldest to newest; the unscored one says so instead of a number.
-    expect(document.querySelector('[data-proms-trend-scale="total"]')!.textContent).toBe('total：10/05 14 → 11/10 不計分 → 12/10 12')
+    expect(document.querySelector('[data-proms-trend-scale="total"]')!.textContent).toBe('total：10/05 14 → 11/10 不計分（作答 1／3 題，少於 2 題） → 12/10 12')
     // A scale with a single stored value has no trend row.
     expect(document.querySelector('[data-proms-trend-scale="physical"]')).toBeNull()
   })
@@ -120,6 +122,7 @@ describe('PromsCard', () => {
     ['an anonymous account', () => { mockAnonymous = true }],
     ['a patient without a 病歷號', () => { mockPatient = { ...patient, identifier: [] } }],
     ['another site', () => { mockSite = false }],
+    ['a different Firebase account than the one shown', () => { mockAuth.currentUser = { ...mockAuth.currentUser, uid: 'someone-else' } }],
   ])('shows nothing for %s', async (_label, arrange) => {
     arrange()
     const { container } = render(<PromsCard />)
@@ -130,6 +133,12 @@ describe('PromsCard', () => {
 })
 
 describe('proms-api', () => {
+  it('dates a response by the Taipei calendar day, whatever offset it is written with', () => {
+    expect(promsDay('2026-12-09T23:30:00Z')).toBe('2026-12-10')
+    expect(promsDay('2026-12-10T07:30:00+08:00')).toBe('2026-12-10')
+    expect(promsDay('2026-12-10T23:59:00+08:00')).toBe('2026-12-10')
+  })
+
   it('uses one unambiguous 病歷號 only', () => {
     expect(promsChartNumber(patient as any)).toBe(MRN)
     expect(promsChartNumber({ ...patient, identifier: [...patient.identifier, { system: 'urn:oid:his.patient.mrn', value: '1000002' }] } as any)).toBeNull()

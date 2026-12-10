@@ -9,8 +9,7 @@
 import { z } from 'zod'
 import type { PatientEntity } from '@/src/core/entities/patient.entity'
 import { isCollectorSite } from '@/src/application/telemetry/collector'
-import { captureFhirRequestAuth } from '@/features/clinical-decision-support/telemetry/fhir-auth'
-import { cdssEndpoint } from '@/features/clinical-decision-support/telemetry/cdss-gateway'
+import { fhirApiEndpoint } from '@/src/shared/utils/fhir-api-endpoint'
 
 const SITE = 'vghtpe'
 const MRN_SYSTEM = 'urn:oid:his.patient.mrn'
@@ -100,15 +99,30 @@ export function promsChartNumber(patient: PatientEntity | null): string | null {
   return values.size === 1 && MRN.test(value) ? value : null
 }
 
+/**
+ * The signed-in (non-anonymous) Firebase account's ID token, as CDSS storage
+ * sends it in its Firebase admission mode. The account must be the one the
+ * panel loaded for; null when it is not.
+ */
+async function firebaseSession(ownerUid: string) {
+  if (!['firebase', 'intranet'].includes(process.env.NEXT_PUBLIC_CDSS_ADMISSION ?? '')) return null
+  const { auth } = await import('@/src/shared/config/firebase.config')
+  const user = auth?.currentUser
+  if (!auth || !user || user.isAnonymous || user.uid !== ownerUid) return null
+  const isCurrent = () => auth.currentUser === user
+  const token = await user.getIdToken().catch(() => null)
+  return token && isCurrent() ? { token, isCurrent } : null
+}
+
 async function post(path: string, body: unknown, signal: AbortSignal, ownerUid: string): Promise<unknown> {
-  const url = cdssEndpoint(path)
+  const url = fhirApiEndpoint(path)
   if (!url || !isCollectorSite()) throw new Error('proms_unavailable')
-  const auth = await captureFhirRequestAuth(ownerUid)
-  const token = await auth.getToken()
-  if (signal.aborted || !auth.isCurrent()) throw new Error('proms_cancelled')
+  const session = await firebaseSession(ownerUid)
+  if (!session) throw new Error('proms_unavailable')
+  if (signal.aborted) throw new Error('proms_cancelled')
   const response = await fetch(url, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session.token}` },
     body: JSON.stringify(body),
     signal: AbortSignal.any([signal, AbortSignal.timeout(15000)]),
     credentials: 'omit', referrerPolicy: 'no-referrer', redirect: 'error', cache: 'no-store',
@@ -116,7 +130,7 @@ async function post(path: string, body: unknown, signal: AbortSignal, ownerUid: 
   if (response.status !== 200) throw new Error('proms_unavailable')
   const text = await response.text()
   if (text.length > MAX_BYTES) throw new Error('proms_unavailable')
-  if (signal.aborted || !auth.isCurrent()) throw new Error('proms_cancelled')
+  if (signal.aborted || !session.isCurrent()) throw new Error('proms_cancelled')
   return JSON.parse(text)
 }
 

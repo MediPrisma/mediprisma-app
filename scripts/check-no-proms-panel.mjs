@@ -6,7 +6,7 @@
 // Run by scripts/build-mediprisma.mjs after every /app and /app-staging build
 // (CI's public-deployment job and the /app sync both use it). Standalone:
 //   node scripts/check-no-proms-panel.mjs [out-dir]
-import { readdirSync, readFileSync, statSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import { pathToFileURL } from 'node:url'
 
@@ -15,10 +15,10 @@ const MARKERS = ['/proms/v1/', 'data-proms-instrument']
 export function findPromsPanel(outDir) {
   const hits = []
   const walk = (dir) => {
-    for (const name of readdirSync(dir)) {
-      const path = join(dir, name)
-      if (statSync(path).isDirectory()) { walk(path); continue }
-      if (!/\.(js|mjs|html|txt|json)$/.test(name)) continue
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      const path = join(dir, entry.name)
+      if (entry.isDirectory()) { walk(path); continue }
+      if (!entry.isFile() || !/\.(js|mjs|html|txt|json)$/.test(entry.name)) continue
       const text = readFileSync(path, 'utf8')
       for (const marker of MARKERS) if (text.includes(marker)) hits.push(`${relative(outDir, path)}: ${marker}`)
     }

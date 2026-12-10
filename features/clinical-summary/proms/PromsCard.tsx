@@ -31,8 +31,13 @@ type Strings = (typeof STRINGS)[keyof typeof STRINGS]
 
 const formKey = (ref: { url: string; version: string }) => `${ref.url}|${ref.version}`
 
-/** The date the patient filled it in, as written (the hospital's local date). */
-const day = (iso: string) => iso.slice(0, 10)
+const TAIPEI_DAY = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Taipei', year: 'numeric', month: '2-digit', day: '2-digit' })
+/** The hospital's (Taipei) calendar day the patient filled it in, whatever offset the timestamp carries. */
+export const promsDay = (iso: string) => {
+  const time = Date.parse(iso)
+  return Number.isNaN(time) ? iso.slice(0, 10) : TAIPEI_DAY.format(time)
+}
+const day = promsDay
 
 /** Why a scale was not scored: the stored reason, spelled out when it is the known 'too few answers'. */
 function notScoredReason(scale: Extract<PromsScale, { status: 'notScored' }>, s: Strings): string {
@@ -67,7 +72,7 @@ function Trend({ records, s }: { records: PromsRecord[]; s: Strings }) {
       {ids.map(id => {
         const points = oldestFirst.flatMap(item => {
           const scale = item.scales.find(entry => entry.id === id)
-          return scale ? [{ key: item.submissionId, day: day(item.authored).slice(5).replace('-', '/'), text: scale.status === 'scored' ? String(scale.value) : s.notScored }] : []
+          return scale ? [{ key: item.submissionId, day: day(item.authored).slice(5).replace('-', '/'), text: scale.status === 'scored' ? String(scale.value) : `${s.notScored}（${notScoredReason(scale, s)}）` }] : []
         })
         if (points.length < 2) return null
         return (
