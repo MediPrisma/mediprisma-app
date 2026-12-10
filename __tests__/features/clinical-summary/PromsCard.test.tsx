@@ -169,6 +169,20 @@ describe('proms-api', () => {
     expect(section.textContent).toContain('total 不計分（作答 4／6 題，少於 5 題）')
   })
 
+  it('keeps the history of a scale the latest response no longer carries', async () => {
+    const scored = (scaleId: string, score: number) => ({ scaleId, status: 'scored', score, raw: score, answered: 3, total: 3 })
+    listBody = { records: [
+      record('00000000-0000-4000-8000-000000000013', '2026-12-10T09:00:00+08:00', [scored('total', 12)]),
+      record('00000000-0000-4000-8000-000000000012', '2026-11-10T09:00:00+08:00', [scored('activity', 50), scored('total', 13)]),
+      record('00000000-0000-4000-8000-000000000011', '2026-10-05T09:00:00+08:00', [scored('activity', 40), scored('total', 14)]),
+    ], nextBefore: null }
+    render(<PromsCard />)
+    const section = await waitFor(() => { const found = document.querySelector('[data-proms-instrument]'); if (!found) throw new Error('not yet'); return found })
+    expect(section.textContent).not.toContain('activity 50')
+    expect(section.querySelector('[data-proms-trend-scale="total"]')!.textContent).toBe('total：10/05 14 → 11/10 13 → 12/10 12')
+    expect(section.querySelector('[data-proms-trend-scale="activity"]')!.textContent).toBe('activity：10/05 40 → 11/10 50')
+  })
+
   it('leaves out a response whose score shape it cannot read', async () => {
     listBody = { records: [{ ...latest, score: { status: 'unknown-shape' } }, older], nextBefore: null }
     render(<PromsCard />)

@@ -63,10 +63,10 @@ function Scales({ scales, s }: { scales: PromsScale[]; s: Strings }) {
   )
 }
 
-/** One row per scale of the latest response, oldest to newest; a response without that scale is skipped. */
+/** One row per scale any response carries (the latest response's first), oldest to newest; a response without that scale is skipped. */
 function Trend({ records, s }: { records: PromsRecord[]; s: Strings }) {
   const oldestFirst = [...records].reverse()
-  const ids = records[0].scales.map(scale => scale.id)
+  const ids = [...new Set(records.flatMap(item => item.scales.map(scale => scale.id)))]
   return (
     <div className="space-y-0.5 text-xs tabular-nums text-muted-foreground" data-proms-trend>
       {ids.map(id => {
