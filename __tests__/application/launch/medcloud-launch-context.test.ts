@@ -211,10 +211,11 @@ describe('medcloud launch context', () => {
     ).resolves.toBeNull()
   })
 
-  it('gives only the HMC preview tvghbrain4', () => {
+  // Owner, 2026-12-10: the hospital endpoint no longer serves tvghbrain4.
+  it('gives every workspace, the HMC preview included, tvghbrain3.5', () => {
     const hmc = 'https://mediprisma.tw/app-hmc/?medcloud2=auto&site=vghtpe'
-    expect(vghtpeTvghbrainModelIdForLaunch(hmc)).toBe('tvghbrain4')
-    expect(vghtpeTvghbrainModelIdForLaunch('https://mediprisma.tw/app-hmc?site=vghtpe')).toBe('tvghbrain4')
+    expect(vghtpeTvghbrainModelIdForLaunch(hmc)).toBe('tvghbrain3.5')
+    expect(vghtpeTvghbrainModelIdForLaunch('https://mediprisma.tw/app-hmc?site=vghtpe')).toBe('tvghbrain3.5')
     for (const path of ['/app/', '/app-staging/', '/app-hmc-other/', '/']) {
       expect(vghtpeTvghbrainModelIdForLaunch(hmc.replace('/app-hmc/', path))).toBe('tvghbrain3.5')
     }
