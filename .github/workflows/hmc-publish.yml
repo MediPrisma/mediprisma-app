@@ -182,6 +182,15 @@ jobs:
             cat "$marker"
             exit 1
           fi
+          # The marker comes from the pilot branch's build. Both values go into
+          # step outputs below, so anything but a commit id (a newline above
+          # all) could set other outputs.
+          for sha in "$app_sha" "$personalization_sha"; do
+            if [[ ! "$sha" =~ ^[0-9a-f]{40}$ ]]; then
+              echo "The marker names something that is not a commit id."
+              exit 1
+            fi
+          done
           # A push build is the commit it ran on; a personalization relay tag is
           # not, so only the first is worth asserting.
           if [ "$RUN_HEAD_BRANCH" = 'pilot/hmc' ] && [ "$app_sha" != "$RUN_HEAD_SHA" ]; then
@@ -197,10 +206,14 @@ jobs:
           outcome=unknown
           if [ -f "$summary" ]; then
             outcome="$(sed -n 's/^outcome=//p' "$summary" | head -1)"
+            [[ "$outcome" =~ ^[a-z]+$ ]] || outcome=unknown
+            # A delimiter the artifact cannot know, so the summary text cannot
+            # end the block early and write outputs of its own.
+            delimiter="TEST_SUMMARY_$(openssl rand -hex 16)"
             {
-              echo 'test_summary<<TEST_SUMMARY'
+              echo "test_summary<<$delimiter"
               grep -v '^outcome=' "$summary" || true
-              echo TEST_SUMMARY
+              echo "$delimiter"
             } >> "$GITHUB_OUTPUT"
           fi
           echo "tests=${outcome:-unknown}" >> "$GITHUB_OUTPUT"
