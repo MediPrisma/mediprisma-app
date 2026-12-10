@@ -30,7 +30,8 @@ test('a partial 北榮 capture names each missing category and its reason, and a
     ]),
   })
   const notice = page.getByRole('status').filter({ hasText: '院內資料未取得' })
-  await expect(notice).toHaveText(
+  // Shares the import status row, so the wording is part of it.
+  await expect(notice).toContainText(
     '院內資料未取得：檢查驗報告－北榮回應逾時（2 次）；病人基本資料－北榮回應錯誤（HTTP 500）；生命徵象－北榮登入已過期，請重新登入北榮後再取得。請核對 HIS。',
     { timeout: 20_000 },
   )
@@ -44,7 +45,7 @@ test('an older capture marked partial without reasons still says data is missing
   test.setTimeout(120_000)
   await importBundle(page, { bundlePath: await taggedBundle(testInfo.outputPath('partial.json'), [{ system: COMPLETENESS, code: 'partial' }]) })
   await expect(page.getByRole('status').filter({ hasText: '院內資料未取得' }))
-    .toHaveText('部分院內資料未取得（未記錄原因）；請核對 HIS。', { timeout: 20_000 })
+    .toContainText('部分院內資料未取得（未記錄原因）；請核對 HIS。', { timeout: 20_000 })
 })
 
 /** Delivers the Bundle the way 雲端懷爾抓抓 does, one progressive stage at a time. */
@@ -84,11 +85,11 @@ test('when the hospital part never loaded, the cloud extension’s reason follow
   await deliver('cloud')
   await deliver('cloud-only', { partial: true, reason: 'HIS_PATIENT_SELECTION_REQUIRED' })
   const notice = page.getByRole('status').filter({ hasText: CLOUD_ONLY })
-  await expect(notice).toHaveText(`${CLOUD_ONLY}（北榮查不到相符的病人或有多筆，請在北榮手動選定病人後再取得）`)
+  await expect(notice).toContainText(`${CLOUD_ONLY}（北榮查不到相符的病人或有多筆，請在北榮手動選定病人後再取得）`)
 
   await page.reload()
   await expect(page.getByRole('status').filter({ hasText: CLOUD_ONLY }))
-    .toHaveText(`${CLOUD_ONLY}（北榮查不到相符的病人或有多筆，請在北榮手動選定病人後再取得）`, { timeout: 30_000 })
+    .toContainText(`${CLOUD_ONLY}（北榮查不到相符的病人或有多筆，請在北榮手動選定病人後再取得）`, { timeout: 30_000 })
 })
 
 test('a reason code this build does not know is dropped and the import still completes', async ({ page }) => {
@@ -96,5 +97,5 @@ test('a reason code this build does not know is dropped and the import still com
   const deliver = await openForProgressiveImport(page)
   await deliver('cloud')
   await deliver('cloud-only', { partial: true, reason: 'HIS_SOMETHING_NEW' })
-  await expect(page.getByRole('status').filter({ hasText: CLOUD_ONLY })).toHaveText(CLOUD_ONLY)
+  await expect(page.getByRole('status').filter({ hasText: CLOUD_ONLY })).toHaveText(new RegExp(`^${CLOUD_ONLY}(?!（)`))
 })
