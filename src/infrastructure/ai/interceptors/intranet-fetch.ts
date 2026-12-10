@@ -13,13 +13,27 @@ export function intranetMaxRetries(model: string | { modelId: string }): 0 | und
   return (typeof model === 'string' ? model : model.modelId) === INTRANET_LUNA_ID ? 0 : undefined
 }
 
-export function intranetGatewayAvailable(href = typeof window === 'undefined' ? '' : window.location.href): boolean {
+const currentHref = () => typeof window === 'undefined' ? '' : window.location.href
+
+function vghtpeLaunchOn(paths: readonly string[], href: string): boolean {
   if (!process.env.NEXT_PUBLIC_INTRANET_AI_ORIGIN) return false
   try {
     const url = new URL(href)
-    return ['/app-staging', '/app-hmc'].some(path => url.pathname === path || url.pathname.startsWith(`${path}/`)) &&
+    return paths.some(path => url.pathname === path || url.pathname.startsWith(`${path}/`)) &&
       url.searchParams.getAll('site').length === 1 && url.searchParams.get('site') === 'vghtpe'
   } catch { return false }
+}
+
+/** Where clinicians may pick the intranet Luna themselves. */
+export function intranetGatewayAvailable(href = currentHref()): boolean {
+  return vghtpeLaunchOn(['/app-staging', '/app-hmc'], href)
+}
+
+/** Where a failed hospital-model request may be resent on the intranet Luna
+ * (owner, 2026-12-10). Production /app gets the fallback only; its picker does
+ * not offer the model. */
+export function intranetLunaFallbackAvailable(href = currentHref()): boolean {
+  return vghtpeLaunchOn(['/app', '/app-staging', '/app-hmc'], href)
 }
 
 /** Firebase authenticates the user; only the hospital VM holds the Azure key.
@@ -38,9 +52,10 @@ export function createIntranetFetch(
     throw new Error('院內 AI 入口設定錯誤')
   }
   return async (input, init) => {
-    // Luna is billed, so it stays behind the intranet entries. TVGHBrain costs
+    // Luna is billed, so it stays behind the intranet entries (on /app only as
+    // a fallback, which the provider factory decides). TVGHBrain costs
     // nothing per token and appears wherever the gateway is reachable.
-    if (path === '/v1/responses' && !intranetGatewayAvailable()) throw new Error('院內 GPT 僅供北榮院內入口使用')
+    if (path === '/v1/responses' && !intranetLunaFallbackAvailable()) throw new Error('院內 GPT 僅供北榮院內入口使用')
     const request = typeof Request !== 'undefined' && input instanceof Request ? input : undefined
     const url = new URL(request?.url ?? String(input))
     if (url.origin !== base.origin || url.pathname !== path || url.search || url.hash) {

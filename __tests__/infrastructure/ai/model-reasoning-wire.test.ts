@@ -23,6 +23,8 @@ jest.mock('@/src/infrastructure/ai/interceptors/intranet-fetch', () => ({
   INTRANET_LUNA_ID: 'gpt-6-luna',
   intranetMaxRetries: () => 0,
   intranetGatewayAvailable: jest.fn().mockReturnValue(false),
+  // Every picker entry is also a fallback entry.
+  intranetLunaFallbackAvailable: () => jest.requireMock('@/src/infrastructure/ai/interceptors/intranet-fetch').intranetGatewayAvailable(),
   createIntranetFetch: () => global.fetch,
 }))
 

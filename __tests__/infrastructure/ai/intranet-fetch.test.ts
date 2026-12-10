@@ -1,7 +1,7 @@
 /** @jest-environment node */
 jest.mock('@/src/infrastructure/ai/utils/proxy-auth', () => ({ getProxyIdToken: jest.fn() }))
 import { getProxyIdToken } from '@/src/infrastructure/ai/utils/proxy-auth'
-import { createIntranetFetch, intranetGatewayAvailable } from '@/src/infrastructure/ai/interceptors/intranet-fetch'
+import { createIntranetFetch, intranetGatewayAvailable, intranetLunaFallbackAvailable } from '@/src/infrastructure/ai/interceptors/intranet-fetch'
 import { OpenAiService } from '@/src/infrastructure/ai/services/openai.service'
 import { AiSdkStreamAdapter } from '@/src/infrastructure/ai/streaming/ai-sdk-stream.adapter'
 import { AiProviderFactory } from '@/src/infrastructure/ai/factories/ai-provider.factory'
@@ -36,14 +36,68 @@ test('permits staging and HMC only, excluding production even with the hospital 
   expect(intranetGatewayAvailable(href)).toBe(false)
 })
 
-test('production cannot send an authenticated request to the hospital gateway', async () => {
+test('the hospital-model fallback reaches the intranet Luna on production /app too, still only for the hospital site', () => {
+  for (const path of ['/app/', '/app', '/app/workspace', '/app-staging/', '/app-hmc/']) {
+    expect(intranetLunaFallbackAvailable(href.replace('/app-staging/', path))).toBe(true)
+  }
+  for (const url of [href.replace('/app-staging/', '/app-other/'), href.replace('vghtpe', 'hmc'), `${href}&site=vghtpe`, href.split('?')[0]]) {
+    expect(intranetLunaFallbackAvailable(url)).toBe(false)
+  }
+  delete process.env.NEXT_PUBLIC_INTRANET_AI_ORIGIN
+  expect(intranetLunaFallbackAvailable(href)).toBe(false)
+})
+
+test('outside a 北榮 entry the gateway receives no Luna request at all', async () => {
   Object.defineProperty(globalThis, 'window', {
-    value: { location: { href: href.replace('/app-staging/', '/app/') } }, configurable: true,
+    value: { location: { href: 'https://mediprisma.tw/app/' } }, configurable: true,
   })
   const send = jest.fn()
   await expect(createIntranetFetch(origin, send)(`${origin}/v1/responses`, {
     method: 'POST', body: JSON.stringify({ model: 'gpt-6-luna', input: 'Synthetic only.' }),
   })).rejects.toThrow('院內 GPT')
+  expect(send).not.toHaveBeenCalled()
+})
+
+describe('on production /app', () => {
+  const production = href.replace('/app-staging/', '/app/')
+  const question = [{ role: 'user', content: 'Synthetic question' }]
+  beforeEach(() => {
+    Object.defineProperty(globalThis, 'window', { value: { location: { href: production } }, configurable: true })
+  })
+
+  test('a fallback streams to the intranet Luna once, while a picked Luna keeps its usual route', async () => {
+    const send = jest.fn().mockImplementation(async () => Response.json({ error: { message: 'synthetic rejection' } }, { status: 503 }))
+    globalThis.fetch = send
+    const adapter = new AiSdkStreamAdapter(new AiProviderFactory())
+    await expect(adapter.stream({ model: 'gpt-6-luna', apiKey: null, signal: new AbortController().signal,
+      messages: question, onChunk: () => {}, intranetOnly: true })).rejects.toThrow()
+    expect(send).toHaveBeenCalledTimes(1)
+    expect(String(send.mock.calls[0][0])).toBe(`${origin}/v1/responses`)
+    send.mockClear()
+    await adapter.stream({ model: 'gpt-6-luna', apiKey: null, signal: new AbortController().signal,
+      messages: question, onChunk: () => {} }).catch(() => undefined)
+    expect(send.mock.calls.map(([url]) => String(url)).some(url => url.startsWith(origin))).toBe(false)
+  })
+
+  test('a fallback query goes to the intranet Luna only', async () => {
+    const send = jest.fn().mockResolvedValue(Response.json({ model: 'gpt-6-luna', output_text: 'Synthetic answer' }))
+    globalThis.fetch = send
+    await new OpenAiService().query({ modelId: 'gpt-6-luna', messages: question as never, intranetOnly: true })
+    expect(send).toHaveBeenCalledTimes(1)
+    expect(String(send.mock.calls[0][0])).toBe(`${origin}/v1/responses`)
+  })
+})
+
+test('a fallback never reaches a cloud route: another model or a non-hospital entry sends nothing', async () => {
+  const send = jest.fn()
+  globalThis.fetch = send
+  const factory = new AiProviderFactory()
+  expect(() => factory.create({ modelId: 'gemini-3.1-flash-lite', useProxy: true, intranetOnly: true })).toThrow('院內 GPT 備援')
+  Object.defineProperty(globalThis, 'window', { value: { location: { href: 'https://mediprisma.tw/app/' } }, configurable: true })
+  expect(() => factory.create({ modelId: 'gpt-6-luna', useProxy: true, intranetOnly: true })).toThrow('院內 GPT 備援')
+  await expect(new AiSdkStreamAdapter(factory).stream({ model: 'gpt-6-luna', apiKey: null, signal: new AbortController().signal,
+    messages: [{ role: 'user', content: 'Synthetic' }], onChunk: () => {}, intranetOnly: true })).rejects.toThrow('院內 GPT 備援')
+  await expect(new OpenAiService().query({ modelId: 'gpt-6-luna', messages: [], intranetOnly: true })).rejects.toThrow('院內 GPT 備援')
   expect(send).not.toHaveBeenCalled()
 })
 

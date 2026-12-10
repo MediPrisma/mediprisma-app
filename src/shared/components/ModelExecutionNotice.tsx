@@ -30,6 +30,10 @@ function ReportedModelNotice({ execution }: { execution: AiModelExecution }) {
   const { locale } = useLanguage()
   const notice = modelExecutionNotice(execution, locale)
   if (!notice) return null
+  // An automatic hospital-model fallback is information, not a warning (issue #755).
+  if (execution.fallbackFrom) {
+    return <p role="status" className="min-w-0 break-words text-xs text-muted-foreground">{notice}</p>
+  }
   return (
     <div role="status" className="flex min-w-0 items-start gap-2 rounded-md border border-border bg-muted/50 px-3 py-2 text-xs leading-relaxed text-foreground">
       <AlertTriangle aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />

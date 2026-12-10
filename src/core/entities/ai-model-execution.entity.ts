@@ -9,4 +9,7 @@ export interface AiModelExecution {
   hasUnreportedSteps?: boolean
   /** Immutable custom endpoint model name captured before sending the request. */
   customModelId?: string
+  /** The hospital model that failed, when this result came from its automatic
+   *  fallback (the intranet Luna). */
+  fallbackFrom?: string
 }

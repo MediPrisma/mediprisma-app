@@ -1,10 +1,11 @@
 import { createOpenAI } from '@ai-sdk/openai'
 import { wrapLanguageModel } from 'ai'
 import { AiError, AiErrorCode } from '@/src/core/errors'
-import { createIntranetFetch, intranetGatewayAvailable, INTRANET_LUNA_ID } from '../interceptors/intranet-fetch'
+import { createIntranetFetch, intranetLunaFallbackAvailable, INTRANET_LUNA_ID } from '../interceptors/intranet-fetch'
 
+/** Callers decide whether this route may use it (picker or fallback). */
 export function createIntranetProvider() {
-  if (!intranetGatewayAvailable()) throw new Error('院內 GPT 僅供北榮院內入口使用')
+  if (!intranetLunaFallbackAvailable()) throw new Error('院內 GPT 僅供北榮院內入口使用')
   const origin = process.env.NEXT_PUBLIC_INTRANET_AI_ORIGIN!
   const sdk = createOpenAI({ baseURL: `${origin}/v1`, apiKey: 'intranet-session', fetch: createIntranetFetch(origin) })
   return {
