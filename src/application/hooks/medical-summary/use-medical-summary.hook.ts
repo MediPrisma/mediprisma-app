@@ -855,8 +855,10 @@ export function useMedicalSummary(): UseMedicalSummaryReturn {
         let completePoints = 0
         const { value, clinicalContext: sentReportsText } = await streamModelRequest({
           laneId: 'reports',
-          inspect: (text) => card.hasCompleteBatchBlock(text)
-            ? card.parseBatch(text, ctx.catalog) ? 'valid' : 'invalid' : 'incomplete',
+          inspect: (text) => inspectSummaryBlocks(text, [{
+            complete: (value) => card.hasCompleteBatchBlock(value),
+            parse: (value) => card.parseBatch(value, ctx.catalog),
+          }]),
           clinicalContext: digest.promptText,
           buildMessages: (reportsText) => generateMedicalSummaryUseCase.buildReportHighlightMessages({
             locale: outputLocale,
