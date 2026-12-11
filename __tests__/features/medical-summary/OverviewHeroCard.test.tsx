@@ -70,3 +70,47 @@ describe('OverviewHeroCard', () => {
     expect(mockCopy).toHaveBeenCalledWith(result.headline)
   })
 })
+
+describe('OverviewHeroCard headline citations', () => {
+  const cited = {
+    headline: '72M with T2DM and AF, followed at 2 hospitals',
+    headlineCitations: [
+      { text: 'T2DM', sourceKeys: ['C1'] },
+      { text: 'heart failure', sourceKeys: ['E1'] },
+    ],
+    problems: [],
+    medicationEducation: [],
+    sourceIndex: [
+      { key: 'C1', num: 1, verified: true, resourceType: 'Condition', resourceId: 'cond-1', date: '2023-07-01' },
+    ],
+  } as MedicalSummaryResult
+
+  it('opens a cited problem from the headline and leaves the rest plain', () => {
+    mockCopy.mockClear()
+    const onNavigate = jest.fn()
+    const { container } = render(
+      <OverviewHeroCard
+        result={cited}
+        title="初診快覽"
+        dataRange={null}
+        copyLabel="複製"
+        copiedLabel="已複製"
+        copyFailedLabel="複製失敗"
+        reviewButtonLabel="摘要核對"
+        reviewDescription=""
+        typeLabel={() => '診斷'}
+        unverifiedLabel="待核對"
+        onNavigate={onNavigate}
+      />,
+    )
+    const links = container.querySelectorAll('[data-source-link]')
+    expect([...links].map((link) => link.childNodes[0].textContent)).toEqual(['T2DM'])
+    // Visible text is unchanged; only the screen-reader hint is added to the link.
+    const visible = [...container.querySelector('p')!.childNodes].map((node) => node.nodeType === 3 ? node.textContent : node.childNodes[0].textContent).join('')
+    expect(visible).toBe(cited.headline)
+    fireEvent.click(links[0])
+    expect(onNavigate).toHaveBeenCalledWith(expect.objectContaining({ resourceType: 'Condition', resourceId: 'cond-1' }))
+    fireEvent.click(screen.getByRole('button', { name: '複製' }))
+    expect(mockCopy).toHaveBeenCalledWith(cited.headline)
+  })
+})

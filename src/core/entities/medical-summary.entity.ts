@@ -257,8 +257,21 @@ export const MedicalSummaryReportsModuleSchema = z.object({
 })
 export type ReportsModuleDraft = z.infer<typeof MedicalSummaryReportsModuleSchema>
 
+// 一句話摘要的出處: each entry names a phrase copied from the headline and
+// the keys behind it. Optional and lenient on purpose — a missing, malformed
+// or unmatched entry only leaves that phrase without its underline; it never
+// costs the headline (owner, 2026-12-11).
+export const HEADLINE_MAX_CITATIONS = 8
+export const HeadlineSourceSchema = z.object({
+  text: z.string().transform((s) => s.trim()).pipe(z.string().min(1)),
+  sources: reportKeyList(6),
+})
+export type HeadlineSourceDraft = z.infer<typeof HeadlineSourceSchema>
+const headlineSourceList = () => lenientArray(HeadlineSourceSchema, HEADLINE_MAX_CITATIONS).optional()
+
 export const MedicalSummaryAiResultSchema = z.object({
   headline: clampedLineText(240),
+  headlineSources: headlineSourceList(),
   // Patient audience only; the clinician overview is the headline alone.
   medicationEducation: z.array(SummaryMedicationEducationSchema).default([]).transform((a) => a.slice(0, 5)),
   problems: z.array(SummaryProblemSchema).default([]).transform((a) => a.slice(0, 20)),
@@ -308,6 +321,7 @@ export type MedicalSummaryNarrativeModuleId = (typeof MEDICAL_SUMMARY_NARRATIVE_
 
 export const MedicalSummaryOverviewModuleSchema = z.object({
   headline: clampedLineText(240),
+  headlineSources: headlineSourceList(),
   medicationEducation: z.array(SummaryMedicationEducationSchema).default([]).transform((a) => a.slice(0, 5)),
 })
 export const MedicalSummaryProblemsModuleSchema = z.object({
@@ -470,6 +484,11 @@ export interface SummaryProblem {
   documentEvidence?: DocumentEvidence[]
 }
 
+export interface HeadlineCitation {
+  text: string
+  sourceKeys: string[]
+}
+
 export interface SummaryMedicationEducation {
   name: string
   benefit: string
@@ -499,6 +518,11 @@ export interface MedicalSummaryResult {
    * disclosure. */
   safety?: SafetyScanResult
   headline: string
+  /** Phrases of `headline` that open their records, in reading order and
+   *  never overlapping. Each `text` occurs in `headline` as written; a phrase
+   *  the model cited but the final headline no longer holds is dropped, and
+   *  the rest of the line stays plain text. Absent on legacy results. */
+  headlineCitations?: HeadlineCitation[]
   problems: SummaryProblem[]
   medicationEducation: SummaryMedicationEducation[]
   /** Unique cited sources in first-appearance order, matching the RENDER

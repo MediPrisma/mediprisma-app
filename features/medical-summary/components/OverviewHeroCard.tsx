@@ -2,6 +2,7 @@
 // button. Safety alerts live in 開藥注意 after 影像與病理重點.
 "use client"
 
+import { Fragment, useMemo } from "react"
 import { Check, ClipboardList, Copy, Info, TriangleAlert } from "lucide-react"
 import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
@@ -11,6 +12,10 @@ import { trackEvent } from "@/src/application/telemetry/usage-analytics"
 import type { MedicalSummaryResult } from "@/src/core/entities/medical-summary.entity"
 import { useOptionalLanguage } from "@/src/application/providers/language.provider"
 import { localizeDemoDisplayText } from "@/src/shared/utils/demo-display"
+import { splitHeadline } from "@/src/core/utils/headline-citations.utils"
+import type { ResourceNavTarget } from "@/src/application/stores/resource-navigation.store"
+import { SourceLink } from "./SourceLink"
+import { resolveClaimSources } from "../utils/resolve-claim-sources"
 
 interface OverviewHeroCardProps {
   result: MedicalSummaryResult
@@ -26,6 +31,10 @@ interface OverviewHeroCardProps {
   reviewDescription: string
   /** Failure to generate the comparison list remains visible inline. */
   reviewUnavailable?: boolean
+  /** Cited headline phrases open their records like the other cards. */
+  typeLabel?: (resourceType?: string) => string
+  unverifiedLabel?: string
+  onNavigate?: (target: ResourceNavTarget) => void
 }
 
 export function OverviewHeroCard({
@@ -39,11 +48,26 @@ export function OverviewHeroCard({
   reviewButtonLabel,
   reviewDescription,
   reviewUnavailable = false,
+  typeLabel,
+  unverifiedLabel,
+  onNavigate,
 }: OverviewHeroCardProps) {
   const { copied, copy } = useCopyToClipboard()
   const locale = useOptionalLanguage()?.locale ?? "zh-TW"
   // An English run quotes the record's Chinese demo facility names.
   const headline = localizeDemoDisplayText(result.headline, locale)
+  // A cited phrase the shown line no longer holds simply stays plain text.
+  const segments = useMemo(() => {
+    if (!typeLabel || !unverifiedLabel || !result.headlineCitations?.length) return [{ text: headline }]
+    return splitHeadline(headline, result.headlineCitations.map((citation) => ({
+      text: localizeDemoDisplayText(citation.text, locale),
+      sourceKeys: citation.sourceKeys,
+    })))
+  }, [headline, locale, result.headlineCitations, typeLabel, unverifiedLabel])
+  const sourceByKey = useMemo(
+    () => new Map(result.sourceIndex.map((source) => [source.key, source])),
+    [result.sourceIndex],
+  )
 
   const handleCopy = async () => {
     if (!await copy(headline.trim())) {
@@ -116,7 +140,19 @@ export function OverviewHeroCard({
           </span>
         </div>
         <p className="mt-1.5 text-[length:max(15px,1rem)] font-semibold leading-snug text-foreground">
-          {headline}
+          {segments.map((segment, index) => segment.sourceKeys && typeLabel && unverifiedLabel ? (
+            <SourceLink
+              key={index}
+              sources={resolveClaimSources(segment.sourceKeys, sourceByKey)}
+              typeLabel={typeLabel}
+              unverifiedLabel={unverifiedLabel}
+              onNavigate={onNavigate}
+            >
+              {segment.text}
+            </SourceLink>
+          ) : (
+            <Fragment key={index}>{segment.text}</Fragment>
+          ))}
         </p>
         {reviewLabel && reviewUnavailable ? (
           <p
