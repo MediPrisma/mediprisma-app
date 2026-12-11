@@ -22,6 +22,17 @@ export interface HeadlineSegment {
   sourceKeys?: string[]
 }
 
+const WORD_CHAR = /[A-Za-z0-9]/
+
+/** An English phrase must stand as whole words: "STEMI" is not the end of
+ *  "NSTEMI", "AS" is not the start of "ascites". Chinese has no word gaps,
+ *  so only a Latin letter or digit on both sides of the edge counts. */
+function atWordEdges(haystack: string, start: number, end: number): boolean {
+  const joins = (outside: string | undefined, inside: string | undefined) =>
+    !!outside && !!inside && WORD_CHAR.test(outside) && WORD_CHAR.test(inside)
+  return !joins(haystack[start - 1], haystack[start]) && !joins(haystack[end], haystack[end - 1])
+}
+
 function findFree(
   haystack: string,
   needle: string,
@@ -32,7 +43,7 @@ function findFree(
     const index = haystack.indexOf(needle, from)
     if (index < 0) return -1
     const end = index + needle.length
-    if (!taken.some((range) => index < range.end && range.start < end)) return index
+    if (atWordEdges(haystack, index, end) && !taken.some((range) => index < range.end && range.start < end)) return index
     from = index + 1
   }
   return -1

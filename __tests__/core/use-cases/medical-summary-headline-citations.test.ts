@@ -41,6 +41,22 @@ describe('locateHeadlineCitations / splitHeadline', () => {
     expect(splitHeadline(headline, undefined)).toEqual([{ text: headline }])
   })
 
+  it('matches English phrases as whole words only, so a short name never takes part of a longer one', () => {
+    // Guard (auto-review #766): "STEMI" inside "NSTEMI" linked the old NSTEMI
+    // to the recent STEMI's record. Match whole words; do not loosen this.
+    const segments = splitHeadline('Prior NSTEMI and recent STEMI', [
+      { text: 'STEMI', sourceKeys: ['C1'] },
+      { text: 'NSTEMI', sourceKeys: ['C2'] },
+    ])
+    expect(segments.filter((segment) => segment.sourceKeys)).toEqual([
+      { text: 'NSTEMI', sourceKeys: ['C2'] },
+      { text: 'STEMI', sourceKeys: ['C1'] },
+    ])
+    expect(locateHeadlineCitations('Cirrhosis with ascites', [{ text: 'AS', sourceKeys: ['C1'] }])).toEqual([])
+    // Chinese next to English still matches.
+    expect(locateHeadlineCitations('72歲男性T2DM', [{ text: 'T2DM', sourceKeys: ['C1'] }])).toHaveLength(1)
+  })
+
   it('never overlaps two citations on the same characters', () => {
     const located = locateHeadlineCitations('糖尿病、糖尿病腎病變', [
       { text: '糖尿病腎病變', sourceKeys: ['L1'] },
