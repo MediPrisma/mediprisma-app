@@ -119,7 +119,8 @@ export function parseMedcloudLaunchOptions(
     url.searchParams.forEach(() => {
       parameterCount += 1
     })
-    const autoValues = url.searchParams.getAll('medcloud2')
+    // `medcloud2` (legacy, still sent by older extensions) or `medicloud2`; both at once is a duplicate.
+    const autoValues = [...url.searchParams.getAll('medcloud2'), ...url.searchParams.getAll('medicloud2')]
     const siteValues = url.searchParams.getAll('site')
     const workstationValues = url.searchParams.getAll('ws')
     if (
