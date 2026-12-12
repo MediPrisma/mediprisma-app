@@ -183,6 +183,22 @@ describe('proms-api', () => {
     expect(section.querySelector('[data-proms-trend-scale="activity"]')!.textContent).toBe('activity：10/05 40 → 11/10 50')
   })
 
+  it('counts only the last one sent when the patient changed their answers the same day', async () => {
+    const scored = (score: number) => [{ scaleId: 'total', status: 'scored', score, raw: score, answered: 3, total: 3 }]
+    const changed = record('00000000-0000-4000-8000-000000000022', '2026-12-10T09:20:00+08:00', scored(10),
+      [{ linkId: 'q7', text: '過去一週有幾天出門活動', answer: [{ valueInteger: 3 }] }])
+    const first = record('00000000-0000-4000-8000-000000000021', '2026-12-10T09:00:00+08:00', scored(12),
+      [{ linkId: 'q7', text: '過去一週有幾天出門活動', answer: [{ valueInteger: 0 }] }])
+    listBody = { records: [first, changed, older], nextBefore: null }
+    render(<PromsCard />)
+    const section = await waitFor(() => { const found = document.querySelector('[data-proms-instrument]'); if (!found) throw new Error('not yet'); return found })
+    expect(section.textContent).toContain('total 10')
+    expect(section.textContent).not.toContain('total 12')
+    expect(section.querySelector('[data-proms-trend-scale="total"]')!.textContent).toBe('10/05 14 → 12/10 10')
+    expect(screen.getByText('3')).toBeTruthy()
+    expect(screen.queryByText('0')).toBeNull()
+  })
+
   it('leaves out a response whose score shape it cannot read', async () => {
     listBody = { records: [{ ...latest, score: { status: 'unknown-shape' } }, older], nextBefore: null }
     render(<PromsCard />)
