@@ -158,7 +158,15 @@ export function PromsCard() {
     const byUrl = new Map<string, PromsRecord[]>()
     // Newest filled in first; the server orders by when it received them.
     const sorted = [...state.records].sort((a, b) => Date.parse(b.authored) - Date.parse(a.authored))
-    for (const item of sorted) byUrl.set(item.questionnaire.url, [...(byUrl.get(item.questionnaire.url) ?? []), item])
+    // A patient may send the same questionnaire again the same day to change
+    // their answers (proms#29): only the last one sent that day counts.
+    const seen = new Set<string>()
+    for (const item of sorted) {
+      const once = `${item.questionnaire.url}|${day(item.authored)}`
+      if (seen.has(once)) continue
+      seen.add(once)
+      byUrl.set(item.questionnaire.url, [...(byUrl.get(item.questionnaire.url) ?? []), item])
+    }
     return [...byUrl.entries()].map(([url, records]) => ({ url, records }))
   }, [state, key])
 
