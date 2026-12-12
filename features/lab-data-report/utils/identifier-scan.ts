@@ -70,6 +70,13 @@ export function findDescriptionIdentifiers(text: string | undefined | null): Ide
   return [...kinds]
 }
 
+// Codes, URLs, versions and field names: a date-shaped part is not a clinical
+// date (a build version is 2026.12.10), but every other pattern still applies.
+// Same rule as the hospital Collector's findStructuralIdentifier.
+export function findStructuralIdentifier(text: string | undefined | null): IdentifierKind | null {
+  return findDescriptionIdentifiers(text).find((kind) => kind !== 'full-date') ?? null
+}
+
 // A source result string travels only when it is a short result, not prose.
 // A CJK character weighs 3: 40 Latin characters is "Klebsiella pneumoniae
 // ssp.", 13 Chinese characters is already a clause. Sentence punctuation marks
