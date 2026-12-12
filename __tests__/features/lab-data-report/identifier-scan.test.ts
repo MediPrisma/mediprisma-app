@@ -1,6 +1,7 @@
 import {
   findDescriptionIdentifiers,
   findRowIdentifier,
+  findStructuralIdentifier,
   isShortResultText,
 } from '@/features/lab-data-report/utils/identifier-scan'
 import { DESCRIPTION_VECTORS, RESULT_TEXT_VECTORS, ROW_VECTORS } from './identifier-scan-vectors'
@@ -23,5 +24,16 @@ describe('lab-data report identifier scan', () => {
       expect(findRowIdentifier(text)).not.toBeNull()
       expect(findDescriptionIdentifiers(text)).toContain(findRowIdentifier(text))
     }
+  })
+
+  // Same rule as the hospital Collector's structuralText (app version, codes).
+  it.each([
+    ['2026.12.10', null],
+    ['0.12.13', null],
+    ['2026-12-10', null],
+    ['2026.12.10-12345678', 'long-number'],
+    ['A123456789', 'national-id'],
+  ])('structural text %j → %s', (text, expected) => {
+    expect(findStructuralIdentifier(text)).toBe(expected)
   })
 })
