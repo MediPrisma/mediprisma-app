@@ -81,8 +81,17 @@ const CANNED_LLM_RESPONSE = JSON.stringify({
   ],
 })
 
+// Issue #755 seam: the execution the unified AI hook reports for each query.
+let mockFallbackFrom: string | undefined
+let mockQueryGate: Promise<void> | null = null
 jest.mock('@/src/application/hooks/ai/use-unified-ai.hook', () => ({
-  useUnifiedAi: () => ({ query: async () => CANNED_LLM_RESPONSE }),
+  useUnifiedAi: () => ({
+    query: async (_messages: unknown, options: { onModelExecution?: (e: object) => void }) => {
+      if (mockQueryGate) await mockQueryGate
+      options.onModelExecution?.({ requestedModelId: 'h', routedModelId: 'gpt-6-luna', actualModelId: null, actualModelIds: [], fallbackFrom: mockFallbackFrom })
+      return CANNED_LLM_RESPONSE
+    },
+  }),
 }))
 
 jest.mock('@/src/application/stores/ai-config.store', () => ({
@@ -342,6 +351,50 @@ describe('useInferredProblems — Path A (帶入醫療摘要)', () => {
     // 5. Withdrawing the ICDs too empties the list back to idle.
     act(() => result.current.removeEncounterIcds())
     expect(result.current.problems).toHaveLength(0)
+    expect(result.current.status).toBe('idle')
+  })
+})
+
+describe('useInferredProblems — hospital-model fallback source (issue #755)', () => {
+  beforeEach(() => { mockPatientId = 'pat-1'; mockSummaryResult = null; mockFallbackFrom = undefined })
+
+  it('names the fallback for AI rows Luna inferred, and clears it with those rows', async () => {
+    mockFallbackFrom = 'tvghbrain3.5'
+    const { result } = renderHook(() => useInferredProblems())
+    await act(async () => { await result.current.run() })
+    expect(result.current.aiFallbackFrom).toBe('tvghbrain3.5')
+    act(() => { result.current.removeAiProblems() })
+    expect(result.current.aiFallbackFrom).toBeNull()
+  })
+
+  it('a later run on the hospital model clears the note', async () => {
+    mockFallbackFrom = 'tvghbrain3.5'
+    const { result } = renderHook(() => useInferredProblems())
+    await act(async () => { await result.current.run() })
+    mockFallbackFrom = undefined
+    await act(async () => { await result.current.run() })
+    expect(result.current.aiFallbackFrom).toBeNull()
+  })
+})
+describe('useInferredProblems — a late reply after a patient change', () => {
+  afterEach(() => { mockQueryGate = null; mockFallbackFrom = undefined })
+
+  it('drops the previous patient\'s inference when it finishes after the switch', async () => {
+    mockPatientId = 'pat-a'; mockSummaryResult = null; mockFallbackFrom = 'tvghbrain3.5'
+    let release!: () => void
+    mockQueryGate = new Promise<void>((resolve) => { release = resolve })
+    const { result, rerender } = renderHook(() => useInferredProblems())
+    let pending!: Promise<void>
+    act(() => { pending = result.current.run() })
+    expect(result.current.status).toBe('loading')
+
+    mockPatientId = 'pat-b'
+    rerender()
+    expect(result.current.status).toBe('idle')
+
+    await act(async () => { release(); await pending })
+    expect(result.current.problems).toEqual([])
+    expect(result.current.aiFallbackFrom).toBeNull()
     expect(result.current.status).toBe('idle')
   })
 })

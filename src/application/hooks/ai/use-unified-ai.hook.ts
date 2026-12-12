@@ -34,6 +34,12 @@ import {
   type AiExecutionStatus,
 } from '@/src/application/stores/ai-execution-diagnostics.store'
 
+import {
+  hospitalModelFailure,
+  hospitalModelFallbackFor,
+  hospitalModelKnownUnavailable,
+  markHospitalModelUnavailable,
+} from './hospital-model-fallback'
 import { beginCollectorObservation, collectorFeature, collectorError, collectorHttpStatus, collectorGatewayFailure, collectorFinishReason, type CollectorContext, type CollectorAbortReason } from '@/src/application/telemetry/collector'
 
 interface UseUnifiedAiOptions {
@@ -88,6 +94,23 @@ interface ActiveAiRequest {
    * serialising a second copy of its API key. */
   openAiCompatible: OpenAiCompatibleProfile | null
 }
+
+/** One transport attempt of a request. */
+interface TransportAttempt {
+  /** The request may still fall back: its failure stays out of the hook's error state. */
+  quiet?: boolean
+  /** The SDK must not retry: a fallback is waiting. */
+  noRetries?: boolean
+  /** A hospital-model fallback: only the intranet Luna, never a cloud route. */
+  intranetOnly?: boolean
+  /** The hospital model this fallback replaces, as the clinician knows it. */
+  fallbackFrom?: string
+}
+
+const withFallbackFrom = (execution: AiModelExecution, attempt: TransportAttempt): AiModelExecution =>
+  attempt.fallbackFrom ? { ...execution, fallbackFrom: attempt.fallbackFrom } : execution
+
+const isAbort = (error: unknown) => error instanceof Error && error.name === 'AbortError'
 
 function diagnosticPrompt(messages: AiMessage[]): string {
   return messages
@@ -160,8 +183,8 @@ export function useUnifiedAi(options: UseUnifiedAiOptions = {}) {
   /**
    * Query AI (non-streaming)
    */
-  const query = useCallback(
-    async (messages: AiMessage[], queryOptions?: QueryOptions): Promise<string> => {
+  const queryOnce = useCallback(
+    async (messages: AiMessage[], queryOptions?: QueryOptions, attempt: TransportAttempt = {}): Promise<string> => {
       setIsLoading(true)
       setError(null)
       const modelId = queryOptions?.modelId || options.defaultModel || defaultModel
@@ -177,7 +200,7 @@ export function useUnifiedAi(options: UseUnifiedAiOptions = {}) {
         openAiCompatible,
       })
       const timestamp = new Date().toISOString()
-      let modelExecution = createModelExecution(queryOptions?.requestedModelId ?? modelId, modelId, openAiCompatible?.modelId)
+      let modelExecution = withFallbackFrom(createModelExecution(queryOptions?.requestedModelId ?? modelId, modelId, openAiCompatible?.modelId), attempt)
       let outputData = ''
       const collector = beginCollectorObservation({
         ...queryOptions?.collectorContext, feature: collectorFeature(queryOptions?.diagnosticFeature),
@@ -219,6 +242,7 @@ export function useUnifiedAi(options: UseUnifiedAiOptions = {}) {
           reasoningEffort: queryOptions?.reasoningEffort,
           responseFormat: queryOptions?.responseFormat,
           signal: abortController.signal,
+          intranetOnly: attempt.intranetOnly,
         })
 
         modelExecution = result.metadata.modelExecution
@@ -242,8 +266,10 @@ export function useUnifiedAi(options: UseUnifiedAiOptions = {}) {
         }
         const errorMessage = getUserErrorMessage(err)
         record('error', errorMessage)
-        setError(errorMessage)
-        options.onError?.(errorMessage)
+        if (!attempt.quiet) {
+          setError(errorMessage)
+          options.onError?.(errorMessage)
+        }
         throw err
       } finally {
         abortControllersRef.current.delete(abortController)
@@ -256,8 +282,8 @@ export function useUnifiedAi(options: UseUnifiedAiOptions = {}) {
   /**
    * Stream AI response
    */
-  const stream = useCallback(
-    async (messages: AiMessage[], streamOptions?: StreamOptions): Promise<string> => {
+  const streamOnce = useCallback(
+    async (messages: AiMessage[], streamOptions?: StreamOptions, attempt: TransportAttempt = {}): Promise<string> => {
       setIsLoading(true)
       setError(null)
       const modelId = streamOptions?.modelId || options.defaultModel || defaultModel
@@ -285,7 +311,7 @@ export function useUnifiedAi(options: UseUnifiedAiOptions = {}) {
         openAiCompatible,
       )
 
-      let modelExecution = createModelExecution(streamOptions?.requestedModelId ?? modelId, modelId, openAiCompatible?.modelId)
+      let modelExecution = withFallbackFrom(createModelExecution(streamOptions?.requestedModelId ?? modelId, modelId, openAiCompatible?.modelId), attempt)
       let fullText = ''
       let reportedUsage: { inputTokens?: number; outputTokens?: number } | undefined
       let finishReason: string | undefined
@@ -363,8 +389,10 @@ export function useUnifiedAi(options: UseUnifiedAiOptions = {}) {
           hiddenReasoning: streamOptions?.hiddenReasoning,
           responseFormat: streamOptions?.responseFormat,
           requestedModelId: streamOptions?.requestedModelId,
+          intranetOnly: attempt.intranetOnly,
+          maxRetries: attempt.noRetries ? 0 : undefined,
           onModelExecution: (execution) => {
-            modelExecution = { ...modelExecution, ...execution }
+            modelExecution = withFallbackFrom({ ...modelExecution, ...execution }, attempt)
             streamOptions?.onModelExecution?.(modelExecution)
           },
           onUsage: (usage) => { reportedUsage = usage },
@@ -433,8 +461,10 @@ export function useUnifiedAi(options: UseUnifiedAiOptions = {}) {
 
         const errorMessage = getUserErrorMessage(err)
         record('error', errorMessage, failure)
-        setError(errorMessage)
-        options.onError?.(errorMessage)
+        if (!attempt.quiet) {
+          setError(errorMessage)
+          options.onError?.(errorMessage)
+        }
         throw err
       } finally {
         streamOptions?.signal?.removeEventListener('abort', onAttemptAbort)
@@ -443,6 +473,71 @@ export function useUnifiedAi(options: UseUnifiedAiOptions = {}) {
       }
     },
     [streamOrchestrator, defaultModel, options]
+  )
+
+  /** Runs a request, and when a 北榮 hospital model fails before answering,
+   *  sends it once more to the intranet Luna (issue #755). Only the final
+   *  failure reaches the hook's error state. */
+  const withHospitalFallback = useCallback(
+    async <T extends QueryOptions>(
+      run: (options: T | undefined, attempt: TransportAttempt) => Promise<string>,
+      requestOptions: T | undefined,
+      answered: () => boolean = () => false,
+      stopped: () => boolean = () => false,
+    ): Promise<string> => {
+      const modelId = requestOptions?.modelId || options.defaultModel || defaultModel
+      const fallback = hospitalModelFallbackFor(modelId)
+      if (!fallback) return run(requestOptions, {})
+      const fallbackFrom = resolveOpenAiCompatibleProfile(modelId, captureAiRuntimeConfig().openAiCompatibleProfiles)?.modelId ?? modelId
+      const viaFallback = () => run(
+        { ...requestOptions, modelId: fallback, requestedModelId: requestOptions?.requestedModelId ?? modelId } as T,
+        { intranetOnly: true, fallbackFrom },
+      )
+      if (hospitalModelKnownUnavailable(modelId)) return viaFallback()
+      try {
+        return await run(requestOptions, { quiet: true, noRetries: true })
+      } catch (err) {
+        const failure = answered() || stopped() ? null : hospitalModelFailure(err)
+        if (!failure) {
+          if (!isAbort(err)) {
+            const message = getUserErrorMessage(err)
+            setError(message)
+            options.onError?.(message)
+          }
+          throw err
+        }
+        if (failure === 'unavailable') markHospitalModelUnavailable(modelId)
+        return viaFallback()
+      }
+    },
+    [defaultModel, options],
+  )
+
+  const query = useCallback(
+    (messages: AiMessage[], queryOptions?: QueryOptions) =>
+      withHospitalFallback((opts, attempt) => queryOnce(messages, opts, attempt), queryOptions),
+    [queryOnce, withHospitalFallback],
+  )
+
+  const stream = useCallback(
+    (messages: AiMessage[], streamOptions?: StreamOptions) => {
+      // Text already shown to the clinician is never replaced by another model's.
+      let answered = false
+      const tracked = (opts: StreamOptions | undefined): StreamOptions => ({
+        ...opts,
+        onChunk: (chunk: string) => {
+          if (chunk.length > 0) answered = true
+          opts?.onChunk?.(chunk)
+        },
+      })
+      return withHospitalFallback(
+        (opts, attempt) => streamOnce(messages, tracked(opts), attempt),
+        streamOptions,
+        () => answered,
+        () => streamOptions?.signal?.aborted === true,
+      )
+    },
+    [streamOnce, withHospitalFallback],
   )
 
   /** Stop one owned operation, or every in-flight request when no key is given. `reason` only labels the

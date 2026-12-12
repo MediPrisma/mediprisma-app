@@ -231,6 +231,7 @@ export function useReportInterpretation(
             piiLiterals,
             customPrompt,
           })
+          let fallbackFrom: string | undefined
           const full = await withReportInterpretationTimeout(async (signal) => {
             let streamedText = ''
             await streamAi(messages, {
@@ -246,14 +247,16 @@ export function useReportInterpretation(
               onChunk: (chunk: string) => {
                 streamedText = chunk
               },
+              onModelExecution: (execution) => { fallbackFrom = execution.fallbackFrom },
             })
             return streamedText
           })
-          return generateReportInterpretationUseCase.parseResult(full, {
+          const parsed = generateReportInterpretationUseCase.parseResult(full, {
             truncated: prepared.truncated,
             coverage: prepared.coverage,
             mode: prepared.mode,
           })
+          return parsed && fallbackFrom ? { ...parsed, fallbackFrom } : parsed
         },
       })
     },

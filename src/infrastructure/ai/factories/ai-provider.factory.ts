@@ -5,7 +5,7 @@
 
 import { withModelReporting } from '../streaming/model-reporting.middleware'
 import { createIntranetProvider } from './intranet-provider'
-import { INTRANET_LUNA_ID, intranetGatewayAvailable } from '../interceptors/intranet-fetch'
+import { INTRANET_LUNA_ID, intranetGatewayAvailable, intranetLunaFallbackAvailable } from '../interceptors/intranet-fetch'
 import { withOpenAiStatelessResponses } from '../streaming/openai-stateless.middleware'
 import { withGeminiThinkingLevel } from '../streaming/gemini-thinking.middleware'
 import { withModelReasoningDefaults } from '../streaming/model-reasoning.middleware'
@@ -37,6 +37,8 @@ export interface ProviderConfig {
   openAiCompatible?: OpenAiCompatibleConfig | null
   /** Per-request: turn the endpoint's hidden reasoning off (custom only). */
   hiddenReasoning?: 'off'
+  /** A hospital-model fallback: only the intranet Luna, never a cloud route. */
+  intranetOnly?: boolean
 }
 
 export interface ProviderResult {
@@ -55,6 +57,12 @@ export class AiProviderFactory {
   }
 
   private createProvider(config: ProviderConfig): ProviderResult {
+    if (config.intranetOnly) {
+      if (config.modelId !== INTRANET_LUNA_ID || !intranetLunaFallbackAvailable()) {
+        throw new Error('院內 GPT 備援僅供北榮院內入口使用')
+      }
+      return createIntranetProvider()
+    }
     if (config.modelId === INTRANET_LUNA_ID && intranetGatewayAvailable()) return createIntranetProvider()
     const isCustom = isCustomOpenAiModelId(config.modelId)
     if (isCustom) {
