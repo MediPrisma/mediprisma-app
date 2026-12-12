@@ -1,9 +1,11 @@
 'use client'
 
-import { AlertTriangle, CheckCircle2, Info, LoaderCircle } from 'lucide-react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { BUNDLE_CHANGED_EVENT } from '@/src/shared/utils/reset-on-bundle-change'
+import { AlertTriangle, CheckCircle2, ChevronDown, Info, LoaderCircle, X } from 'lucide-react'
 import { useLanguage } from '@/src/application/providers/language.provider'
 import { useHospitalCaptureReasons } from '@/src/application/hooks/use-hospital-capture-reasons.hook'
-import { STORED_RECORD } from './HospitalCaptureReasons'
+import { STORED_RECORD, useHospitalCaptureReasonText } from './HospitalCaptureReasons'
 import { useProgressiveImportStatus } from '@/src/application/hooks/use-progressive-import.hook'
 import type { HospitalUnavailableReason } from '@/src/application/stores/progressive-import.store'
 
@@ -23,19 +25,66 @@ export function ProgressiveImportStatus() {
   const { locale } = useLanguage()
   const current = useProgressiveImportStatus()
   const storedRecord = useHospitalCaptureReasons()?.storedRecord
+  const missing = useHospitalCaptureReasonText()
   const english = locale === 'en'
-  // Signing in once is all it takes; the link is the only thing here the physician can act on.
-  const note = storedRecord ? <>{STORED_RECORD[storedRecord][english ? 1 : 0]}{storedRecord === 'signed_out' && <a href="https://opd-ai-agent.mediprisma.tw/" target="_blank" rel="noopener noreferrer" className="ml-1 underline">{english ? 'Sign in to the outpatient assistant' : '登入門診助理'}</a>}</> : null
-  // The stored-record note shares the status row; it keeps a row of its own only without a status or under an alert.
-  const noteRow = note && <div role="status" aria-live="polite" className="flex shrink-0 items-start gap-2 border-b bg-muted/50 px-3 py-2 text-sm text-muted-foreground">
-    <Info aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0" />
-    <span>{note}</span>
+  const textRef = useRef<HTMLSpanElement>(null)
+  const [expandedFor, setExpandedFor] = useState<string | null>(null)
+  const [overflowing, setOverflowing] = useState(false)
+  const [dismissed, setDismissed] = useState<string | null>(null)
+  const status = current && statusText(current, english)
+  const note = storedRecord ? STORED_RECORD[storedRecord][english ? 1 : 0] : null
+  // One row for everything: what this import did, what is missing, and where it read from. Closing or expanding
+  // it holds for this capture and wording only; a new run, a new Bundle or new wording shows again, on one line.
+  const key = [status?.message, missing, note].filter(Boolean).join('\n')
+  const shown = [current?.runId, current?.importId, key].join('\n')
+  const expanded = expandedFor === shown
+  useEffect(() => {
+    const forget = () => { setDismissed(null); setExpandedFor(null) }
+    window.addEventListener(BUNDLE_CHANGED_EVENT, forget)
+    return () => window.removeEventListener(BUNDLE_CHANGED_EVENT, forget)
+  }, [])
+  // The chevron appears only when the one line cuts the wording off.
+  useLayoutEffect(() => {
+    const el = textRef.current
+    if (!el) return
+    const check = () => setOverflowing(el.scrollWidth > el.clientWidth)
+    check()
+    if (typeof ResizeObserver === 'undefined') return
+    const observer = new ResizeObserver(check)
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [shown, expanded, dismissed])
+  if (!key || dismissed === shown) return null
+  const { waiting = false, warning = false, alert = false } = status ?? {}
+  const tone = warning || missing ? 'amber' : waiting || !status ? 'muted' : 'emerald'
+  const Icon = waiting ? LoaderCircle : warning || missing ? AlertTriangle : status ? CheckCircle2 : Info
+  return <div key={alert ? 'alert' : 'status'} role={alert ? 'alert' : 'status'} aria-live={alert ? 'assertive' : 'polite'}
+    className={`flex shrink-0 items-start gap-2 border-b px-3 py-1.5 text-sm ${tone === 'amber' ? 'bg-amber-50 text-amber-900 dark:bg-amber-950 dark:text-amber-100' : tone === 'muted' ? 'bg-muted/50 text-muted-foreground' : 'bg-emerald-50 text-emerald-900 dark:bg-emerald-950 dark:text-emerald-100'}`}>
+    <Icon aria-hidden="true" className={`mt-0.5 h-4 w-4 shrink-0 ${waiting ? 'animate-spin motion-reduce:animate-none' : ''}`} />
+    <span ref={textRef} className={`min-w-0 flex-1 [word-spacing:0.25rem] ${expanded ? '' : 'truncate'}`}>
+      {status && <span>{status.message}</span>}
+      {status && missing && ' '}{missing && <span>{missing}</span>}
+      {/* Signing in once is all it takes; the link is the only thing here the physician can act on. */}
+      {(status || missing) && note && ' '}{note && <span className="opacity-80">{note}{storedRecord === 'signed_out' && <a href="https://opd-ai-agent.mediprisma.tw/" target="_blank" rel="noopener noreferrer" className="ml-1 underline">{english ? 'Sign in to the outpatient assistant' : '登入門診助理'}</a>}</span>}
+    </span>
+    {(expanded || overflowing) && <button type="button" onClick={() => setExpandedFor(expanded ? null : shown)} aria-expanded={expanded}
+      aria-label={expanded ? (english ? 'Show less' : '收合') : (english ? 'Show all' : '展開全文')}
+      className="shrink-0 rounded p-0.5 opacity-70 hover:bg-black/5 hover:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary dark:hover:bg-white/10">
+      <ChevronDown aria-hidden="true" className={`h-4 w-4 transition-transform motion-reduce:transition-none ${expanded ? 'rotate-180' : ''}`} />
+    </button>}
+    <button type="button" onClick={() => setDismissed(shown)} aria-label={english ? 'Close' : '關閉'}
+      className="shrink-0 rounded p-0.5 opacity-70 hover:bg-black/5 hover:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary dark:hover:bg-white/10">
+      <X aria-hidden="true" className="h-4 w-4" />
+    </button>
   </div>
-  if (!current) return noteRow || null
+}
+
+type Current = NonNullable<ReturnType<typeof useProgressiveImportStatus>>
+
+function statusText(current: Current, english: boolean) {
   const waiting = ['waiting', 'reports-pending', 'reports-pending-partial'].includes(current.phase)
   const warning = ['partial', 'failed', 'reports-failed', 'update-failed', 'reports-pending-partial', 'cancelled', 'patient-changed', 'privacy-stale', 'source-unavailable'].includes(current.phase)
   const alert = ['patient-changed', 'source-unavailable'].includes(current.phase)
-  const Icon = waiting ? LoaderCircle : warning ? AlertTriangle : CheckCircle2
   const text = current.importId === null ? (english
     ? `Capture stopped before records were loaded (${current.phase}). Check the source and start a new capture.`
     : `資料尚未載入，擷取已停止（${({ cancelled: '已取消', 'patient-changed': '來源病人已變更', 'privacy-stale': '隱私設定已變更', 'source-unavailable': '無法確認來源病人', failed: '取得失敗' } as Record<string, string>)[current.phase]}）；請確認來源後重新取得。`) : {
@@ -56,11 +105,5 @@ export function ProgressiveImportStatus() {
   const reason = current.importId !== null && current.phase === 'failed' && current.stage === 'cloud-only' && current.reason
     ? REASON_TEXT[current.reason] : undefined
   const message = reason ? english ? `${text} (${reason.en[0].toUpperCase()}${reason.en.slice(1)}.)` : `${text}（${reason.zh}）` : text
-  return <>
-    <div key={alert ? 'alert' : 'status'} role={alert ? 'alert' : 'status'} aria-live={alert ? 'assertive' : 'polite'} className={`flex shrink-0 items-center gap-2 border-b px-3 py-2 text-sm ${warning ? 'bg-amber-50 text-amber-900 dark:bg-amber-950 dark:text-amber-100' : waiting ? 'bg-muted/50 text-muted-foreground' : 'bg-emerald-50 text-emerald-900 dark:bg-emerald-950 dark:text-emerald-100'}`}>
-      <Icon aria-hidden="true" className={`h-4 w-4 shrink-0 ${waiting ? 'animate-spin motion-reduce:animate-none' : ''}`} />
-      <span>{message}{note && !alert && <span className="ml-2 opacity-80">{note}</span>}</span>
-    </div>
-    {alert && noteRow}
-  </>
+  return { message, waiting, warning, alert }
 }

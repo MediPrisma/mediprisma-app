@@ -1,14 +1,14 @@
-import { act, render, screen } from '@testing-library/react'
-import { HospitalCaptureReasons } from '@/features/import-bundle/components/HospitalCaptureReasons'
+import { act, fireEvent, render, screen } from '@testing-library/react'
 import { ProgressiveImportStatus } from '@/features/import-bundle/components/ProgressiveImportStatus'
+import { notifyBundleChanged } from '@/src/shared/utils/reset-on-bundle-change'
 import { forgetOwnDoctor, readLocalBundleOwnDoctor, rememberLocalBundleCapture } from '@/src/infrastructure/fhir/services/local-bundle-capture'
 
 let mockLocale = 'zh-TW'
 jest.mock('@/src/application/providers/language.provider', () => ({ useLanguage: () => ({ locale: mockLocale }) }))
 let mockCurrent: { importId: string | null; phase: string } | null = null
 jest.mock('@/src/application/hooks/use-progressive-import.hook', () => ({ useProgressiveImportStatus: () => mockCurrent }))
-// As app/page.tsx stacks them.
-const Banners = () => <><ProgressiveImportStatus /><HospitalCaptureReasons /></>
+// app/page.tsx shows import status, missing data and the stored-record route on this one row.
+const Banners = ProgressiveImportStatus
 
 const FAILURE = 'https://github.com/voho0000/EHR-FHIR-BRIDGE/CodeSystem/capture-failure'
 const COMPLETENESS = 'https://github.com/voho0000/EHR-FHIR-BRIDGE/CodeSystem/capture-completeness'
@@ -17,7 +17,7 @@ const bundle = (tags: object[]) => ({ resourceType: 'Bundle', meta: { tag: tags 
 beforeEach(() => { mockLocale = 'zh-TW'; mockCurrent = null; act(() => rememberLocalBundleCapture(null)) })
 
 test('names each missing category with its reason, HTTP status and count', () => {
-  render(<HospitalCaptureReasons />)
+  render(<Banners />)
   expect(screen.queryByRole('status')).toBeNull()
   act(() => rememberLocalBundleCapture(bundle([
     { system: COMPLETENESS, code: 'partial' },
@@ -30,7 +30,7 @@ test('names each missing category with its reason, HTTP status and count', () =>
 })
 
 test('older partial captures without reasons still say data is missing; complete or non-hospital bundles show nothing', () => {
-  render(<HospitalCaptureReasons />)
+  render(<Banners />)
   act(() => rememberLocalBundleCapture(bundle([{ system: COMPLETENESS, code: 'partial' }])))
   expect(screen.getByRole('status')).toHaveTextContent('部分院內資料未取得（未記錄原因）；請核對 HIS。')
   act(() => rememberLocalBundleCapture(bundle([{ system: 'urn:oid:vgh.capture.mode', code: 'outpatient' }])))
@@ -40,7 +40,7 @@ test('older partial captures without reasons still say data is missing; complete
 })
 
 test('an expired HIS login and a lost connection are named separately', () => {
-  render(<HospitalCaptureReasons />)
+  render(<Banners />)
   act(() => rememberLocalBundleCapture(bundle([
     { system: FAILURE, code: 'reports:login_expired', display: '2' },
     { system: FAILURE, code: 'medications:network', display: '1' },
@@ -50,7 +50,7 @@ test('an expired HIS login and a lost connection are named separately', () => {
 })
 
 test('a capture cut short by the visit limit or unmatched orders names that, not a missing reason', () => {
-  render(<HospitalCaptureReasons />)
+  render(<Banners />)
   act(() => rememberLocalBundleCapture(bundle([
     { system: COMPLETENESS, code: 'partial' },
     { system: FAILURE, code: 'encounters:visit_limit', display: '21' },
@@ -68,7 +68,7 @@ test('a capture cut short by the visit limit or unmatched orders names that, not
 
 test('English wording', () => {
   mockLocale = 'en'
-  render(<HospitalCaptureReasons />)
+  render(<Banners />)
   act(() => rememberLocalBundleCapture(bundle([{ system: FAILURE, code: 'medications:his_busy:503', display: '3' }])))
   expect(screen.getByRole('status')).toHaveTextContent('Hospital records not captured: medications: HIS busy (HTTP 503, 3 times). Check HIS.')
 })
@@ -98,19 +98,16 @@ test('no stored-record tag, an unknown code or the tag twice says nothing of the
   }
 })
 
-test('the stored-record line stands beside the missing-data line, and has English wording', () => {
+test('missing data and the stored-record route share one row, and have English wording', () => {
   render(<Banners />)
   act(() => rememberLocalBundleCapture(bundle([{ system: FAILURE, code: 'reports:timeout', display: '1' }, { system: STORED, code: 'used' }])))
-  const [stored, missing] = screen.getAllByRole('status')
-  expect(missing).toHaveTextContent('院內資料未取得：檢查驗報告－北榮回應逾時。請核對 HIS。')
-  expect(stored).toHaveTextContent('近一年院內資料取自門診助理的預看診存檔，之後的新資料另向院內系統擷取。')
+  expect(screen.getAllByRole('status')).toHaveLength(1)
+  expect(screen.getByRole('status')).toHaveTextContent('院內資料未取得：檢查驗報告－北榮回應逾時。請核對 HIS。 近一年院內資料取自門診助理的預看診存檔，之後的新資料另向院內系統擷取。')
   mockLocale = 'en'
   act(() => rememberLocalBundleCapture(bundle([{ system: STORED, code: 'none' }])))
   expect(screen.getByRole('status')).toHaveTextContent('The outpatient assistant holds no pre-visit record for this patient; this capture asked HIS for all records instead.')
-  // Beside missing data the line still names only the route, in English too.
   act(() => rememberLocalBundleCapture(bundle([{ system: FAILURE, code: 'reports:timeout', display: '1' }, { system: STORED, code: 'used' }])))
-  expect(screen.getAllByRole('status')[1]).toHaveTextContent('Hospital records not captured: test and imaging reports: HIS timed out. Check HIS.')
-  expect(screen.getAllByRole('status')[0]).toHaveTextContent('The past year of hospital records came from the outpatient assistant’s pre-visit record; HIS was asked only for newer records.')
+  expect(screen.getByRole('status')).toHaveTextContent('Hospital records not captured: test and imaging reports: HIS timed out. Check HIS. The past year of hospital records came from the outpatient assistant’s pre-visit record; HIS was asked only for newer records.')
 })
 
 test('with an import status showing, the stored-record note shares its row instead of adding one', () => {
@@ -118,15 +115,53 @@ test('with an import status showing, the stored-record note shares its row inste
   render(<Banners />)
   act(() => rememberLocalBundleCapture(bundle([{ system: STORED, code: 'used' }])))
   expect(screen.getAllByRole('status')).toHaveLength(1)
-  expect(screen.getByRole('status')).toHaveTextContent('已載入部分院內門診資料，請核對 HIS。近一年院內資料取自門診助理的預看診存檔，之後的新資料另向院內系統擷取。')
+  expect(screen.getByRole('status')).toHaveTextContent('已載入部分院內門診資料，請核對 HIS。 近一年院內資料取自門診助理的預看診存檔，之後的新資料另向院內系統擷取。')
 })
 
-test('an alert keeps its own wording; the stored-record note stays on a separate row', () => {
-  mockCurrent = { importId: 'import-a', phase: 'patient-changed' }
+// The photo from clinic on 2026-12-10: three stacked rows for one capture.
+test('an alert, missing data and the stored-record route are one row that leads with the alert', () => {
+  mockCurrent = { importId: 'import-a', phase: 'source-unavailable' }
   render(<Banners />)
-  act(() => rememberLocalBundleCapture(bundle([{ system: STORED, code: 'used' }])))
-  expect(screen.getByRole('alert')).not.toHaveTextContent('預看診存檔')
-  expect(screen.getByRole('status')).toHaveTextContent('近一年院內資料取自門診助理的預看診存檔，之後的新資料另向院內系統擷取。')
+  act(() => rememberLocalBundleCapture(bundle([{ system: FAILURE, code: 'encounters:visit_limit', display: '1' }, { system: STORED, code: 'none' }])))
+  expect(screen.queryByRole('status')).toBeNull()
+  const row = screen.getByRole('alert')
+  expect(row.textContent).toMatch(/^無法確認來源病人，已停止補載；請先核對病人後重新取得。 院內資料不完整：門診紀錄－超過門診數上限，略過較舊門診（1 次）。請核對 HIS。 門診助理沒有這位病人的預看診存檔/)
+})
+
+test('the row can be closed; a new capture brings it back even with the same wording', () => {
+  mockCurrent = { importId: 'import-a', phase: 'partial' }
+  const { rerender } = render(<Banners />)
+  const tags = [{ system: FAILURE, code: 'reports:timeout', display: '1' }]
+  act(() => rememberLocalBundleCapture(bundle(tags)))
+  fireEvent.click(screen.getByRole('button', { name: '關閉' }))
+  expect(screen.queryByRole('status')).toBeNull()
+  rerender(<Banners />)
+  expect(screen.queryByRole('status')).toBeNull()
+  // The next Bundle stopping for the same reason is news.
+  act(() => { notifyBundleChanged(); rememberLocalBundleCapture(bundle(tags)) })
+  expect(screen.getByRole('status')).toHaveTextContent('檢查驗報告－北榮回應逾時')
+  fireEvent.click(screen.getByRole('button', { name: '關閉' }))
+  mockCurrent = { runId: 'run-2', importId: null, phase: 'source-unavailable' } as never
+  rerender(<Banners />)
+  mockCurrent = { runId: 'run-3', importId: null, phase: 'source-unavailable' } as never
+  fireEvent.click(screen.getByRole('button', { name: '關閉' }))
+  rerender(<Banners />)
+  expect(screen.getByRole('alert')).toHaveTextContent('無法確認來源病人')
+})
+
+test('an expanded row goes back to one line for the next message', () => {
+  const widths = jest.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockReturnValue(500)
+  mockCurrent = { importId: 'import-a', phase: 'partial' }
+  const { rerender } = render(<Banners />)
+  act(() => rememberLocalBundleCapture(bundle([{ system: FAILURE, code: 'reports:timeout', display: '1' }])))
+  fireEvent.click(screen.getByRole('button', { name: '展開全文' }))
+  expect(screen.getByRole('button', { name: '收合' })).toHaveAttribute('aria-expanded', 'true')
+  widths.mockReturnValue(0)
+  mockCurrent = { importId: 'import-a', phase: 'loaded' }
+  act(() => rememberLocalBundleCapture(bundle([])))
+  rerender(<Banners />)
+  expect(screen.queryByRole('button', { name: /收合|展開全文/ })).toBeNull()
+  widths.mockRestore()
 })
 
 test('a browser not signed in to the outpatient assistant is offered the sign-in link, alone or on the status row', () => {
@@ -142,7 +177,7 @@ test('a browser not signed in to the outpatient assistant is offered the sign-in
 
 test('the viewing doctor’s code rides on the active Bundle only, and shows no notice of its own', () => {
   const OWN = 'https://github.com/voho0000/EHR-FHIR-BRIDGE/CodeSystem/own-doctor-id'
-  render(<HospitalCaptureReasons />)
+  render(<Banners />)
   act(() => rememberLocalBundleCapture(bundle([{ system: OWN, code: 'doc1234a' }])))
   expect(readLocalBundleOwnDoctor()).toBe('DOC1234A')
   expect(screen.queryByRole('status')).toBeNull()
