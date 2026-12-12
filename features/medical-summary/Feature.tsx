@@ -1015,6 +1015,9 @@ export default function MedicalSummaryFeature() {
                 reviewButtonLabel={ms.headlineReviewTitle}
                 reviewDescription={ms.headlineReviewDescription}
                 reviewUnavailable={problemListState === "failed"}
+                typeLabel={typeLabel}
+                unverifiedLabel={ms.unverified}
+                onNavigate={navigateToResource}
               />
             ) : null,
           )}
