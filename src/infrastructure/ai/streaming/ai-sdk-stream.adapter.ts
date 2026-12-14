@@ -12,7 +12,8 @@ import type { AiTokenUsage } from "@/src/core/entities/ai.entity"
 import { readTokenUsage } from "@/src/shared/utils/ai-token-usage"
 import { createModelExecution, reportModelExecution, markModelExecutionUnreported } from "@/src/shared/utils/ai-model-execution"
 import { Output, streamText, type ModelMessage } from "ai"
-import { INTRANET_LUNA_ID, intranetMaxRetries } from '../interceptors/intranet-fetch'
+import { INTRANET_LUNA_ID, intranetGatewayAvailable, intranetMaxRetries } from '../interceptors/intranet-fetch'
+import { isIntranetOpenAiCompatible, reportIntranetConnectionOutcome } from '@/src/shared/utils/intranet-connection'
 import { streamHospitalGemini } from '../hospital-gemini/hospital-gemini-stream'
 import { ENV_CONFIG } from "@/src/shared/config/env.config"
 import {
@@ -158,12 +159,19 @@ export class AiSdkStreamAdapter {
         ? OPENAI_COMPATIBLE_QUERY_TIMEOUT_MS
         : resolveStreamIdleTimeoutMs(definition.streamIdleTimeoutMs)
     )
+    const intranetRequest = isIntranetOpenAiCompatible(isCustom ? config.openAiCompatible : null)
+      || (modelId === INTRANET_LUNA_ID && intranetGatewayAvailable())
     let fullText = ""
     try {
       for await (const delta of withIdleTimeout(
         result.textStream,
         idleTimeoutMs,
-        () => controller.abort(),
+        () => {
+          // 院內 AI 等不到下一段輸出：算「連不上或逾時」。中止本身不帶原因，
+          // fetch 層不會再回報一次。
+          if (intranetRequest) reportIntranetConnectionOutcome('unreachable')
+          controller.abort()
+        },
         config.signal,
       )) {
         fullText += delta

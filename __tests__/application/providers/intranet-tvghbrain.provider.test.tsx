@@ -83,3 +83,18 @@ test('a build without the intranet origin does nothing', async () => {
   await new Promise((resolve) => setTimeout(resolve, 0))
   expect(globalThis.fetch).not.toHaveBeenCalled()
 })
+
+test('the probe tells not-authorized, unreachable, error and ok apart, and reports each', async () => {
+  const { onIntranetConnectionOutcome } = await import('@/src/shared/utils/intranet-connection')
+  const { intranetAiGatewayStatus } = await import('@/src/application/providers/intranet-tvghbrain.provider')
+  const seen: string[] = []
+  const stop = onIntranetConnectionOutcome((outcome) => seen.push(outcome))
+  setPermission('prompt')
+  expect(await intranetAiGatewayStatus(origin, jest.fn() as unknown as typeof fetch)).toBe('not-authorized')
+  setPermission('granted')
+  expect(await intranetAiGatewayStatus(origin, (async () => { throw new TypeError('Failed to fetch') }) as typeof fetch)).toBe('unreachable')
+  expect(await intranetAiGatewayStatus(origin, (async () => ({ ok: false, status: 502 }) as Response) as typeof fetch)).toBe('error')
+  expect(await intranetAiGatewayStatus(origin, (async () => ({ ok: true }) as Response) as typeof fetch)).toBe('ok')
+  stop()
+  expect(seen).toEqual(['not-authorized', 'unreachable', 'error', 'ok'])
+})
