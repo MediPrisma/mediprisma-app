@@ -61,6 +61,19 @@ test('off the hospital network the option never appears and a saved choice falls
   expect(ids()).toEqual([])
 })
 
+test('院區入口上連不上：保留醫師的 gateway 選擇並裝上選項，由改用 Gemini 的詢問決定', async () => {
+  window.history.replaceState(null, '', '/app/?site=vghtpe')
+  try {
+    globalThis.fetch = jest.fn(async () => { throw new TypeError('Failed to fetch') }) as typeof fetch
+    useSummaryPrefsStore.setState({ modelId: VGTPE_TVGHBRAIN_GATEWAY_LOGICAL_MODEL_ID })
+    render(<IntranetTvghbrainProvider><div>app</div></IntranetTvghbrainProvider>)
+    await waitFor(() => expect(ids()).toEqual([VGTPE_TVGHBRAIN_GATEWAY_PROFILE_ID]))
+    expect(useSummaryPrefsStore.getState().modelId).toBe(VGTPE_TVGHBRAIN_GATEWAY_LOGICAL_MODEL_ID)
+  } finally {
+    window.history.replaceState(null, '', '/')
+  }
+})
+
 test('probes only when local-network access is already granted, so no permission prompt is added', async () => {
   const fetchImpl = jest.fn(async () => ({ ok: true }) as Response) as unknown as typeof fetch
   for (const state of ['prompt', 'denied', null] as const) {

@@ -1,6 +1,9 @@
 import { act, renderHook, waitFor } from '@testing-library/react'
 import { MAX_AUTO_ATTEMPTS_PER_PANEL, useAutoGenerate } from '@/features/clinical-insights/hooks/useAutoGenerate'
 import { stopProgressiveImport, useProgressiveImportStore } from '@/src/application/stores/progressive-import.store'
+import { useIntranetFallbackStore } from '@/src/application/stores/intranet-fallback.store'
+import { VGTPE_TVGHBRAIN_LOGICAL_MODEL_ID } from '@/src/application/launch/medcloud-launch-context'
+import { MODEL_PREF_DEFAULTS } from '@/src/application/stores/model-prefs.store'
 
 const basePanel = {
   id: 'summary-card',
@@ -46,6 +49,23 @@ describe('useAutoGenerate', () => {
     act(() => stopProgressiveImport('run-a', phase))
     rerender({ ready: true })
     expect(runPanels).not.toHaveBeenCalled()
+  })
+
+  it('院內失敗後改用雲端 Gemini：失敗的模組不以新模型自動重送（#773）', async () => {
+    const runPanels = jest.fn(async () => undefined)
+    useIntranetFallbackStore.getState().reset()
+    const panels = [{ ...basePanel, autoGenerate: true }]
+    const { rerender } = renderHook(({ modelId, failed }) => useAutoGenerate({
+      panels, canGenerate: true, context: 'patient context', scopeIdentity: 'scope-a', modelId, runPanels,
+      runScope: 'local:import-a', panelStatus: failed ? { 'summary-card': { error: new Error('timeout') } } : undefined,
+    }), { initialProps: { modelId: VGTPE_TVGHBRAIN_LOGICAL_MODEL_ID as string, failed: false } })
+    await waitFor(() => expect(runPanels).toHaveBeenCalledTimes(1))
+    rerender({ modelId: VGTPE_TVGHBRAIN_LOGICAL_MODEL_ID, failed: true })
+    act(() => useIntranetFallbackStore.getState().choose('gemini'))
+    rerender({ modelId: MODEL_PREF_DEFAULTS.insights, failed: true })
+    await act(async () => { await Promise.resolve() })
+    expect(runPanels).toHaveBeenCalledTimes(1)
+    useIntranetFallbackStore.getState().reset()
   })
 
   it('does not run in the background while generation is not possible', async () => {

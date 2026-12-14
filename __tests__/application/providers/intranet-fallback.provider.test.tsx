@@ -1,20 +1,18 @@
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, renderHook, screen } from '@testing-library/react'
 import {
   chooseIntranetFallback,
   IntranetFallbackProvider,
-  switchIntranetModelsToGemini,
 } from '@/src/application/providers/intranet-fallback.provider'
+import { releaseIntranetFallbackFor, withIntranetFallback } from '@/src/application/stores/intranet-fallback.model'
 import { useIntranetFallbackStore } from '@/src/application/stores/intranet-fallback.store'
 import { useMedcloudLaunchStore } from '@/src/application/launch/medcloud-launch.store'
-import { MODEL_PREF_DEFAULTS, useModelPrefsStore } from '@/src/application/stores/model-prefs.store'
+import { MODEL_PREF_DEFAULTS, useModelPref, useModelPrefsStore } from '@/src/application/stores/model-prefs.store'
 import { useSummaryPrefsStore } from '@/src/application/stores/medical-summary-prefs.store'
-import { useSafetyPrefsStore } from '@/src/application/stores/safety-prefs.store'
 import {
   VGTPE_TVGHBRAIN_GATEWAY_LOGICAL_MODEL_ID,
   VGTPE_TVGHBRAIN_LOGICAL_MODEL_ID,
 } from '@/src/application/launch/medcloud-launch-context'
 import { MEDICAL_SUMMARY_MODEL_ID } from '@/src/core/use-cases/medical-summary/generate-medical-summary.use-case'
-import { SAFETY_ALERTS_MODEL_ID } from '@/src/core/use-cases/safety-alerts/generate-safety-alerts.use-case'
 import { getModelDefinition } from '@/src/shared/constants/ai-models.constants'
 import { reportIntranetConnectionOutcome } from '@/src/shared/utils/intranet-connection'
 import { IntranetFallbackDialog } from '@/features/intranet-fallback/IntranetFallbackDialog'
@@ -29,6 +27,7 @@ beforeEach(() => {
   at('?site=vghtpe')
   useIntranetFallbackStore.getState().reset()
   useMedcloudLaunchStore.getState().clear()
+  useModelPrefsStore.setState({ prefs: { ...MODEL_PREF_DEFAULTS } })
 })
 afterEach(() => {
   cleanup()
@@ -68,28 +67,46 @@ test('選維持院內模型後，這個工作階段不再問', () => {
   expect(window.sessionStorage.getItem('mediprisma.intranet-fallback.v1')).toBe('keep')
 })
 
-test('選改用雲端 Gemini：之後的請求改走 Gemini，不再問', () => {
+test('選改用雲端 Gemini：之後讀到的模型改成各功能的 Gemini，不再問，偏好不改寫', () => {
   useMedcloudLaunchStore.getState().setRuntimeModelId(VGTPE_TVGHBRAIN_LOGICAL_MODEL_ID)
   useSummaryPrefsStore.getState().setModelId(VGTPE_TVGHBRAIN_GATEWAY_LOGICAL_MODEL_ID)
+  const chat = renderHook(() => useModelPref('chat'))
+  expect(chat.result.current).toBe(VGTPE_TVGHBRAIN_LOGICAL_MODEL_ID)
   mount()
   act(() => reportIntranetConnectionOutcome('unreachable'))
   fireEvent.click(screen.getByRole('button', { name: '改用雲端 Gemini' }))
   expect(useIntranetFallbackStore.getState().decision).toBe('gemini')
-  expect(useMedcloudLaunchStore.getState().runtimeModelId).toBe(MEDICAL_SUMMARY_MODEL_ID)
-  expect(useSummaryPrefsStore.getState().modelId).toBe(MEDICAL_SUMMARY_MODEL_ID)
+  // 聊天用聊天的預設（不是摘要模型），摘要用摘要的預設
+  expect(chat.result.current).toBe(MODEL_PREF_DEFAULTS.chat)
+  expect(withIntranetFallback(useSummaryPrefsStore.getState().modelId, MEDICAL_SUMMARY_MODEL_ID)).toBe(MEDICAL_SUMMARY_MODEL_ID)
+  expect(getModelDefinition(MODEL_PREF_DEFAULTS.chat)?.provider).toBe('gemini')
   expect(getModelDefinition(MEDICAL_SUMMARY_MODEL_ID)?.provider).toBe('gemini')
+  // 持久偏好與啟動模型都沒被改寫：新分頁、院內恢復後仍是原選擇
+  expect(useMedcloudLaunchStore.getState().runtimeModelId).toBe(VGTPE_TVGHBRAIN_LOGICAL_MODEL_ID)
+  expect(useSummaryPrefsStore.getState().modelId).toBe(VGTPE_TVGHBRAIN_GATEWAY_LOGICAL_MODEL_ID)
   act(() => reportIntranetConnectionOutcome('unreachable'))
   expect(screen.queryByRole('alertdialog')).toBeNull()
 })
 
+test('改用後重新收到院區啟動（啟動模型又設成 tvghbrain）仍讀成 Gemini', () => {
+  chooseIntranetFallback('gemini')
+  const chat = renderHook(() => useModelPref('chat'))
+  act(() => useMedcloudLaunchStore.getState().setRuntimeModelId(VGTPE_TVGHBRAIN_LOGICAL_MODEL_ID))
+  expect(chat.result.current).toBe(MODEL_PREF_DEFAULTS.chat)
+})
+
 test('只換院內模型，醫師自己選的雲端模型不動', () => {
-  useModelPrefsStore.getState().setModelFor('chat', VGTPE_TVGHBRAIN_LOGICAL_MODEL_ID)
-  useModelPrefsStore.getState().setModelFor('insights', 'claude-fable-5-2')
-  useSafetyPrefsStore.getState().setModelId(VGTPE_TVGHBRAIN_GATEWAY_LOGICAL_MODEL_ID)
-  switchIntranetModelsToGemini()
-  expect(useModelPrefsStore.getState().prefs.chat).toBe(MODEL_PREF_DEFAULTS.chat)
-  expect(useModelPrefsStore.getState().prefs.insights).toBe('claude-fable-5-2')
-  expect(useSafetyPrefsStore.getState().modelId).toBe(SAFETY_ALERTS_MODEL_ID)
+  chooseIntranetFallback('gemini')
+  expect(withIntranetFallback('claude-fable-5-2', MEDICAL_SUMMARY_MODEL_ID)).toBe('claude-fable-5-2')
+})
+
+test('改用後醫師手動選回院內模型：這個分頁回到院內，不再覆寫', () => {
+  chooseIntranetFallback('gemini')
+  releaseIntranetFallbackFor('claude-fable-5-2')
+  expect(useIntranetFallbackStore.getState().decision).toBe('gemini')
+  releaseIntranetFallbackFor(VGTPE_TVGHBRAIN_LOGICAL_MODEL_ID)
+  expect(useIntranetFallbackStore.getState().decision).toBe('keep')
+  expect(withIntranetFallback(VGTPE_TVGHBRAIN_LOGICAL_MODEL_ID, MEDICAL_SUMMARY_MODEL_ID)).toBe(VGTPE_TVGHBRAIN_LOGICAL_MODEL_ID)
 })
 
 test('決定存在這個分頁：重新載入（新的 store）讀回原決定', async () => {

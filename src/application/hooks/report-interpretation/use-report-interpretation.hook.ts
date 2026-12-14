@@ -37,8 +37,10 @@ import {
 import {
   resolveReportInterpretationModel,
   resolveReportInterpretationPrompt,
+  REPORT_INTERPRETATION_DEFAULT_MODEL_ID,
   useReportInterpretationPrefsStore,
 } from '@/src/application/stores/report-interpretation-prefs.store'
+import { useIntranetFallbackModel } from '@/src/application/stores/intranet-fallback.model'
 import { usePatient } from '@/src/application/hooks/patient/use-patient-query.hook'
 import { buildPatientTextLiterals } from '@/src/shared/utils/pii-text-scrub'
 import { useAiExecutionDiagnosticsStore } from '@/src/application/stores/ai-execution-diagnostics.store'
@@ -117,7 +119,10 @@ export function useReportInterpretation(
   // rather than threaded in from the report row — the hook already sits in
   // the React Query tree via usePatient, so it costs no new plumbing.
   const patientCounts = useLoadedPatientCounts()
-  const preferredModelId = useReportInterpretationPrefsStore((state) => state.modelId)
+  const preferredModelId = useIntranetFallbackModel(
+    useReportInterpretationPrefsStore((state) => state.modelId),
+    REPORT_INTERPRETATION_DEFAULT_MODEL_ID,
+  )
   const promptOverride = useReportInterpretationPrefsStore((state) => state.customPrompt)
   const openAiKey = useApiKey()
   const geminiKey = useGeminiKey()
