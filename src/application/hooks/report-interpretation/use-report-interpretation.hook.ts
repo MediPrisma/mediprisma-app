@@ -94,6 +94,8 @@ export interface UseReportInterpretationReturn {
   error: string | null
   /** Exact model/audience/locale/content identity for one automatic attempt. */
   generationKey: string
+  /** The model this panel will run on (after key gating and the intranet fallback). */
+  modelId?: string
   /** False when there's no text worth interpreting (button should be hidden). */
   hasText: boolean
   /** True after the persisted cache has been checked for this report key. */
@@ -273,6 +275,8 @@ export function useReportInterpretation(
     isGenerating,
     error,
     generationKey: compositeKey,
+    /** The model this panel will run on (after key gating and the intranet fallback). */
+    modelId: effectiveModelId,
     hasText,
     isHydrated,
     generate,

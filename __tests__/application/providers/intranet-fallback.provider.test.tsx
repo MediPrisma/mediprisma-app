@@ -109,6 +109,13 @@ test('改用後醫師手動選回院內模型：這個分頁回到院內，不�
   expect(withIntranetFallback(VGTPE_TVGHBRAIN_LOGICAL_MODEL_ID, MEDICAL_SUMMARY_MODEL_ID)).toBe(VGTPE_TVGHBRAIN_LOGICAL_MODEL_ID)
 })
 
+test('同分頁離開院區入口：沒帶院區的頁面照原偏好，不覆寫', () => {
+  chooseIntranetFallback('gemini')
+  expect(withIntranetFallback(VGTPE_TVGHBRAIN_GATEWAY_LOGICAL_MODEL_ID, MEDICAL_SUMMARY_MODEL_ID)).toBe(MEDICAL_SUMMARY_MODEL_ID)
+  at('')
+  expect(withIntranetFallback(VGTPE_TVGHBRAIN_GATEWAY_LOGICAL_MODEL_ID, MEDICAL_SUMMARY_MODEL_ID)).toBe(VGTPE_TVGHBRAIN_GATEWAY_LOGICAL_MODEL_ID)
+})
+
 test('決定存在這個分頁：重新載入（新的 store）讀回原決定', async () => {
   chooseIntranetFallback('gemini')
   let decision: string | undefined

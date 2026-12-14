@@ -2,6 +2,7 @@ import { act, render, screen } from '@testing-library/react'
 import { ReportInterpretationPanel } from '@/features/report-interpretation/ReportInterpretationPanel'
 import { LanguageProvider } from '@/src/application/providers/language.provider'
 import { useReportInterpretation } from '@/src/application/hooks/report-interpretation/use-report-interpretation.hook'
+import { VGTPE_TVGHBRAIN_LOGICAL_MODEL_ID } from '@/src/application/launch/medcloud-launch-context'
 
 jest.mock('@/src/application/hooks/report-interpretation/use-report-interpretation.hook', () => ({
   useReportInterpretation: jest.fn(),
@@ -47,6 +48,26 @@ describe('ReportInterpretationPanel loading state', () => {
 
     expect(screen.getByText(/處理時間比平常久/)).toBeInTheDocument()
     expect(screen.getByTestId('report-interpretation-elapsed')).toHaveTextContent('已等待 01:00')
+  })
+
+  it('院內失敗後改用雲端 Gemini：同一份文件不以新模型自動重送（#773）', () => {
+    const generate = jest.fn(async () => {})
+    let model = VGTPE_TVGHBRAIN_LOGICAL_MODEL_ID as string
+    mockedUseReportInterpretation.mockImplementation(() => ({
+      result: undefined, isGenerating: false, error: model === VGTPE_TVGHBRAIN_LOGICAL_MODEL_ID ? '連不上' : null,
+      generationKey: `${model}::doc-1`, modelId: model, hasText: true, isHydrated: true,
+      generate, regenerate: jest.fn(async () => {}),
+    }))
+    const view = (
+      <LanguageProvider>
+        <ReportInterpretationPanel reportId="doc-1" reportText="Discharge summary" />
+      </LanguageProvider>
+    )
+    const { rerender } = render(view)
+    expect(generate).toHaveBeenCalledTimes(1)
+    model = 'gemini-4-hydrogen'
+    rerender(view)
+    expect(generate).toHaveBeenCalledTimes(1)
   })
 
   it('does not automatically retry the same failed input when the generate callback changes', () => {
