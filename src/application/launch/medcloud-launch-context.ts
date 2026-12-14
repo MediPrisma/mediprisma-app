@@ -4,9 +4,10 @@ import { suggestedOpenAiCompatibleContextWindow } from '@/src/shared/types/opena
 import { sanitizeApiKey } from '@/src/shared/utils/api-key.utils'
 import { enabledSiteCodeOf, type SiteCode } from '@/src/shared/constants/sites.constants'
 import { launchSiteFromSearchParams } from '@/src/shared/utils/launch-site'
+import { HOSPITAL_TVGHBRAIN_BASE_URL } from '@/src/shared/utils/intranet-connection'
 
 export const VGTPE_TVGHBRAIN_PROFILE_ID = 'vghtpe-tvghbrain'
-export const VGTPE_TVGHBRAIN_BASE_URL = 'https://whisper.vghtpe.gov.tw:30001/v1'
+export const VGTPE_TVGHBRAIN_BASE_URL = HOSPITAL_TVGHBRAIN_BASE_URL
 export const VGTPE_TVGHBRAIN_MODEL_ID = 'tvghbrain3.5'
 /** The HMC preview ran tvghbrain4 from 2026-12-07. The hospital endpoint no
  * longer serves that name (HTTP 400 "Invalid model name", 2026-12-10), so it

@@ -34,6 +34,7 @@ import {
 import { buildAgentSystemPromptUseCase } from "@/src/core/use-cases/agent/build-agent-system-prompt.use-case"
 import { buildStandardChatSystemPrompt } from "@/src/core/use-cases/chat/build-standard-chat-system-prompt.use-case"
 import { runDeepModeAgent, type AgentRunEvent } from "@/src/infrastructure/ai/agent/run-deep-mode-agent"
+import { isIntranetOpenAiCompatible, reportIntranetConnectionOutcome } from "@/src/shared/utils/intranet-connection"
 import {
   asksForCurrentMedicalEvidence,
   filterAgentToolsForDataScope,
@@ -787,6 +788,9 @@ export function useAgentChat(
             initialToolName,
             routingContext,
           ),
+          ...(isCustomEndpoint && isIntranetOpenAiCompatible(openAiCompatible)
+            ? { onIdleTimeout: () => reportIntranetConnectionOutcome('unreachable') }
+            : {}),
           generation: openAiCompatible?.profileId === VGTPE_TVGHBRAIN_PROFILE_ID
             ? VGTPE_TVGHBRAIN_AGENT_GENERATION
             : undefined,
