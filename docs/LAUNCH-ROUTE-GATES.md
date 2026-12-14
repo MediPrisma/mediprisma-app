@@ -248,8 +248,8 @@ HF new-flow clinical information card: owner requested replacing the height tile
 
 1. 請資訊室確認新院區連回北榮時的來源網段；院內服務入口放行 `10.0.0.0/8` 與 `172.16.0.0/12`，不在這兩段內要另外加。
 2. 在 `SITES` 加一筆，先 `enabled: false`；代碼要符合上面的格式，填好名稱與三個文案欄位（本院稱「院內 AI」，經 VPN 連回的院區稱「北榮院內 AI／北榮 VPN」）。
-3. 上線前在該院區實測：從院區電腦用 `?site=<代碼>` 開啟，院內 AI、CDSS 存檔與歷史、使用紀錄都正常，VPN 斷線時會跳「改用雲端 Gemini」詢問。
-4. 實測通過後改 `enabled: true`，並在本頁最上面加一段日期說明。
+3. 上線前在該院區實測：`enabled: false` 時 `?site=<代碼>` 不算院區，所以實測用只在分支上改成 `enabled: true` 的測試版本（本機或預覽建置），從院區電腦用 `?site=<代碼>` 開啟，確認院內 AI、CDSS 存檔與歷史、使用紀錄都正常，VPN 斷線時會跳「改用雲端 Gemini」詢問。
+4. 實測通過後在正式版改 `enabled: true`，並在本頁最上面加一段日期說明。
 
 ## HMC dyslipidemia pilot
 
