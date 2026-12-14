@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { SITE_CODES } from '@/src/shared/constants/sites.constants'
 
 const key = z.string().regex(/^[a-z][a-z0-9-]{0,79}$/)
 const answer = z.union([z.string().max(120), z.number().finite(), z.boolean(), z.null()])
@@ -41,7 +42,7 @@ export const cdssGatewaySaveSchema = z.object({
   schema_version: z.literal(3),
   save_id: z.string().uuid(),
   saved_at: z.string().datetime({ offset: true }),
-  site: z.literal('vghtpe'),
+  site: z.enum(SITE_CODES),
   patient_session_id: z.string().uuid(),
   patient_key_version: z.literal(1),
   patient_key_sha256: z.string().regex(/^[a-f0-9]{64}$/),
