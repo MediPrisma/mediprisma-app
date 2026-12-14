@@ -168,6 +168,7 @@ export function ProblemsCard({
               children: ReactNode,
               variant: "text" | "token" = "text",
               className?: string,
+              reviewNote?: string,
             ) => {
               if (!keys?.length) return children
               return (
@@ -180,6 +181,7 @@ export function ProblemsCard({
                   onNavigate={onNavigate}
                   variant={variant}
                   className={className}
+                  reviewNote={reviewNote}
                 >
                   {children}
                 </SourceLink>
@@ -212,6 +214,11 @@ export function ProblemsCard({
               .filter(Boolean)
               .join(" · ")
             const medicationItems = problem.medicationItems ?? []
+            // Set only when every medicine on the row is also given for that
+            // other problem, so it flags each token.
+            const medicationAlsoForText = problem.medicationAlsoFor && medicationAlsoForLabel
+              ? medicationAlsoForLabel.replace("{problem}", problem.medicationAlsoFor)
+              : undefined
             const medicationsOpen = openMedications.has(index)
             const toggleMedications = () => setOpenMedications((current) => {
               const next = new Set(current)
@@ -259,9 +266,9 @@ export function ProblemsCard({
                     {problem.inferredFromMedication ? tag(medicationInferredLabel) : null}
                     {problem.singleUnassessedLab ? tag(singleValueLabel) : null}
                     {problem.shortSpanChronic && shortSpanLabel ? tag(shortSpanLabel) : null}
-                    {problem.medicationAlsoFor && medicationAlsoForLabel
-                      ? tag(medicationAlsoForLabel.replace("{problem}", problem.medicationAlsoFor))
-                      : null}
+                    {/* It is about the medicines, so it sits on their tokens;
+                        only a legacy row without tokens keeps it here. */}
+                    {medicationAlsoForText && medicationItems.length === 0 ? tag(medicationAlsoForText) : null}
                     {problem.flag ? (
                       <Flag
                         className="ml-1 inline h-3.5 w-3.5 shrink-0 align-[-0.125em] text-amber-500 dark:text-amber-300"
@@ -344,12 +351,18 @@ export function ProblemsCard({
                         if (!medicationsOpen && itemIndex >= INITIAL_MEDICATIONS) return null
                         // Each token opens its own record; the record's full
                         // name stays in the title. A medicine whose class does
-                        // not treat this problem carries the 待核對 flag.
-                        const review = problem.medicationReviewKeys?.includes(item.key) ?? false
+                        // not treat this problem, or that is also given for
+                        // another listed problem, carries the 待核對 flag.
+                        const reviewReasons = [
+                          problem.medicationReviewKeys?.includes(item.key) ? medicationReviewLabel : undefined,
+                          medicationAlsoForText,
+                        ].filter((reason): reason is string => Boolean(reason))
+                        const review = reviewReasons.length > 0
+                        const reviewText = reviewReasons.join("；")
                         return (
                           <span
                             key={item.key}
-                            title={review ? `${item.fullName} — ${medicationReviewLabel}` : item.fullName}
+                            title={review ? `${item.fullName} — ${reviewText}` : item.fullName}
                             className={cn(
                               "inline-block max-w-full truncate rounded-full border bg-muted text-[length:max(12px,0.75rem)] leading-[1.375rem] text-foreground",
                               review ? "border-amber-500/60" : "border-border",
@@ -364,11 +377,12 @@ export function ProblemsCard({
                                 <>
                                   <Flag className="mr-0.5 inline h-3 w-3 align-[-0.1em] text-amber-500 dark:text-amber-300" aria-hidden="true" />
                                   {item.name}
-                                  <span className="sr-only">（{medicationReviewLabel}）</span>
+                                  <span className="sr-only">（{reviewText}）</span>
                                 </>
                               ) : item.name,
                               "token",
                               "block truncate rounded-full px-1.5",
+                              review ? reviewText : undefined,
                             )}
                           </span>
                         )
