@@ -40,7 +40,7 @@ export function useMedicationSafetyTab(): MedicationSafetyTab {
     if (state.status === 'off') return HIDDEN
     const answered = state.status === 'ok' || (state.status === 'too-few' && state.reachable === true)
     const atHospital = answered
-      || detectSite() === 'vghtpe'
+      || detectSite() !== 'unknown'
       || rows.some(row => row.dataOrigin === 'hospital' || row.dataOrigin === 'integrated')
     if (!atHospital) return HIDDEN
     if (state.status === 'blocked' || state.status === 'unreachable') {

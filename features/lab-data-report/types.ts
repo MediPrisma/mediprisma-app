@@ -7,6 +7,7 @@
 // dates, Observation.note, report narrative, and anything that is not a
 // laboratory Observation. See PRIVACY_POLICY.md §2.10.
 import type { LabCategoryDecision } from '@/src/shared/utils/lab-categories'
+import type { SiteCode } from '@/src/shared/constants/sites.constants'
 
 export type { LabCategoryDecision }
 
@@ -103,7 +104,7 @@ export interface LabDataReportRow {
 export interface LabDataReportContext {
   appVersion: string
   dataSource: LabDataReportDataSource
-  site: 'vghtpe' | 'unknown'
+  site: SiteCode | 'unknown'
   language: string
   nameMode: 'standardized' | 'original'
 }

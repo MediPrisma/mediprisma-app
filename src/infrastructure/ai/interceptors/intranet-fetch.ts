@@ -1,4 +1,5 @@
 import { getProxyIdToken } from '../utils/proxy-auth'
+import { launchSiteFromSearchParams } from '@/src/shared/utils/launch-site'
 
 export const INTRANET_LUNA_ID = 'gpt-6-luna'
 export const INTRANET_TVGHBRAIN_ID = 'tvghbrain3.5'
@@ -18,7 +19,7 @@ export function intranetGatewayAvailable(href = typeof window === 'undefined' ? 
   try {
     const url = new URL(href)
     return ['/app-staging', '/app-hmc'].some(path => url.pathname === path || url.pathname.startsWith(`${path}/`)) &&
-      url.searchParams.getAll('site').length === 1 && url.searchParams.get('site') === 'vghtpe'
+      launchSiteFromSearchParams(url.searchParams) !== null
   } catch { return false }
 }
 
