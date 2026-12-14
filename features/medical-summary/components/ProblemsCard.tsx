@@ -168,6 +168,7 @@ export function ProblemsCard({
               children: ReactNode,
               variant: "text" | "token" = "text",
               className?: string,
+              reviewNote?: string,
             ) => {
               if (!keys?.length) return children
               return (
@@ -180,6 +181,7 @@ export function ProblemsCard({
                   onNavigate={onNavigate}
                   variant={variant}
                   className={className}
+                  reviewNote={reviewNote}
                 >
                   {children}
                 </SourceLink>
@@ -380,6 +382,7 @@ export function ProblemsCard({
                               ) : item.name,
                               "token",
                               "block truncate rounded-full px-1.5",
+                              review ? reviewText : undefined,
                             )}
                           </span>
                         )

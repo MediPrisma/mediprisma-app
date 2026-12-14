@@ -241,5 +241,28 @@ describe('ProblemsCard medicine review', () => {
     expect(token).toHaveAttribute('title', expect.stringContaining('此藥也用於清單上的 Chronic kidney disease stage 3b'))
     expect(screen.getAllByText(/此藥也用於清單上的/)).toHaveLength(1)
     expect(visibleText(token)).toBe('Dapagliflozin 10 mg')
+    // The one verified source would open at once; the reason is read first.
+    const link = token.querySelector('[data-source-link]')!
+    expect(link).toHaveAttribute('data-source-link', 'trace')
+    expect(link).not.toHaveAttribute('title')
+    fireEvent.click(link)
+    expect(onNavigate).not.toHaveBeenCalled()
+    expect(document.querySelector('[data-source-review-note]'))
+      .toHaveTextContent('待核對：此藥也用於清單上的 Chronic kidney disease stage 3b，不足以單獨推定')
+    fireEvent.click(screen.getByRole('button', { name: /Metformin 500mg/ }))
+    expect(onNavigate).toHaveBeenCalledTimes(1)
+  })
+  it('gives both reasons when a medicine is off-class and also given for another problem', () => {
+    const { container } = renderCard({
+      label: 'Type 2 diabetes mellitus', kind: 'diagnosis', sourceKeys: ['M1'],
+      medicationSourceKeys: ['M1'],
+      medicationItems: [{ key: 'M1', name: 'Dapagliflozin 10 mg', fullName: 'Dapagliflozin 10mg' }],
+      medicationReviewKeys: ['M1'],
+      medicationAlsoFor: 'Chronic kidney disease stage 3b',
+    })
+    fireEvent.click(container.querySelector('[data-problem-medication] [data-source-link]')!)
+    expect(document.querySelector('[data-source-review-note]')).toHaveTextContent(
+      '藥物分類與此問題不符，待核對；待核對：此藥也用於清單上的 Chronic kidney disease stage 3b，不足以單獨推定',
+    )
   })
 })
