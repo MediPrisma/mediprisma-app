@@ -49,4 +49,30 @@ describe('院內 AI 連線結果分類', () => {
     expect(isHospitalTvghbrainBaseUrl('https://api.openai.com/v1')).toBe(false)
     expect(isHospitalTvghbrainBaseUrl('not a url')).toBe(false)
   })
+
+  describe('連線失敗時看瀏覽器的區域網路權限', () => {
+    const original = Object.getOwnPropertyDescriptor(navigator, 'permissions')
+    const setPermission = (state: PermissionState | null) => Object.defineProperty(navigator, 'permissions', {
+      configurable: true,
+      value: state === null ? undefined : { query: jest.fn(async () => ({ state })) },
+    })
+    afterEach(() => { if (original) Object.defineProperty(navigator, 'permissions', original) })
+
+    test.each([
+      ['denied', 'not-authorized'],
+      ['prompt', 'not-authorized'],
+      ['granted', 'unreachable'],
+      [null, 'unreachable'],
+    ] as const)('權限 %s → %s，例外照原樣丟出', async (state, expected) => {
+      setPermission(state)
+      const seen: string[] = []
+      const stop = onIntranetConnectionOutcome((outcome) => seen.push(outcome))
+      const failure = new TypeError('Failed to fetch')
+      const send = observeIntranetFetch(async () => { throw failure })
+      await expect(send('https://whisper.vghtpe.gov.tw:30001/v1/chat/completions')).rejects.toBe(failure)
+      stop()
+      expect(seen).toEqual([expected])
+    })
+  })
 })
+

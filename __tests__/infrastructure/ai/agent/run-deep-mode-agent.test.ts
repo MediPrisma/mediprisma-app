@@ -173,6 +173,24 @@ describe('runDeepModeAgent compact snapshot prefetch', () => {
     expect(mockStreamText).toHaveBeenCalledTimes(2)
     expect(execute).toHaveBeenCalledTimes(1)
   })
+
+  it('calls onIdleTimeout when a stream stalls (院內 AI 回報連不上或逾時)', async () => {
+    mockStreamText.mockReturnValue({
+      fullStream: stalledStream,
+      usage: Promise.resolve({ inputTokens: 0, outputTokens: 0, totalTokens: 0 }),
+    })
+    const onIdleTimeout = jest.fn()
+    await expect(runDeepModeAgent({
+      model: {} as never,
+      messages: [{ role: 'user', content: 'hello' }],
+      tools: undefined,
+      translations,
+      idleMs: 10,
+      abortController: new AbortController(),
+      onIdleTimeout,
+    })).rejects.toBeInstanceOf(StreamIdleTimeoutError)
+    expect(onIdleTimeout).toHaveBeenCalled()
+  })
 })
 
 describe('repeatedToolCallIs', () => {
