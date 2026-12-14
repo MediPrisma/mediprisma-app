@@ -1,5 +1,5 @@
 import { act, renderHook, waitFor } from '@testing-library/react'
-import { useAutoGenerate } from '@/features/clinical-insights/hooks/useAutoGenerate'
+import { MAX_AUTO_ATTEMPTS_PER_PANEL, useAutoGenerate } from '@/features/clinical-insights/hooks/useAutoGenerate'
 import { stopProgressiveImport, useProgressiveImportStore } from '@/src/application/stores/progressive-import.store'
 
 const basePanel = {
@@ -113,10 +113,23 @@ describe('useAutoGenerate does not loop on flipping inputs', () => {
     expectRuns(runPanels, 1)
   })
 
-  it('runs each model at most once when the model flips back and forth', () => {
+  it.each<[string, (i: number) => Props]>([
+    ['model', (i) => ({ modelId: i % 2 ? 'gpt-6.1-sol' : 'gpt-5.4-nano' })],
+    ['panel\'s own template', (i) => ({ ownPrompt: i % 2 ? 'own-v2' : 'own-v1' })],
+  ])('stops at the per-panel cap when the %s keeps flipping', (_label, make) => {
     const { runPanels, flip } = setup()
-    flip(120, (i) => ({ modelId: i % 2 ? 'gpt-6.1-sol' : 'gpt-5.4-nano' }))
-    expectRuns(runPanels, 2)
+    flip(120, make)
+    expectRuns(runPanels, MAX_AUTO_ATTEMPTS_PER_PANEL)
+  })
+
+  // A → B → A while B is still generating: A must run again so the newer
+  // A request supersedes B, instead of B's text being shown and cached as A's.
+  it('re-runs the original template after a template change is reverted', () => {
+    const { runPanels, rerender } = setup()
+    rerender({ ownPrompt: 'own-v2' })
+    rerender({ ownPrompt: 'own-v1' })
+    rerender({ ownPrompt: 'own-v1', context: 'context B' })
+    expectRuns(runPanels, 3)
   })
 
   it('retries a failed panel once per access scope, never in a loop', () => {

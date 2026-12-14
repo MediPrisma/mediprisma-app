@@ -5,6 +5,11 @@ import { isAutoRunEligibleModel } from '@/src/shared/constants/ai-models.constan
 import { MAX_AUTO_INSIGHT_MODULES } from '@/src/shared/constants/clinical-insights.constants'
 import { isProgressiveAutoSummaryBlocked, useProgressiveImportStore } from '@/src/application/stores/progressive-import.store'
 
+/** Automatic runs one panel may start within one source scope. Covers a
+ *  template or model change and its revert (A → B → A); anything beyond that
+ *  is left to the manual Generate button instead of looping in the background. */
+export const MAX_AUTO_ATTEMPTS_PER_PANEL = 3
+
 interface Panel {
   id: string
   prompt?: string
@@ -73,11 +78,19 @@ export function useAutoGenerate({
   panelStatus,
   runScope,
 }: UseAutoGenerateProps) {
-  // Every automatic attempt made in the current source scope, keyed by
-  // model + panel + that panel's own template. A set of all attempts (not just
-  // the last identity) is what stops A→B→A flips from re-running the same
-  // panel: an attempt once made in this scope is never repeated automatically.
-  const attempts = useRef<{ scope: string; keys: Set<string> }>({ scope: "", keys: new Set() })
+  // Automatic attempts made in the current source scope. `keys` holds every
+  // model + panel + own-template combination tried; `last` is what each panel
+  // last ran with. Inputs that are not part of the key (fitted context, other
+  // panels, an unfailed access scope) can never restart a panel. Returning to
+  // an earlier template or model re-runs it, so a run for the abandoned one is
+  // superseded instead of being shown under the current one — and the per-panel
+  // cap bounds even that path if the value keeps flipping.
+  const attempts = useRef<{
+    scope: string
+    keys: Set<string>
+    last: Map<string, string>
+    count: Map<string, number>
+  }>({ scope: "", keys: new Set(), last: new Map(), count: new Map() })
   const progressiveBlocked = useProgressiveImportStore(() => isProgressiveAutoSummaryBlocked())
 
   // Auto-run panels with autoGenerate enabled when conditions are met
@@ -87,9 +100,9 @@ export function useAutoGenerate({
     }
 
     if (attempts.current.scope !== scopeIdentity) {
-      attempts.current = { scope: scopeIdentity, keys: new Set() }
+      attempts.current = { scope: scopeIdentity, keys: new Set(), last: new Map(), count: new Map() }
     }
-    const tried = attempts.current.keys
+    const { keys: tried, last, count } = attempts.current
     const attemptKey = (panel: Panel) =>
       `${modelId}\u0000${panel.id}\u0000${panel.promptSig ?? panel.prompt ?? ""}`
     // A failed panel may retry once per access scope (sign-in, own key), so a
@@ -98,12 +111,14 @@ export function useAutoGenerate({
     const failedPanelIds = new Set(
       panels.filter((panel) => panelStatus?.[panel.id]?.error).map((panel) => panel.id),
     )
-    const alreadyRun = new Set(
-      panels
-        .filter((panel) => tried.has(attemptKey(panel))
-          && (!failedPanelIds.has(panel.id) || tried.has(retryKey(panel))))
-        .map((panel) => panel.id),
-    )
+    const mayRun = (panel: Panel) => {
+      if ((count.get(panel.id) ?? 0) >= MAX_AUTO_ATTEMPTS_PER_PANEL) return false
+      const key = attemptKey(panel)
+      return !tried.has(key)
+        || last.get(panel.id) !== key
+        || (failedPanelIds.has(panel.id) && !tried.has(retryKey(panel)))
+    }
+    const alreadyRun = new Set(panels.filter((panel) => !mayRun(panel)).map((panel) => panel.id))
     const panelIds = selectAutoGeneratePanelIds({
       panels,
       modelId,
@@ -115,10 +130,13 @@ export function useAutoGenerate({
       return
     }
 
-    const keys = panels
-      .filter((panel) => panelIds.includes(panel.id))
-      .flatMap((panel) => [attemptKey(panel), retryKey(panel)])
+    const started = panels.filter((panel) => panelIds.includes(panel.id))
+    const keys = started.flatMap((panel) => [attemptKey(panel), retryKey(panel)])
     keys.forEach((key) => tried.add(key))
+    for (const panel of started) {
+      last.set(panel.id, attemptKey(panel))
+      count.set(panel.id, (count.get(panel.id) ?? 0) + 1)
+    }
 
     // The generation hook keeps requests sequential internally, then publishes
     // every completed module in one atomic batch after all calls settle.
