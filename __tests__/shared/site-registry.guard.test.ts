@@ -5,6 +5,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { SITES, SITE_CODES } from '@/src/shared/constants/sites.constants'
 import { collectorSiteSchema } from '@/src/shared/contracts/collector-event'
+import { cdssGatewaySaveSchema } from '@/src/shared/contracts/cdss-gateway-event'
 
 const ROOT = path.join(__dirname, '..', '..')
 
@@ -30,8 +31,6 @@ const ALLOWED: Record<string, string> = {
     '病人鍵的固定字串：改了同一位病人的鍵就變，CDSS 歷史會斷（計劃「不跟著 site 泛化」）',
   'features/clinical-summary/proms/proms-api.ts':
     'PROMs 以北榮病歷號查詢，site 是病歷號所屬的院；只在 /app-hmc，這次不動',
-  'src/shared/contracts/collector-event.ts':
-    '合約檔要逐字複製到 gateway（雜湊綁定），不能 import 院區清單；collectorSiteSchema 由下面的測試確認與清單一致',
 }
 
 const appSources = ['src', 'features', 'app', 'components', 'lib'].flatMap(sources).map(posix)
@@ -59,9 +58,12 @@ test('守衛抓得到新的字面比對', () => {
   expect(SITE_LITERAL.test("'https://mediprisma.tw/app/?site=vghtpe'")).toBe(false)
 })
 
-test('Collector 合約的院區與院區清單一致', () => {
+test('院區清單的代碼都符合合約的格式', () => {
+  // 合約只檢查格式（#773），清單只在 app；清單加了不合格式的代碼，後端會整筆拒收。
+  const rejected = SITE_CODES.filter((code) =>
+    !collectorSiteSchema.safeParse(code).success || !cdssGatewaySaveSchema.shape.site.safeParse(code).success)
   expect({
-    contract: collectorSiteSchema.options,
-    fix: '在院區清單加院區時，同步改 src/shared/contracts/collector-event.ts 的 collectorSiteSchema，更新 collector-event.sha256，並通知 gateway 同步合約',
-  }).toEqual({ contract: [...SITE_CODES], fix: expect.any(String) })
+    rejected,
+    fix: '院區代碼要是小寫英文開頭、2–32 字的小寫英數或連字號（^[a-z][a-z0-9-]{1,31}$）；改代碼，不要放寬合約',
+  }).toEqual({ rejected: [], fix: expect.any(String) })
 })
