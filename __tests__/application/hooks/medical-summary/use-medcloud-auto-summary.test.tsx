@@ -96,6 +96,7 @@ describe('useMedcloudAutoSummary', () => {
     const generate = jest.fn(async () => undefined)
     useMedcloudLaunchStore.getState().queueSummary({ messageId: 'message-fallback', modelId: VGTPE_TVGHBRAIN_LOGICAL_MODEL_ID })
     useIntranetFallbackStore.getState().choose('gemini')
+    window.history.replaceState(null, '', '/app/?site=vghtpe')
     try {
       renderHook(() => useMedcloudAutoSummary({ authLoading: false, hasPatient: true, summaryModelId: null,
         dataReady: true, isGenerating: false, isRestoring: false, generationSlotKey: 'slot', modelId: MEDICAL_SUMMARY_MODEL_ID, generate }))
@@ -103,6 +104,7 @@ describe('useMedcloudAutoSummary', () => {
       expect(useMedcloudLaunchStore.getState().pendingSummary).toBeNull()
     } finally {
       useIntranetFallbackStore.getState().reset()
+      window.history.replaceState(null, '', '/')
     }
   })
 

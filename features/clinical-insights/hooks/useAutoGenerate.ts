@@ -117,8 +117,11 @@ export function useAutoGenerate({
     )
     if (fallbackDecision === 'gemini' && isIntranetModelId(previousModelId.current) && !isIntranetModelId(modelId)) {
       // 剛改用雲端 Gemini（#773）：院內失敗的模組由醫師按重試，不以新模型自動重送。
+      // 含同一批次已送出、失敗還沒發布的模組：之前以院內模型嘗試過的都算。
+      const triedOnIntranet = (panel: Panel) =>
+        tried.has(`${previousModelId.current}\u0000${panel.id}\u0000${panel.promptSig ?? panel.prompt ?? ""}`)
       for (const panel of panels) {
-        if (!failedPanelIds.has(panel.id)) continue
+        if (!failedPanelIds.has(panel.id) && !triedOnIntranet(panel)) continue
         tried.add(attemptKey(panel))
         tried.add(retryKey(panel))
         last.set(panel.id, attemptKey(panel))

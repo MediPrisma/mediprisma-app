@@ -68,6 +68,22 @@ describe('useAutoGenerate', () => {
     useIntranetFallbackStore.getState().reset()
   })
 
+  it('同一批次第一個已失敗但還沒發布時改用 Gemini：已送出的模組都不自動重送（#773）', async () => {
+    const runPanels = jest.fn(() => new Promise<void>(() => {}))
+    useIntranetFallbackStore.getState().reset()
+    const panels = [{ ...basePanel, autoGenerate: true }, { ...basePanel, id: 'second-card', prompt: 'Second', autoGenerate: true }]
+    const { rerender } = renderHook(({ modelId }) => useAutoGenerate({
+      panels, canGenerate: true, context: 'patient context', scopeIdentity: 'scope-a', modelId, runPanels,
+      runScope: 'local:import-a',
+    }), { initialProps: { modelId: VGTPE_TVGHBRAIN_LOGICAL_MODEL_ID as string } })
+    await waitFor(() => expect(runPanels).toHaveBeenCalledTimes(1))
+    act(() => useIntranetFallbackStore.getState().choose('gemini'))
+    rerender({ modelId: MODEL_PREF_DEFAULTS.insights })
+    await act(async () => { await Promise.resolve() })
+    expect(runPanels).toHaveBeenCalledTimes(1)
+    useIntranetFallbackStore.getState().reset()
+  })
+
   it('does not run in the background while generation is not possible', async () => {
     const runPanels = jest.fn(async () => undefined)
     renderHook(() => useAutoGenerate({

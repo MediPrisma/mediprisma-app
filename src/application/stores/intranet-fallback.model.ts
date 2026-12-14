@@ -10,6 +10,7 @@ import {
   useIntranetFallbackStore,
 } from '@/src/application/stores/intranet-fallback.store'
 import { INTRANET_LUNA_ID, intranetGatewayAvailable } from '@/src/infrastructure/ai/interceptors/intranet-fetch'
+import { currentLaunchSite } from '@/src/shared/utils/launch-site'
 
 /** 走院內網路的模型：tvghbrain（直連、經 gateway），以及院內入口上的 Luna。 */
 export function isIntranetModelId(modelId: string | null | undefined): boolean {
@@ -19,13 +20,15 @@ export function isIntranetModelId(modelId: string | null | undefined): boolean {
     || (modelId === INTRANET_LUNA_ID && intranetGatewayAvailable())
 }
 
-/** 已改用 Gemini 時，院內模型讀成 `fallbackModelId`；其他模型原樣。 */
+/** 院區入口上已改用 Gemini 時，院內模型讀成 `fallbackModelId`；其他模型、沒帶院區的頁面原樣。 */
 export function withIntranetFallback(
   modelId: string,
   fallbackModelId: string,
   decision: IntranetFallbackDecision = useIntranetFallbackStore.getState().decision,
 ): string {
-  return decision === 'gemini' && isIntranetModelId(modelId) ? fallbackModelId : modelId
+  return decision === 'gemini' && currentLaunchSite() !== null && isIntranetModelId(modelId)
+    ? fallbackModelId
+    : modelId
 }
 
 export function useIntranetFallbackModel(modelId: string, fallbackModelId: string): string {

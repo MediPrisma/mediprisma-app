@@ -22,9 +22,11 @@ import { useModelPrefsStore } from "@/src/application/stores/model-prefs.store"
 import { useSummaryPrefsStore } from "@/src/application/hooks/medical-summary/use-medical-summary.hook"
 import { useSafetyPrefsStore } from "@/src/application/hooks/safety-alerts/use-safety-alerts.hook"
 import {
+  REPORT_INTERPRETATION_DEFAULT_MODEL_ID,
   resolveReportInterpretationModel,
   useReportInterpretationPrefsStore,
 } from "@/src/application/stores/report-interpretation-prefs.store"
+import { useIntranetFallbackModel } from "@/src/application/stores/intranet-fallback.model"
 import { isUsableApiKey } from "@/src/shared/utils/api-key.utils"
 import {
   isOpenAiCompatibleRuntimeReady,
@@ -180,8 +182,9 @@ export function ModelAndKeySettings({
   const credentialsHydrating = useAiConfigStore((state) => state.credentialsHydrating)
   const storageTypeChanging = useAiConfigStore((state) => state.storageTypeChanging)
   const setStorageType = useAiConfigStore((state) => state.setStorageType)
-  const reportInterpretationModel = useReportInterpretationPrefsStore(
-    (state) => state.modelId,
+  const reportInterpretationModel = useIntranetFallbackModel(
+    useReportInterpretationPrefsStore((state) => state.modelId),
+    REPORT_INTERPRETATION_DEFAULT_MODEL_ID,
   )
   const credentialControlsDisabled = credentialsHydrating || storageTypeChanging
   const [openAiValue, setOpenAiValue] = useState(apiKey)
