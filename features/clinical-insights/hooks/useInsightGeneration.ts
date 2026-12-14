@@ -1,7 +1,7 @@
 // Custom Hook: Insight Generation State Management
 // Business logic delegated to Use Case
 import { createModelExecution, modelExecutionLabel } from '@/src/shared/utils/ai-model-execution'
-import { useCallback, useRef } from 'react'
+import { useCallback, useEffect, useRef } from 'react'
 import { toast } from 'sonner'
 import { useUnifiedAi } from '@/src/application/hooks/ai/use-unified-ai.hook'
 import { getUserErrorMessage } from '@/src/core/errors'
@@ -80,6 +80,19 @@ export function useInsightGeneration({
   // owns a module may still finish at the transport layer, but it can never
   // publish stale data for it.
   const panelOwnersRef = useRef(new Map<string, number>())
+  // The template each panel has NOW. A result is published only if the
+  // template it was generated with is still the panel's template; otherwise it
+  // would be shown (and cached) under a template that did not produce it.
+  const templateOf = (panelList: Panel[], promptMap: Record<string, string>, panelId: string) => {
+    const panel = panelList.find((item) => item.id === panelId)
+    return panel
+      ? `${promptMap[panelId] ?? panel.prompt}\u0000${panel.outputFormat}\u0000${panel.languagePolicy}`
+      : null
+  }
+  const latestTemplatesRef = useRef({ panels, prompts })
+  useEffect(() => {
+    latestTemplatesRef.current = { panels, prompts }
+  }, [panels, prompts])
 
   const runPanels = useCallback(
     async (panelIds: string[], options?: { force?: boolean; automatic?: boolean }) => {
@@ -135,6 +148,11 @@ export function useInsightGeneration({
       const operationKey = (panelId: string) => `clinical-insight:${owner}:${panelId}`
       const ownedByThisRun = (panelId: string) => owners.get(panelId) === runId
       const owns = (panelId: string) => ownedByThisRun(panelId) && !ownerChanged()
+      const sentTemplates = new Map(activePanelIds.map((panelId) => [panelId, templateOf(panels, prompts, panelId)]))
+      const templateUnchanged = (panelId: string) => {
+        const latest = latestTemplatesRef.current
+        return templateOf(latest.panels, latest.prompts, panelId) === sentTemplates.get(panelId)
+      }
       if (owners.size === 0) {
         useAiExecutionDiagnosticsStore.getState().clearFeature('clinical-insights')
       }
@@ -260,7 +278,16 @@ export function useInsightGeneration({
           }
         }
 
-        const finished = activePanelIds.filter(owns)
+        // A module whose template changed while it was generating is dropped:
+        // its text belongs to a template the panel no longer has.
+        const stale = activePanelIds.filter((panelId) => owns(panelId) && !templateUnchanged(panelId))
+        if (stale.length > 0) {
+          setPanelStatus((prev) => ({
+            ...prev,
+            ...Object.fromEntries(stale.map((panelId) => [panelId, { isLoading: false, error: null }])),
+          }))
+        }
+        const finished = activePanelIds.filter((panelId) => owns(panelId) && templateUnchanged(panelId))
         // A module stopped or restarted after its result was staged must not
         // be published by this batch: completeBatch merges every entry given.
         const pick = <T,>(staged: Record<string, T>) => Object.fromEntries(

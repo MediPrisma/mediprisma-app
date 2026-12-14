@@ -91,6 +91,32 @@ describe("useInsightGeneration provenance", () => {
     expect(useInsightResponsesStore.getState().responses.first.text).toBe('new manual')
   })
 
+  // Guard: a request generated with template A must never be shown or cached
+  // as template B. If the panel's template changes while it is generating (and
+  // no newer request replaces it, e.g. the auto-run cap is reached), drop it.
+  it('drops a result whose panel template changed while it was generating', async () => {
+    let finish!: (value: string) => void
+    mockQuery.mockReset().mockImplementationOnce(() => new Promise<string>(resolve => { finish = resolve }))
+    const withPrompt = (prompt: string) => ({
+      ...safetyOptions(),
+      panels: safetyOptions().panels.map(panel => panel.id === 'first' ? { ...panel, prompt } : panel),
+    })
+    const { result, rerender } = renderHook((props: { prompt: string }) => useInsightGeneration(withPrompt(props.prompt)),
+      { initialProps: { prompt: 'template A' } })
+    let generation!: Promise<void>
+    act(() => { generation = result.current.runPanels(['first'], { automatic: true }) })
+    await waitFor(() => expect(mockQuery).toHaveBeenCalledTimes(1))
+    rerender({ prompt: 'template B' })
+    await act(async () => { finish('text generated with template A'); await generation })
+    const state = useInsightResponsesStore.getState()
+    if (state.responses.first) {
+      throw new Error('A result generated with an older template was published under the current template. '
+        + 'Compare the template sent with the panel\'s current template before publishing (useInsightGeneration templateUnchanged).')
+    }
+    expect(state.panelStatus.first).toEqual({ isLoading: false, error: null })
+    expect(mockQuery).toHaveBeenCalledTimes(1)
+  })
+
   it('keeps the first module generating when the user starts a second module', async () => {
     let finishFirst!: (value: string) => void, finishSecond!: (value: string) => void
     mockQuery.mockReset()
