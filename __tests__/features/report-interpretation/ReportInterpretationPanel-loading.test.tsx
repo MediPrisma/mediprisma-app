@@ -1,4 +1,4 @@
-import { act, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen } from '@testing-library/react'
 import { ReportInterpretationPanel } from '@/features/report-interpretation/ReportInterpretationPanel'
 import { LanguageProvider } from '@/src/application/providers/language.provider'
 import { useReportInterpretation } from '@/src/application/hooks/report-interpretation/use-report-interpretation.hook'
@@ -58,16 +58,19 @@ describe('ReportInterpretationPanel loading state', () => {
       generationKey: `${model}::doc-1`, modelId: model, hasText: true, isHydrated: true,
       generate, regenerate: jest.fn(async () => {}),
     }))
-    const view = (
+    const view = () => (
       <LanguageProvider>
         <ReportInterpretationPanel reportId="doc-1" reportText="Discharge summary" />
       </LanguageProvider>
     )
-    const { rerender } = render(view)
+    const { rerender } = render(view())
     expect(generate).toHaveBeenCalledTimes(1)
     model = 'gemini-4-hydrogen'
-    rerender(view)
+    rerender(view())
     expect(generate).toHaveBeenCalledTimes(1)
+    // 面板不留白：顯示產生按鈕，按下只送一次
+    fireEvent.click(screen.getByRole('button', { name: /AI翻譯/ }))
+    expect(generate).toHaveBeenCalledTimes(2)
   })
 
   it('does not automatically retry the same failed input when the generate callback changes', () => {

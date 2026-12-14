@@ -127,6 +127,8 @@ export function ReportInterpretationPanel(props: ReportInterpretationPanelProps)
   const errorView = error ? describeInterpretationError(error, labels) : null
   const autoRequestedKeyRef = useRef<string | null>(null)
   const previousModelIdRef = useRef(modelId)
+  // 因改用 Gemini 而略過自動產生的那一份：改顯示產生按鈕，由醫師按（#773）。
+  const [fallbackSkippedKey, setFallbackSkippedKey] = useState<string | null>(null)
 
   // Auto-generate once for this exact input. The generate callback can change
   // identity when hook dependencies update; treating that as fresh intent made
@@ -145,6 +147,7 @@ export function ReportInterpretationPanel(props: ReportInterpretationPanelProps)
     if (switchedOffIntranet && autoRequestedKeyRef.current !== null) {
       // 連不到院內 AI 而改用雲端 Gemini（#773）：這份文件不以新模型自動重送，由醫師按產生。
       autoRequestedKeyRef.current = generationKey
+      setFallbackSkippedKey(generationKey)
       return
     }
 
@@ -164,7 +167,8 @@ export function ReportInterpretationPanel(props: ReportInterpretationPanelProps)
   // Manual mode with nothing yet to show: a compact trigger button instead of
   // the full card, so docking a report to the right pane doesn't auto-spend an
   // AI call. Once generated (here or inline) the shared cache fills `result`.
-  const showTriggerOnly = !autoGenerate && !result && !isGenerating && !error
+  const showTriggerOnly = (!autoGenerate || fallbackSkippedKey === generationKey)
+    && !result && !isGenerating && !error
   if (showTriggerOnly) {
     return (
       <div className={cn('my-2', className)}>
