@@ -10,6 +10,7 @@
 import { isMedcloudLaunchRoute } from '@/src/application/launch/medcloud-launch-route'
 import { getLaunchWorkstation } from '@/src/application/launch/medcloud-launch-context'
 import type { LaunchSite, LaunchSource } from '@/src/application/telemetry/usage-analytics'
+import { currentLaunchSite } from '@/src/shared/utils/launch-site'
 
 /**
  * Priority mirrors the data-source rules: the unattended Medcloud route wins,
@@ -39,9 +40,7 @@ export const detectLaunchSource = async (): Promise<LaunchSource> => {
 export const detectSite = (): LaunchSite => {
   if (typeof window === 'undefined') return 'unknown'
   try {
-    return new URL(window.location.href).searchParams.get('site') === 'vghtpe'
-      ? 'vghtpe'
-      : 'unknown'
+    return currentLaunchSite() ?? 'unknown'
   } catch {
     return 'unknown'
   }
