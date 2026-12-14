@@ -2,6 +2,7 @@
 
 import { hospitalCaptureCategorySchema, hospitalCaptureEncounterClassSchema, hospitalCaptureEventSchema, hospitalCaptureResourceTypeSchema, hospitalCaptureFailureKindSchema, hospitalUnavailableReasonSchema, type HospitalCaptureEvent } from '@/src/shared/contracts/collector-event'
 import { captureCollectorAuth } from './collector-auth'
+import { currentLaunchSite } from '@/src/shared/utils/launch-site'
 import { collectorAppSurface, collectorNetworkPermission, configuredEndpoint, isCollectorSite } from './collector'
 
 // 北榮懷爾抓抓 tags the Bundle it delivers with why parts of the capture failed
@@ -149,7 +150,7 @@ export function reportHospitalCapture(bundle: unknown, stage?: string, reason?: 
     const base = configuredEndpoint()
     if (!summary || !base) return
     const event = hospitalCaptureEventSchema.safeParse({
-      schema_version: 1, event_id: crypto.randomUUID(), occurred_at: new Date().toISOString(), site: 'vghtpe',
+      schema_version: 1, event_id: crypto.randomUUID(), occurred_at: new Date().toISOString(), site: currentLaunchSite(),
       app_surface: collectorAppSurface(),
       app_version: process.env.NEXT_PUBLIC_COLLECTOR_APP_VERSION || '0.0.0',
       build_revision: process.env.NEXT_PUBLIC_COLLECTOR_BUILD_REVISION || 'unknown',
