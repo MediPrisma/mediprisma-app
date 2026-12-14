@@ -227,14 +227,14 @@ export function useLabDataReportDraft({
   const context = useMemo<LabDataReportContext>(() => ({
     appVersion: appVersion ?? 'unknown',
     dataSource: detectLabDataSource(collected.candidates.map((candidate) => candidate.observation), launchSource),
-    site: detectSite() === 'vghtpe' ? 'vghtpe' : 'unknown',
+    site: detectSite(),
     language: locale,
     nameMode: nameMode === 'original' ? 'original' : 'standardized',
   }), [appVersion, collected, launchSource, locale, nameMode])
 
   // 送給 is asked only on the 北榮 route, the one institution with a Gateway
   // of its own; everywhere else a report goes to the team, as before.
-  const deliveryOffered = context.site === 'vghtpe'
+  const deliveryOffered = context.site !== 'unknown'
   const institutionReady = useMemo(() => resolveInstitutionReportUrl() !== null, [])
   const mode: Delivery | 'team' = deliveryOffered ? delivery : 'team'
   const testingConnection = mode === 'connection-test'

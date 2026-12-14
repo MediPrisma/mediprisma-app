@@ -10,14 +10,14 @@ import { useHfIntranet } from '@/src/application/hooks/hf-risk/use-hf-intranet.h
 import { HfMedcloudDetail } from './HfMedcloudDryRun'
 import { hfHorizon, hfPercentage, scoredRun } from './HfPredictionResult'
 import { HF_DRY_RUN_CLAIMS } from '@/src/core/hf-risk/contract'
+import { launchSiteFromSearchParams } from '@/src/shared/utils/launch-site'
 
 export type HfSamdSessionState = { allowed: boolean; state: ReturnType<typeof useMedcloudHfDryRun> }
 
 /** Session state survives list filters and opening other calculators. */
 export function HfSamdSession({ children }: { children: (session: HfSamdSessionState) => ReactNode }) {
   const params = useSearchParams()
-  const sites = params?.getAll('site') ?? []
-  const hospitalSite = sites.length === 1 && sites[0] === 'vghtpe'
+  const hospitalSite = launchSiteFromSearchParams(params) !== null
   const intranet = useHfIntranet(hospitalSite)
   const state = useMedcloudHfDryRun()
   return children({ allowed: hospitalSite || intranet, state })
