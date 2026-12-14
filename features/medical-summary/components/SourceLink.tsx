@@ -36,6 +36,10 @@ interface SourceLinkProps {
    *  underline — hover and focus still show it opens. */
   variant?: "text" | "token"
   className?: string
+  /** Why the claim itself is to be verified (a medicine also given for
+   *  another listed problem). Like a warning, it is read before the record
+   *  opens: the click shows the trace with this note first. */
+  reviewNote?: string
 }
 
 function navTarget(s: ResolvedSourceRef): ResourceNavTarget {
@@ -58,6 +62,7 @@ export function SourceLink({
   suspectLabel,
   variant = "text",
   className,
+  reviewNote,
 }: SourceLinkProps) {
   const locale = useOptionalLanguage()?.locale ?? "zh-TW"
   const [open, setOpen] = useState(false)
@@ -68,7 +73,7 @@ export function SourceLink({
   const only = sources.length === 1 ? sources[0] : undefined
   // One clean, resolved source: the click IS the navigation. Anything else
   // shows the trace first, so a warning is read before the record opens.
-  const direct = only && !hasWarning && only.resourceId && onNavigate ? only : undefined
+  const direct = only && !hasWarning && !reviewNote && only.resourceId && onNavigate ? only : undefined
 
   const describe = (s: ResolvedSourceRef) => [
     typeLabel(s.resourceType),
@@ -189,6 +194,11 @@ export function SourceLink({
           maxHeight: "min(20rem, calc(var(--radix-popover-content-available-height) - 0.5rem))",
         }}
       >
+        {reviewNote ? (
+          <p className="text-[length:max(14px,0.875rem)] font-medium leading-snug text-amber-700 dark:text-amber-300" data-source-review-note>
+            {reviewNote}
+          </p>
+        ) : null}
         {sources.map((s) =>
           // Any resolved row opens the raw resource. Claim-level unsupported
           // citations stay amber but remain clickable so the user can see why
