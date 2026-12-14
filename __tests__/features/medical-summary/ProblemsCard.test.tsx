@@ -38,6 +38,7 @@ function renderCard(problem: SummaryProblem) {
       medicationInferredLabel="用藥推定"
       singleValueLabel="單次數值"
       medicationReviewLabel="藥物分類與此問題不符，待核對"
+      medicationAlsoForLabel="待核對：此藥也用於清單上的 {problem}，不足以單獨推定"
       verifyLabel="待核對"
       legendLabel="= 待核對"
       showAllLabel="顯示全部 {count} 項"
@@ -226,5 +227,19 @@ describe('ProblemsCard medicine review', () => {
     expect(token).toHaveAttribute('data-medication-review', 'true')
     expect(token).toHaveAttribute('title', expect.stringContaining('藥物分類與此問題不符'))
     expect(token).toHaveTextContent('Metformin 500 mg（藥物分類與此問題不符，待核對）')
+  })
+  it('puts "also given for another listed problem" on the medicine, not under the problem name', () => {
+    const { container } = renderCard({
+      label: 'Type 2 diabetes mellitus', kind: 'diagnosis', sourceKeys: ['M1'],
+      medicationSourceKeys: ['M1'],
+      medicationItems: [{ key: 'M1', name: 'Dapagliflozin 10 mg', fullName: 'Dapagliflozin 10mg' }],
+      inferredFromMedication: true,
+      medicationAlsoFor: 'Chronic kidney disease stage 3b',
+    })
+    const token = container.querySelector('[data-problem-medication]')!
+    expect(token).toHaveAttribute('data-medication-review', 'true')
+    expect(token).toHaveAttribute('title', expect.stringContaining('此藥也用於清單上的 Chronic kidney disease stage 3b'))
+    expect(screen.getAllByText(/此藥也用於清單上的/)).toHaveLength(1)
+    expect(visibleText(token)).toBe('Dapagliflozin 10 mg')
   })
 })
