@@ -2,9 +2,9 @@
 // Event schemas permit metadata only. The separate AI report explicitly contains clinical text.
 import { z } from 'zod'
 
-// 院區代碼（app #773）。這個檔案要逐字複製到 gateway，不能 import app 的院區清單；
-// app 的測試確認這裡和 src/shared/constants/sites.constants.ts 的 SITE_CODES 一致。
-export const collectorSiteSchema = z.enum(['vghtpe', 'savh', 'ysvh'])
+// 院區代碼（app #773）只檢查格式：院區清單只放在 app（src/shared/constants/sites.constants.ts），
+// app 送出前用清單擋掉未知代碼。加分院不必改這個檔，gateway 也不必同步。
+export const collectorSiteSchema = z.string().regex(/^[a-z][a-z0-9-]{1,31}$/)
 export const resourceBucketSchema = z.enum(['0', '1-10', '11-50', '51-200', '201-1000', '1000+'])
 export const resourceBucketsSchema = z.object({
   total: resourceBucketSchema.optional(), encounters: resourceBucketSchema.optional(),
