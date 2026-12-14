@@ -3,7 +3,8 @@
 // 'savh'、'ysvh' 這類字面值，加分院時就會漏改。
 import fs from 'node:fs'
 import path from 'node:path'
-import { SITES } from '@/src/shared/constants/sites.constants'
+import { SITES, SITE_CODES } from '@/src/shared/constants/sites.constants'
+import { collectorSiteSchema } from '@/src/shared/contracts/collector-event'
 
 const ROOT = path.join(__dirname, '..', '..')
 
@@ -29,14 +30,8 @@ const ALLOWED: Record<string, string> = {
     '病人鍵的固定字串：改了同一位病人的鍵就變，CDSS 歷史會斷（計劃「不跟著 site 泛化」）',
   'features/clinical-summary/proms/proms-api.ts':
     'PROMs 以北榮病歷號查詢，site 是病歷號所屬的院；只在 /app-hmc，這次不動',
-  // 以下由 #773 第 2 個 PR（合約改收院區清單）改讀院區清單後移除。
-  'src/shared/contracts/collector-event.ts': '#773 PR 2',
-  'src/shared/contracts/cdss-gateway-event.ts': '#773 PR 2',
-  'src/shared/contracts/cdss-stored-save-v2.ts': '#773 PR 2',
-  'src/infrastructure/telemetry/collector.ts': '#773 PR 2',
-  'src/infrastructure/telemetry/hospital-capture.ts': '#773 PR 2',
-  'features/clinical-decision-support/telemetry/cdss-gateway.ts': '#773 PR 2',
-  'features/clinical-decision-support/telemetry/cdss-history.ts': '#773 PR 2',
+  'src/shared/contracts/collector-event.ts':
+    '合約檔要逐字複製到 gateway（雜湊綁定），不能 import 院區清單；collectorSiteSchema 由下面的測試確認與清單一致',
 }
 
 const appSources = ['src', 'features', 'app', 'components', 'lib'].flatMap(sources).map(posix)
@@ -62,4 +57,11 @@ test('守衛抓得到新的字面比對', () => {
   expect(SITE_LITERAL.test('const s = "savh"')).toBe(true)
   expect(SITE_LITERAL.test("source: 'vghtpe-outpatient-supplement'")).toBe(false)
   expect(SITE_LITERAL.test("'https://mediprisma.tw/app/?site=vghtpe'")).toBe(false)
+})
+
+test('Collector 合約的院區與院區清單一致', () => {
+  expect({
+    contract: collectorSiteSchema.options,
+    fix: '在院區清單加院區時，同步改 src/shared/contracts/collector-event.ts 的 collectorSiteSchema，更新 collector-event.sha256，並通知 gateway 同步合約',
+  }).toEqual({ contract: [...SITE_CODES], fix: expect.any(String) })
 })

@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { utcDay } from '@/src/core/utils/calendar-day'
+import { SITE_CODES } from '@/src/shared/constants/sites.constants'
 
 // Frozen historical reader, aligned with mediprisma-fhir-server/src/contract-v2.mjs.
 // Do not derive this from the current writer: future writer changes must not
@@ -36,7 +37,7 @@ const assessment = z.object({
 }).strict()
 const saveSchema = z.object({
   schema_version: z.literal(2), save_id: storedUuidV2,
-  saved_at: storedTimestampV2, site: z.literal('vghtpe'), patient_session_id: storedUuidV2,
+  saved_at: storedTimestampV2, site: z.enum(SITE_CODES), patient_session_id: storedUuidV2,
   patient_key_version: z.literal(1), patient_key_sha256: z.string().regex(/^[a-f0-9]{64}$/),
   patient_identity: z.object({
     name_masked: z.string().min(2).max(120).refine(value => value.includes('○')),

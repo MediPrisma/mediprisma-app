@@ -393,7 +393,7 @@ function observe(input: Start, collect?: (event: WireEvent) => void,
           const version = 12
           const usage = tokenUsage(result.usage)
           const parsed = collectorEventV12Schema.safeParse({
-            schema_version: version, app_surface: collectorAppSurface(), ...browser, event_id: id, occurred_at: new Date().toISOString(), site: 'vghtpe',
+            schema_version: version, app_surface: collectorAppSurface(), ...browser, event_id: id, occurred_at: new Date().toISOString(), site: currentLaunchSite(),
             feature, ...measured, model_source: result.modelSource ?? 'configured', sample_kind: kind,
             latency_ms: Math.max(0, Math.round(nowMs() - started)),
             status: result.outcome === 'ok' ? 'completed' : result.outcome === 'aborted' ? 'aborted' : 'error',
@@ -440,7 +440,7 @@ export function summaryRatingEvent(rating: SummaryRatingEvent['rating'], runId: 
     if (!isCollectorSite() || !configuredEndpoint()) return null
     const parsed = summaryRatingEventSchema.safeParse({
       schema_version: 1, event: 'summary_rating', event_id: crypto.randomUUID(),
-      occurred_at: new Date().toISOString(), site: 'vghtpe', app_surface: collectorAppSurface(),
+      occurred_at: new Date().toISOString(), site: currentLaunchSite(), app_surface: collectorAppSurface(),
       app_version: process.env.NEXT_PUBLIC_COLLECTOR_APP_VERSION || '0.0.0',
       build_revision: process.env.NEXT_PUBLIC_COLLECTOR_BUILD_REVISION || 'unknown',
       rating, run_id: runId,
