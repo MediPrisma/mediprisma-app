@@ -191,6 +191,26 @@ describe('runDeepModeAgent compact snapshot prefetch', () => {
     })).rejects.toBeInstanceOf(StreamIdleTimeoutError)
     expect(onIdleTimeout).toHaveBeenCalled()
   })
+
+  it('does not call onIdleTimeout after the user stopped a stream that ignores the abort', async () => {
+    mockStreamText.mockReturnValue({
+      fullStream: { [Symbol.asyncIterator]: () => ({ next: () => new Promise(() => {}) }) },
+      usage: Promise.resolve({ inputTokens: 0, outputTokens: 0, totalTokens: 0 }),
+    })
+    const onIdleTimeout = jest.fn()
+    const abortController = new AbortController()
+    setTimeout(() => abortController.abort(), 5)
+    await runDeepModeAgent({
+      model: {} as never,
+      messages: [{ role: 'user', content: 'hello' }],
+      tools: undefined,
+      translations,
+      idleMs: 30,
+      abortController,
+      onIdleTimeout,
+    }).catch(() => undefined)
+    expect(onIdleTimeout).not.toHaveBeenCalled()
+  })
 })
 
 describe('repeatedToolCallIs', () => {

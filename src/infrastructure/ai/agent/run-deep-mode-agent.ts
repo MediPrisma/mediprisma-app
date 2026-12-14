@@ -252,7 +252,8 @@ export async function runDeepModeAgent(
   }
 
   const emit = (event: AgentRunEvent) => onEvent?.(event)
-  const onStreamIdle = () => { params.onIdleTimeout?.(); abortController.abort() }
+  // 使用者已按停止就不算逾時，不回報連線結果。
+  const onStreamIdle = () => { if (!abortController.signal.aborted) params.onIdleTimeout?.(); abortController.abort() }
   const trajectory: AgentTrajectoryStep[] = []
 
   // Token usage is summed across every streamText round below so callers (the
@@ -491,7 +492,7 @@ _${note}_` : text
         for await (const chunk of withIdleTimeout(
           followUpResult.fullStream,
           idleMs,
-          () => { params.onIdleTimeout?.(); requestController.abort() },
+          () => { if (!abortController.signal.aborted) params.onIdleTimeout?.(); requestController.abort() },
           abortController.signal,
         )) {
           if (chunk.type === "text-delta") {
