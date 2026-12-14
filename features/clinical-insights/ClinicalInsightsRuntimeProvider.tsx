@@ -363,13 +363,18 @@ export function ClinicalInsightsRuntimeProvider({ children }: { children: ReactN
     }
   }, [cacheIdentity, fittedClinicalInput.inputSignature, hydratedCacheIdentity, panelStatus, panels, patientId, promptSig, responses, resultScopeIdentity])
 
+  const autoGeneratePanels = useMemo(
+    () => panels.map((panel) => ({ ...panel, promptSig: promptSig(panel.id) })),
+    [panels, promptSig],
+  )
   useAutoGenerate({
-    panels,
+    panels: autoGeneratePanels,
     canGenerate: canGenerate
       && clinicalDataReady
       && !authLoading
       && hydratedCacheIdentity === cacheIdentity,
     context,
+    scopeIdentity: resultScopeIdentity,
     modelId: model,
     runPanels,
     responses,

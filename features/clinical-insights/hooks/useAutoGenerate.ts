@@ -8,6 +8,9 @@ import { isProgressiveAutoSummaryBlocked, useProgressiveImportStore } from '@/sr
 interface Panel {
   id: string
   prompt?: string
+  /** This panel's own template identity (prompt + output format + language).
+   *  Falls back to `prompt`. Other panels' templates never affect this one. */
+  promptSig?: string
   showInSummary?: boolean
   autoGenerate?: boolean
 }
@@ -16,6 +19,11 @@ interface UseAutoGenerateProps {
   panels: Panel[]
   canGenerate: boolean
   context: string
+  /** Identity of the authorized clinical source (patient, selected records,
+   *  import revision). Only a change here starts a fresh set of automatic
+   *  runs; the fitted context text itself is deliberately not part of it, so
+   *  a value that flips back and forth cannot restart a run over and over. */
+  scopeIdentity: string
   modelId: string
   runPanels: (panelIds: string[], options?: { automatic?: boolean }) => Promise<void>
   /** Current responses — a panel that already has output (this session OR
@@ -58,34 +66,48 @@ export function useAutoGenerate({
   panels,
   canGenerate,
   context,
+  scopeIdentity,
   modelId,
   runPanels,
   responses,
   panelStatus,
   runScope,
 }: UseAutoGenerateProps) {
-  const autoRunPanels = useRef<Set<string>>(new Set())
-  const ownerContext = useRef("")
+  // Every automatic attempt made in the current source scope, keyed by
+  // model + panel + that panel's own template. A set of all attempts (not just
+  // the last identity) is what stops A→B→A flips from re-running the same
+  // panel: an attempt once made in this scope is never repeated automatically.
+  const attempts = useRef<{ scope: string; keys: Set<string> }>({ scope: "", keys: new Set() })
   const progressiveBlocked = useProgressiveImportStore(() => isProgressiveAutoSummaryBlocked())
 
   // Auto-run panels with autoGenerate enabled when conditions are met
   useEffect(() => {
-    if (progressiveBlocked || !canGenerate || !context.trim() || panels.length === 0) {
+    if (progressiveBlocked || !canGenerate || !scopeIdentity || !context.trim() || panels.length === 0) {
       return
     }
 
-    const runIdentity = `${context}\u0000${modelId}\u0000${runScope}\u0000${panels.map((panel) => `${panel.id}:${panel.prompt ?? ""}`).join("|")}`
-    if (ownerContext.current !== runIdentity) {
-      ownerContext.current = runIdentity
-      autoRunPanels.current.clear()
+    if (attempts.current.scope !== scopeIdentity) {
+      attempts.current = { scope: scopeIdentity, keys: new Set() }
     }
+    const tried = attempts.current.keys
+    const attemptKey = (panel: Panel) =>
+      `${modelId}\u0000${panel.id}\u0000${panel.promptSig ?? panel.prompt ?? ""}`
+    // A failed panel may retry once per access scope (sign-in, own key), so a
+    // scope that flips back and forth still cannot loop.
+    const retryKey = (panel: Panel) => `${attemptKey(panel)}\u0000${runScope}`
     const failedPanelIds = new Set(
       panels.filter((panel) => panelStatus?.[panel.id]?.error).map((panel) => panel.id),
+    )
+    const alreadyRun = new Set(
+      panels
+        .filter((panel) => tried.has(attemptKey(panel))
+          && (!failedPanelIds.has(panel.id) || tried.has(retryKey(panel))))
+        .map((panel) => panel.id),
     )
     const panelIds = selectAutoGeneratePanelIds({
       panels,
       modelId,
-      autoRunPanels: autoRunPanels.current,
+      autoRunPanels: alreadyRun,
       responses,
       failedPanelIds,
     })
@@ -93,8 +115,10 @@ export function useAutoGenerate({
       return
     }
 
-    // Mark these panels as auto-run
-    panelIds.forEach((panelId) => autoRunPanels.current.add(panelId))
+    const keys = panels
+      .filter((panel) => panelIds.includes(panel.id))
+      .flatMap((panel) => [attemptKey(panel), retryKey(panel)])
+    keys.forEach((key) => tried.add(key))
 
     // The generation hook keeps requests sequential internally, then publishes
     // every completed module in one atomic batch after all calls settle.
@@ -103,10 +127,8 @@ export function useAutoGenerate({
     autoRun().catch((error) => {
       const errorMessage = getUserErrorMessage(error)
       console.error("Failed to auto-run clinical insights:", errorMessage, error)
-      // Remove failed panels from the set so they can be retried
-      panelIds.forEach((panelId) => autoRunPanels.current.delete(panelId))
+      // Forget exactly these attempts so they can be retried
+      keys.forEach((key) => tried.delete(key))
     })
-  }, [progressiveBlocked, canGenerate, context, modelId, panelStatus, panels, runPanels, responses, runScope])
-
-  return { autoRunPanels }
+  }, [progressiveBlocked, canGenerate, scopeIdentity, context, modelId, panelStatus, panels, runPanels, responses, runScope])
 }
