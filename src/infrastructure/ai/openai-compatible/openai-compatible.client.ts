@@ -12,6 +12,7 @@ import { getAppCheckToken } from '@/src/infrastructure/ai/utils/app-check'
 import { getProxyIdToken } from '@/src/infrastructure/ai/utils/proxy-auth'
 import { createFhirTools } from '@/src/infrastructure/ai/tools/fhir-tools'
 import { createIntranetFetch } from '@/src/infrastructure/ai/interceptors/intranet-fetch'
+import { isHospitalTvghbrainBaseUrl, observeIntranetFetch } from '@/src/shared/utils/intranet-connection'
 import {
   isOpenAiCompatibleReady,
   isOpenRouterApiEndpoint,
@@ -269,7 +270,9 @@ export function createConfiguredOpenAiCompatibleFetch(
     ? createIntranetOpenAiCompatibleFetch()
     : transport === 'mediprisma-gateway'
       ? createOpenAiCompatibleGatewayFetch(config)
-      : createOpenAiCompatibleFetch(config.apiKey)
+      : isHospitalTvghbrainBaseUrl(config.baseUrl)
+        ? createOpenAiCompatibleFetch(config.apiKey, observeIntranetFetch(globalThis.fetch.bind(globalThis)))
+        : createOpenAiCompatibleFetch(config.apiKey)
   const nemotronFetch = createNvidiaNemotronRequestFetch(config, transportFetch)
   return options.hiddenReasoning === 'off' || answersWithoutThinking(config)
     ? createHiddenReasoningOffFetch(config, nemotronFetch)

@@ -76,7 +76,8 @@ export class OpenAiCompatibleService {
     const startedAt = Date.now()
     const timeoutId = setTimeout(() => {
       didTimeout = true
-      controller.abort()
+      // TimeoutError：院內 AI 的連線結果把逾時算成「連不上或逾時」，主動取消不算。
+      controller.abort(new DOMException('Request timed out', 'TimeoutError'))
     }, this.queryTimeoutMs)
     const forwardAbort = () => controller.abort(request.signal?.reason)
     if (request.signal?.aborted) controller.abort(request.signal.reason)

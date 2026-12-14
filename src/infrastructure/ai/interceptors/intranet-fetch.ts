@@ -1,5 +1,6 @@
 import { getProxyIdToken } from '../utils/proxy-auth'
 import { launchSiteFromSearchParams } from '@/src/shared/utils/launch-site'
+import { observeIntranetFetch } from '@/src/shared/utils/intranet-connection'
 
 export const INTRANET_LUNA_ID = 'gpt-6-luna'
 export const INTRANET_TVGHBRAIN_ID = 'tvghbrain3.5'
@@ -38,6 +39,8 @@ export function createIntranetFetch(
   if (base.protocol !== 'https:' || base.origin !== origin || base.username || base.password) {
     throw new Error('院內 AI 入口設定錯誤')
   }
+  // 只觀察真的送出的那一次；上面這些本機檢查擋下的不算連線結果。
+  const send = observeIntranetFetch(fetchImpl)
   return async (input, init) => {
     // Luna is billed, so it stays behind the intranet entries. TVGHBrain costs
     // nothing per token and appears wherever the gateway is reachable.
@@ -55,7 +58,7 @@ export function createIntranetFetch(
     if (!token) throw new Error('請先登入或等待訪客登入完成')
     // SDK headers, including its dummy key, never reach the server.
     const headers = new Headers({ 'Content-Type': 'application/json', Authorization: `Bearer ${token}` })
-    return fetchImpl(url, {
+    return send(url, {
       ...init,
       method: init?.method ?? request?.method ?? 'POST',
       body,
