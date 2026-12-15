@@ -88,9 +88,12 @@ test('the patient tab shows the stored questionnaire results by 病歷號', asyn
   const titles = await page.locator('[data-testid="clinical-tab-content-patient"] [data-slot="clinical-section-marker"]')
     .evaluateAll(markers => markers.map(marker => marker.parentElement?.textContent?.trim() ?? ''))
   expect(titles[titles.findIndex(title => title.startsWith('問題清單')) + 1]).toBe('病人自填問卷')
+  // One line: name, scores and date; the trend and answers open from it (#786).
+  await expect(panel.locator('summary')).toHaveText(/^合成示範量表（僅供測試）activity 75mood 62\.5total 70(12\/10|2026-12-10)$/)
+  await expect(panel.locator('[data-proms-trend]')).toBeHidden()
+  await panel.locator('summary').click()
   await expect(panel.locator('[data-proms-trend-scale="total"]')).toHaveText('total：10/08 50 → 11/12 不計分（作答 3／6 題，少於 5 題） → 12/10 70')
   await expect(panel.locator('[data-proms-trend-scale="activity"]')).toHaveText('activity：10/08 41.7 → 11/12 50 → 12/10 75')
-  await panel.getByText('逐題答案').click()
   await expect(panel.getByText('未答')).toHaveCount(2)
   await panel.scrollIntoViewIfNeeded()
   await page.screenshot({ path: info.outputPath('proms-panel.png') })
