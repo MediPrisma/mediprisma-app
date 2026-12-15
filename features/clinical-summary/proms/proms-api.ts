@@ -30,7 +30,7 @@ const responseItem: z.ZodType<ResponseItem> = z.lazy(() => z.object({
   linkId: z.string(), text: z.string().optional(), answer: z.array(answer).optional(), item: z.array(responseItem).optional(),
 }).passthrough())
 
-// The stored score. Only promsScales() below reads it; the panel shows scales.
+// The stored score. Only promsScales() and promsItemScores() below read it.
 // schemaVersion 2 (fhir-server#22): proms core's ScoreResult as computed — a
 // list of scales, each scored or not, and no overall total (a scale's `total`
 // is its number of questions, not a score).
@@ -48,10 +48,20 @@ const storedScoreV1 = z.discriminatedUnion('status', [
   z.object({ status: z.literal('not-scored'), rule_version: z.string(), reason: z.string() }).passthrough(),
 ])
 
-/** One scale's stored result, named by its stored id. Not scored is never a number. */
+/**
+ * One scale's stored result, keyed by its stored id. `name` is the stored
+ * display name (fhir-server#37), present only on records that carry one.
+ * Not scored is never a number.
+ */
 export type PromsScale =
-  | { id: string; status: 'scored'; value: number }
-  | { id: string; status: 'notScored'; reason: string; answered?: number; questions?: number; minAnswered?: number }
+  | { id: string; name?: string; status: 'scored'; value: number }
+  | { id: string; name?: string; status: 'notScored'; reason: string; answered?: number; questions?: number; minAnswered?: number }
+
+// fhir-server#37 optional fields. Read leniently: a malformed one is ignored
+// (the id / no item score shows instead), it never hides the record.
+const scaleName = z.string().trim().min(1).max(80).regex(/^[^\p{Cc}]+$/u)
+const nameOf = (value: unknown) => { const parsed = scaleName.safeParse(value); return parsed.success ? { name: parsed.data } : {} }
+const itemScore = z.object({ linkId: z.string().min(1), counted: z.number().finite() })
 
 /** The stored score as a list of scales, or null when its shape is not one this panel knows. */
 export function promsScales(score: unknown, schemaVersion: unknown): PromsScale[] | null {
@@ -59,14 +69,30 @@ export function promsScales(score: unknown, schemaVersion: unknown): PromsScale[
     const v2 = storedScoreV2.safeParse(score)
     if (!v2.success) return null
     return v2.data.scales.map(scale => scale.status === 'scored'
-      ? { id: scale.scaleId, status: 'scored', value: scale.score }
-      : { id: scale.scaleId, status: 'notScored', reason: scale.reason, answered: scale.answered, questions: scale.total, minAnswered: scale.minAnswered })
+      ? { id: scale.scaleId, ...nameOf(scale.name), status: 'scored', value: scale.score }
+      : { id: scale.scaleId, ...nameOf(scale.name), status: 'notScored', reason: scale.reason, answered: scale.answered, questions: scale.total, minAnswered: scale.minAnswered })
   }
   const v1 = storedScoreV1.safeParse(score)
   if (!v1.success) return null
   if (v1.data.status === 'not-scored') return [{ id: 'total', status: 'notScored', reason: v1.data.reason }]
   return [{ id: 'total', status: 'scored', value: v1.data.total },
     ...Object.entries(v1.data.subscales ?? {}).map(([id, value]) => ({ id, status: 'scored' as const, value }))]
+}
+
+/**
+ * Each question's stored counted value (`score.items`, fhir-server#37), by
+ * linkId; empty for records without it. Shown as stored, never worked out here.
+ * Malformed entries are skipped; the first of a repeated linkId is kept.
+ */
+export function promsItemScores(score: unknown, schemaVersion: unknown): Map<string, number> {
+  const scores = new Map<string, number>()
+  const items = schemaVersion === 2 && score && typeof score === 'object' ? (score as { items?: unknown }).items : undefined
+  if (!Array.isArray(items)) return scores
+  for (const entry of items) {
+    const parsed = itemScore.safeParse(entry)
+    if (parsed.success && !scores.has(parsed.data.linkId)) scores.set(parsed.data.linkId, parsed.data.counted)
+  }
+  return scores
 }
 
 const recordBase = z.object({
@@ -78,7 +104,7 @@ const recordBase = z.object({
   }).passthrough(),
 }).passthrough()
 const record = recordBase.extend({ score: z.unknown(), schemaVersion: z.unknown() })
-export type PromsRecord = z.infer<typeof recordBase> & { scales: PromsScale[] }
+export type PromsRecord = z.infer<typeof recordBase> & { scales: PromsScale[]; itemScores: Map<string, number> }
 const listing = z.object({ records: z.array(record), nextBefore: z.string().nullable() }).passthrough()
 
 type QuestionnaireItem = { linkId: string; type?: string; text?: string; answerOption?: PromsAnswer[]; item?: QuestionnaireItem[] }
@@ -157,7 +183,7 @@ export async function listPromsResponses(mrn: string, signal: AbortSignal, owner
     const subject = item.questionnaireResponse.subject?.identifier
     const scales = promsScales(score, schemaVersion)
     // Another chart number, or a score shape this panel cannot read: left out, not guessed at.
-    return (!subject || subject.value === mrn) && scales ? [{ ...item, scales }] : []
+    return (!subject || subject.value === mrn) && scales ? [{ ...item, scales, itemScores: promsItemScores(score, schemaVersion) }] : []
   })
 }
 

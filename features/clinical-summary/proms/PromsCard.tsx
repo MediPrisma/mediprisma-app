@@ -7,7 +7,7 @@
 // unreachable, or the physician may not read them.
 //
 // Bundled only into /app-hmc (proms-panel-flag.ts).
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Check, ChevronRight } from 'lucide-react'
 import { useLanguage } from '@/src/application/providers/language.provider'
 import { useAuth } from '@/src/application/providers/auth.provider'
@@ -23,12 +23,12 @@ const STRINGS = {
   'zh-TW': {
     title: '病人自填問卷', notScored: '不計分', tooFewAnswers: '作答 {answered}／{questions} 題，少於 {min} 題', unanswered: '未答',
     yes: '是', no: '否',
-    selected: '已選',
+    selected: '已選', itemScore: '得分',
   },
   en: {
     title: 'Patient questionnaires', notScored: 'Not scored', tooFewAnswers: '{answered} of {questions} answered, fewer than {min}', unanswered: 'Not answered',
     yes: 'Yes', no: 'No',
-    selected: 'selected',
+    selected: 'selected', itemScore: 'Score',
   },
 } as const
 type Strings = (typeof STRINGS)[keyof typeof STRINGS]
@@ -61,10 +61,11 @@ function Scales({ scales, s }: { scales: PromsScale[]; s: Strings }) {
   return (
     <>
       {scales.map(scale => (
-        <span key={scale.id} className={scale.status === 'scored' ? 'whitespace-nowrap text-muted-foreground' : 'text-muted-foreground'} data-proms-scale={scale.id}>
-          {scale.id}{' '}
+        // A stored name may be long: it wraps (on a phone), and a no-break space keeps the score on its last line.
+        <span key={scale.id} className={scale.status === 'scored' && !scale.name ? 'whitespace-nowrap text-muted-foreground' : 'text-muted-foreground [overflow-wrap:anywhere]'} data-proms-scale={scale.id}>
+          {scale.name ? `${scale.name}\u00a0` : `${scale.id} `}
           {scale.status === 'scored'
-            ? <span className="font-semibold tabular-nums text-foreground">{scale.value}</span>
+            ? <span className="whitespace-nowrap font-semibold tabular-nums text-foreground">{scale.value}</span>
             : <span className="text-foreground">{s.notScored}<span className="text-muted-foreground">（{notScoredReason(scale, s)}）</span></span>}
         </span>
       ))}
@@ -84,9 +85,11 @@ function Trend({ records, s }: { records: PromsRecord[]; s: Strings }) {
           return scale ? [{ key: item.submissionId, day: day(item.authored).slice(5).replace('-', '/'), text: scale.status === 'scored' ? String(scale.value) : `${s.notScored}（${notScoredReason(scale, s)}）` }] : []
         })
         if (points.length < 2) return null
+        // Labelled like the line above: the newest stored name, else the id.
+        const name = records.flatMap(item => item.scales).find(scale => scale.id === id && scale.name)?.name
         return (
           <p key={id} data-proms-trend-scale={id}>
-            {ids.length > 1 && <span>{id}：</span>}
+            {ids.length > 1 && <span>{name ?? id}：</span>}
             {points.map((point, index) => (
               <span key={point.key}>{index > 0 && ' → '}{point.day} <span className="text-foreground">{point.text}</span></span>
             ))}
@@ -104,26 +107,40 @@ function Answers({ latest, form, s }: { latest: PromsRecord; form: PromsQuestion
     answer.valueBoolean !== undefined ? (answer.valueBoolean ? s.yes : s.no) : promsAnswerText(answer)
   return (
     <ol className="mt-1 space-y-1 text-xs">
-      {rows.map((row, index) => (
-        <li key={row.linkId} className="flex gap-2" data-proms-answer={row.linkId}>
-          <span className="w-5 shrink-0 text-right tabular-nums text-muted-foreground">{index + 1}.</span>
-          {row.options
-            ? <ChoiceAnswer row={{ ...row, options: row.options }} text={text} s={s} />
-            : <>
-                <span className="min-w-0 flex-1">{row.text}</span>
-                <span className={row.answers.length ? 'shrink-0 font-medium' : 'shrink-0 text-muted-foreground'}>
-                  {row.answers.length ? row.answers.map(text).join('、') : s.unanswered}
-                </span>
-              </>}
-        </li>
-      ))}
+      {rows.map((row, index) => {
+        const counted = latest.itemScores.get(row.linkId)
+        const score = counted === undefined ? null : <ItemScore value={counted} s={s} />
+        return (
+          <li key={row.linkId} className="flex gap-2" data-proms-answer={row.linkId}>
+            <span className="w-5 shrink-0 text-right tabular-nums text-muted-foreground">{index + 1}.</span>
+            {row.options
+              ? <ChoiceAnswer row={{ ...row, options: row.options }} text={text} score={score} s={s} />
+              : <>
+                  <span className="min-w-0 flex-1">{row.text}</span>
+                  <span className={row.answers.length ? 'shrink-0 font-medium' : 'shrink-0 text-muted-foreground'}>
+                    {row.answers.length ? row.answers.map(text).join('、') : s.unanswered}
+                  </span>
+                  {score}
+                </>}
+          </li>
+        )
+      })}
     </ol>
   )
 }
 
+/** The question's stored counted value, as stored; shown only when the record carries one. */
+function ItemScore({ value, s }: { value: number; s: Strings }) {
+  return (
+    <span className="shrink-0 whitespace-nowrap tabular-nums text-muted-foreground" data-proms-item-score>
+      {s.itemScore} <span className="font-semibold text-foreground">{value}</span>
+    </span>
+  )
+}
+
 /** Every choice of the question in the questionnaire's order, the patient's marked with a check (not by colour alone). */
-function ChoiceAnswer({ row, text, s }: {
-  row: ReturnType<typeof promsAnswerRows>[number] & { options: PromsAnswer[] }; text: (answer: PromsAnswer) => string; s: Strings
+function ChoiceAnswer({ row, text, score, s }: {
+  row: ReturnType<typeof promsAnswerRows>[number] & { options: PromsAnswer[] }; text: (answer: PromsAnswer) => string; score: ReactNode; s: Strings
 }) {
   // An answer the questionnaire does not list (should not happen) stays visible, marked as chosen.
   const extra = row.answers.filter(answer => !row.options.some(option => promsSameAnswer(answer, option)))
@@ -136,6 +153,7 @@ function ChoiceAnswer({ row, text, s }: {
       <div className="flex gap-2">
         <span className="min-w-0 flex-1">{row.text}</span>
         {!row.answers.length && <span className="shrink-0 text-muted-foreground">{s.unanswered}</span>}
+        {score}
       </div>
       <ul className="mt-0.5 flex flex-wrap gap-1">
         {chips.map((chip, index) => (
