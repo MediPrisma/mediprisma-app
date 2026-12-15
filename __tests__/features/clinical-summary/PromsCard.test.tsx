@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { PromsCard, promsDay, promsRowDay } from '@/features/clinical-summary/proms/PromsCard'
-import { promsAnswerRows, promsChartNumber, promsScales } from '@/features/clinical-summary/proms/proms-api'
+import { promsAnswerRows, promsChartNumber, promsSameAnswer, promsScales } from '@/features/clinical-summary/proms/proms-api'
 
 // Synthetic patients, questionnaire and answers only.
 let mockPatient: any
@@ -275,5 +275,49 @@ describe('proms-api', () => {
     render(<PromsCard />)
     expect(await screen.findByText('10/05')).toBeTruthy()
     expect(screen.queryByText('12/10')).toBeNull()
+  })
+})
+
+describe('answers with every choice', () => {
+  const frequency = [['never', '從不'], ['rarely', '很少'], ['sometimes', '有時'], ['often', '經常'], ['always', '總是']]
+  const options = frequency.map(([code, display]) => choice(code, display))
+  const withOptions = {
+    ...questionnaire,
+    item: [
+      { linkId: 'activity', type: 'group', text: '日常活動', item: [
+        { linkId: 'q1', type: 'choice', text: '我能輕鬆做完家事', answerOption: options },
+        { linkId: 'q2', type: 'choice', text: '我能出門散步十分鐘', answerOption: options },
+      ] },
+      { linkId: 'q7', type: 'integer', text: '過去一週有幾天出門活動' },
+    ],
+  }
+
+  it('lists every choice in the questionnaire\'s order and marks the chosen one, not by colour alone', async () => {
+    const plain = global.fetch as jest.Mock
+    global.fetch = jest.fn(async (url: string, init: any) => new URL(url).pathname === '/proms/v1/questionnaires/read'
+      ? { status: 200, text: async () => JSON.stringify(withOptions) }
+      : plain(url, init)) as any
+    listBody = { records: [latest], nextBefore: null }
+    render(<PromsCard />)
+    const q1 = await waitFor(() => { const found = document.querySelector('[data-proms-answer="q1"]'); if (!found) throw new Error('not yet'); return found })
+    expect([...q1.querySelectorAll('li')].map(chip => chip.textContent)).toEqual(['從不', '很少', '有時', '經常（已選）', '總是'])
+    expect([...q1.querySelectorAll('[data-proms-option-chosen]')].map(chip => chip.textContent)).toEqual(['經常（已選）'])
+    expect(q1.querySelector('[data-proms-option-chosen] svg')).not.toBeNull()
+    // Skipped: every choice, none marked, and 未答.
+    const q2 = document.querySelector('[data-proms-answer="q2"]')!
+    expect(q2.querySelectorAll('li')).toHaveLength(5)
+    expect(q2.querySelector('[data-proms-option-chosen]')).toBeNull()
+    expect(q2.textContent).toContain('未答')
+    // A question without choices keeps the answer as before.
+    expect(document.querySelector('[data-proms-answer="q7"]')!.textContent).toBe('3.過去一週有幾天出門活動0')
+  })
+
+  it('matches a choice by code, and by system when both carry one', () => {
+    const often = choice('often', '經常')
+    expect(promsSameAnswer(often, often)).toBe(true)
+    expect(promsSameAnswer({ valueCoding: { code: 'often' } }, often)).toBe(true)
+    expect(promsSameAnswer({ valueCoding: { system: 'https://example.org/other', code: 'often' } }, often)).toBe(false)
+    expect(promsSameAnswer({ valueInteger: 2 }, { valueInteger: 2 })).toBe(true)
+    expect(promsSameAnswer({ valueInteger: 2 }, often)).toBe(false)
   })
 })
