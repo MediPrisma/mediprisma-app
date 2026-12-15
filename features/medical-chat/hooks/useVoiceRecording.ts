@@ -251,7 +251,7 @@ export function useVoiceRecording(
 
         return isCurrentRequest() ? text : null
       } catch (err) {
-        collector.finish({ outcome: !isCurrentRequest() ? 'aborted' : collectorError(err), phase: collectorPhase,
+        collector.finish({ outcome: !isCurrentRequest() ? 'aborted' : collectorError(err, collectorHttpStatus), phase: collectorPhase,
           responseComplete: false, httpStatus: collectorHttpStatus })
         if (!isCurrentRequest()) return null
         console.error("ASR transcription error:", err)
