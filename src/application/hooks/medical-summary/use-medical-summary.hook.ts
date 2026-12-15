@@ -70,6 +70,7 @@ import {
 } from './medical-summary-store'
 import { useSummaryPrefsStore } from '@/src/application/stores/medical-summary-prefs.store'
 import { useMedcloudLaunchStore } from '@/src/application/launch/medcloud-launch.store'
+import { useIntranetFallbackModel } from '@/src/application/stores/intranet-fallback.model'
 import {
   useAiSlotGeneration,
   type AiSlotDemoContext,
@@ -266,7 +267,7 @@ export function useMedicalSummary(): UseMedicalSummaryReturn {
   const setAutoGenerate = useSummaryPrefsStore((s) => s.setAutoGenerate)
   const persistedModelId = useSummaryPrefsStore((s) => s.modelId)
   const runtimeModelId = useMedcloudLaunchStore((s) => s.runtimeModelId)
-  const modelId = runtimeModelId ?? persistedModelId
+  const modelId = useIntranetFallbackModel(runtimeModelId ?? persistedModelId, MEDICAL_SUMMARY_MODEL_ID)
   const setModelId = useSummaryPrefsStore((s) => s.setModelId)
   const { demographicsReadyForAi } = useAiDemographicsGate()
   const { audience } = useAudience()
