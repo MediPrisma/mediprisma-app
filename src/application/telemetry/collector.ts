@@ -6,6 +6,7 @@ import type { GatewayFailure } from '@/src/infrastructure/telemetry/collector'
 import { gatewayErrorCodeSchema } from '@/src/shared/contracts/collector-event'
 import { INTRANET_LUNA_ID } from '@/src/infrastructure/ai/interceptors/intranet-fetch'
 import { classifyAiOutcome } from './ai-outcome'
+import { AiError, AiErrorCode } from '@/src/core/errors'
 import { setCollectorCustomModelNameResolver } from '@/src/infrastructure/telemetry/collector'
 import { useAiConfigStore } from '@/src/application/stores/ai-config.store'
 import { resolveOpenAiCompatibleProfile } from '@/src/shared/utils/openai-compatible.utils'
@@ -90,7 +91,38 @@ export function collectorFinishReason(reason: string | undefined) {
   return Object.hasOwn(known, reason) ? known[reason as keyof typeof known] : 'unreported' as const
 }
 
-export function collectorError(error: unknown) {
-  try { return classifyAiOutcome(error) }
-  catch { return 'error' as const }
+type CollectorErrorClass = ReturnType<typeof classifyAiOutcome> | 'network' | 'authentication' | 'rate_limited' | 'upstream'
+
+/** True when the failure, or one it wraps, is the browser failing to reach the service: fetch throws
+ *  TypeError (Chrome "Failed to fetch", Safari "Load failed", Firefox "NetworkError…") with no HTTP response. */
+function isConnectionFailure(error: unknown): boolean {
+  const seen = new Set<object>()
+  const visit = (value: unknown, depth: number): boolean => {
+    if (typeof value !== 'object' || value === null || depth > 4 || seen.has(value)) return false
+    seen.add(value)
+    if (value instanceof TypeError) return true
+    if (value instanceof AiError && (value.code === AiErrorCode.CONNECTION_INTERRUPTED || value.code === AiErrorCode.NETWORK_ERROR)) return true
+    const item = value as { lastError?: unknown; cause?: unknown; error?: unknown; errors?: unknown }
+    return [item.lastError, item.cause, item.error, ...(Array.isArray(item.errors) ? item.errors : [])].some(nested => visit(nested, depth + 1))
+  }
+  return visit(error, 0)
+}
+
+/** The collector's error class for a failed AI request. Beyond the shared outcome (abort, context
+ *  overflow, quota, timeout), a failure it leaves as 'error' is told apart by what the service answered
+ *  (401/403 authentication, 429 rate limited, any other HTTP status an AI-service error) or, with no
+ *  HTTP response, by the connection failing. Anything else stays 'error'. */
+export function collectorError(error: unknown): CollectorErrorClass {
+  try {
+    const outcome = classifyAiOutcome(error)
+    if (outcome !== 'error') return outcome
+    const status = collectorHttpStatus(error)
+    if (status === 401 || status === 403) return 'authentication'
+    if (status === 429) return 'rate_limited'
+    if (status !== undefined && status >= 400) return 'upstream'
+    if (error instanceof AiError && error.code === AiErrorCode.API_KEY_INVALID) return 'authentication'
+    if (error instanceof AiError && error.code === AiErrorCode.RATE_LIMIT_EXCEEDED) return 'rate_limited'
+    if (status === undefined && isConnectionFailure(error)) return 'network'
+    return 'error'
+  } catch { return 'error' }
 }
