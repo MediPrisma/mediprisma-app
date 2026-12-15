@@ -11,9 +11,10 @@ import { useEffect, useMemo, useState } from 'react'
 import { useLanguage } from '@/src/application/providers/language.provider'
 import { useAuth } from '@/src/application/providers/auth.provider'
 import { usePatient } from '@/src/application/hooks/patient/use-patient-query.hook'
+import { useOwnDoctorId } from '@/src/application/hooks/use-hospital-capture-reasons.hook'
 import { FeatureCard } from '@/src/shared/components'
 import {
-  listPromsResponses, promsAnswerRows, promsAnswerText, promsChartNumber, readPromsQuestionnaire,
+  listPromsResponses, promsAnswerRows, promsAnswerText, promsChartNumber, promsPhysicianCode, readPromsQuestionnaire,
   type PromsQuestionnaire, type PromsRecord, type PromsScale,
 } from './proms-api'
 
@@ -135,14 +136,16 @@ export function PromsCard() {
   const { patient } = usePatient()
   const uid = user && !isAnonymous ? user.uid : null
   const mrn = promsChartNumber(patient)
+  // The HIS doctor code 北榮懷爾抓抓 handed over; a different code asks again.
+  const physicianCode = promsPhysicianCode(useOwnDoctorId())
   const [state, setState] = useState<{ key: string; records: PromsRecord[]; forms: Map<string, PromsQuestionnaire | null> } | null>(null)
-  const key = uid && mrn ? `${uid}:${mrn}` : null
+  const key = uid && mrn ? `${uid}:${mrn}:${physicianCode ?? ''}` : null
 
   useEffect(() => {
     if (!uid || !mrn || !key) return
     const controller = new AbortController()
     ;(async () => {
-      const records = await listPromsResponses(mrn, controller.signal, uid)
+      const records = await listPromsResponses(mrn, controller.signal, uid, physicianCode)
       // One read per questionnaire version, for its title and its questions.
       const forms = new Map<string, PromsQuestionnaire | null>()
       await Promise.all([...new Map(records.map(item => [formKey(item.questionnaire), item.questionnaire])).entries()].map(async ([ref, value]) => {
@@ -151,7 +154,7 @@ export function PromsCard() {
       if (!controller.signal.aborted) setState({ key, records, forms })
     })().catch(() => { /* unavailable or not permitted: show nothing */ })
     return () => controller.abort()
-  }, [uid, mrn, key])
+  }, [uid, mrn, physicianCode, key])
 
   const groups = useMemo(() => {
     if (!state || state.key !== key) return []
