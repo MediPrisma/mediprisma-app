@@ -81,9 +81,10 @@ const record = recordBase.extend({ score: z.unknown(), schemaVersion: z.unknown(
 export type PromsRecord = z.infer<typeof recordBase> & { scales: PromsScale[] }
 const listing = z.object({ records: z.array(record), nextBefore: z.string().nullable() }).passthrough()
 
-type QuestionnaireItem = { linkId: string; type?: string; text?: string; item?: QuestionnaireItem[] }
+type QuestionnaireItem = { linkId: string; type?: string; text?: string; answerOption?: PromsAnswer[]; item?: QuestionnaireItem[] }
 const questionnaireItem: z.ZodType<QuestionnaireItem> = z.lazy(() => z.object({
-  linkId: z.string(), type: z.string().optional(), text: z.string().optional(), item: z.array(questionnaireItem).optional(),
+  linkId: z.string(), type: z.string().optional(), text: z.string().optional(), answerOption: z.array(answer).optional(),
+  item: z.array(questionnaireItem).optional(),
 }).passthrough())
 const questionnaire = z.object({
   resourceType: z.literal('Questionnaire'), url: z.string(), version: z.string(),
@@ -166,7 +167,18 @@ export async function readPromsQuestionnaire(ref: { url: string; version: string
   return parsed
 }
 
-export type PromsAnswerRow = { linkId: string; text: string; answers: PromsAnswer[]; group?: string }
+/** `options`: the question's choices in the questionnaire's order, when the questionnaire lists them. */
+export type PromsAnswerRow = { linkId: string; text: string; answers: PromsAnswer[]; group?: string; options?: PromsAnswer[] }
+
+/** Whether an answer is this option: same code (and system, when both carry one), or the same plain value. */
+export function promsSameAnswer(answer: PromsAnswer, option: PromsAnswer): boolean {
+  if (answer.valueCoding || option.valueCoding) {
+    const a = answer.valueCoding, b = option.valueCoding
+    return !!a && !!b && a.code === b.code && (!a.system || !b.system || a.system === b.system)
+  }
+  return (['valueInteger', 'valueDecimal', 'valueString', 'valueBoolean'] as const)
+    .some(key => answer[key] !== undefined && answer[key] === option[key])
+}
 
 /**
  * One row per question, in the questionnaire's order, including questions the
@@ -184,7 +196,8 @@ export function promsAnswerRows(response: PromsRecord, form: PromsQuestionnaire 
       if (item.type === 'group') { fromForm(item.item ?? [], item.text ?? group); continue }
       if (item.type === 'display') continue
       const hit = answered.get(item.linkId)
-      rows.push({ linkId: item.linkId, text: item.text ?? hit?.text ?? item.linkId, answers: hit?.answer ?? [], group })
+      rows.push({ linkId: item.linkId, text: item.text ?? hit?.text ?? item.linkId, answers: hit?.answer ?? [], group,
+        ...(item.answerOption?.length ? { options: item.answerOption } : {}) })
       answered.delete(item.linkId)
       if (item.item) fromForm(item.item, group)
     }

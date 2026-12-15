@@ -8,24 +8,27 @@
 //
 // Bundled only into /app-hmc (proms-panel-flag.ts).
 import { useEffect, useMemo, useState } from 'react'
+import { Check } from 'lucide-react'
 import { useLanguage } from '@/src/application/providers/language.provider'
 import { useAuth } from '@/src/application/providers/auth.provider'
 import { usePatient } from '@/src/application/hooks/patient/use-patient-query.hook'
 import { useOwnDoctorId } from '@/src/application/hooks/use-hospital-capture-reasons.hook'
 import { FeatureCard } from '@/src/shared/components'
 import {
-  listPromsResponses, promsAnswerRows, promsAnswerText, promsChartNumber, promsPhysicianCode, readPromsQuestionnaire,
-  type PromsQuestionnaire, type PromsRecord, type PromsScale,
+  listPromsResponses, promsAnswerRows, promsAnswerText, promsSameAnswer, promsChartNumber, promsPhysicianCode, readPromsQuestionnaire,
+  type PromsAnswer, type PromsQuestionnaire, type PromsRecord, type PromsScale,
 } from './proms-api'
 
 const STRINGS = {
   'zh-TW': {
     title: '病人自填問卷', notScored: '不計分', tooFewAnswers: '作答 {answered}／{questions} 題，少於 {min} 題', answers: '逐題答案', unanswered: '未答',
     yes: '是', no: '否',
+    selected: '已選',
   },
   en: {
     title: 'Patient questionnaires', notScored: 'Not scored', tooFewAnswers: '{answered} of {questions} answered, fewer than {min}', answers: 'Answers', unanswered: 'Not answered',
     yes: 'Yes', no: 'No',
+    selected: 'selected',
   },
 } as const
 type Strings = (typeof STRINGS)[keyof typeof STRINGS]
@@ -97,15 +100,51 @@ function Answers({ latest, form, s }: { latest: PromsRecord; form: PromsQuestion
   return (
     <ol className="mt-1 space-y-1 text-xs">
       {rows.map((row, index) => (
-        <li key={row.linkId} className="flex gap-2">
+        <li key={row.linkId} className="flex gap-2" data-proms-answer={row.linkId}>
           <span className="w-5 shrink-0 text-right tabular-nums text-muted-foreground">{index + 1}.</span>
-          <span className="min-w-0 flex-1">{row.text}</span>
-          <span className={row.answers.length ? 'shrink-0 font-medium' : 'shrink-0 text-muted-foreground'}>
-            {row.answers.length ? row.answers.map(text).join('、') : s.unanswered}
-          </span>
+          {row.options
+            ? <ChoiceAnswer row={{ ...row, options: row.options }} text={text} s={s} />
+            : <>
+                <span className="min-w-0 flex-1">{row.text}</span>
+                <span className={row.answers.length ? 'shrink-0 font-medium' : 'shrink-0 text-muted-foreground'}>
+                  {row.answers.length ? row.answers.map(text).join('、') : s.unanswered}
+                </span>
+              </>}
         </li>
       ))}
     </ol>
+  )
+}
+
+/** Every choice of the question in the questionnaire's order, the patient's marked with a check (not by colour alone). */
+function ChoiceAnswer({ row, text, s }: {
+  row: ReturnType<typeof promsAnswerRows>[number] & { options: PromsAnswer[] }; text: (answer: PromsAnswer) => string; s: Strings
+}) {
+  // An answer the questionnaire does not list (should not happen) stays visible, marked as chosen.
+  const extra = row.answers.filter(answer => !row.options.some(option => promsSameAnswer(answer, option)))
+  const chips = [
+    ...row.options.map(option => ({ value: option, chosen: row.answers.some(answer => promsSameAnswer(answer, option)) })),
+    ...extra.map(value => ({ value, chosen: true })),
+  ]
+  return (
+    <div className="min-w-0 flex-1">
+      <div className="flex gap-2">
+        <span className="min-w-0 flex-1">{row.text}</span>
+        {!row.answers.length && <span className="shrink-0 text-muted-foreground">{s.unanswered}</span>}
+      </div>
+      <ul className="mt-0.5 flex flex-wrap gap-1">
+        {chips.map((chip, index) => (
+          <li key={index} data-proms-option-chosen={chip.chosen || undefined}
+            className={chip.chosen
+              ? 'inline-flex items-center gap-0.5 rounded border border-foreground/70 bg-muted px-1.5 font-semibold text-foreground'
+              : 'rounded border border-border px-1.5 text-muted-foreground'}>
+            {chip.chosen && <Check className="size-3 shrink-0" aria-hidden="true" />}
+            {text(chip.value)}
+            {chip.chosen && <span className="sr-only">（{s.selected}）</span>}
+          </li>
+        ))}
+      </ul>
+    </div>
   )
 }
 
