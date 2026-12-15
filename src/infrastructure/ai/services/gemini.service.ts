@@ -95,7 +95,8 @@ export class GeminiService {
       if (!response.ok) {
         const errorData = await response.json().catch(() => ({ error: response.statusText }))
         const errorMessage = this.sanitizeErrorMessage(errorData.error?.message || errorData.error || 'Gemini API request failed')
-        throw new Error(errorMessage)
+        // context.status lets the collector classify the failure; the user's message is unchanged.
+        throw Object.assign(new Error(errorMessage), { context: { status: response.status } })
       }
 
       const data = await response.json()
