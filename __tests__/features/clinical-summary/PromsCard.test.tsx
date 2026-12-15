@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { PromsCard, promsDay, promsRowDay } from '@/features/clinical-summary/proms/PromsCard'
-import { promsAnswerRows, promsChartNumber, promsSameAnswer, promsScales } from '@/features/clinical-summary/proms/proms-api'
+import { promsAnswerRows, promsChartNumber, promsItemScores, promsSameAnswer, promsScales } from '@/features/clinical-summary/proms/proms-api'
 
 // Synthetic patients, questionnaire and answers only.
 let mockPatient: any
@@ -270,6 +270,43 @@ describe('proms-api', () => {
     expect(screen.queryByText('0')).toBeNull()
   })
 
+  it('names each scale by its stored name, on the line and in the history, and falls back to the id without one', async () => {
+    const named = (score: number, name?: string) => ({ scaleId: 'total', ...(name ? { name } : {}), status: 'scored', score, raw: score, answered: 3, total: 3 })
+    listBody = { records: [
+      record('00000000-0000-4000-8000-000000000043', '2026-12-10T09:00:00+08:00', [named(12, '總分'),
+        { scaleId: 'physical', name: '身體功能', status: 'notScored', reason: 'tooFewAnswers', answered: 1, total: 3, minAnswered: 2 }]),
+      record('00000000-0000-4000-8000-000000000042', '2026-11-10T09:00:00+08:00', [named(13), { scaleId: 'physical', status: 'scored', score: 4, raw: 4, answered: 3, total: 3 }]),
+      record('00000000-0000-4000-8000-000000000041', '2026-10-05T09:00:00+08:00', [named(14)]),
+    ], nextBefore: null }
+    render(<PromsCard />)
+    const section = await waitFor(() => { const found = document.querySelector('[data-proms-instrument]'); if (!found) throw new Error('not yet'); return found })
+    expect(section.querySelector('summary')!.textContent).toBe('合成示範量表總分 12身體功能 不計分（作答 1／3 題，少於 2 題）12/10')
+    expect(section.querySelector('[data-proms-trend-scale="total"]')!.textContent).toBe('總分：10/05 14 → 11/10 13 → 12/10 12')
+    expect(section.querySelector('[data-proms-trend-scale="physical"]')!.textContent).toBe('身體功能：11/10 4 → 12/10 不計分（作答 1／3 題，少於 2 題）')
+  })
+
+  it('ignores a malformed name or item score instead of hiding the record', async () => {
+    listBody = { records: [{ ...latest, score: { ...latest.score,
+      scales: [{ ...latest.score.scales[0], name: 42 }, { ...latest.score.scales[1], name: '   ' }],
+      items: [{ linkId: 'q1', counted: 'often' }, { linkId: 'q7' }, null, { linkId: 'q7', counted: 2 }],
+    } }], nextBefore: null }
+    render(<PromsCard />)
+    const section = await waitFor(() => { const found = document.querySelector('[data-proms-instrument]'); if (!found) throw new Error('not yet'); return found })
+    expect(section.querySelector('summary')!.textContent).toBe('合成示範量表total 12physical 512/10')
+    expect(section.querySelector('[data-proms-answer="q1"] [data-proms-item-score]')).toBeNull()
+    expect(section.querySelector('[data-proms-answer="q7"] [data-proms-item-score]')!.textContent).toBe('得分 2')
+  })
+
+  it('reads stored names and item scores only where they are well formed', () => {
+    expect(promsScales({ scales: [{ scaleId: 'total', name: ' 總分 ', status: 'scored', score: 1, answered: 1, total: 1 }] }, 2)).toEqual([{ id: 'total', name: '總分', status: 'scored', value: 1 }])
+    expect(promsScales({ scales: [{ scaleId: 'total', name: 'a'.repeat(81), status: 'scored', score: 1, answered: 1, total: 1 }] }, 2)).toEqual([{ id: 'total', status: 'scored', value: 1 }])
+    expect(promsScales({ scales: [{ scaleId: 'total', name: '總\n分', status: 'scored', score: 1, answered: 1, total: 1 }] }, 2)).toEqual([{ id: 'total', status: 'scored', value: 1 }])
+    expect([...promsItemScores({ items: [{ linkId: 'q1', counted: 4 }, { linkId: 'q2', counted: Infinity }, { linkId: 'q1', counted: 9 }] }, 2)]).toEqual([['q1', 4]])
+    expect(promsItemScores({ items: [{ linkId: 'q1', counted: 4 }] }, 1).size).toBe(0)
+    expect(promsItemScores(null, 2).size).toBe(0)
+    expect(promsItemScores({ items: 'not a list' }, 2).size).toBe(0)
+  })
+
   it('leaves out a response whose score shape it cannot read', async () => {
     listBody = { records: [{ ...latest, score: { status: 'unknown-shape' } }, older], nextBefore: null }
     render(<PromsCard />)
@@ -310,6 +347,22 @@ describe('answers with every choice', () => {
     expect(q2.textContent).toContain('未答')
     // A question without choices keeps the answer as before.
     expect(document.querySelector('[data-proms-answer="q7"]')!.textContent).toBe('3.過去一週有幾天出門活動0')
+  })
+
+  it('shows each question\'s stored score on its right when the record carries one, and nothing otherwise', async () => {
+    const plain = global.fetch as jest.Mock
+    global.fetch = jest.fn(async (url: string, init: any) => new URL(url).pathname === '/proms/v1/questionnaires/read'
+      ? { status: 200, text: async () => JSON.stringify(withOptions) }
+      : plain(url, init)) as any
+    // A reversed question stored as 1 although the patient chose 經常: shown as stored, not worked out.
+    listBody = { records: [{ ...latest, score: { ...latest.score, items: [{ linkId: 'q1', counted: 1 }, { linkId: 'q7', counted: 0 }] } }], nextBefore: null }
+    render(<PromsCard />)
+    const q1 = await waitFor(() => { const found = document.querySelector('[data-proms-answer="q1"]'); if (!found) throw new Error('not yet'); return found })
+    expect(q1.querySelector('[data-proms-item-score]')!.textContent).toBe('得分 1')
+    expect(document.querySelector('[data-proms-answer="q7"]')!.textContent).toBe('3.過去一週有幾天出門活動0得分 0')
+    // q2 has no stored score: no score, nothing inferred.
+    expect(document.querySelector('[data-proms-answer="q2"] [data-proms-item-score]')).toBeNull()
+    expect(document.body.textContent).not.toMatch(/計入|總分/)
   })
 
   it('matches a choice by code, and by system when both carry one', () => {
