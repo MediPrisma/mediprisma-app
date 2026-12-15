@@ -61,9 +61,9 @@ function Scales({ scales, s }: { scales: PromsScale[]; s: Strings }) {
   return (
     <>
       {scales.map(scale => (
-        // A stored name may be long: it wraps (on a phone) while the score stays beside its last word.
+        // A stored name may be long: it wraps (on a phone), and a no-break space keeps the score on its last line.
         <span key={scale.id} className={scale.status === 'scored' && !scale.name ? 'whitespace-nowrap text-muted-foreground' : 'text-muted-foreground [overflow-wrap:anywhere]'} data-proms-scale={scale.id}>
-          {scale.name ?? scale.id}{' '}
+          {scale.name ? `${scale.name}\u00a0` : `${scale.id} `}
           {scale.status === 'scored'
             ? <span className="whitespace-nowrap font-semibold tabular-nums text-foreground">{scale.value}</span>
             : <span className="text-foreground">{s.notScored}<span className="text-muted-foreground">（{notScoredReason(scale, s)}）</span></span>}

@@ -280,7 +280,8 @@ describe('proms-api', () => {
     ], nextBefore: null }
     render(<PromsCard />)
     const section = await waitFor(() => { const found = document.querySelector('[data-proms-instrument]'); if (!found) throw new Error('not yet'); return found })
-    expect(section.querySelector('summary')!.textContent).toBe('合成示範量表總分 12身體功能 不計分（作答 1／3 題，少於 2 題）12/10')
+    // A no-break space ties a named score to the name's last line, so the number never wraps onto a line of its own.
+    expect(section.querySelector('summary')!.textContent).toBe('合成示範量表總分\u00a012身體功能\u00a0不計分（作答 1／3 題，少於 2 題）12/10')
     expect(section.querySelector('[data-proms-trend-scale="total"]')!.textContent).toBe('總分：10/05 14 → 11/10 13 → 12/10 12')
     expect(section.querySelector('[data-proms-trend-scale="physical"]')!.textContent).toBe('身體功能：11/10 4 → 12/10 不計分（作答 1／3 題，少於 2 題）')
   })
