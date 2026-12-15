@@ -244,6 +244,20 @@ describe('useUnifiedAi cancellation', () => {
     }))
   })
 
+  it('forwards the request to skip hidden reasoning on a non-streaming query', async () => {
+    mockQuery.mockResolvedValueOnce({ text: 'SYNTHETIC-ANSWER', metadata: {} })
+    const { result } = renderHook(() => useUnifiedAi())
+
+    await act(async () => {
+      await result.current.query([{ role: 'user', content: 'SYNTHETIC-PROMPT' }], {
+        modelId: 'gpt-5.4-nano',
+        hiddenReasoning: 'off',
+      })
+    })
+
+    expect(mockQuery).toHaveBeenCalledWith(expect.objectContaining({ hiddenReasoning: 'off' }))
+  })
+
   it('stops only the requested generation slot and leaves background work running', async () => {
     let finishFirst!: () => void
     let finishSecond!: () => void

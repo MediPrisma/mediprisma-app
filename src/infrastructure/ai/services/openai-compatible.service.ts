@@ -84,7 +84,7 @@ export class OpenAiCompatibleService {
     else request.signal?.addEventListener('abort', forwardAbort, { once: true })
 
     try {
-      const response = await createConfiguredOpenAiCompatibleFetch(config)(
+      const response = await createConfiguredOpenAiCompatibleFetch(config, { hiddenReasoning: request.hiddenReasoning })(
         openAiCompatibleEndpointUrl(config.baseUrl, 'chat/completions'),
         {
           method: 'POST',
