@@ -16,6 +16,8 @@ const MRN_SYSTEM = 'urn:oid:his.patient.mrn'
 const MRN = /^[A-Za-z0-9][A-Za-z0-9-]{0,31}$/
 const MAX_BYTES = 2 * 1024 * 1024
 const PAGE_SIZE = 50
+// fhir-server PROMS-API: the viewer's current HIS doctor code, sent as `physician_code`.
+const PHYSICIAN_CODE = /^DOC[0-9A-Z]{1,17}$/
 
 const coding = z.object({ system: z.string().optional(), code: z.string(), display: z.string().optional() }).passthrough()
 const answer = z.object({
@@ -99,6 +101,11 @@ export function promsChartNumber(patient: PatientEntity | null): string | null {
   return values.size === 1 && MRN.test(value) ? value : null
 }
 
+/** The HIS doctor code the list request may carry; null (field left out) when there is none or it does not fit the API's format. */
+export function promsPhysicianCode(code: string | null | undefined): string | null {
+  return code && PHYSICIAN_CODE.test(code) ? code : null
+}
+
 /**
  * The signed-in (non-anonymous) Firebase account's ID token, as CDSS storage
  * sends it in its Firebase admission mode. The account must be the one the
@@ -135,12 +142,16 @@ async function post(path: string, body: unknown, signal: AbortSignal, ownerUid: 
 }
 
 /**
- * This patient's stored responses that the signed-in physician owns, newest
+ * This patient's stored responses the signed-in physician may read, newest
  * received first. Only the first page: the POC keeps a handful per patient.
+ * With the viewer's HIS doctor code, the request carries it as
+ * `physician_code`; without one the field is left out (the request is as before).
  * A record naming another chart number is dropped rather than shown.
  */
-export async function listPromsResponses(mrn: string, signal: AbortSignal, ownerUid: string): Promise<PromsRecord[]> {
-  const data = listing.parse(await post('/proms/v1/responses/list', { site: SITE, mrn, page_size: PAGE_SIZE }, signal, ownerUid))
+export async function listPromsResponses(mrn: string, signal: AbortSignal, ownerUid: string, physicianCode: string | null = null): Promise<PromsRecord[]> {
+  const code = promsPhysicianCode(physicianCode)
+  const body = { site: SITE, mrn, page_size: PAGE_SIZE, ...(code ? { physician_code: code } : {}) }
+  const data = listing.parse(await post('/proms/v1/responses/list', body, signal, ownerUid))
   return data.records.flatMap(({ score, schemaVersion, ...item }) => {
     const subject = item.questionnaireResponse.subject?.identifier
     const scales = promsScales(score, schemaVersion)
