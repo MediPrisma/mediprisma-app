@@ -10,6 +10,7 @@ import { useAiConfigStore } from '@/src/application/stores/ai-config.store'
 import { MODEL_PREF_DEFAULTS, useModelPrefsStore } from '@/src/application/stores/model-prefs.store'
 import { useSummaryPrefsStore } from '@/src/application/stores/medical-summary-prefs.store'
 import { useSafetyPrefsStore } from '@/src/application/stores/safety-prefs.store'
+import { currentLaunchSite } from '@/src/shared/utils/launch-site'
 import { MEDICAL_SUMMARY_MODEL_ID } from '@/src/core/use-cases/medical-summary/generate-medical-summary.use-case'
 import { SAFETY_ALERTS_MODEL_ID } from '@/src/core/use-cases/safety-alerts/generate-safety-alerts.use-case'
 import { localNetworkPermission } from '@/src/shared/utils/local-network-permission'
@@ -81,9 +82,11 @@ export function IntranetTvghbrainProvider({ children }: { children: ReactNode })
     const origin = process.env.NEXT_PUBLIC_INTRANET_AI_ORIGIN
     if (!origin) return
     let active = true
-    void intranetAiGatewayReachable(origin).then((reachable) => {
+    void intranetAiGatewayStatus(origin).then((status) => {
       if (!active) return
-      if (reachable) {
+      // 院區入口上連不上：由「改用雲端 Gemini」詢問決定（#773）。維持院內時
+      // 保留這個選擇，不悄悄改成雲端；改用時由讀取端覆寫，偏好不動。
+      if (status === 'ok' || (status === 'unreachable' && currentLaunchSite() !== null)) {
         useAiConfigStore.getState().setRuntimeOpenAiCompatibleProfile(
           createVghtpeTvghbrainGatewayRuntimeProfile(origin), { append: true },
         )

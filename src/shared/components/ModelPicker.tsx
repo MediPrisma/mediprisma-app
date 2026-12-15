@@ -29,10 +29,14 @@ import {
   gateModelForAgentSupport,
   gateModelForKeys,
   getModelDefinition,
+  isHospitalGeminiModel,
   modelRequiresUserKey,
   modelUsesStandardChat,
 } from "@/src/shared/constants/ai-models.constants"
 import { cn } from "@/src/shared/utils/cn.utils"
+import { useIntranetFallbackStore } from "@/src/application/stores/intranet-fallback.store"
+import { siteDefinition } from "@/src/shared/constants/sites.constants"
+import { currentLaunchSite } from "@/src/shared/utils/launch-site"
 import { modelDisplayLabel } from '@/src/shared/utils/model-access.utils'
 import { MAX_OPENAI_COMPATIBLE_PROFILES } from '@/src/shared/types/openai-compatible.types'
 import {
@@ -87,6 +91,7 @@ export function ModelPicker({
     (state) => state.openAiCompatibleProfiles,
   )
   const customProfileCount = openAiCompatibleProfiles.length
+  const intranetFallback = useIntranetFallbackStore((state) => state.decision) === "gemini"
   const { gptModels, geminiModels, claudeModels, customModels, handleSelectModel } = useModelSelection(
     apiKey,
     geminiKey,
@@ -131,6 +136,14 @@ export function ModelPicker({
   useEffect(() => {
     if (open) void refreshHospitalGeminiStatus()
   }, [open])
+
+  // 連不到院內 AI、醫師選了改用雲端 Gemini 之後，選單上說明現在為什麼是 Gemini（#773）。
+  const fallbackSite = intranetFallback ? currentLaunchSite() : null
+  const fallbackNotice = fallbackSite
+    && getModelDefinition(effectiveModelId)?.provider === "gemini"
+    && !isHospitalGeminiModel(effectiveModelId)
+    ? `目前使用 Gemini（${siteDefinition(fallbackSite).intranetOfflineReason}）`
+    : null
 
   const groups: Array<{ label: string; items: ModelEntry[]; custom?: boolean }> = [
     { label: t.settings.openAiCompatibleGroupLabel, items: customModels, custom: true },
@@ -181,6 +194,14 @@ export function ModelPicker({
         </button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align={align} className="max-h-[60vh] w-64 overflow-y-auto">
+        {fallbackNotice ? (
+          <>
+            <DropdownMenuLabel data-testid="model-picker-intranet-fallback" className="text-xs font-normal text-muted-foreground">
+              {fallbackNotice}
+            </DropdownMenuLabel>
+            <DropdownMenuSeparator />
+          </>
+        ) : null}
         {groups.map((group, groupIndex) => (
           <div key={group.label}>
             {groupIndex > 0 && <DropdownMenuSeparator />}

@@ -7,7 +7,8 @@ import {
   useRightPanel,
 } from '@/src/application/providers/right-panel.provider'
 import { useAiConfigStore } from '@/src/application/stores/ai-config.store'
-import { customOpenAiModelIdForProfile } from '@/src/shared/constants/ai-models.constants'
+import { customOpenAiModelIdForProfile, DEFAULT_MODEL_ID } from '@/src/shared/constants/ai-models.constants'
+import { useIntranetFallbackStore } from '@/src/application/stores/intranet-fallback.store'
 
 jest.mock('@/components/ui/dropdown-menu', () => ({
   DropdownMenu: ({
@@ -227,5 +228,45 @@ describe('ModelPicker custom model management entry', () => {
     })
 
     expect(screen.queryByText('標準對話')).not.toBeInTheDocument()
+  })
+})
+
+describe('ModelPicker after switching to cloud Gemini because the 院內 AI was unreachable (#773)', () => {
+  const fallbackStore = () => useIntranetFallbackStore
+  const renderPicker = (modelId: string) => render(
+    <LanguageProvider>
+      <RightPanelProvider>
+        <ModelPicker modelId={modelId} fallbackModelId={modelId} onSelect={jest.fn()} />
+      </RightPanelProvider>
+    </LanguageProvider>,
+  )
+
+  beforeEach(() => {
+    sessionStorage.clear()
+    fallbackStore().getState().reset()
+    useAiConfigStore.setState({ apiKey: null, geminiKey: null, claudeKey: null, credentialsHydrating: false, openAiCompatibleProfiles: [] })
+  })
+  afterEach(() => window.history.replaceState(null, '', '/'))
+
+  it('says why the model is Gemini on the 院區 entry', () => {
+    window.history.replaceState(null, '', '/app/?site=vghtpe')
+    act(() => fallbackStore().getState().choose('gemini'))
+    renderPicker(DEFAULT_MODEL_ID)
+    expect(screen.getByText('目前使用 Gemini（院內 AI 未連線）')).toBeInTheDocument()
+  })
+
+  it('shows nothing before a choice, after 維持院內模型, or without a 院區', () => {
+    window.history.replaceState(null, '', '/app/?site=vghtpe')
+    const first = renderPicker(DEFAULT_MODEL_ID)
+    expect(screen.queryByText(/目前使用 Gemini/)).toBeNull()
+    first.unmount()
+    act(() => fallbackStore().getState().choose('keep'))
+    const second = renderPicker(DEFAULT_MODEL_ID)
+    expect(screen.queryByText(/目前使用 Gemini/)).toBeNull()
+    second.unmount()
+    act(() => { fallbackStore().getState().reset(); fallbackStore().getState().choose('gemini') })
+    window.history.replaceState(null, '', '/app/')
+    renderPicker(DEFAULT_MODEL_ID)
+    expect(screen.queryByText(/目前使用 Gemini/)).toBeNull()
   })
 })
