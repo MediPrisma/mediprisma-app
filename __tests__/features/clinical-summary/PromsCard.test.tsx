@@ -7,12 +7,16 @@ let mockPatient: any
 let mockUser: any
 let mockAnonymous = false
 let mockSite = true
+let mockOwnDoctorId: string | null = null
 
 jest.mock('@/src/application/providers/auth.provider', () => ({
   useAuth: () => ({ user: mockUser, isAnonymous: mockAnonymous }),
 }))
 jest.mock('@/src/application/hooks/patient/use-patient-query.hook', () => ({
   usePatient: () => ({ patient: mockPatient, loading: false, error: null }),
+}))
+jest.mock('@/src/application/hooks/use-hospital-capture-reasons.hook', () => ({
+  useOwnDoctorId: () => mockOwnDoctorId,
 }))
 jest.mock('@/src/application/providers/language.provider', () => ({
   useLanguage: () => ({ locale: 'zh-TW', t: {} }),
@@ -62,6 +66,7 @@ beforeEach(() => {
   mockAuth.currentUser = { uid: 'physician-uid', isAnonymous: false, getIdToken: async () => 'synthetic-token' }
   mockAnonymous = false
   mockSite = true
+  mockOwnDoctorId = null
   listStatus = 200
   listBody = { records: [latest, notScored, older], nextBefore: null }
   requests.length = 0
@@ -91,6 +96,36 @@ describe('PromsCard', () => {
     expect(document.querySelector('[data-proms-trend-scale="total"]')!.textContent).toBe('total：10/05 14 → 11/10 不計分（作答 1／3 題，少於 2 題） → 12/10 12')
     // A scale with a single stored value has no trend row.
     expect(document.querySelector('[data-proms-trend-scale="physical"]')).toBeNull()
+  })
+
+  it('asks with the HIS doctor code handed over, as physician_code', async () => {
+    mockOwnDoctorId = 'DOC0000X'
+    render(<PromsCard />)
+    expect(await screen.findByText('合成示範量表')).toBeTruthy()
+    expect(requests.filter(request => request.path === '/proms/v1/responses/list').map(request => request.body))
+      .toEqual([{ site: 'vghtpe', mrn: MRN, page_size: 50, physician_code: 'DOC0000X' }])
+  })
+
+  it('leaves physician_code out when the code does not fit the API', async () => {
+    mockOwnDoctorId = `DOC${'1'.repeat(18)}`
+    render(<PromsCard />)
+    expect(await screen.findByText('合成示範量表')).toBeTruthy()
+    expect(requests[0].body).toEqual({ site: 'vghtpe', mrn: MRN, page_size: 50 })
+  })
+
+  it('asks again when the doctor code changes', async () => {
+    mockOwnDoctorId = 'DOC0000X'
+    const { rerender } = render(<PromsCard />)
+    expect(await screen.findByText('合成示範量表')).toBeTruthy()
+    mockOwnDoctorId = 'DOC0000Y'
+    rerender(<PromsCard />)
+    await waitFor(() => expect(requests.filter(request => request.path === '/proms/v1/responses/list')).toHaveLength(2))
+    expect(requests.filter(request => request.path === '/proms/v1/responses/list').map(request => request.body.physician_code))
+      .toEqual(['DOC0000X', 'DOC0000Y'])
+    mockOwnDoctorId = null
+    rerender(<PromsCard />)
+    await waitFor(() => expect(requests.filter(request => request.path === '/proms/v1/responses/list')).toHaveLength(3))
+    expect(requests.filter(request => request.path === '/proms/v1/responses/list')[2].body).toEqual({ site: 'vghtpe', mrn: MRN, page_size: 50 })
   })
 
   it('shows "not scored" with its reason, never 0, when the latest one could not be scored', async () => {
