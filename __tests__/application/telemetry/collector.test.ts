@@ -400,6 +400,12 @@ test('a failed AI request is classified by what the service answered or by the c
     new AiError('x', AiErrorCode.NETWORK_ERROR, { modelId: 'gpt-6-luna' })]) {
     expect(collectorError(error)).toBe('network')
   }
+  // A caller that read the response passes its status: a parse TypeError after a 200 is not the connection.
+  expect(collectorError(new TypeError("Cannot read properties of undefined (reading 'trim')"), 200)).toBe('error')
+  expect(collectorError(new Error('API request failed with status 429'), 429)).toBe('rate_limited')
+  expect(collectorError(new Error('API request failed with status 503'), 503)).toBe('upstream')
+  // Gemini's query path keeps the status in context without changing its message.
+  expect(collectorError(Object.assign(new Error('Service Unavailable'), { context: { status: 503 } }))).toBe('upstream')
   // The shared outcome still wins, and what cannot be told apart stays 'error'.
   expect(collectorError(Object.assign(new Error('x'), { name: 'AbortError' }))).toBe('aborted')
   expect(collectorError(new AiError('x', AiErrorCode.TIMEOUT))).toBe('timeout')

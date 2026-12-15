@@ -111,12 +111,15 @@ function isConnectionFailure(error: unknown): boolean {
 /** The collector's error class for a failed AI request. Beyond the shared outcome (abort, context
  *  overflow, quota, timeout), a failure it leaves as 'error' is told apart by what the service answered
  *  (401/403 authentication, 429 rate limited, any other HTTP status an AI-service error) or, with no
- *  HTTP response, by the connection failing. Anything else stays 'error'. */
-export function collectorError(error: unknown): CollectorErrorClass {
+ *  HTTP response, by the connection failing. Anything else stays 'error'.
+ *  `knownHttpStatus`: the status a caller read from the response when its error does not carry it. */
+export function collectorError(error: unknown, knownHttpStatus?: number): CollectorErrorClass {
   try {
     const outcome = classifyAiOutcome(error)
     if (outcome !== 'error') return outcome
-    const status = collectorHttpStatus(error)
+    // A caller that read the response itself passes its status: then a response arrived and the
+    // failure is not the connection, even when parsing it threw a TypeError.
+    const status = knownHttpStatus ?? collectorHttpStatus(error)
     if (status === 401 || status === 403) return 'authentication'
     if (status === 429) return 'rate_limited'
     if (status !== undefined && status >= 400) return 'upstream'
