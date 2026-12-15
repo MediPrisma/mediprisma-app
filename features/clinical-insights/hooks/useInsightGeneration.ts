@@ -233,6 +233,10 @@ export function useInsightGeneration({
                   maxTokens: LOCAL_INSIGHT_MAX_OUTPUT_TOKENS,
                   allowTruncatedOutput: true,
                   reasoningEffort: 'low' as const,
+                  // A thinking model spends the whole output budget on hidden
+                  // reasoning and returns no text (#782); the summary already
+                  // skips it the same way.
+                  hiddenReasoning: 'off' as const,
                 }
                 : {}),
               operationKey: operationKey(panel.id),
