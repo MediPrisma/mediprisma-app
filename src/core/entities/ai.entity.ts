@@ -33,6 +33,9 @@ export interface AiQueryRequest {
   /** OpenAI-compatible reasoning control (supported by gpt-oss and some
    * compatible reasoning servers). Omitted unless a caller opts in. */
   reasoningEffort?: 'low' | 'medium' | 'high'
+  /** Ask a user-configured (CUSTOM) endpoint to skip hidden reasoning for this
+   * request. Other providers ignore it. */
+  hiddenReasoning?: 'off'
   /** Optional caller cancellation for non-streaming requests. */
   signal?: AbortSignal
   /**

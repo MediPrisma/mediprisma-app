@@ -310,9 +310,44 @@ describe("useInsightGeneration provenance", () => {
       maxTokens: 4096,
       allowTruncatedOutput: true,
       reasoningEffort: "low",
+      // #782: without this a thinking model spends the 4,096 tokens on hidden
+      // reasoning and the summary fails with an empty, truncated answer.
+      hiddenReasoning: "off",
       // The collector names the template so the admin page can find which one failed.
       collectorContext: { template: { id: "soap", title: "SOAP" } },
     })
+  })
+
+  it("leaves a frontier-provider summary request without local output or reasoning overrides", async () => {
+    mockQuery.mockResolvedValueOnce("generated summary")
+
+    const { result } = renderHook(() => useInsightGeneration({
+      panels: [{
+        id: "soap",
+        title: "SOAP",
+        prompt: "Generate SOAP",
+        outputFormat: "markdown",
+        languagePolicy: "interface-language",
+      }],
+      prompts: { soap: "Generate SOAP" },
+      context: "clinical context",
+      piiLiterals: [],
+      model: "gpt-5.4-nano",
+      modelName: "GPT nano",
+      contextLimit: 400_000,
+      contextAdaptation: null,
+      inputSignature: "input-frontier",
+    }))
+
+    await act(async () => {
+      await result.current.runPanel("soap", { force: true })
+    })
+
+    const options = mockQuery.mock.calls[0][1]
+    expect(options.modelId).toBe("gpt-5.4-nano")
+    for (const key of ["hiddenReasoning", "maxTokens", "temperature", "reasoningEffort", "allowTruncatedOutput"]) {
+      expect(options).not.toHaveProperty(key)
+    }
   })
 
   it("keeps partial local output and records that it was truncated", async () => {
