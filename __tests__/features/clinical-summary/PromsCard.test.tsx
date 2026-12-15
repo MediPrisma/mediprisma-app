@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { PromsCard, promsDay } from '@/features/clinical-summary/proms/PromsCard'
+import { PromsCard, promsDay, promsRowDay } from '@/features/clinical-summary/proms/PromsCard'
 import { promsAnswerRows, promsChartNumber, promsSameAnswer, promsScales } from '@/features/clinical-summary/proms/proms-api'
 
 // Synthetic patients, questionnaire and answers only.
@@ -70,6 +70,8 @@ beforeEach(() => {
   listStatus = 200
   listBody = { records: [latest, notScored, older], nextBefore: null }
   requests.length = 0
+  // "Today" is fixed in 2026, so a 2026 response shows month/day only.
+  jest.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-12-15T10:00:00+08:00'))
   global.fetch = jest.fn(async (url: string, init: any) => {
     const path = new URL(url).pathname
     const body = JSON.parse(init.body)
@@ -81,13 +83,15 @@ beforeEach(() => {
 })
 
 describe('PromsCard', () => {
+afterEach(() => jest.restoreAllMocks())
+
   it('shows the stored score, the date filled in and the trend, asking by the hospital 病歷號', async () => {
     render(<PromsCard />)
     expect(await screen.findByText('合成示範量表')).toBeTruthy()
     expect(requests[0]).toEqual({ path: '/proms/v1/responses/list', body: { site: 'vghtpe', mrn: MRN, page_size: 50 } })
     expect((global.fetch as jest.Mock).mock.calls[0][1].headers.Authorization).toBe('Bearer synthetic-token')
-    expect(screen.getByText('2026-12-10')).toBeTruthy()
     const section = document.querySelector('[data-proms-instrument]')!
+    expect(section.querySelector('summary')!.textContent).toContain('12/10')
     // Scales are named by their stored id; a scale's `total` (number of questions) is not shown as a score.
     expect(section.textContent).toContain('total 12')
     expect(section.textContent).toContain('physical 5')
@@ -137,9 +141,41 @@ describe('PromsCard', () => {
     expect(document.querySelector('[data-proms-trend]')).toBeNull()
   })
 
+  it('puts name, every score and the date on the one clickable line; the trend and answers open from it', async () => {
+    render(<PromsCard />)
+    expect(await screen.findByText('合成示範量表')).toBeTruthy()
+    const details = document.querySelector('details[data-proms-instrument]') as HTMLDetailsElement
+    const summary = details.querySelector('summary')!
+    expect(summary.textContent).toBe('合成示範量表total 12physical 512/10')
+    expect(details.open).toBe(false)
+    // No separate line for the answers any more.
+    expect(screen.queryByText('逐題答案')).toBeNull()
+    // The trend and the answers sit under the line, not on it.
+    expect(summary.querySelector('[data-proms-trend]')).toBeNull()
+    expect(details.querySelector('[data-proms-trend]')).not.toBeNull()
+    expect(summary.textContent).not.toContain('我能輕鬆做完家事')
+    expect(details.textContent).toContain('我能輕鬆做完家事')
+  })
+
+  it('separates several questionnaires, one line each', async () => {
+    const other = { ...older, submissionId: '00000000-0000-4000-8000-000000000031', questionnaire: { url: 'https://example.org/Questionnaire/syn-other', version: '1.0.0' } }
+    listBody = { records: [latest, other], nextBefore: null }
+    render(<PromsCard />)
+    await waitFor(() => expect(document.querySelectorAll('details[data-proms-instrument]')).toHaveLength(2))
+    expect(document.querySelectorAll('details[data-proms-instrument] > summary')).toHaveLength(2)
+  })
+
+  it('shows the full date for a response from another year', async () => {
+    jest.spyOn(Date, 'now').mockReturnValue(Date.parse('2027-01-05T10:00:00+08:00'))
+    render(<PromsCard />)
+    expect(await screen.findByText('合成示範量表')).toBeTruthy()
+    expect(document.querySelector('summary')!.textContent).toContain('2026-12-10')
+    expect(promsRowDay('2026-12-09T23:30:00Z', Date.parse('2026-06-01T00:00:00Z'))).toBe('12/10')
+  })
+
   it('lists every question in order with the answer, marking skipped ones, once opened', async () => {
     render(<PromsCard />)
-    fireEvent.click(await screen.findByText('逐題答案'))
+    fireEvent.click(await screen.findByText('合成示範量表'))
     const details = document.querySelector('details')!
     details.open = true
     fireEvent(details, new Event('toggle'))
@@ -237,8 +273,8 @@ describe('proms-api', () => {
   it('leaves out a response whose score shape it cannot read', async () => {
     listBody = { records: [{ ...latest, score: { status: 'unknown-shape' } }, older], nextBefore: null }
     render(<PromsCard />)
-    expect(await screen.findByText('2026-10-05')).toBeTruthy()
-    expect(screen.queryByText('2026-12-10')).toBeNull()
+    expect(await screen.findByText('10/05')).toBeTruthy()
+    expect(screen.queryByText('12/10')).toBeNull()
   })
 })
 
