@@ -8,6 +8,7 @@
 //
 // Bundled only into /app-hmc (proms-panel-flag.ts).
 import { useEffect, useMemo, useState } from 'react'
+import { ChevronRight } from 'lucide-react'
 import { useLanguage } from '@/src/application/providers/language.provider'
 import { useAuth } from '@/src/application/providers/auth.provider'
 import { usePatient } from '@/src/application/hooks/patient/use-patient-query.hook'
@@ -20,11 +21,11 @@ import {
 
 const STRINGS = {
   'zh-TW': {
-    title: '病人自填問卷', notScored: '不計分', tooFewAnswers: '作答 {answered}／{questions} 題，少於 {min} 題', answers: '逐題答案', unanswered: '未答',
+    title: '病人自填問卷', notScored: '不計分', tooFewAnswers: '作答 {answered}／{questions} 題，少於 {min} 題', unanswered: '未答',
     yes: '是', no: '否',
   },
   en: {
-    title: 'Patient questionnaires', notScored: 'Not scored', tooFewAnswers: '{answered} of {questions} answered, fewer than {min}', answers: 'Answers', unanswered: 'Not answered',
+    title: 'Patient questionnaires', notScored: 'Not scored', tooFewAnswers: '{answered} of {questions} answered, fewer than {min}', unanswered: 'Not answered',
     yes: 'Yes', no: 'No',
   },
 } as const
@@ -39,6 +40,11 @@ export const promsDay = (iso: string) => {
   return Number.isNaN(time) ? iso.slice(0, 10) : TAIPEI_DAY.format(time)
 }
 const day = promsDay
+/** The day as the row shows it: month/day in the current (Taipei) year, the full date otherwise. */
+export const promsRowDay = (iso: string, now = Date.now()) => {
+  const value = day(iso)
+  return value.slice(0, 4) === TAIPEI_DAY.format(now).slice(0, 4) ? value.slice(5).replace('-', '/') : value
+}
 
 /** Why a scale was not scored: the stored reason, spelled out when it is the known 'too few answers'. */
 function notScoredReason(scale: Extract<PromsScale, { status: 'notScored' }>, s: Strings): string {
@@ -51,16 +57,16 @@ function notScoredReason(scale: Extract<PromsScale, { status: 'notScored' }>, s:
 /** Every stored scale of one response: its value, or 不計分 with the stored reason. */
 function Scales({ scales, s }: { scales: PromsScale[]; s: Strings }) {
   return (
-    <div className="flex flex-wrap gap-x-3">
+    <>
       {scales.map(scale => (
-        <span key={scale.id} className="text-muted-foreground">
+        <span key={scale.id} className={scale.status === 'scored' ? 'whitespace-nowrap text-muted-foreground' : 'text-muted-foreground'} data-proms-scale={scale.id}>
           {scale.id}{' '}
           {scale.status === 'scored'
             ? <span className="font-semibold tabular-nums text-foreground">{scale.value}</span>
             : <span className="text-foreground">{s.notScored}<span className="text-muted-foreground">（{notScoredReason(scale, s)}）</span></span>}
         </span>
       ))}
-    </div>
+    </>
   )
 }
 
@@ -109,23 +115,26 @@ function Answers({ latest, form, s }: { latest: PromsRecord; form: PromsQuestion
   )
 }
 
+/** One line per questionnaire: name, scores and date; opening it shows the trend and every answer. */
 function Instrument({ records, forms, s }: { records: PromsRecord[]; forms: Map<string, PromsQuestionnaire | null>; s: Strings }) {
   const latest = records[0]
   const form = forms.get(formKey(latest.questionnaire)) ?? null
   const title = form?.title ?? form?.name ?? latest.questionnaire.url
   return (
-    <section className="space-y-1 text-sm" data-proms-instrument={latest.questionnaire.url}>
-      <div className="flex flex-wrap items-baseline justify-between gap-x-3">
-        <span className="font-medium">{title}</span>
-        <span className="text-xs tabular-nums text-muted-foreground">{day(latest.authored)}</span>
-      </div>
-      <Scales scales={latest.scales} s={s} />
-      {records.length > 1 && <Trend records={records} s={s} />}
-      <details>
-        <summary className="cursor-pointer text-xs text-muted-foreground">{s.answers}</summary>
+    <details className="group py-1.5 text-sm" data-proms-instrument={latest.questionnaire.url}>
+      <summary className="flex cursor-pointer list-none items-baseline gap-x-2 rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-details-marker]:hidden">
+        <ChevronRight className="mt-[3px] size-3.5 shrink-0 self-start text-muted-foreground transition-transform group-open:rotate-90" aria-hidden="true" />
+        <span className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-3 gap-y-0.5">
+          <span className="font-semibold [overflow-wrap:anywhere]">{title}</span>
+          <Scales scales={latest.scales} s={s} />
+        </span>
+        <span className="shrink-0 text-xs tabular-nums text-muted-foreground">{promsRowDay(latest.authored)}</span>
+      </summary>
+      <div className="mt-1 space-y-1 pl-5">
+        {records.length > 1 && <Trend records={records} s={s} />}
         <Answers latest={latest} form={form} s={s} />
-      </details>
-    </section>
+      </div>
+    </details>
   )
 }
 
@@ -176,7 +185,7 @@ export function PromsCard() {
   if (!uid || groups.length === 0) return null
   return (
     <FeatureCard title={s.title} featureId="proms">
-      <div className="space-y-3">
+      <div className="divide-y divide-border">
         {groups.map(group => <Instrument key={group.url} records={group.records} forms={state!.forms} s={s} />)}
       </div>
     </FeatureCard>
