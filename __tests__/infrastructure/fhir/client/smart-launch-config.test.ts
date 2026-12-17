@@ -1,6 +1,8 @@
 import {
   buildSmartAuthorizeConfig,
   buildSmartScopes,
+  fetchSmartScopesSupported,
+  resolvePatientDataScopes,
 } from '@/src/infrastructure/fhir/client/smart-launch-config'
 
 describe('SMART launch configuration', () => {
@@ -30,5 +32,53 @@ describe('SMART launch configuration', () => {
       completeInTarget: true,
     })
     expect(config).not.toHaveProperty('launch')
+  })
+
+  describe('servers without the patient wildcard scope', () => {
+    it('keeps the wildcard when the server lists it or lists nothing', () => {
+      expect(resolvePatientDataScopes()).toEqual(['patient/*.rs'])
+      expect(resolvePatientDataScopes([])).toEqual(['patient/*.rs'])
+      expect(resolvePatientDataScopes(['openid', 'patient/*.rs'])).toEqual(['patient/*.rs'])
+      expect(resolvePatientDataScopes(['openid', 'fhirUser'])).toEqual(['patient/*.rs'])
+    })
+
+    it('asks for each offered resource, preferring v2 over v1', () => {
+      const scopes = resolvePatientDataScopes([
+        'openid',
+        'patient/Patient.rs',
+        'patient/Patient.read',
+        'patient/Observation.rs',
+        'patient/Condition.read',
+        'patient/Appointment.rs',
+        'user/MedicationRequest.rs',
+      ])
+      expect(scopes).toEqual(['patient/Patient.rs', 'patient/Condition.read', 'patient/Observation.rs'])
+    })
+
+    it('builds an EHR launch scope string the server accepts', () => {
+      expect(buildSmartScopes('token', ['patient/Patient.rs', 'patient/Observation.rs'])).toBe(
+        'launch openid fhirUser patient/Patient.rs patient/Observation.rs online_access',
+      )
+    })
+
+    it('reads scopes_supported from SMART discovery and tolerates failures', async () => {
+      const ok = jest.fn().mockResolvedValue({
+        ok: true,
+        json: async () => ({ scopes_supported: ['openid', 'patient/Patient.rs', 7] }),
+      })
+      await expect(fetchSmartScopesSupported('https://ehr.example/fhir/', ok as unknown as typeof fetch))
+        .resolves.toEqual(['openid', 'patient/Patient.rs'])
+      expect(ok).toHaveBeenCalledWith(
+        'https://ehr.example/fhir/.well-known/smart-configuration',
+        expect.anything(),
+      )
+
+      const notFound = jest.fn().mockResolvedValue({ ok: false })
+      await expect(fetchSmartScopesSupported('https://ehr.example/fhir', notFound as unknown as typeof fetch))
+        .resolves.toBeUndefined()
+      const offline = jest.fn().mockRejectedValue(new Error('offline'))
+      await expect(fetchSmartScopesSupported('https://ehr.example/fhir', offline as unknown as typeof fetch))
+        .resolves.toBeUndefined()
+    })
   })
 })
