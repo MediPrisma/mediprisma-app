@@ -81,7 +81,7 @@ export function OverviewHeroCard({
                   type="button"
                   variant="ghost"
                   size="sm"
-                  className="min-h-[44px] shrink-0 gap-1 px-1.5 text-[length:max(13px,0.8125rem)] text-muted-foreground lg:min-h-8"
+                  className="min-h-[44px] min-w-[44px] shrink-0 gap-1 px-1.5 text-[length:max(13px,0.8125rem)] text-muted-foreground lg:min-h-8 lg:min-w-8"
                   aria-label={reviewButtonLabel}
                   title={reviewButtonLabel}
                 >
@@ -107,7 +107,7 @@ export function OverviewHeroCard({
               type="button"
               size="sm"
               variant="outline"
-              className="h-[44px] shrink-0 gap-1.5 px-2 text-xs shadow-none hover:shadow-none lg:h-8"
+              className="h-[44px] min-w-[44px] shrink-0 gap-1.5 px-2 text-xs shadow-none hover:shadow-none lg:h-8 lg:min-w-8"
               onClick={handleCopy}
               aria-label={copied ? copiedLabel : copyLabel}
               title={copied ? copiedLabel : copyLabel}

@@ -106,6 +106,14 @@ test.describe('first-visit summary surfaces (mocked)', () => {
       const title = await centre(hero.getByRole('heading', { name: '初診快覽' }))
       expect(Math.abs(await centre(hero.getByText(/^健保雲端 · 至 /)) - title)).toBeLessThan(12)
       expect(Math.abs(await centre(hero.getByRole('button', { name: '複製', exact: true })) - title)).toBeLessThan(12)
+      // Labels collapse to icons on a phone; the touch target must not.
+      if (width < 768) {
+        for (const name of ['摘要核對', '複製']) {
+          const box = await hero.getByRole('button', { name, exact: true }).boundingBox()
+          expect(box!.width).toBeGreaterThanOrEqual(44)
+          expect(box!.height).toBeGreaterThanOrEqual(44)
+        }
+      }
     })
   }
 
