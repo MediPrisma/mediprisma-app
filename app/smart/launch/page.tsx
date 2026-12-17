@@ -88,7 +88,9 @@ export default function SmartLaunchPage() {
     if (!pendingIss) return
     const iss = pendingIss
     setPendingIss(null)
-    void authorize(iss, pendingLaunch)
+    authorize(iss, pendingLaunch).catch((error) => {
+      setLaunchError(error instanceof Error ? error.message : String(error))
+    })
   }, [pendingIss, pendingLaunch])
 
   if (launchError) {
