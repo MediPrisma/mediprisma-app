@@ -380,7 +380,7 @@ describe('usage-analytics adapter', () => {
 
     it('exposes the production hostnames as a single constant', async () => {
       const mod = await loadAdapter()
-      expect(mod.ANALYTICS_HOSTNAME_ALLOWLIST).toEqual(['mediprisma.tw', 'voho0000.github.io'])
+      expect(mod.ANALYTICS_HOSTNAME_ALLOWLIST).toEqual(['mediprisma.tw'])
     })
 
     it('initializes with page_view, Google Signals and ad personalization off', async () => {

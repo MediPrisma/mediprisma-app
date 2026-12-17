@@ -33,7 +33,6 @@ import { SITE_CODES, type SiteCode } from '@/src/shared/constants/sites.constant
  */
 export const ANALYTICS_HOSTNAME_ALLOWLIST: readonly string[] = [
   'mediprisma.tw',
-  'voho0000.github.io',
 ]
 
 export type AnalyticsArea =

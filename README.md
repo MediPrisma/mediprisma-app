@@ -116,7 +116,7 @@ npm run dev
 |---|---|
 | `npm run dev` | 本機開發，port 3001 |
 | `npm run build` | Next.js 正式建置 |
-| `npm run build:gh` | GitHub Pages 靜態匯出，base path `/medical-note-smart-on-fhir` |
+| `npm run build:gh` | GitHub Pages 靜態匯出，base path `/mediprisma-app` |
 | `npm run build:mediprisma` | 官網靜態匯出，base path `/app` |
 | `npm run lint` | 程式檢查 |
 | `npm run typecheck` | 依已安裝套件檢查型別；完整環境仍涵蓋測試 |

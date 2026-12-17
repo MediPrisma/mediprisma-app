@@ -42,7 +42,7 @@ const GATES = {
     cmd: ['npm', 'run', 'build:gh'],
     env: {
       GITHUB_PAGES: 'true',
-      NEXT_PUBLIC_BASE_PATH: '/medical-note-smart-on-fhir',
+      NEXT_PUBLIC_BASE_PATH: '/mediprisma-app',
       TAILWIND_DISABLE_LIGHTNINGCSS: 'true',
     },
   },

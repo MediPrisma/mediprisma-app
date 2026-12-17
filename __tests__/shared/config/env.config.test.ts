@@ -34,7 +34,7 @@ describe('env.config', () => {
     })
 
     it('should have correct GitHub Pages configuration', () => {
-      expect(ENV_CONFIG.repoBasePath).toBe('/medical-note-smart-on-fhir')
+      expect(ENV_CONFIG.repoBasePath).toBe('/mediprisma-app')
       expect(typeof ENV_CONFIG.githubPages).toBe('boolean')
     })
 
