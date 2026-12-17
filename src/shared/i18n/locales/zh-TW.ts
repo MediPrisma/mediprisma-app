@@ -330,7 +330,7 @@ export const zhTW = {
     headlineReviewUnlisted: '與問題清單未完全對應（{items}）',
     headlineReviewMedsValues: '首段另含治療用藥或檢驗數值描述',
     headlineReviewNoProblems: '摘要核對未完成：問題清單未產生，請回查原始紀錄',
-    intro: '由 AI 將跨院就醫、用藥與檢驗彙整成一頁初診快覽：一句定位、問題清單與負責院所，以及影像與病理重點。',
+    intro: '由 AI 將跨院就醫、用藥與檢驗彙整成一頁初診快覽：一句定位、問題清單，以及影像與病理重點。',
     generate: '產生摘要',
     regenerate: '重新產生',
     generating: 'AI 彙整中…',
@@ -446,8 +446,8 @@ export const zhTW = {
     editCustomInsight: '編輯',
     customManagerTitle: '管理自訂摘要模組',
     customManagerDescription: '新增、排序或編輯模板，並決定哪些模組顯示於「自訂摘要」分頁。',
-    // 問題清單與負責院所（完整的全人照護清單）
-    problemsTitle: '問題清單與負責院所',
+    // 問題清單（完整的全人照護清單）
+    problemsTitle: '問題清單',
     problemsSubtitle: '（全人照護清單，AI 由紀錄推斷）',
     problemsMeta: '{count} 項 · 依臨床重要性',
     problemsLegend: '= 待核對；點虛線文字可開啟原始紀錄',
