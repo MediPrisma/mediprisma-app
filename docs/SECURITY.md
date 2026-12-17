@@ -184,7 +184,7 @@ App 以 Firebase Analytics / GA4 記錄極小量的介面使用統計，用來�
 
 **明確不收集**：任何病人資料或 FHIR 內容（姓名、病歷號、檢驗值、報告文字、翻譯與解讀結果、reportId、被引用資源的 id 與標題）、AI 呼叫的原始耗時、AI prompt 與回覆內容、複製到剪貼簿的文字、Firebase uid（從不呼叫 `setUserId`）、完整 URL 或任何 query 參數（SMART `iss`、OAuth `code` 都在 URL 上）。
 
-**執行範圍**：只在 `mediprisma.tw` 與 `voho0000.github.io` 兩個正式 hostname 上啟用；localhost、E2E、Firebase emulator、SSR 一律 no-op。自動 `page_view` 關閉、Google Signals 關閉、廣告個人化關閉（`send_page_view` / `allow_google_signals` / `allow_ad_personalization_signals` 皆為 `false`）。SDK 於 idle 時才動態載入，載入前的事件排隊（上限 50 筆），任何錯誤都靜默丟棄，不影響臨床流程。
+**執行範圍**：只在正式 hostname `mediprisma.tw` 上啟用；localhost、E2E、Firebase emulator、SSR 一律 no-op。自動 `page_view` 關閉、Google Signals 關閉、廣告個人化關閉（`send_page_view` / `allow_google_signals` / `allow_ad_personalization_signals` 皆為 `false`）。SDK 於 idle 時才動態載入，載入前的事件排隊（上限 50 筆），任何錯誤都靜默丟棄，不影響臨床流程。
 
 ## 已知限制與剩餘風險
 

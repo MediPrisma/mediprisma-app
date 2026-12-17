@@ -19,7 +19,7 @@ const ENDPOINT = 'https://identitytoolkit.googleapis.com/v1/projects'
 // Domains the app is actually served from and must be able to sign in on.
 // localhost + *.firebaseapp.com / *.web.app are Firebase defaults we don't police.
 // Override with AUTH_REQUIRED_DOMAINS="a.com,b.com" if the deploy targets change.
-const DEFAULT_REQUIRED = 'mediprisma.tw,voho0000.github.io'
+const DEFAULT_REQUIRED = 'mediprisma.tw'
 
 /** Pure: which required domains are absent from the project's authorized list. */
 export function missingDomains(authorizedDomains, required) {

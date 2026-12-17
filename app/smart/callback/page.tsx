@@ -8,7 +8,7 @@ import { useRouter } from "next/navigation"
 
 function basePrefix(): string {
   // Injected at build time per deploy target (see next.config.ts):
-  // "" in dev, "/medical-note-smart-on-fhir" on GH Pages, "/app" on mediprisma.tw.
+  // "" in dev, "/mediprisma-app" on GH Pages, "/app" on mediprisma.tw.
   return (process.env.NEXT_PUBLIC_BASE_PATH || "").replace(/\/+$/, "")
 }
 

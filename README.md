@@ -4,7 +4,7 @@
 
 MediPrisma 整合就診、用藥、檢驗與臨床文件，提供來源可回查的 AI 摘要、臨床對話與報告解讀。支援醫療人員與民眾兩種閱讀方式，可從 SMART on FHIR 啟動，也能直接匯入本機資料。
 
-[開啟 MediPrisma](https://mediprisma.tw/app) · [GitHub Pages](https://voho0000.github.io/medical-note-smart-on-fhir/) · [文件索引](docs/README.md) · [協作指南](CONTRIBUTING.md) · [English](#english)
+[開啟 MediPrisma](https://mediprisma.tw/app) · [文件索引](docs/README.md) · [協作指南](CONTRIBUTING.md) · [English](#english)
 
 > 功能核對：2026-09-08，依 v0.51.0 與目前 `master` 已提交的實作整理。登入及機構設定會影響可用功能。
 >
@@ -116,7 +116,7 @@ npm run dev
 |---|---|
 | `npm run dev` | 本機開發，port 3001 |
 | `npm run build` | Next.js 正式建置 |
-| `npm run build:gh` | GitHub Pages 靜態匯出，base path `/medical-note-smart-on-fhir` |
+| `npm run build:gh` | GitHub Pages 靜態匯出，base path `/mediprisma-app` |
 | `npm run build:mediprisma` | 官網靜態匯出，base path `/app` |
 | `npm run lint` | 程式檢查 |
 | `npm run typecheck` | 依已安裝套件檢查型別；完整環境仍涵蓋測試 |
@@ -126,7 +126,7 @@ npm run dev
 
 **依賴維護**：現有套件版本更新使用 `npm run bump:dep -- <package> <version>`；新增／移除或更動依賴樹時使用 `npm run packages:install` 及對應包裝腳本，避免直接 `npm install` 遺失 Linux 所需的 lockfile 項目。詳見 [AGENTS.md](AGENTS.md)。
 
-`master` 的程式變更通過 CI 後，工作流程會部署 GitHub Pages，並在同步憑證已設定時更新 `mediprisma.tw/app`。純 Markdown／文件變更會略過主 CI。靜態網站的安全 response headers 須由託管平台設定，不能依賴 Next.js `headers()`。
+`master` 的程式變更通過 CI 後，工作流程會在同步憑證已設定時更新 `mediprisma.tw/app`；GitHub Pages 只保留轉址到 `mediprisma.tw/app` 的頁面。純 Markdown／文件變更會略過主 CI。靜態網站的安全 response headers 須由託管平台設定，不能依賴 Next.js `headers()`。
 
 ### SMART on FHIR 註冊
 
@@ -140,10 +140,10 @@ npm run dev
 | Standalone scopes | `launch/patient openid fhirUser patient/*.rs online_access` |
 | Client ID | `NEXT_PUBLIC_SMART_CLIENT_ID`，預設 `my_web_app` |
 
-可用 [SMART Health IT Launcher](https://launch.smarthealthit.org/) 搭配 GitHub Pages Launch URL 測試：
+可用 [SMART Health IT Launcher](https://launch.smarthealthit.org/) 在 App Launch URL 填入正式站網址測試：
 
 ```text
-https://voho0000.github.io/medical-note-smart-on-fhir/smart/launch
+https://mediprisma.tw/app/smart/launch
 ```
 
 ### 技術與擴充位置
@@ -168,7 +168,7 @@ src/shared/                     共用設定、模型清單與多語系
 
 **MediPrisma brings cross-facility records into a clinical workspace with source-linked AI summaries, conversations, and report explanations.** It supports healthcare-professional and patient views, SMART on FHIR launch, local FHIR Bundles, and Taiwan Health Bank SDK JSON imports.
 
-[Try the app](https://mediprisma.tw/app) · [GitHub Pages](https://voho0000.github.io/medical-note-smart-on-fhir/) · [Documentation](docs/README.md)
+[Try the app](https://mediprisma.tw/app) · [Documentation](docs/README.md)
 
 Feature review: **September 8, 2026**, based on v0.51.0 and committed changes on `master`. For research and education; not a medical device. Outputs require clinical review.
 

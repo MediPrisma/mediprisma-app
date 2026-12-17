@@ -20,7 +20,7 @@ async function authorize(iss: string, launch: string | undefined) {
   const FHIR = (await import("fhirclient")).default
 
   // Base path is injected at build time (NEXT_PUBLIC_BASE_PATH): "" in dev,
-  // "/medical-note-smart-on-fhir" on GH Pages, "/app" on the mediprisma.tw
+  // "/mediprisma-app" on GH Pages, "/app" on the mediprisma.tw
   // mirror — so redirectUri matches wherever this bundle is served.
   const prefix = (process.env.NEXT_PUBLIC_BASE_PATH || "").replace(/\/+$/, "")
   const baseUrl = `${window.location.origin}${prefix}`.replace(/\/+$/, "")
