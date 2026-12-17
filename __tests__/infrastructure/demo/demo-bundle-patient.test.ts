@@ -82,11 +82,12 @@ it.each(['F111xxx111', 'F111XXX111', 'F111***222', 'F111****22'])('accepts cloud
 
 // The discharge summaries are HTML attachments; a DOB there that differs from Patient.birthDate
 // shows one demo patient with two birth dates. Fix the bundle (and scripts/build-demo-bundle.mjs).
-it('shows the same birth date in every discharge summary as on the Patient resource', () => {
+it('shows the Patient birth date, and the matching age, in every discharge summary', () => {
   const resources = demoBundle.entry.map((entry: { resource: unknown }) => entry.resource) as Array<{
     resourceType: string
     birthDate?: string
     content?: Array<{ attachment?: { data?: string } }>
+    context?: { period?: { start?: string } }
   }>
   const birthDate = resources.find((resource) => resource.resourceType === 'Patient')?.birthDate
   const summaries = resources.filter((resource) => resource.resourceType === 'DocumentReference')
@@ -96,5 +97,12 @@ it('shows the same birth date in every discharge summary as on the Patient resou
     const shown = [...html.matchAll(/出生日期[^0-9]{0,30}(\d{4}-\d{2}-\d{2})/g)].map((match) => match[1])
     expect(shown.length).toBeGreaterThan(0)
     expect(new Set(shown)).toEqual(new Set([birthDate]))
+    // The narrative states the patient's age; it must be the age on admission for that birth date.
+    const admitted = summary.context?.period?.start?.slice(0, 10) ?? ''
+    const age =
+      Number(admitted.slice(0, 4)) - Number(birthDate!.slice(0, 4)) - (admitted.slice(5) < birthDate!.slice(5) ? 1 : 0)
+    const statedAges = [...html.matchAll(/(\d+)[- ]years?[- ]old/gi)].map((match) => Number(match[1]))
+    expect(statedAges.length).toBeGreaterThan(0)
+    expect(new Set(statedAges)).toEqual(new Set([age]))
   }
 })
