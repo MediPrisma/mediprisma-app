@@ -27,9 +27,11 @@ import sharp from 'sharp'
 import demoLabDedupe from './demo-lab-dedupe.cjs'
 import demoEchoFixture from './demo-echo-fixture.cjs'
 import demoInstitutions from './demo-institutions.cjs'
+import demoDischargeAge from './demo-discharge-age.cjs'
 
 const { pruneCrossLinkedLabDuplicates } = demoLabDedupe
 const { addDemoEchoFixture } = demoEchoFixture
+const { alignNarrativeAge } = demoDischargeAge
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const REPO = path.resolve(__dirname, '..')
@@ -545,7 +547,12 @@ for (const r of out) {
       const a = c.attachment
       if (a?.data) {
         const html = Buffer.from(a.data, 'base64').toString('utf8')
-        const scrubbed = redactSocialAsides(applyTokens(html))
+        // The stated age on admission follows the demo birth date, not the source one.
+        const scrubbed = alignNarrativeAge(redactSocialAsides(applyTokens(html)), {
+          sourceBirthDate: harvestLabel(html, '出生日期')[0],
+          demoBirthDate: applyTokens(patient.birthDate || ''),
+          admittedOn: r.context?.period?.start,
+        })
         a.data = Buffer.from(scrubbed, 'utf8').toString('base64')
         if (a.size) a.size = Buffer.byteLength(scrubbed, 'utf8')
       }
