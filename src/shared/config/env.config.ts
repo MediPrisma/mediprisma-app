@@ -30,7 +30,7 @@ export const ENV_CONFIG = {
   
   // GitHub Pages base path
   githubPages: process.env.GITHUB_PAGES === 'true',
-  repoBasePath: '/medical-note-smart-on-fhir'
+  repoBasePath: '/mediprisma-app'
 } as const
 
 export type EnvConfig = typeof ENV_CONFIG

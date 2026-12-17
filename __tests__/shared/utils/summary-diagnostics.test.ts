@@ -2,6 +2,7 @@ import { TextEncoder } from 'util'
 import { buildSummaryReport, redactDiagnosticText, diagnosticUuid, inspectSummaryBlocks, summaryReportOutcomeLabel } from '@/src/shared/utils/summary-diagnostics'
 import { retainDiagnostics, useAiExecutionDiagnosticsStore } from '@/src/application/stores/ai-execution-diagnostics.store'
 import type { AiExecutionDiagnosticRecord } from '@/src/shared/utils/ai-execution-diagnostics'
+import { MEDICAL_SUMMARY_CARD_REGISTRY } from '@/src/core/use-cases/medical-summary/medical-summary-card-registry'
 
 Object.assign(globalThis, { TextEncoder })
 const run = '10000000-0000-4000-8000-000000000001'
@@ -46,11 +47,28 @@ it('does not corrupt clinical words when the local model key is a short placehol
 
 it('reports malformed complete blocks even when another block is missing',()=>{
   const malformed={complete:()=>true,parse:()=>null}
-  const missing={complete:()=>false,parse:()=>{throw new Error('must not parse missing card')}}
+  const missing={complete:()=>false,parse:()=>null}
   const valid={complete:()=>true,parse:()=>({ok:true})}
   expect(inspectSummaryBlocks('synthetic',[malformed,missing])).toBe('invalid')
   expect(inspectSummaryBlocks('synthetic',[valid,missing])).toBe('incomplete')
   expect(inspectSummaryBlocks('synthetic',[valid,valid])).toBe('valid')
+})
+
+// 2026-12-09: tvghbrain3.5 often ends a block without its end marker. The card
+// still parses to the end of the reply and is shown, so the collector must not
+// count it as a format failure. The diagnostic and the card must agree: if this
+// fails, judge parse_state with the same card.parseBatch that decides the card.
+it('agrees with the card parser when only the end marker is missing',()=>{
+  const reports=MEDICAL_SUMMARY_CARD_REGISTRY.reports
+  const block={complete:(t:string)=>reports.hasCompleteBatchBlock(t),parse:(t:string)=>reports.parseBatch(t,[])}
+  const unterminated='<<<MEDIPRISMA_MODULE:reports>>>\n{"groups":[],"unremarkable":[]}'
+  expect(reports.parseBatch(unterminated,[])).not.toBeNull()
+  expect(inspectSummaryBlocks(unterminated,[block])).toBe('valid')
+  const truncated='<<<MEDIPRISMA_MODULE:reports>>>\n{"groups":[{"organ":"Liver","points":['
+  expect(reports.parseBatch(truncated,[])).toBeNull()
+  expect(inspectSummaryBlocks(truncated,[block])).toBe('incomplete')
+  const malformed='<<<MEDIPRISMA_MODULE:reports>>>\nnot json\n<<<END_MEDIPRISMA_MODULE:reports>>>'
+  expect(inspectSummaryBlocks(malformed,[block])).toBe('invalid')
 })
 
 it('rejects late records from a superseded run and clears patient/scope diagnostic memory',()=>{

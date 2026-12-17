@@ -19,6 +19,7 @@ import {
 } from "@/src/shared/constants/ai-models.constants"
 import { ENV_CONFIG, hasChatProxy, hasGeminiProxy, hasClaudeProxy } from "@/src/shared/config/env.config"
 import { useOpenAiCompatibleProfiles } from '@/src/application/stores/ai-config.store'
+import { releaseIntranetFallbackFor } from '@/src/application/stores/intranet-fallback.model'
 import { isOpenAiCompatibleReady, isOpenAiCompatibleRuntimeReady } from '@/src/shared/utils/openai-compatible.utils'
 import { normalizeOpenAiCompatibleTransport } from '@/src/shared/types/openai-compatible.types'
 import { INTRANET_LUNA_ID, intranetGatewayAvailable } from '@/src/infrastructure/ai/interceptors/intranet-fetch'
@@ -182,18 +183,24 @@ export function useModelSelection(
     return openAiCompatibleProfiles.find((profile) => profile.profileId === profileId)
   }
 
+  // 手動選回院內模型時，這個分頁不再覆寫成 Gemini（#773）。
+  const select = (candidate: string) => {
+    releaseIntranetFallbackFor(candidate)
+    setModel(candidate)
+  }
+
   const handleSelectModel = (candidate: string) => {
     if (!isModelId(candidate)) return
     const definition = getModelDefinition(candidate)
     if (!definition) return
 
     if (candidate === INTRANET_LUNA_ID && intranetGatewayAvailable()) {
-      setModel(candidate)
+      select(candidate)
       return
     }
 
     if (isHospitalGeminiModel(candidate)) {
-      if (hospitalGeminiStatus === 'ready') setModel(candidate)
+      if (hospitalGeminiStatus === 'ready') select(candidate)
       else toast.error(HOSPITAL_GEMINI_SIGN_IN_HINT)
       return
     }
@@ -209,7 +216,7 @@ export function useModelSelection(
           : t.settings.openAiCompatibleNotConfigured)
         return
       }
-      setModel(candidate)
+      select(candidate)
       return
     }
 
@@ -248,7 +255,7 @@ export function useModelSelection(
       return
     }
 
-    setModel(candidate)
+    select(candidate)
   }
 
   const getModelStatus = (definition: ModelDefinition) => {

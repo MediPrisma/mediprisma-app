@@ -4,6 +4,7 @@ import {
   detectLabDataSource,
   stripInstitutionCodes,
 } from '@/features/lab-data-report/utils/build-lab-data-report'
+import { findRowIdentifier } from '@/features/lab-data-report/utils/identifier-scan'
 import { LAB_DATA_REPORT_MAX_ROWS, type LabDataReportContext } from '@/features/lab-data-report/types'
 import { FhirMapper } from '@/src/infrastructure/fhir/mappers/fhir.mapper'
 
@@ -195,6 +196,75 @@ describe('lab-data report builder', () => {
     const { payload } = build(rows)
     expect(payload.rows.map((row) => row.referenceRange)).toEqual([[], [], [], []])
     expect(payload.droppedStrings).toBe(4)
+  })
+
+  // Both receivers scan every string the report carries; the Collector refuses
+  // the whole report on a match. So every source string the app forwards gets
+  // the scan here first: put a chart-number-like run in each one and nothing
+  // identifier-like may be left anywhere in the payload.
+  it('scans every string the receivers scan, so neither drops or refuses what the app sent', () => {
+    const id = '病歷 12345678'
+    const row = lab({
+      code: { text: id, coding: [{ system: `urn:${id}`, code: id, display: id }] },
+      category: [{ coding: [
+        { system: 'http://terminology.hl7.org/CodeSystem/observation-category', code: 'laboratory' },
+        { system: 'urn:synthetic', code: id },
+      ] }],
+      specimen: { display: id },
+      performer: [{ display: id }],
+      effectiveDateTime: '2026-03-02',
+      valueCodeableConcept: { text: '12345678', coding: [{ code: '12345678', display: id }] },
+      referenceRange: [{ text: id, low: { value: 1, unit: id } }],
+      meta: { tag: [
+        { system: 'https://cloud-wildcatch.invalid/fhir/CodeSystem/source-module', code: id },
+        { system: 'https://cloud-wildcatch.invalid/fhir/CodeSystem/adapter-version', code: '12345678' },
+        { system: 'http://nhi-fhir-bridge/source-program', code: id },
+      ] },
+      extension: [
+        { url: `${SD}medcloud-source-assay-category`, valueString: id },
+        { url: `${SD}medcloud-source-inspect-mode`, valueString: id },
+        { url: `${SD}medcloud-source-data-mark`, valueString: id },
+        { url: `${SD}medcloud-source-system`, valueCodeableConcept: { coding: [{ code: id }] } },
+        { url: `${SD}medcloud-historical-lab-source`, valueUri: 'https://medcloud2.nhi.gov.tw/imu/api/12345678/get-data' },
+      ],
+    })
+    const quantity = lab({
+      code: { text: 'K', coding: [] },
+      effectiveDateTime: '2026-03-02',
+      valueQuantity: { value: 4.1, unit: id, code: id },
+    })
+    const { payload } = build([row, quantity], {
+      description: '',
+      context: { ...CONTEXT, appVersion: '2026.12.10', language: '12345678' },
+    })
+    const leaks: string[] = []
+    const walk = (value: unknown, path: string) => {
+      if (typeof value === 'string') {
+        if (path !== 'context.appVersion' && findRowIdentifier(value)) leaks.push(path)
+      } else if (Array.isArray(value)) value.forEach((item, index) => walk(item, `${path}.${index}`))
+      else if (value && typeof value === 'object') {
+        for (const [key, item] of Object.entries(value)) walk(item, path ? `${path}.${key}` : key)
+      }
+    }
+    walk(payload, '')
+    expect(leaks).toEqual([])
+    expect(payload.rows.length).toBe(2)
+    expect(payload.droppedStrings).toBeGreaterThan(15)
+    // The build date is a version, not a clinical date: it travels, as the
+    // Collector accepts it; any other pattern in it would not.
+    expect(payload.context.appVersion).toBe('2026.12.10')
+    expect(payload.context.language).toBe('')
+  })
+
+  it('keeps an app version only when it passes the structural scan and the length limit', () => {
+    const version = (appVersion: string) => build([hbUnderUrine('2026-03-01', 13.2)], {
+      context: { ...CONTEXT, appVersion },
+    }).payload.context.appVersion
+    expect(version('0.51.0')).toBe('0.51.0')
+    expect(version('2026.12.10')).toBe('2026.12.10')
+    expect(version('2026.12.10-12345678')).toBe('unknown')
+    expect(version('9'.repeat(3) + '.'.repeat(40))).toBe('unknown')
+    expect(version(' ')).toBe('unknown')
   })
 
   it.each([

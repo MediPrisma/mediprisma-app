@@ -1,4 +1,4 @@
-// 問題清單與負責院所 — the complete whole-person problem list: what the
+// 問題清單 — the complete whole-person problem list: what the
 // patient has, who follows it, and with what values and medicines. One markup,
 // laid out by the card's own width (the right panel is resizable): three
 // columns when there is room — problem and basis; key values (two lines at
@@ -121,10 +121,10 @@ export function ProblemsCard({
       className="rounded-lg border border-border bg-card px-3 py-2.5"
       aria-labelledby="medical-summary-problems-title"
     >
-      {/* Narrow containers stack the two header lines: a wrapping subtitle and
-          a right-aligned count interleave into an unreadable zig-zag. */}
-      <div className="@container mb-1">
-        <div className="flex flex-col gap-0 @min-[34rem]:flex-row @min-[34rem]:items-baseline @min-[34rem]:justify-between @min-[34rem]:gap-2">
+      {/* One header row: the count sits beside the title and drops to its own
+          left-aligned line only when the card is too narrow for both. */}
+      <div className="mb-1">
+        <div className="flex flex-wrap items-baseline justify-between gap-x-2">
           <h3
             id="medical-summary-problems-title"
             className="min-w-0 text-[length:max(12px,0.75rem)] font-semibold tracking-wide text-muted-foreground"
@@ -168,6 +168,7 @@ export function ProblemsCard({
               children: ReactNode,
               variant: "text" | "token" = "text",
               className?: string,
+              reviewNote?: string,
             ) => {
               if (!keys?.length) return children
               return (
@@ -180,6 +181,7 @@ export function ProblemsCard({
                   onNavigate={onNavigate}
                   variant={variant}
                   className={className}
+                  reviewNote={reviewNote}
                 >
                   {children}
                 </SourceLink>
@@ -212,6 +214,11 @@ export function ProblemsCard({
               .filter(Boolean)
               .join(" · ")
             const medicationItems = problem.medicationItems ?? []
+            // Set only when every medicine on the row is also given for that
+            // other problem, so it flags each token.
+            const medicationAlsoForText = problem.medicationAlsoFor && medicationAlsoForLabel
+              ? medicationAlsoForLabel.replace("{problem}", problem.medicationAlsoFor)
+              : undefined
             const medicationsOpen = openMedications.has(index)
             const toggleMedications = () => setOpenMedications((current) => {
               const next = new Set(current)
@@ -259,9 +266,9 @@ export function ProblemsCard({
                     {problem.inferredFromMedication ? tag(medicationInferredLabel) : null}
                     {problem.singleUnassessedLab ? tag(singleValueLabel) : null}
                     {problem.shortSpanChronic && shortSpanLabel ? tag(shortSpanLabel) : null}
-                    {problem.medicationAlsoFor && medicationAlsoForLabel
-                      ? tag(medicationAlsoForLabel.replace("{problem}", problem.medicationAlsoFor))
-                      : null}
+                    {/* It is about the medicines, so it sits on their tokens;
+                        only a legacy row without tokens keeps it here. */}
+                    {medicationAlsoForText && medicationItems.length === 0 ? tag(medicationAlsoForText) : null}
                     {problem.flag ? (
                       <Flag
                         className="ml-1 inline h-3.5 w-3.5 shrink-0 align-[-0.125em] text-amber-500 dark:text-amber-300"
@@ -344,12 +351,18 @@ export function ProblemsCard({
                         if (!medicationsOpen && itemIndex >= INITIAL_MEDICATIONS) return null
                         // Each token opens its own record; the record's full
                         // name stays in the title. A medicine whose class does
-                        // not treat this problem carries the 待核對 flag.
-                        const review = problem.medicationReviewKeys?.includes(item.key) ?? false
+                        // not treat this problem, or that is also given for
+                        // another listed problem, carries the 待核對 flag.
+                        const reviewReasons = [
+                          problem.medicationReviewKeys?.includes(item.key) ? medicationReviewLabel : undefined,
+                          medicationAlsoForText,
+                        ].filter((reason): reason is string => Boolean(reason))
+                        const review = reviewReasons.length > 0
+                        const reviewText = reviewReasons.join("；")
                         return (
                           <span
                             key={item.key}
-                            title={review ? `${item.fullName} — ${medicationReviewLabel}` : item.fullName}
+                            title={review ? `${item.fullName} — ${reviewText}` : item.fullName}
                             className={cn(
                               "inline-block max-w-full truncate rounded-full border bg-muted text-[length:max(12px,0.75rem)] leading-[1.375rem] text-foreground",
                               review ? "border-amber-500/60" : "border-border",
@@ -364,11 +377,12 @@ export function ProblemsCard({
                                 <>
                                   <Flag className="mr-0.5 inline h-3 w-3 align-[-0.1em] text-amber-500 dark:text-amber-300" aria-hidden="true" />
                                   {item.name}
-                                  <span className="sr-only">（{medicationReviewLabel}）</span>
+                                  <span className="sr-only">（{reviewText}）</span>
                                 </>
                               ) : item.name,
                               "token",
                               "block truncate rounded-full px-1.5",
+                              review ? reviewText : undefined,
                             )}
                           </span>
                         )

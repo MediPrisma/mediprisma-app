@@ -376,8 +376,46 @@ test('a failed AI request reports the HTTP status the service answered with and 
   beginCollectorObservation({ feature: 'summary', modelId: 'gpt-6-luna', sampleKind: 'request', mode: 'stream' })
     .finish({ outcome: collectorError(apiCall), phase: 'stream', responseComplete: false, httpStatus: collectorHttpStatus(apiCall) })
   await settle()
-  expect(body()).toMatchObject({ status: 'error', error_class: 'error', diagnostics: { http_status: 429 } })
+  expect(body()).toMatchObject({ status: 'error', error_class: 'rate_limited', diagnostics: { http_status: 429 } })
   expect(JSON.stringify(body())).not.toContain('SYNTHETIC-SECRET')
+  expect(collectorEventV12Schema.safeParse(body()).success).toBe(true)
+})
+
+test('a failed AI request is classified by what the service answered or by the connection failing', async () => {
+  const apiCall = (statusCode: number) => Object.assign(new Error('SYNTHETIC-SECRET'), { name: 'AI_APICallError', statusCode })
+  expect(collectorError(apiCall(401))).toBe('authentication')
+  expect(collectorError(apiCall(403))).toBe('authentication')
+  expect(collectorError(apiCall(429))).toBe('rate_limited')
+  expect(collectorError(apiCall(500))).toBe('upstream')
+  expect(collectorError(apiCall(400))).toBe('upstream')
+  expect(collectorError(Object.assign(new Error('retry'), { lastError: apiCall(503), errors: [apiCall(503)] }))).toBe('upstream')
+  // The query path's own AiError: 5xx keeps NETWORK_ERROR as its code but has an HTTP answer, so it is the AI service.
+  expect(collectorError(new AiError('x', AiErrorCode.NETWORK_ERROR, { modelId: 'tvghbrain3.5', status: 502 }))).toBe('upstream')
+  expect(collectorError(new AiError('x', AiErrorCode.API_KEY_INVALID, { modelId: 'tvghbrain3.5' }))).toBe('authentication')
+  expect(collectorError(new AiError('x', AiErrorCode.RATE_LIMIT_EXCEEDED, { modelId: 'tvghbrain3.5' }))).toBe('rate_limited')
+  // No HTTP response: the browser could not reach the service, directly or wrapped by the AI SDK.
+  for (const error of [new TypeError('Failed to fetch'), new TypeError('Load failed'),
+    Object.assign(new Error('Cannot connect to API'), { name: 'AI_APICallError', cause: new TypeError('Failed to fetch') }),
+    new AiError('x', AiErrorCode.CONNECTION_INTERRUPTED, { modelId: 'tvghbrain3.5' }),
+    new AiError('x', AiErrorCode.NETWORK_ERROR, { modelId: 'gpt-6-luna' })]) {
+    expect(collectorError(error)).toBe('network')
+  }
+  // A caller that read the response passes its status: a parse TypeError after a 200 is not the connection.
+  expect(collectorError(new TypeError("Cannot read properties of undefined (reading 'trim')"), 200)).toBe('error')
+  expect(collectorError(new Error('API request failed with status 429'), 429)).toBe('rate_limited')
+  expect(collectorError(new Error('API request failed with status 503'), 503)).toBe('upstream')
+  // Gemini's query path keeps the status in context without changing its message.
+  expect(collectorError(Object.assign(new Error('Service Unavailable'), { context: { status: 503 } }))).toBe('upstream')
+  // The shared outcome still wins, and what cannot be told apart stays 'error'.
+  expect(collectorError(Object.assign(new Error('x'), { name: 'AbortError' }))).toBe('aborted')
+  expect(collectorError(new AiError('x', AiErrorCode.TIMEOUT))).toBe('timeout')
+  for (const error of [new Error('請先登入'), null, 'SYNTHETIC-SECRET', new AiError('x', AiErrorCode.OUTPUT_TRUNCATED)]) expect(collectorError(error)).toBe('error')
+
+  const failure = new TypeError('Failed to fetch')
+  beginCollectorObservation({ feature: 'insights', modelId: 'tvghbrain3.5', sampleKind: 'request', mode: 'query' })
+    .finish({ outcome: collectorError(failure), phase: 'request', responseComplete: false, httpStatus: collectorHttpStatus(failure) })
+  await settle()
+  expect(body()).toMatchObject({ status: 'error', error_class: 'network' })
   expect(collectorEventV12Schema.safeParse(body()).success).toBe(true)
 })
 

@@ -91,6 +91,32 @@ describe("useInsightGeneration provenance", () => {
     expect(useInsightResponsesStore.getState().responses.first.text).toBe('new manual')
   })
 
+  // Guard: a request generated with template A must never be shown or cached
+  // as template B. If the panel's template changes while it is generating (and
+  // no newer request replaces it, e.g. the auto-run cap is reached), drop it.
+  it('drops a result whose panel template changed while it was generating', async () => {
+    let finish!: (value: string) => void
+    mockQuery.mockReset().mockImplementationOnce(() => new Promise<string>(resolve => { finish = resolve }))
+    const withPrompt = (prompt: string) => ({
+      ...safetyOptions(),
+      panels: safetyOptions().panels.map(panel => panel.id === 'first' ? { ...panel, prompt } : panel),
+    })
+    const { result, rerender } = renderHook((props: { prompt: string }) => useInsightGeneration(withPrompt(props.prompt)),
+      { initialProps: { prompt: 'template A' } })
+    let generation!: Promise<void>
+    act(() => { generation = result.current.runPanels(['first'], { automatic: true }) })
+    await waitFor(() => expect(mockQuery).toHaveBeenCalledTimes(1))
+    rerender({ prompt: 'template B' })
+    await act(async () => { finish('text generated with template A'); await generation })
+    const state = useInsightResponsesStore.getState()
+    if (state.responses.first) {
+      throw new Error('A result generated with an older template was published under the current template. '
+        + 'Compare the template sent with the panel\'s current template before publishing (useInsightGeneration templateUnchanged).')
+    }
+    expect(state.panelStatus.first).toEqual({ isLoading: false, error: null })
+    expect(mockQuery).toHaveBeenCalledTimes(1)
+  })
+
   it('keeps the first module generating when the user starts a second module', async () => {
     let finishFirst!: (value: string) => void, finishSecond!: (value: string) => void
     mockQuery.mockReset()
@@ -284,9 +310,44 @@ describe("useInsightGeneration provenance", () => {
       maxTokens: 4096,
       allowTruncatedOutput: true,
       reasoningEffort: "low",
+      // #782: without this a thinking model spends the 4,096 tokens on hidden
+      // reasoning and the summary fails with an empty, truncated answer.
+      hiddenReasoning: "off",
       // The collector names the template so the admin page can find which one failed.
       collectorContext: { template: { id: "soap", title: "SOAP" } },
     })
+  })
+
+  it("leaves a frontier-provider summary request without local output or reasoning overrides", async () => {
+    mockQuery.mockResolvedValueOnce("generated summary")
+
+    const { result } = renderHook(() => useInsightGeneration({
+      panels: [{
+        id: "soap",
+        title: "SOAP",
+        prompt: "Generate SOAP",
+        outputFormat: "markdown",
+        languagePolicy: "interface-language",
+      }],
+      prompts: { soap: "Generate SOAP" },
+      context: "clinical context",
+      piiLiterals: [],
+      model: "gpt-5.4-nano",
+      modelName: "GPT nano",
+      contextLimit: 400_000,
+      contextAdaptation: null,
+      inputSignature: "input-frontier",
+    }))
+
+    await act(async () => {
+      await result.current.runPanel("soap", { force: true })
+    })
+
+    const options = mockQuery.mock.calls[0][1]
+    expect(options.modelId).toBe("gpt-5.4-nano")
+    for (const key of ["hiddenReasoning", "maxTokens", "temperature", "reasoningEffort", "allowTruncatedOutput"]) {
+      expect(options).not.toHaveProperty(key)
+    }
   })
 
   it("keeps partial local output and records that it was truncated", async () => {

@@ -2,6 +2,8 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { useMedcloudLaunchStore } from '@/src/application/launch/medcloud-launch.store'
+import { withIntranetFallback } from '@/src/application/stores/intranet-fallback.model'
+import { MEDICAL_SUMMARY_MODEL_ID } from '@/src/core/use-cases/medical-summary/generate-medical-summary.use-case'
 import { isProgressiveSummaryRequestCurrent, useProgressiveImportStore } from '@/src/application/stores/progressive-import.store'
 import { LocalBundleService } from '@/src/infrastructure/fhir/services/local-bundle.service'
 import { useSummaryVersionsStore, summaryVersionViewKey } from './summary-versions.store'
@@ -50,7 +52,7 @@ export function useMedcloudAutoSummary({
       !dataReady ||
       isRestoring ||
       !generationSlotKey ||
-      modelId !== request.modelId
+      modelId !== withIntranetFallback(request.modelId, MEDICAL_SUMMARY_MODEL_ID)
     ) return
 
     // The small-record adaptive default runs in a sibling passive effect. On a
@@ -75,7 +77,7 @@ export function useMedcloudAutoSummary({
         claimSummary(request.messageId)
         return
       }
-      if (summaryModelId === request.modelId) {
+      if (summaryModelId === withIntranetFallback(request.modelId, MEDICAL_SUMMARY_MODEL_ID)) {
         claimSummary(request.messageId)
         return
       }

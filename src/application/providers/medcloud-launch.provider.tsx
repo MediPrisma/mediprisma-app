@@ -230,7 +230,7 @@ export function MedcloudLaunchProvider({
     if (!launchOptions) return
 
     let summaryModelId = MEDICAL_SUMMARY_MODEL_ID
-    if (launchOptions.site === 'vghtpe') {
+    if (launchOptions.site !== null) {
       if (!apiKey) return
       useAiConfigStore.getState().setRuntimeOpenAiCompatibleProfile(
         createVghtpeTvghbrainRuntimeProfile(apiKey, vghtpeTvghbrainModelIdForLaunch(resolvedLaunchHref)),
@@ -272,7 +272,7 @@ export function MedcloudLaunchProvider({
     processing.add(context.messageId)
     const activationEpoch = activationEpochRef.current
     try {
-      if (context.site === 'vghtpe') {
+      if (context.site !== undefined) {
         const apiKey = await decryptVghtpeMedcloudCredential(context.credential)
         if (!apiKey || activationEpoch !== activationEpochRef.current) return
         activate(context, apiKey)

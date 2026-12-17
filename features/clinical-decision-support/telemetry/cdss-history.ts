@@ -4,6 +4,7 @@ import { z } from 'zod'
 import type { PatientEntity } from '@/src/core/entities/patient.entity'
 import { isCollectorSite } from '@/src/application/telemetry/collector'
 import { captureFhirRequestAuth } from './fhir-auth'
+import { currentLaunchSite } from '@/src/shared/utils/launch-site'
 import { storedTimestampV2, storedUuidV2 } from '@/src/shared/contracts/cdss-stored-save-v2'
 import { parseStoredCdssSave } from '@/src/shared/contracts/cdss-stored-save-v3'
 import { cdssPatientIdentity } from './patient-identity'
@@ -23,7 +24,9 @@ async function request(patient: PatientEntity, path: string, saveId: string | un
   if (!url || !isCollectorSite()) throw new Error('cdss_history_unavailable')
   const auth = await captureFhirRequestAuth(ownerUid)
   const identity = await cdssPatientIdentity(patient)
-  const key = { site: 'vghtpe' as const, patient_key_version: 1 as const, patient_key_sha256: identity.patient_key_sha256 }
+  const site = currentLaunchSite()
+  if (!site) throw new Error('cdss_history_unavailable')
+  const key = { site, patient_key_version: 1 as const, patient_key_sha256: identity.patient_key_sha256 }
   const token = await auth.getToken()
   if (signal.aborted || !isCollectorSite() || !auth.isCurrent()) throw new Error('cdss_site_changed')
   const response = await fetch(url, { method: 'POST',
@@ -69,7 +72,7 @@ export async function deleteCdssHistory(patient: PatientEntity, saveId: string, 
 export async function readCdssHistory(patient: PatientEntity, saveId: string, signal: AbortSignal, ownerUid?: string): Promise<CdssHistoryRecord> {
   const { data, key } = await request(patient, '/cdss/v1/history/read', saveId, signal, ownerUid)
   const parsed = record.parse(data)
-  if (parsed.saveId !== saveId || parsed.save.save_id !== saveId || parsed.save.site !== key.site ||
+  if (parsed.saveId !== saveId || parsed.save.save_id !== saveId ||
       parsed.save.patient_key_version !== key.patient_key_version || parsed.save.patient_key_sha256 !== key.patient_key_sha256 ||
       parsed.packId !== parsed.save.pack_id || parsed.savedAt !== parsed.save.saved_at) throw new Error('cdss_history_unavailable')
   return parsed

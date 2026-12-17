@@ -240,6 +240,7 @@ export function useUnifiedAi(options: UseUnifiedAiOptions = {}) {
           maxTokens: queryOptions?.maxTokens,
           allowTruncatedOutput: queryOptions?.allowTruncatedOutput,
           reasoningEffort: queryOptions?.reasoningEffort,
+          hiddenReasoning: queryOptions?.hiddenReasoning,
           responseFormat: queryOptions?.responseFormat,
           signal: abortController.signal,
           intranetOnly: attempt.intranetOnly,

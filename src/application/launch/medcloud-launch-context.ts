@@ -2,9 +2,12 @@ import { customOpenAiModelIdForProfile } from '@/src/shared/constants/ai-models.
 import type { OpenAiCompatibleProfile } from '@/src/shared/types/openai-compatible.types'
 import { suggestedOpenAiCompatibleContextWindow } from '@/src/shared/types/openai-compatible.types'
 import { sanitizeApiKey } from '@/src/shared/utils/api-key.utils'
+import { enabledSiteCodeOf, type SiteCode } from '@/src/shared/constants/sites.constants'
+import { launchSiteFromSearchParams } from '@/src/shared/utils/launch-site'
+import { HOSPITAL_TVGHBRAIN_BASE_URL } from '@/src/shared/utils/intranet-connection'
 
 export const VGTPE_TVGHBRAIN_PROFILE_ID = 'vghtpe-tvghbrain'
-export const VGTPE_TVGHBRAIN_BASE_URL = 'https://whisper.vghtpe.gov.tw:30001/v1'
+export const VGTPE_TVGHBRAIN_BASE_URL = HOSPITAL_TVGHBRAIN_BASE_URL
 export const VGTPE_TVGHBRAIN_MODEL_ID = 'tvghbrain3.5'
 /** The HMC preview ran tvghbrain4 from 2026-12-07. The hospital endpoint no
  * longer serves that name (HTTP 400 "Invalid model name", 2026-12-10), so it
@@ -70,7 +73,7 @@ const MEDIPRISMA_APP_PATH = /^\/app[a-z0-9-]*\/$/
 export type MedcloudLaunchContext =
   | {
       messageId: string
-      site: 'vghtpe'
+      site: SiteCode
       credential: string
     }
   | {
@@ -89,7 +92,7 @@ export const WORKSTATION_CODE_PATTERN = /^[A-Za-z0-9_-]{1,32}$/
 
 export interface MedcloudLaunchOptions {
   auto: boolean
-  site: 'vghtpe' | null
+  site: SiteCode | null
   /** `?ws=` code, or null when the launcher did not supply one. */
   workstation: string | null
 }
@@ -97,7 +100,7 @@ export interface MedcloudLaunchOptions {
 /** Parse only the PHI-free launch controls accepted by the production app.
  * Both the regular app and the HMC preview are valid entry points. The controls
  * are deliberately independent: `medcloud2=auto` owns the
- * unattended workflow, `site=vghtpe` owns hospital routing, and `ws=` names the
+ * unattended workflow, `site=` (院區清單上已啟用的代碼) owns hospital routing, and `ws=` names the
  * workstation / clinic room for usage statistics.
  *
  * Fail-closed, including for `ws`: a malformed or repeated code invalidates the
@@ -119,7 +122,8 @@ export function parseMedcloudLaunchOptions(
     url.searchParams.forEach(() => {
       parameterCount += 1
     })
-    const autoValues = url.searchParams.getAll('medcloud2')
+    // `medcloud2` (legacy, still sent by older extensions) or `medicloud2`; both at once is a duplicate.
+    const autoValues = [...url.searchParams.getAll('medcloud2'), ...url.searchParams.getAll('medicloud2')]
     const siteValues = url.searchParams.getAll('site')
     const workstationValues = url.searchParams.getAll('ws')
     if (
@@ -128,13 +132,13 @@ export function parseMedcloudLaunchOptions(
       workstationValues.length > 1 ||
       parameterCount !== autoValues.length + siteValues.length + workstationValues.length ||
       (autoValues.length === 1 && autoValues[0] !== 'auto') ||
-      (siteValues.length === 1 && siteValues[0] !== 'vghtpe') ||
+      (siteValues.length === 1 && enabledSiteCodeOf(siteValues[0]) === null) ||
       (workstationValues.length === 1 && !WORKSTATION_CODE_PATTERN.test(workstationValues[0]))
     ) return null
 
     return {
       auto: autoValues.length === 1,
-      site: siteValues.length === 1 ? 'vghtpe' : null,
+      site: launchSiteFromSearchParams(url.searchParams),
       workstation: workstationValues.length === 1 ? workstationValues[0] : null,
     }
   } catch {
@@ -147,7 +151,7 @@ export function isMedcloudAutoLaunchUrl(value: string | URL): boolean {
 }
 
 export function isVghtpeLaunchUrl(value: string | URL): boolean {
-  return parseMedcloudLaunchOptions(value)?.site === 'vghtpe'
+  return (parseMedcloudLaunchOptions(value)?.site ?? null) !== null
 }
 
 /**
@@ -162,7 +166,7 @@ export function isVghtpeUnattendedLaunch(value?: string | URL): boolean {
   const resolved = value ?? (typeof window === 'undefined' ? '' : window.location.href)
   if (!resolved) return false
   const options = parseMedcloudLaunchOptions(resolved)
-  return options?.auto === true && options.site === 'vghtpe'
+  return options?.auto === true && options.site !== null
 }
 
 /** The launcher-supplied workstation / clinic-room code, or null. Null also
@@ -272,8 +276,9 @@ export function parseMedcloudLaunchContext(value: unknown): MedcloudLaunchContex
     return { messageId: candidate.messageId }
   }
 
+  const site = enabledSiteCodeOf(candidate.site)
   if (
-    candidate.site !== 'vghtpe' ||
+    site === null ||
     typeof candidate.credential !== 'string' ||
     candidate.credential.length < 1 ||
     candidate.credential.length > MAX_CREDENTIAL_LENGTH
@@ -283,7 +288,7 @@ export function parseMedcloudLaunchContext(value: unknown): MedcloudLaunchContex
   if (!parseEncryptedCredential(credential)) return null
   return {
     messageId: candidate.messageId,
-    site: 'vghtpe',
+    site,
     credential,
   }
 }

@@ -33,6 +33,7 @@ import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState, type M
 import { ChevronUp, ChevronDown, FileUp } from "lucide-react"
 import { AiDemographicsGateProvider } from "@/src/application/providers/ai-demographics-gate.provider"
 import { AiDemographicsGateDialog } from "@/features/medical-summary/components/AiDemographicsGateDialog"
+import { IntranetFallbackDialog } from "@/features/intranet-fallback/IntranetFallbackDialog"
 import { useLeftBrowserTourStore } from "@/features/left-browser-tour"
 import { RightFeatureTour, useRightFeatureTourStore } from "@/features/right-feature-tour"
 import {
@@ -898,6 +899,7 @@ export default function Page() {
             <PageContent />
           </RightDetailProvider>
           <AiDemographicsGateDialog />
+          <IntranetFallbackDialog />
         </AiDemographicsGateProvider>
       </ErrorBoundary>
     </AppProviders>

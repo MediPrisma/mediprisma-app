@@ -83,7 +83,7 @@ jobs:
           set -euo pipefail
           if [ "$EVENT" = workflow_run ]; then
             # The event only says that master moved. Which commit to publish is
-            # decided in the sync job, at publish time, so no ordering of events,
+            # decided in the target job, at publish time, so no ordering of events,
             # cancelled runs or re-runs can publish anything but the newest.
             echo "mode=auto" >> "$GITHUB_OUTPUT"
             echo "CI passed for master $CI_SHA; publishing the newest master commit that passed CI."
@@ -116,7 +116,12 @@ jobs:
           SHA: ${{ needs.verify.outputs.sha }}
         run: echo "Approved promotion of $SHA to /app."
 
-  sync:
+  # Three jobs, three runners. `target` and `publish` may use the site deploy
+  # key and run no dependency code; `build` runs `npm ci` and the build and has
+  # no access to the key (it is a secret of the mediprisma-site-publish
+  # environment, which `build` does not declare). A process an install or build
+  # script leaves behind dies with the build runner, so it can never see the key.
+  target:
     needs: [verify, approve]
     # approve is skipped in automatic mode; in manual mode it must have succeeded.
     if: >-
@@ -128,6 +133,8 @@ jobs:
     permissions:
       contents: read
       actions: read
+    outputs:
+      sha: ${{ steps.target.outputs.sha }}
     steps:
       # Staging may have moved on while the approval waited: publish only if it
       # still serves the approved commit.
@@ -139,12 +146,13 @@ jobs:
           live="$(curl -fsS --retry 3 "https://mediprisma.tw/app-staging/deploy.json?t=$(date +%s)" | jq -r '.appSha // empty')"
           if [ "$live" != "$SHA" ]; then echo "/app-staging now serves ${live:-nothing}, not $SHA; start a new promotion."; exit 1; fi
 
-      # Read first: it holds static/app/deploy.json, the record of what /app serves.
-      - name: Checkout docs site (mediprisma-site)
+      # Read only: it holds static/app/deploy.json, the record of what /app serves.
+      - name: Read docs site (mediprisma-site)
         uses: actions/checkout@v7
         with:
           repository: MediPrisma/mediprisma-site
           ssh-key: ${{ secrets.MEDIPRISMA_SITE_DEPLOY_KEY }}
+          persist-credentials: false
           path: docs-site
           ref: main
 
@@ -183,15 +191,22 @@ jobs:
           echo "sha=$candidate" >> "$GITHUB_OUTPUT"
           echo "Publishing $candidate, the newest master commit that passed CI (live: ${live:-unknown})."
 
+  build:
+    needs: target
+    # No `environment:` here, on purpose: this job must not be able to read the
+    # site deploy key. An empty sha means there is nothing newer to publish.
+    if: ${{ !cancelled() && needs.target.result == 'success' && needs.target.outputs.sha != '' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
       - name: Checkout the promoted commit
-        if: ${{ steps.target.outputs.sha != '' }}
         uses: actions/checkout@v7
         with:
-          ref: ${{ steps.target.outputs.sha }}
+          ref: ${{ needs.target.outputs.sha }}
           path: app
 
       - name: Setup Node
-        if: ${{ steps.target.outputs.sha != '' }}
         uses: actions/setup-node@v7
         with:
           node-version: 24
@@ -199,14 +214,12 @@ jobs:
           cache-dependency-path: app/package-lock.json
 
       - name: Install deps
-        if: ${{ steps.target.outputs.sha != '' }}
         working-directory: app
         run: npm ci
         env:
           NODE_AUTH_TOKEN: ${{ secrets.PACKAGES_TOKEN }}
 
       - name: Build static export for /app (basePath /app, same env as gh-pages)
-        if: ${{ steps.target.outputs.sha != '' }}
         working-directory: app
         run: npm run build:mediprisma
         env:
@@ -247,26 +260,77 @@ jobs:
       # What /app serves, at /app/deploy.json; the next automatic run reads it to
       # refuse anything older.
       - name: Record the built commit
-        if: ${{ steps.target.outputs.sha != '' }}
         working-directory: app
         env:
-          APP_SHA: ${{ steps.target.outputs.sha }}
+          APP_SHA: ${{ needs.target.outputs.sha }}
         run: |
           test "$(git rev-parse HEAD)" = "$APP_SHA"
           jq -n --arg appSha "$APP_SHA" '{channel: "production", appSha: $appSha}' > out/deploy.json
 
+      - name: Hand the build to the publishing job
+        uses: actions/upload-artifact@v7
+        with:
+          name: app-out
+          path: app/out/
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 1
+
+  publish:
+    needs: [verify, target, build]
+    if: ${{ !cancelled() && needs.build.result == 'success' }}
+    runs-on: ubuntu-latest
+    environment: mediprisma-site-publish
+    permissions:
+      contents: read
+    steps:
+      - name: Download the build
+        uses: actions/download-artifact@v8
+        with:
+          name: app-out
+          path: app-out
+
+      - name: Checkout docs site (mediprisma-site)
+        uses: actions/checkout@v7
+        with:
+          repository: MediPrisma/mediprisma-site
+          ssh-key: ${{ secrets.MEDIPRISMA_SITE_DEPLOY_KEY }}
+          path: docs-site
+          ref: main
+
+      # The marker the build wrote must name the commit this run chose.
+      # `target` compared that commit with what /app served then; this job can
+      # run much later (re-running a failed publish reuses the earlier target
+      # and build), so automatic mode compares again against the site as it is
+      # now and leaves /app alone unless the build is still ahead of it. Manual
+      # mode publishes the approved commit as before, rollback included.
       - name: Copy build into docs static/app
-        if: ${{ steps.target.outputs.sha != '' }}
+        env:
+          SHA: ${{ needs.target.outputs.sha }}
+          MODE: ${{ needs.verify.outputs.mode }}
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
         run: |
+          set -euo pipefail
+          test "$(jq -r '.appSha' app-out/deploy.json)" = "$SHA"
+          if [ "$MODE" != manual ]; then
+            live="$(jq -r '.appSha // empty' docs-site/static/app/deploy.json 2>/dev/null || true)"
+            if [[ "$live" =~ ^[0-9a-f]{40}$ ]] && [ "$live" != "$SHA" ]; then
+              relation="$(gh api "repos/$GITHUB_REPOSITORY/compare/$live...$SHA" --jq '.status')"
+              if [ "$relation" != ahead ]; then
+                echo "/app now serves $live; $SHA is $relation of it, so /app stays as it is."
+                exit 0
+              fi
+            fi
+          fi
           rm -rf docs-site/static/app
           mkdir -p docs-site/static/app
-          cp -r app/out/. docs-site/static/app/
+          cp -r app-out/. docs-site/static/app/
 
       - name: Commit & push if changed
-        if: ${{ steps.target.outputs.sha != '' }}
         working-directory: docs-site
         env:
-          SHA: ${{ steps.target.outputs.sha }}
+          SHA: ${{ needs.target.outputs.sha }}
         run: |
           git config user.name "mediprisma-app-sync[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"

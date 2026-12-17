@@ -5,9 +5,11 @@ import type { PatientEntity } from '@/src/core/entities/patient.entity'
 import { cdssAssessmentSchema, cdssGatewaySaveSchema, cdssInteractionSchema, type CdssAssessmentChange, type CdssGatewayEvent, type CdssSource } from '@/src/shared/contracts/cdss-gateway-event'
 import { isCollectorSite } from '@/src/application/telemetry/collector'
 import { captureFhirRequestAuth } from './fhir-auth'
+import { currentLaunchSite } from '@/src/shared/utils/launch-site'
 import { buildPatientNamePatterns, buildPatientTextLiterals, scrubFreeText } from '@/src/shared/utils/pii-text-scrub'
 import { cdssPatientIdentity } from './patient-identity'
 import { CdssSaveError } from './save-error'
+import { fhirApiEndpoint } from '@/src/shared/utils/fhir-api-endpoint'
 
 type EventBody =
   | { kind: 'interaction'; action: Extract<CdssGatewayEvent, { kind: 'interaction' }>['action']; target?: string; enabled?: boolean }
@@ -22,14 +24,7 @@ const retryable = new Map<string, { content: string; saveId: string; savedAt: st
 const active = new Set<AbortController>()
 
 export function cdssEndpoint(path = '/cdss/v1/saves'): string | null {
-  try {
-    const origin = new URL(process.env.NEXT_PUBLIC_CDSS_API_ORIGIN || 'http://127.0.0.1:8098')
-    // An origin, optionally with one path segment for a second API behind the same host (e.g. /staging).
-    const prefix = /^\/(?:([a-z0-9-]{1,32})\/?)?$/.exec(origin.pathname)
-    if (origin.username || origin.password || origin.search || origin.hash || !prefix) return null
-    if (origin.protocol !== 'https:' && !(origin.protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]'].includes(origin.hostname))) return null
-    return `${origin.origin}${prefix[1] ? `/${prefix[1]}` : ''}${path}`
-  } catch { return null }
+  return fhirApiEndpoint(path)
 }
 
 function sessionFor(patientId: string): string {
@@ -101,7 +96,7 @@ export async function saveCdssSnapshot(input: {
     const piiNamePatterns = buildPatientNamePatterns(input.patient)
     const { id: _patientId, ...profileWithoutPatientId } = input.profile
     const payload = {
-      site: 'vghtpe', patient_session_id: sessionFor(patientId), pack_id: input.packId,
+      site: currentLaunchSite(), patient_session_id: sessionFor(patientId), pack_id: input.packId,
       app_version: process.env.NEXT_PUBLIC_COLLECTOR_APP_VERSION || '0.0.0',
       build_revision: process.env.NEXT_PUBLIC_COLLECTOR_BUILD_REVISION || 'unknown',
       profile: profileWithoutPatientId, result: input.result,

@@ -2,6 +2,7 @@
 import { GeminiService } from '@/src/infrastructure/ai/services/gemini.service'
 import { ENV_CONFIG } from '@/src/shared/config/env.config'
 import type { AiQueryRequest } from '@/src/core/entities/ai.entity'
+import { collectorError, collectorHttpStatus } from '@/src/application/telemetry/collector'
 
 // Mock the env config so the proxy path can be exercised deterministically.
 // Default values mirror the test runtime (no proxy), keeping the keyed/direct
@@ -172,6 +173,17 @@ describe('GeminiService', () => {
 
       // Act & Assert
       await expect(service.query(mockRequest)).rejects.toThrow('Invalid API key')
+    })
+
+    it('keeps the HTTP status of a failed answer for the collector, with the same message', async () => {
+      mockFetch.mockResolvedValueOnce({
+        ok: false, status: 503, statusText: 'Service Unavailable',
+        json: async () => ({ error: { message: 'Service Unavailable' } }),
+      } as Response)
+      const error = await service.query(mockRequest).catch((caught: unknown) => caught)
+      expect((error as Error).message).toBe('Service Unavailable')
+      expect(collectorHttpStatus(error)).toBe(503)
+      expect(collectorError(error)).toBe('upstream')
     })
 
     it('should include temperature in generationConfig', async () => {

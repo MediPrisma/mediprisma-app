@@ -2,6 +2,9 @@
 // Event schemas permit metadata only. The separate AI report explicitly contains clinical text.
 import { z } from 'zod'
 
+// 院區代碼（app #773）只檢查格式：院區清單只放在 app（src/shared/constants/sites.constants.ts），
+// app 送出前用清單擋掉未知代碼。加分院不必改這個檔，gateway 也不必同步。
+export const collectorSiteSchema = z.string().regex(/^[a-z][a-z0-9-]{1,31}$/)
 export const resourceBucketSchema = z.enum(['0', '1-10', '11-50', '51-200', '201-1000', '1000+'])
 export const resourceBucketsSchema = z.object({
   total: resourceBucketSchema.optional(), encounters: resourceBucketSchema.optional(),
@@ -36,7 +39,7 @@ export const collectorModelNameSchema = z.string().refine(isCollectorModelName, 
 const elapsed = z.number().int().min(0).max(86_400_000)
 const collectorEventBaseSchema = z.object({
   schema_version: z.literal(2), event_id: z.string().uuid(),
-  occurred_at: z.string().datetime({ offset: true }), site: z.literal('vghtpe'),
+  occurred_at: z.string().datetime({ offset: true }), site: collectorSiteSchema,
   feature: featureSchema,
   provider: z.enum(['openai', 'gemini', 'anthropic', 'custom', 'perplexity', 'unknown']),
   model: collectorModelNameSchema,
@@ -413,7 +416,7 @@ const captureStageMs = z.number().int().min(0).max(3_600_000)
 const extensionVersion = z.string().regex(/^\d{1,5}\.\d{1,5}\.\d{1,5}(?:\.\d{1,5})?$/)
 export const hospitalCaptureEventSchema = z.object({
   schema_version: z.literal(1), event_id: z.string().uuid(),
-  occurred_at: z.string().datetime({ offset: true }), site: z.literal('vghtpe'),
+  occurred_at: z.string().datetime({ offset: true }), site: collectorSiteSchema,
   app_surface: collectorAppSurfaceSchema,
   app_version: z.string().regex(/^\d+\.\d+\.\d+$/),
   build_revision: z.string().regex(/^(?:[a-f0-9]{7,40}|unknown)$/),
@@ -509,7 +512,7 @@ export type AiReport = z.infer<typeof aiReportSchema>
 // rating none (D104) = the physician took back their rating of this run; the run then counts as unrated.
 export const summaryRatingEventSchema = z.object({
   schema_version: z.literal(1), event: z.literal('summary_rating'), event_id: z.string().uuid(),
-  occurred_at: z.string().datetime({ offset: true }), site: z.literal('vghtpe'),
+  occurred_at: z.string().datetime({ offset: true }), site: collectorSiteSchema,
   rating: z.enum(['up', 'down', 'none']), run_id: z.string().uuid(),
   app_surface: collectorAppSurfaceSchema.optional(),
   app_version: z.string().regex(/^\d+\.\d+\.\d+$/).optional(),
