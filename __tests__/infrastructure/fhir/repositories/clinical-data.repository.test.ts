@@ -568,6 +568,26 @@ describe('repository source intake', () => {
   })
 })
 
+it('keeps loaded encounters when the retry after an empty _include answer fails', async () => {
+  const repo = new FhirClinicalDataRepository()
+  const request = fhirClient.requestAllPages as jest.Mock
+  request.mockReset()
+  ;(FhirMapper.toEncounter as jest.Mock).mockImplementation((resource: any) => ({ id: resource.id, status: resource.status }))
+  const encounter = { resource: { resourceType: 'Encounter', id: 'enc-1', status: 'finished', subject: { reference: 'Patient/empty-include' } } }
+  request.mockResolvedValueOnce({ resourceType: 'Bundle', total: 0 }).mockResolvedValueOnce({ entry: [encounter] })
+  expect(await repo.fetchEncounters('empty-include')).toHaveLength(1)
+  const consoleErrorSpy = jest.spyOn(console, 'error').mockImplementation()
+  const consoleWarnSpy = jest.spyOn(console, 'warn').mockImplementation()
+  request
+    .mockResolvedValueOnce({ resourceType: 'Bundle', total: 0 })
+    .mockRejectedValueOnce(Object.assign(new Error('server error'), { status: 500 }))
+  expect(await repo.fetchEncounters('empty-include')).toHaveLength(1)
+  expect(repo.getClinicalSource('empty-include').graph.nodes).toHaveLength(1)
+  expect(repo.getQueryStatus('Encounter')).toMatchObject({ state: 'error', httpStatus: 500 })
+  consoleErrorSpy.mockRestore()
+  consoleWarnSpy.mockRestore()
+})
+
 it('maps only the current successful refresh while replacing its active source capture', async () => {
   const repo = new FhirClinicalDataRepository()
   const request = fhirClient.requestAllPages as jest.Mock

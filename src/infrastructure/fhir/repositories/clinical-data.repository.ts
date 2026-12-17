@@ -134,7 +134,12 @@ export class FhirClinicalDataRepository implements IClinicalDataRepository {
 
   /** Capture complete successful searches before mapping. Each successful query
    * replaces its active snapshot; failed/partial requests retain the previous one. */
-  private async requestSource(url: string, logicalSlot = url): Promise<any> {
+  /**
+   * `emptyRetryUrl`: a search to ask instead when `url` answers with no
+   * entries. The first, empty answer is never captured, so a failed second
+   * search keeps the previously loaded records like any other failure.
+   */
+  private async requestSource(url: string, logicalSlot = url, emptyRetryUrl?: string): Promise<any> {
     const params = new URLSearchParams(url.split('?')[1] ?? '')
     const patientScope = (params.get('patient') ?? params.get('subject') ?? '').replace(/^Patient\//, '')
     let client: any
@@ -151,6 +156,7 @@ export class FhirClinicalDataRepository implements IClinicalDataRepository {
     let response: any
     try {
       response = await fhirClient.requestAllPages(url)
+      if (emptyRetryUrl && !response?.entry?.length) response = await fhirClient.requestAllPages(emptyRetryUrl)
     } catch (error) {
       if (session.revoked) throw new LocalBundleModeError()
       if (client && (await fhirClient.getClient() !== client || client.state?.serverUrl?.replace(/\/+$/, '') !== session.restBase)) throw new Error('FHIR session changed during query')
@@ -232,15 +238,11 @@ export class FhirClinicalDataRepository implements IClinicalDataRepository {
 
   private async requestWithBasicFallback(primary: string, fallback?: string): Promise<any> {
     try {
-      const response = await this.requestSource(primary, primary)
       // Some servers (OpenEMR) answer a search whose `_include` they do not
       // support with an empty 200 Bundle instead of an error, which would read
       // as "this patient has none". Ask again without the optional features
       // before believing an empty result.
-      if (fallback && primary.includes('_include') && !response?.entry?.length) {
-        return await this.requestSource(fallback, primary)
-      }
-      return response
+      return await this.requestSource(primary, primary, fallback && primary.includes('_include') ? fallback : undefined)
     } catch (error) {
       if (!fallback || !shouldRetryBasicFhirSearch(error)) throw error
       warnFhirError('FHIR server rejected optional search features; retrying a basic search:', error)
