@@ -55,6 +55,15 @@ describe('SMART launch configuration', () => {
       expect(scopes).toEqual(['patient/Patient.rs', 'patient/Condition.read', 'patient/Observation.rs'])
     })
 
+    it('prefers listed per-resource scopes over the v1 wildcard', () => {
+      expect(buildSmartScopes('launch', ['patient/*.read', 'patient/Patient.rs', 'patient/Observation.read']))
+        .toBe('launch openid fhirUser patient/Patient.rs patient/Observation.read online_access')
+    })
+
+    it('uses the v1 wildcard only when it is the one data scope listed', () => {
+      expect(resolvePatientDataScopes(['openid', 'patient/*.read'])).toEqual(['patient/*.read'])
+    })
+
     it('builds an EHR launch scope string the server accepts', () => {
       expect(buildSmartScopes('token', ['patient/Patient.rs', 'patient/Observation.rs'])).toBe(
         'launch openid fhirUser patient/Patient.rs patient/Observation.rs online_access',

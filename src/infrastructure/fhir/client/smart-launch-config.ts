@@ -34,13 +34,13 @@ export const SMART_PATIENT_RESOURCE_TYPES = [
  * list without the wildcard means the server would answer `invalid_scope`, so
  * ask for each resource the server names instead: `.rs` where offered,
  * otherwise the SMART v1 `.read`. Resources the server does not offer are left
- * out; the app already treats those queries as unavailable.
+ * out; the app already treats those queries as unavailable. The v1 wildcard
+ * is only used when the server lists it and no per-resource scope.
  */
 export function resolvePatientDataScopes(scopesSupported?: readonly string[]): string[] {
   if (!scopesSupported || scopesSupported.length === 0) return [SMART_PATIENT_DATA_SCOPE]
   const supported = new Set(scopesSupported)
   if (supported.has(SMART_PATIENT_DATA_SCOPE)) return [SMART_PATIENT_DATA_SCOPE]
-  if (supported.has('patient/*.read')) return ['patient/*.read']
 
   const perResource: string[] = []
   for (const resourceType of SMART_PATIENT_RESOURCE_TYPES) {
@@ -49,9 +49,11 @@ export function resolvePatientDataScopes(scopesSupported?: readonly string[]): s
     if (supported.has(v2)) perResource.push(v2)
     else if (supported.has(v1)) perResource.push(v1)
   }
-  // A list that names none of our resources is not describing data scopes at
-  // all (some servers only list identity scopes), so keep the default.
-  return perResource.length > 0 ? perResource : [SMART_PATIENT_DATA_SCOPE]
+  if (perResource.length > 0) return perResource
+  // No per-resource scope is listed. A SMART v1 server that only lists its own
+  // wildcard gets that; a list that names no data scope at all (some servers
+  // only list identity scopes) keeps the default.
+  return supported.has('patient/*.read') ? ['patient/*.read'] : [SMART_PATIENT_DATA_SCOPE]
 }
 
 /**
