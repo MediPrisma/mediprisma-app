@@ -232,7 +232,15 @@ export class FhirClinicalDataRepository implements IClinicalDataRepository {
 
   private async requestWithBasicFallback(primary: string, fallback?: string): Promise<any> {
     try {
-      return await this.requestSource(primary, primary)
+      const response = await this.requestSource(primary, primary)
+      // Some servers (OpenEMR) answer a search whose `_include` they do not
+      // support with an empty 200 Bundle instead of an error, which would read
+      // as "this patient has none". Ask again without the optional features
+      // before believing an empty result.
+      if (fallback && primary.includes('_include') && !response?.entry?.length) {
+        return await this.requestSource(fallback, primary)
+      }
+      return response
     } catch (error) {
       if (!fallback || !shouldRetryBasicFhirSearch(error)) throw error
       warnFhirError('FHIR server rejected optional search features; retrying a basic search:', error)

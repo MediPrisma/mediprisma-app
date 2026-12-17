@@ -521,6 +521,30 @@ describe('FhirClinicalDataRepository', () => {
       expect(result).toMatchObject([{ id: 'enc-1', status: 'finished' }])
       expect(mockMapper.toEncounter).toHaveBeenCalledTimes(1)
     })
+
+    // Regression: OpenEMR answers an unsupported `_include` with an empty 200
+    // Bundle, not an error. An empty answer to an `_include` search is asked
+    // again without it before the patient is shown as having no encounters.
+    it('asks again without _include when the first answer is empty', async () => {
+      mockFhirClient.requestAllPages
+        .mockResolvedValueOnce({ resourceType: 'Bundle', total: 0 })
+        .mockResolvedValueOnce({ entry: [{ resource: { resourceType: 'Encounter', id: 'enc-1', status: 'finished' } }] })
+      mockMapper.toEncounter.mockImplementation((r: any) => ({ id: r.id, status: r.status }))
+
+      const result = await repository.fetchEncounters('patient-123')
+
+      expect(result).toMatchObject([{ id: 'enc-1', status: 'finished' }])
+      expect(mockFhirClient.requestAllPages).toHaveBeenCalledTimes(2)
+      expect(mockFhirClient.requestAllPages.mock.calls[0][0]).toContain('_include')
+      expect(mockFhirClient.requestAllPages.mock.calls[1][0]).not.toContain('_include')
+    })
+
+    it('does not ask again when the search has no _include', async () => {
+      mockFhirClient.requestAllPages.mockResolvedValue({ resourceType: 'Bundle', total: 0 })
+
+      expect(await repository.fetchConditions('patient-123')).toEqual([])
+      expect(mockFhirClient.requestAllPages).toHaveBeenCalledTimes(1)
+    })
   })
 })
 
