@@ -173,7 +173,7 @@ BYO OpenAI-compatible Gateway 另外接受 `X-Upstream-Base-URL`、`X-Upstream-P
 |---|---|---|
 | Local dev | `npm run dev` | port 3001；Firebase 與 Next API route 可用 |
 | Node build | `npm run build` | 完整 Next build；`headers()` 與 `/api/feedback` 可用 |
-| GitHub Pages | `npm run build:gh` | static export、base path `/medical-note-smart-on-fhir` |
+| GitHub Pages | `npm run build:gh` | static export、base path `/mediprisma-app` |
 | mediprisma mirror | `npm run build:mediprisma` | static export、base path `/app` |
 
 Static host 不會執行 `next.config.ts.headers()` 或 `/api/feedback`，因此正式回饋需設定 `NEXT_PUBLIC_FEEDBACK_URL` 指向外部 function。

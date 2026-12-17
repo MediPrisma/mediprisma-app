@@ -59,7 +59,7 @@ const MAX_SYSTEM_FIELD_LENGTH = 1000
 // 瀏覽器發出的跨站請求帶 Origin — 擋掉非本站的網頁；curl 可偽造，但配合
 // rate limit 已足以擋掉順手亂打的濫用（正式驗證需等 Functions 端做 ID token）
 const ALLOWED_ORIGINS = new Set([
-  "https://voho0000.github.io",
+  "https://mediprisma.tw",
   "http://localhost:3001",
   "http://localhost:3000",
 ])

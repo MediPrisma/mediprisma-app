@@ -30,7 +30,7 @@ const promsPanel = deployBasePath === "/app-hmc"
 const basePath = deployBasePath
   ? deployBasePath
   : isGhPages
-    ? "/medical-note-smart-on-fhir"
+    ? "/mediprisma-app"
     : "";
 
 // Detect when running inside a Claude Code worktree

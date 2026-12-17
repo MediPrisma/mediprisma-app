@@ -89,7 +89,7 @@ Hosting、Firebase、AI provider、郵件服務或網路基礎設施通常會在
 
 ### 2.8 使用統計（Firebase Analytics／GA4）
 
-官方部署**會**初始化 Firebase Analytics（GA4），用來了解各功能實際被使用的情形。啟用條件嚴格：只在正式網域 `mediprisma.tw` 與 `voho0000.github.io` 執行；localhost、Firebase emulator、E2E 測試與伺服器端渲染一律不送。SDK 於瀏覽器閒置時才延遲載入，載入前的事件先排隊。
+官方部署**會**初始化 Firebase Analytics（GA4），用來了解各功能實際被使用的情形。啟用條件嚴格：只在正式網域 `mediprisma.tw` 執行；localhost、Firebase emulator、E2E 測試與伺服器端渲染一律不送。SDK 於瀏覽器閒置時才延遲載入，載入前的事件先排隊。
 
 **記錄的事件（十個）**
 
