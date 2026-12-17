@@ -60,9 +60,12 @@ export function OverviewHeroCard({
       className="overflow-hidden rounded-lg border border-border bg-card"
       aria-labelledby="medical-summary-overview-title"
     >
-      <div className="bg-primary/[0.035] px-3.5 py-3 dark:bg-primary/[0.055]">
+      {/* @container: title, coverage and copy share one row in a narrow panel.
+          As the card narrows the copy label, then the check label, then the
+          decorative tile give way; only below that does the row wrap. */}
+      <div className="@container bg-primary/[0.035] px-3.5 py-3 dark:bg-primary/[0.055]">
         <div className="flex flex-wrap items-center gap-2">
-          <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-primary text-primary-foreground">
+          <div className="hidden h-7 w-7 shrink-0 items-center justify-center rounded-md bg-primary text-primary-foreground @min-[max(22.5rem,360px)]:flex">
             <ClipboardList className="h-4 w-4" aria-hidden="true" />
           </div>
           <h3
@@ -79,9 +82,11 @@ export function OverviewHeroCard({
                   variant="ghost"
                   size="sm"
                   className="min-h-[44px] shrink-0 gap-1 px-1.5 text-[length:max(13px,0.8125rem)] text-muted-foreground lg:min-h-8"
+                  aria-label={reviewButtonLabel}
+                  title={reviewButtonLabel}
                 >
                   <Info className="h-3.5 w-3.5" aria-hidden="true" />
-                  {reviewButtonLabel}
+                  <span className="hidden @min-[max(25.5rem,408px)]:inline">{reviewButtonLabel}</span>
                 </Button>
               </PopoverTrigger>
               <PopoverContent
@@ -105,13 +110,14 @@ export function OverviewHeroCard({
               className="h-[44px] shrink-0 gap-1.5 px-2 text-xs shadow-none hover:shadow-none lg:h-8"
               onClick={handleCopy}
               aria-label={copied ? copiedLabel : copyLabel}
+              title={copied ? copiedLabel : copyLabel}
             >
               {copied ? (
                 <Check className="h-3.5 w-3.5 text-green-600 dark:text-green-300" aria-hidden="true" />
               ) : (
                 <Copy className="h-3.5 w-3.5" aria-hidden="true" />
               )}
-              <span>{copied ? copiedLabel : copyLabel}</span>
+              <span className="hidden @min-[max(27.5rem,440px)]:inline">{copied ? copiedLabel : copyLabel}</span>
             </Button>
           </span>
         </div>

@@ -88,4 +88,35 @@ test.describe('first-visit summary surfaces (mocked)', () => {
     expect(sizes).toHaveLength(2)
     for (const size of sizes) expect(size).toBeGreaterThanOrEqual(13)
   })
+
+  // Owner, 2026-12-17: the title and the coverage line with its copy button
+  // are one row. If this fails, shrink the header row in OverviewHeroCard (its
+  // container-query tiers hide labels before the row may wrap) — do not let
+  // the coverage line drop below the title.
+  for (const [name, width, height] of [['a narrow desktop panel', 1370, 700], ['a phone', 390, 844]] as const) {
+    test(`the overview title and its coverage line share one row on ${name}`, async ({ page }) => {
+      await page.setViewportSize({ width, height })
+      const panel = await generate(page, 'medcloud-no-reports-bundle.json', EMPTY_SCAN)
+      await expect(panel.getByRole('button', { name: '摘要核對', exact: true })).toBeVisible()
+      const hero = panel.getByRole('region', { name: '初診快覽' })
+      const centre = async (locator: import('@playwright/test').Locator) => {
+        const box = await locator.boundingBox()
+        return box!.y + box!.height / 2
+      }
+      const title = await centre(hero.getByRole('heading', { name: '初診快覽' }))
+      expect(Math.abs(await centre(hero.getByText(/^健保雲端 · 至 /)) - title)).toBeLessThan(12)
+      expect(Math.abs(await centre(hero.getByRole('button', { name: '複製', exact: true })) - title)).toBeLessThan(12)
+    })
+  }
+
+  // Owner, 2026-12-17: the problem count sits beside the title, not on a line
+  // of its own. It may wrap only when the card is too narrow for both.
+  test('the problem list title and its count share one row', async ({ page }) => {
+    await page.setViewportSize({ width: 1500, height: 800 })
+    const problems = block('problems', { problems: [{ label: '高血壓', basis: '降壓藥物', kind: 'medication', sources: ['M1'] }] })
+    const panel = await generate(page, 'medcloud-no-reports-bundle.json', EMPTY_SCAN, problems)
+    const title = await panel.getByRole('heading', { name: /^問題清單/ }).boundingBox()
+    const count = await panel.getByText(/項 · 依臨床重要性$/).boundingBox()
+    expect(Math.abs(count!.y - title!.y)).toBeLessThan(6)
+  })
 })
