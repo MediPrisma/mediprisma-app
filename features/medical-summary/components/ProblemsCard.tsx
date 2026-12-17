@@ -1,4 +1,4 @@
-// 問題清單與負責院所 — the complete whole-person problem list: what the
+// 問題清單 — the complete whole-person problem list: what the
 // patient has, who follows it, and with what values and medicines. One markup,
 // laid out by the card's own width (the right panel is resizable): three
 // columns when there is room — problem and basis; key values (two lines at
@@ -121,10 +121,10 @@ export function ProblemsCard({
       className="rounded-lg border border-border bg-card px-3 py-2.5"
       aria-labelledby="medical-summary-problems-title"
     >
-      {/* Narrow containers stack the two header lines: a wrapping subtitle and
-          a right-aligned count interleave into an unreadable zig-zag. */}
-      <div className="@container mb-1">
-        <div className="flex flex-col gap-0 @min-[34rem]:flex-row @min-[34rem]:items-baseline @min-[34rem]:justify-between @min-[34rem]:gap-2">
+      {/* One header row: the count sits beside the title and drops to its own
+          left-aligned line only when the card is too narrow for both. */}
+      <div className="mb-1">
+        <div className="flex flex-wrap items-baseline justify-between gap-x-2">
           <h3
             id="medical-summary-problems-title"
             className="min-w-0 text-[length:max(12px,0.75rem)] font-semibold tracking-wide text-muted-foreground"

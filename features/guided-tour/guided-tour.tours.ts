@@ -94,8 +94,8 @@ export const GUIDED_TOURS: GuidedTourDefinition[] = [
         highlightPadding: 4,
         title: { 'zh-TW': '右側醫療摘要整理重點', en: 'The medical summary collects the key points' },
         body: {
-          'zh-TW': '初診快覽依序列出一句話摘要、問題清單與負責院所、影像與病理重點、開藥注意。',
-          en: 'The first-visit summary lists a one-line overview, problems with their managing facility, imaging and pathology, and prescribing cautions.',
+          'zh-TW': '初診快覽依序列出一句話摘要、問題清單、影像與病理重點、開藥注意。',
+          en: 'The first-visit summary lists a one-line overview, the problem list, imaging and pathology, and prescribing cautions.',
         },
         patientTitle: { 'zh-TW': '右側是你的健康摘要', en: 'Your health summary is on the right' },
         patientBody: {
@@ -311,8 +311,8 @@ export const GUIDED_TOURS: GuidedTourDefinition[] = [
         highlightPadding: 4,
         title: { 'zh-TW': '初診快覽的閱讀順序', en: 'How the first-visit summary reads' },
         body: {
-          'zh-TW': '一句話摘要 → 問題清單與負責院所 → 影像與病理重點 → 開藥注意。',
-          en: 'One-line overview → problems and managing facility → imaging and pathology → prescribing cautions.',
+          'zh-TW': '一句話摘要 → 問題清單 → 影像與病理重點 → 開藥注意。',
+          en: 'One-line overview → problem list → imaging and pathology → prescribing cautions.',
         },
         patientTitle: { 'zh-TW': '健康快覽的閱讀順序', en: 'How the health summary reads' },
         patientBody: {

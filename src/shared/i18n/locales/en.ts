@@ -330,7 +330,7 @@ export const en = {
     headlineReviewUnlisted: 'Not fully matched to the problem list ({items})',
     headlineReviewMedsValues: 'The headline also describes medicines or lab values',
     headlineReviewNoProblems: 'Summary check incomplete: the problem list did not generate; check the original records',
-    intro: 'AI condenses cross-hospital visits, medications and labs into a one-page first-visit overview: one positioning line, the problems and the facilities responsible for them, and the imaging and pathology highlights.',
+    intro: 'AI condenses cross-hospital visits, medications and labs into a one-page first-visit overview: one positioning line, the problem list, and the imaging and pathology highlights.',
     generate: 'Generate summary',
     regenerate: 'Regenerate',
     generating: 'AI is summarising…',
@@ -446,8 +446,8 @@ export const en = {
     editCustomInsight: 'Edit',
     customManagerTitle: 'Manage custom summary modules',
     customManagerDescription: 'Add, reorder or edit templates and choose which modules appear under Custom summaries.',
-    // The complete problem list and the facility responsible for each
-    problemsTitle: 'Problems and responsible facilities',
+    // The complete problem list
+    problemsTitle: 'Problem list',
     problemsSubtitle: '(whole-person list, AI-inferred from the records)',
     problemsMeta: '{count} items · by clinical importance',
     problemsLegend: '= to verify; click dotted text to open the original record',

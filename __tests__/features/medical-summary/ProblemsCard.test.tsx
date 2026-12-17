@@ -24,7 +24,7 @@ function renderCard(problem: SummaryProblem) {
   return render(
     <ProblemsCard
       result={result}
-      title="問題清單與負責院所"
+      title="問題清單"
       subtitle=""
       metaLabel="{count} 項"
       columnLabels={{ problem: "問題與依據", metric: "關鍵指標", care: "負責院所與用藥" }}
