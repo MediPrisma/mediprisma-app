@@ -1,6 +1,6 @@
 "use client"
 import { useCallback, useEffect, useState } from "react"
-import { buildSmartAuthorizeConfig } from "@/src/infrastructure/fhir/client/smart-launch-config"
+import { buildSmartAuthorizeConfig, fetchSmartScopesSupported } from "@/src/infrastructure/fhir/client/smart-launch-config"
 import { ENV_CONFIG } from '@/src/shared/config/env.config'
 import { SMART_CONFIG } from '@/src/shared/config/smart.config'
 import { isTrustedSmartIssuer } from '@/src/shared/config/smart-issuer-policy'
@@ -26,11 +26,15 @@ async function authorize(iss: string, launch: string | undefined) {
   const baseUrl = `${window.location.origin}${prefix}`.replace(/\/+$/, "")
   const redirectUri = `${baseUrl}/smart/callback` // 無結尾斜線（和 Pages 設定一致）
 
+  // Servers that reject the `patient/*.rs` wildcard get per-resource scopes.
+  const scopesSupported = await fetchSmartScopesSupported(iss)
+
   const authConfig = buildSmartAuthorizeConfig({
     clientId: ENV_CONFIG.smartClientId,
     redirectUri,
     iss,
     launch,
+    scopesSupported,
   })
 
   // Public client + PKCE only. We deliberately do NOT support a

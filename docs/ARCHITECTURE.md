@@ -55,6 +55,7 @@ src/core  <-  src/shared  <-  src/infrastructure  <-  src/application  <-  featu
 
 - EHR launch：`launch openid fhirUser patient/*.rs online_access`
 - Standalone：`launch/patient openid fhirUser patient/*.rs online_access`
+- 伺服器的 `scopes_supported` 沒有 `patient/*.rs` 時（例如 OpenEMR），改成逐資源要求（`patient/Observation.rs`，沒有 `.rs` 就用 `.read`）；清單見 `smart-launch-config.ts` 的 `SMART_PATIENT_RESOURCE_TYPES`。
 - PKCE：`required`，S256
 - 無 client secret
 

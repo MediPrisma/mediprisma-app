@@ -138,6 +138,7 @@ npm run dev
 | Redirect URL | `<app-url>/smart/callback` |
 | EHR launch scopes | `launch openid fhirUser patient/*.rs online_access` |
 | Standalone scopes | `launch/patient openid fhirUser patient/*.rs online_access` |
+| 伺服器不支援萬用 scope 時 | `scopes_supported` 沒有 `patient/*.rs` 就逐資源要求（`patient/Observation.rs`，沒有 `.rs` 用 `.read`） |
 | Client ID | `NEXT_PUBLIC_SMART_CLIENT_ID`，預設 `my_web_app` |
 
 可用 [SMART Health IT Launcher](https://launch.smarthealthit.org/) 在 App Launch URL 填入正式站網址測試：
