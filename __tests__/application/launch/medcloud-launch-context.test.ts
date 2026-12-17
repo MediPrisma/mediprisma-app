@@ -73,6 +73,19 @@ describe('medcloud launch context', () => {
     expect(isVghtpeLaunchUrl(MEDCLOUD_AUTO_LAUNCH_URL)).toBe(false)
   })
 
+  it('accepts medicloud2 as the same control as the legacy medcloud2', () => {
+    expect(parseMedcloudLaunchOptions(
+      'https://mediprisma.tw/app/?medicloud2=auto&site=vghtpe',
+    )).toEqual({ auto: true, site: 'vghtpe', workstation: null })
+    expect(isVghtpeUnattendedLaunch('https://mediprisma.tw/app-hmc/?medicloud2=auto&site=vghtpe')).toBe(true)
+    expect(parseMedcloudLaunchOptions(
+      'https://mediprisma.tw/app/?medcloud2=auto&medicloud2=auto',
+    )).toBeNull()
+    expect(parseMedcloudLaunchOptions(
+      'https://mediprisma.tw/app/?medicloud2=manual',
+    )).toBeNull()
+  })
+
   it('rejects ambiguous or untrusted launch controls', () => {
     expect(parseMedcloudLaunchOptions(
       'https://evil.example/app/?medcloud2=auto&site=vghtpe',
