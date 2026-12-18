@@ -894,6 +894,24 @@ describe('NhiTable1Panel AI review', () => {
     window.localStorage.removeItem('mediprisma.lipidCopyVersion')
   })
 
+  it('says 已複製 only while the preview is what went to the clipboard', async () => {
+    window.localStorage.removeItem('mediprisma.lipidCopyVersion')
+    Object.assign(navigator, { clipboard: { writeText: jest.fn().mockResolvedValue(undefined) } })
+    const base = coverageSummary()
+    const withNotes = { ...base, chartNotes: { long: 'Basis: DM (HbA1c 6.6%)', short: 'Basis: DM' } }
+    const { rerender } = render(<NhiTable1Panel summary={withNotes} locale="zh-TW" />)
+    fireEvent.click(screen.getByTestId('nhi-chart-note-copy'))
+    await waitFor(() => expect(screen.getByTestId('nhi-chart-note-copy')).toHaveTextContent('已複製'))
+    fireEvent.click(screen.getByRole('button', { name: '短版' }))
+    expect(screen.getByTestId('nhi-chart-note-copy')).toHaveTextContent(/^複製$/)
+    expect(screen.queryByTestId('nhi-chart-note-stale')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: '長版' }))
+    rerender(<NhiTable1Panel summary={{ ...withNotes, chartNotes: { long: 'Basis: DM; CKD', short: 'Basis: DM' } }} locale="zh-TW" />)
+    expect(screen.getByTestId('nhi-chart-note-copy')).toHaveTextContent(/^複製$/)
+    expect(screen.getByTestId('nhi-chart-note-stale')).toHaveTextContent('判讀已更新')
+    window.localStorage.removeItem('mediprisma.lipidCopyVersion')
+  })
+
   it('marks a current medication in green on the selected tier without claiming the full rung is met', () => {
     const base = coverageSummary()
     const summary = {

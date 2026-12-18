@@ -1002,14 +1002,18 @@ function ChartNoteCard({ notes, isEnglish }: { notes: { long: string; short: str
   const [long, setLong] = useState(() => {
     try { return window.localStorage.getItem(COPY_VERSION_KEY) !== 'short' } catch { return true }
   })
-  const { copied, copy } = useCopyToClipboard()
+  const { copy } = useCopyToClipboard()
   const [failed, setFailed] = useState(false)
+  // What went to the clipboard, and from which version: 「已複製」 only while it is what the preview shows.
+  const [lastCopy, setLastCopy] = useState<{ text: string; long: boolean } | null>(null)
   const pick = (next: boolean) => {
     setLong(next)
     setFailed(false)
     try { window.localStorage.setItem(COPY_VERSION_KEY, next ? 'long' : 'short') } catch { /* storage unavailable */ }
   }
   const text = long ? notes.long : notes.short
+  const copied = lastCopy?.text === text
+  const stale = lastCopy !== null && lastCopy.long === long && !copied
   const segment = (on: boolean) => cn('min-h-9 px-2.5 text-xs lg:min-h-8', on ? 'bg-primary font-semibold text-primary-foreground' : 'bg-background text-foreground hover:bg-muted')
   return (
     <div className={cn(CARD, 'space-y-2.5')} data-testid="nhi-chart-note">
@@ -1026,7 +1030,11 @@ function ChartNoteCard({ notes, isEnglish }: { notes: { long: string; short: str
               size="sm"
               className={cn('min-h-9 gap-1.5 px-3 text-sm lg:min-h-8', copied && 'bg-emerald-700 hover:bg-emerald-700')}
               data-testid="nhi-chart-note-copy"
-              onClick={async () => setFailed(!(await copy(text)))}
+              onClick={async () => {
+                const ok = await copy(text)
+                setFailed(!ok)
+                setLastCopy(ok ? { text, long } : null)
+              }}
             >
               {copied ? <Check className="h-4 w-4" aria-hidden="true" /> : <Copy className="h-4 w-4" aria-hidden="true" />}
               {copied ? (isEnglish ? 'Copied' : '已複製') : (isEnglish ? 'Copy' : '複製')}
@@ -1039,6 +1047,12 @@ function ChartNoteCard({ notes, isEnglish }: { notes: { long: string; short: str
       {failed ? (
         <p role="alert" className="text-xs text-destructive">
           {isEnglish ? 'Copy failed. Select the text below and copy it manually.' : '複製失敗，請選取下方文字手動複製。'}
+        </p>
+      ) : stale ? (
+        <p role="status" className="text-xs font-medium text-amber-700 dark:text-amber-400" data-testid="nhi-chart-note-stale">
+          {isEnglish
+            ? 'The assessment has changed since the last copy; the clipboard still holds the old text. Copy again.'
+            : '判讀已更新，剪貼簿仍是舊內容；請再按一次「複製」。'}
         </p>
       ) : null}
       <pre
