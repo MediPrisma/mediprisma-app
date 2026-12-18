@@ -1002,9 +1002,9 @@ function ChartNoteCard({ notes, isEnglish }: { notes: { long: string; short: str
   const [long, setLong] = useState(() => {
     try { return window.localStorage.getItem(COPY_VERSION_KEY) !== 'short' } catch { return true }
   })
-  const { copy } = useCopyToClipboard()
+  const { copied: justCopied, copy } = useCopyToClipboard()
   const [failed, setFailed] = useState(false)
-  // What went to the clipboard, and from which version: 「已複製」 only while it is what the preview shows.
+  // What was last copied, and from which version: 「已複製」 shows briefly, and only while it is what the preview shows.
   const [lastCopy, setLastCopy] = useState<{ text: string; long: boolean } | null>(null)
   const pick = (next: boolean) => {
     setLong(next)
@@ -1012,8 +1012,8 @@ function ChartNoteCard({ notes, isEnglish }: { notes: { long: string; short: str
     try { window.localStorage.setItem(COPY_VERSION_KEY, next ? 'long' : 'short') } catch { /* storage unavailable */ }
   }
   const text = long ? notes.long : notes.short
-  const copied = lastCopy?.text === text
-  const stale = lastCopy !== null && lastCopy.long === long && !copied
+  const copied = justCopied && lastCopy?.text === text
+  const stale = lastCopy !== null && lastCopy.long === long && lastCopy.text !== text
   const segment = (on: boolean) => cn('min-h-9 px-2.5 text-xs lg:min-h-8', on ? 'bg-primary font-semibold text-primary-foreground' : 'bg-background text-foreground hover:bg-muted')
   return (
     <div className={cn(CARD, 'space-y-2.5')} data-testid="nhi-chart-note">
@@ -1051,8 +1051,8 @@ function ChartNoteCard({ notes, isEnglish }: { notes: { long: string; short: str
       ) : stale ? (
         <p role="status" className="text-xs font-medium text-amber-700 dark:text-amber-400" data-testid="nhi-chart-note-stale">
           {isEnglish
-            ? 'The assessment has changed since the last copy; the clipboard still holds the old text. Copy again.'
-            : '判讀已更新，剪貼簿仍是舊內容；請再按一次「複製」。'}
+            ? 'The assessment has changed since the last copy. Copy again.'
+            : '判讀已更新，請重新複製。'}
         </p>
       ) : null}
       <pre

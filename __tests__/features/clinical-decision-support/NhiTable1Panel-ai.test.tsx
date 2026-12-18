@@ -902,6 +902,10 @@ describe('NhiTable1Panel AI review', () => {
     const { rerender } = render(<NhiTable1Panel summary={withNotes} locale="zh-TW" />)
     fireEvent.click(screen.getByTestId('nhi-chart-note-copy'))
     await waitFor(() => expect(screen.getByTestId('nhi-chart-note-copy')).toHaveTextContent('已複製'))
+    // The confirmation is brief: something else may be copied after it.
+    await waitFor(() => expect(screen.getByTestId('nhi-chart-note-copy')).toHaveTextContent(/^複製$/), { timeout: 3000 })
+    fireEvent.click(screen.getByTestId('nhi-chart-note-copy'))
+    await waitFor(() => expect(screen.getByTestId('nhi-chart-note-copy')).toHaveTextContent('已複製'))
     fireEvent.click(screen.getByRole('button', { name: '短版' }))
     expect(screen.getByTestId('nhi-chart-note-copy')).toHaveTextContent(/^複製$/)
     expect(screen.queryByTestId('nhi-chart-note-stale')).toBeNull()
