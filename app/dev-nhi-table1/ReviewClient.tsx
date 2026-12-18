@@ -100,7 +100,9 @@ export default function Review() {
         },
       ]),
     ),
-    labSeries: SCENARIOS[scenario].facts.LDL
+    labSeries: scenario === 'dm-ckd'
+      ? { LDL: [{ date: '2025-12-09', numericValue: 112, unit: 'mg/dL', displayValue: '112 mg/dL' }] }
+      : SCENARIOS[scenario].facts.LDL
       ? {
           LDL: [
             { date: '2026-08-30', numericValue: Number(SCENARIOS[scenario].facts.LDL.numericValue), unit: 'mg/dL', displayValue: `${SCENARIOS[scenario].facts.LDL.numericValue} mg/dL` },

@@ -891,6 +891,14 @@ type Tier = CdssCoverageSummary['tiers'][number]
 
 const HIGH_TIERS: readonly string[] = ['high', 'very-high', 'extreme']
 const DAY_MS = 24 * 60 * 60 * 1000
+const TAIPEI_DATE = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Taipei', year: 'numeric', month: '2-digit', day: '2-digit' })
+
+/** Compound 表一 rows, named in the basis by the met rows they are built from. */
+const OPERANDS: Readonly<Record<string, readonly string[]>> = {
+  'acs-diabetes': ['acs', 'diabetes'],
+  'cad-pad-or-carotid': ['pad', 'carotid'],
+  'pad-cad': ['cad'],
+}
 
 /** 表一 prints a goal as 「<100 / <130」; split it back into its two lipids. */
 function goals(tier: Tier | undefined): { ldl?: string; nonHdl?: string } {
@@ -899,9 +907,11 @@ function goals(tier: Tier | undefined): { ldl?: string; nonHdl?: string } {
   return { ldl: ldl || undefined, nonHdl: nonHdl && nonHdl !== '—' ? nonHdl : undefined }
 }
 
-function daysSince(date: string | undefined): number | undefined {
-  const time = date ? Date.parse(date) : Number.NaN
-  return Number.isFinite(time) ? Math.max(0, Math.floor((Date.now() - time) / DAY_MS)) : undefined
+/** Calendar days in the clinic's time zone, so yesterday's sample reads 1 day before 08:00 too. */
+function daysSince(date: string | undefined, now = Date.now()): number | undefined {
+  const sampled = date ? Date.parse(date.slice(0, 10)) : Number.NaN
+  const today = Date.parse(TAIPEI_DATE.format(now))
+  return Number.isFinite(sampled) ? Math.max(0, Math.round((today - sampled) / DAY_MS)) : undefined
 }
 
 /**
@@ -915,7 +925,8 @@ function GoalRow({
   label: string
   goal?: string
   reading?: { value: number; date?: string }
-  missing: string
+  /** Why there is no value; omitted while the package does not yet send the values at all. */
+  missing?: string
   isEnglish: boolean
 }) {
   const limit = goal ? threshold(goal) : undefined
@@ -947,9 +958,9 @@ function GoalRow({
             {reading.date ?? (isEnglish ? 'date unknown' : '日期不明')}
             {age !== undefined ? ` · ${isEnglish ? `${age} days ago` : `${age} 天前`}` : ''}
           </span>
-        ) : (
+        ) : missing ? (
           <span className="text-xs text-muted-foreground">{missing}</span>
-        )}
+        ) : null}
       </div>
     </div>
   )
@@ -1060,8 +1071,14 @@ function NhiTable1PanelContent({
   // The rows that put the patient in this tier, as the chart note names them:
   // the tier's own disease rows from 高風險 up, the counted factors below it.
   // Compound rows only restate their operands.
+  const byId = new Map(summary.diseaseChecks.map((check) => [check.id, check]))
   const basis = !selected ? [] : HIGH_TIERS.includes(selected.id)
-    ? forTier(selected.id).filter((check) => check.state === 'yes' && check.origin !== 'derived')
+    ? [...new Map(forTier(selected.id)
+      .filter((check) => check.state === 'yes')
+      .flatMap((check) => check.origin === 'derived'
+        ? (OPERANDS[check.id ?? ''] ?? []).map((id) => byId.get(id)).filter((op): op is CdssCoverageCheck => op?.state === 'yes')
+        : [check])
+      .map((check) => [check.id, check])).values()]
     : summary.factors.filter((check) => check.state === 'yes')
   const goal = goals(selected)
   // `latestLipids` arrives with @voho0000/personalized-care after 2.32.0;
@@ -1179,9 +1196,9 @@ function NhiTable1PanelContent({
 
         <div className="space-y-0.5" data-testid="nhi-goals">
           <SectionTitle index="③">{isEnglish ? 'Goal vs current' : '控制目標 vs 現在'}</SectionTitle>
-          <GoalRow label="LDL-C" goal={goal.ldl} reading={latest?.ldl} missing={isEnglish ? 'Not found' : '未找到'} isEnglish={isEnglish} />
+          <GoalRow label="LDL-C" goal={goal.ldl} reading={latest?.ldl} missing={latest ? isEnglish ? 'Not found' : '未找到' : undefined} isEnglish={isEnglish} />
           {goal.nonHdl || latest?.nonHdl ? (
-            <GoalRow label="non-HDL-C" goal={goal.nonHdl} reading={latest?.nonHdl} missing={isEnglish ? 'No same-day TC and HDL-C' : '缺同日 TC、HDL-C'} isEnglish={isEnglish} />
+            <GoalRow label="non-HDL-C" goal={goal.nonHdl} reading={latest?.nonHdl} missing={latest ? isEnglish ? 'No same-day TC and HDL-C' : '缺同日 TC、HDL-C' : undefined} isEnglish={isEnglish} />
           ) : null}
         </div>
       </div>
@@ -1208,12 +1225,19 @@ function NhiTable1PanelContent({
             {prescribing.map((step) => <PrescribingRow key={step.text} step={step} isEnglish={isEnglish} />)}
           </div>
         ) : null}
-        {summary.therapy?.response && summary.therapy.response.length > 0 ? (
+        {summary.therapy && ((summary.therapy.timeline?.length ?? 0) > 0 || (summary.therapy.response?.length ?? 0) > 0) ? (
           <details>
             <summary className="min-h-11 cursor-pointer py-2 text-xs font-medium text-primary">
-              {isEnglish ? 'LDL-C response to treatment' : 'LDL-C 治療反應'}
+              {isEnglish ? 'Treatment history and LDL-C' : '用藥歷程與 LDL-C'}
             </summary>
             <TherapyResponseChart therapy={summary.therapy} goal={selected ? threshold(selected.initiation) : undefined} locale={locale} />
+            {summary.therapy.timeline && summary.therapy.timeline.length > 0 ? (
+              <p className="text-[12px] leading-relaxed text-muted-foreground">
+                {isEnglish
+                  ? 'Prescribing and laboratory records. A span ends at its last prescription, not at a stop; a daily dose appears only where the prescription stated one; and the left edge is where the data window begins, not where treatment did.'
+                  : '為處方與檢驗紀錄。一段的結束是最後一筆處方，不代表停藥；每日劑量只在處方本身寫明時顯示；左端是資料窗起點，不是療程起點。'}
+              </p>
+            ) : null}
           </details>
         ) : null}
       </div>

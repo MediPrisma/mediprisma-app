@@ -836,6 +836,30 @@ describe('NhiTable1Panel AI review', () => {
     expect(screen.queryByTestId('nhi-table1-scroll')).not.toBeInTheDocument()
   })
 
+  it('counts sample age in Taipei calendar days and says nothing is missing before the package sends values', () => {
+    jest.useFakeTimers().setSystemTime(new Date('2026-12-18T07:30:00+08:00'))
+    try {
+      const base = coverageSummary()
+      const withValues = { ...base, latestLipids: { ldl: { value: 142, date: '2026-12-17' } } }
+      const { unmount } = render(<NhiTable1Panel summary={withValues} locale="zh-TW" />)
+      expect(screen.getByTestId('nhi-goal-LDL-C')).toHaveTextContent('2026-12-17 · 1 天前')
+      unmount()
+      render(<NhiTable1Panel summary={base} locale="zh-TW" />)
+      expect(screen.getByTestId('nhi-goal-LDL-C')).not.toHaveTextContent('未找到')
+      expect(screen.getByTestId('nhi-goal-non-HDL-C')).not.toHaveTextContent('缺同日')
+    } finally {
+      jest.useRealTimers()
+    }
+  })
+
+  it('opens the treatment history when the record has prescriptions but no LDL-C trend', () => {
+    const base = coverageSummary()
+    const summary = { ...base, therapy: { label: '現行降脂治療', value: 'Atorvastatin 20 mg',
+      timeline: [{ id: 'statin', label: 'Statin', spans: [] }] } } as unknown as typeof base
+    render(<NhiTable1Panel summary={summary} locale="zh-TW" />)
+    expect(screen.getByText('用藥歷程與 LDL-C')).toBeInTheDocument()
+  })
+
   it('marks a current medication in green on the selected tier without claiming the full rung is met', () => {
     const base = coverageSummary()
     const summary = {
