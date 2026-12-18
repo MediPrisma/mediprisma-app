@@ -1,7 +1,7 @@
 "use client"
 
 import { type ReactNode, useEffect, useMemo, useState } from 'react'
-import { Bug, Check, Database, LoaderCircle, Settings2, Sparkles } from 'lucide-react'
+import { Bug, Check, Copy, Database, LoaderCircle, Settings2, Sparkles } from 'lucide-react'
 import { AiExecutionDiagnosticsDialog } from '@/src/shared/components/AiExecutionDiagnosticsDialog'
 import { downloadAiExecutionDiagnostics } from '@/src/shared/utils/ai-execution-diagnostics'
 import { locales } from '@/src/shared/i18n/i18n.config'
@@ -17,6 +17,7 @@ import type { ResourceNavTarget } from '@/src/application/stores/resource-naviga
 import { formatGenerationDuration } from '@/features/medical-summary/utils/summary-generation-info'
 import { TherapyResponseChart } from './TherapyResponseChart'
 import { useNhiChartNoteCopy } from './NhiChartNoteCopy'
+import { useCopyToClipboard } from '@/src/shared/hooks/use-copy-to-clipboard'
 import { carriedLabel, useCarriedLookup } from './visit/carried-answer-context'
 import type { CdssCoverageCheck, CdssCoverageSummary, CdssFactSource } from '../types'
 import {
@@ -140,9 +141,12 @@ function Criterion({
   answerProvenance,
   recordSources,
   onNavigate,
+  inline,
 }: {
   check: CdssCoverageCheck
   isEnglish: boolean
+  /** One line, name first: `basis` names what placed the patient, `row` lists a tier's criteria. */
+  inline?: 'basis' | 'row'
   onAnswer?: (
     id: string,
     state: CdssCoverageCheck['state'] | undefined,
@@ -228,19 +232,23 @@ function Criterion({
       <span className="min-w-0 flex-1 space-y-0.5 text-left">
         <span
           className={cn(
-            'block',
-            mark.lit ? 'font-medium text-foreground' : 'text-muted-foreground',
+            inline ? 'inline' : 'block',
+            inline === 'basis' ? 'text-[15px] font-semibold text-foreground'
+              : mark.lit ? 'font-medium text-foreground' : 'text-muted-foreground',
             (check.detail || (retainsAiEvidence && aiSuggestion) || traceableRecordSources.length > 0)
               && 'underline decoration-dotted decoration-muted-foreground/50 underline-offset-4',
           )}
         >
           {check.label}
         </span>
-        <span className={cn('block text-xs tabular-nums', mark.lit ? 'text-primary' : 'text-muted-foreground')}>
-          <span className="font-medium text-foreground">
-            {isEnglish ? ANSWER_LABEL[check.state][1] : ANSWER_LABEL[check.state][0]}
-          </span>
-          {aiDisplayValue ? ` · ${aiDisplayValue}` : ''}
+        <span className={cn('text-xs tabular-nums', inline ? 'ml-2 inline text-muted-foreground' : 'block', !inline && (mark.lit ? 'text-primary' : 'text-muted-foreground'))}>
+          {/* The basis lists met rows only; elsewhere the effective answer can differ from the record's text. */}
+          {inline === 'basis' ? null : (
+            <span className="font-medium text-foreground">
+              {isEnglish ? ANSWER_LABEL[check.state][1] : ANSWER_LABEL[check.state][0]}
+            </span>
+          )}
+          {aiDisplayValue ? `${inline === 'basis' ? '' : ' · '}${aiDisplayValue}` : ''}
           {provenanceKind ? (
             <span className="ml-1 inline-block">
               <ProvenanceBadge
@@ -568,9 +576,7 @@ function NhiLipidAiReview({
   onAnswer,
   answerProvenance,
   onNavigate,
-  reviewAction,
 }: {
-  reviewAction?: ReactNode
   ai: NhiLipidAiAssist
   checks: readonly CdssCoverageCheck[]
   reviewableCount: number
@@ -641,15 +647,15 @@ function NhiLipidAiReview({
   }, [answerProvenance, checkById, decide, decisions, onAnswer, suggestions])
 
   return (
-    <div className="overflow-hidden rounded-lg border border-border bg-background" data-testid="nhi-lipid-ai-review">
-      <div className="flex flex-wrap items-center gap-2 px-3 py-2.5">
+    <div className="overflow-hidden rounded-xl border border-border bg-card" data-testid="nhi-lipid-ai-review">
+      <div className="flex flex-wrap items-center gap-2 px-4 py-2.5">
         <div className="mr-auto min-w-fit">
           <p className="flex items-center gap-1.5 text-sm font-semibold leading-none">
             <Sparkles className="h-4 w-4 text-primary" aria-hidden="true" />
             {isEnglish ? 'AI-assisted evidence review' : 'AI 協助判讀'}
           </p>
         </div>
-        <div className="flex min-w-0 flex-1 flex-nowrap items-center justify-end gap-1.5 max-sm:basis-full">
+        <div className="flex min-w-0 flex-1 flex-nowrap items-center justify-end gap-1.5 @max-[24rem]:basis-full">
           {ai.selectedModelId && ai.fallbackModelId && ai.selectModel ? (
             <ModelPicker
               modelId={ai.selectedModelId}
@@ -677,7 +683,7 @@ function NhiLipidAiReview({
               ? isEnglish ? 'Reviewing…' : 'AI 判讀中…'
               : allSuggestions.length > 0
                 ? isEnglish ? 'Review again' : '重新判讀'
-                : isEnglish ? 'Start AI review' : 'AI 協助判讀'}
+                : isEnglish ? 'Start' : '開始'}
           </Button>
           <Popover open={settingsOpen} onOpenChange={setSettingsOpen}>
             <PopoverTrigger asChild>
@@ -690,7 +696,6 @@ function NhiLipidAiReview({
                 aria-label={isEnglish ? 'AI review settings' : 'AI 判讀設定'}
               >
                 <Settings2 className="h-3.5 w-3.5" aria-hidden="true" />
-                <span className="hidden sm:inline">{isEnglish ? 'Settings' : '設定'}</span>
               </Button>
             </PopoverTrigger>
             <PopoverContent align="end" className="w-64 space-y-1 p-2">
@@ -732,7 +737,7 @@ function NhiLipidAiReview({
         </div>
       </div>
 
-      <div className="space-y-2 border-t border-border px-3 py-2.5 empty:hidden">
+      <div className="space-y-2 border-t border-border px-4 py-2.5 empty:hidden">
       {ai.isRunning && runningDuration ? (
         <p
           className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-muted-foreground"
@@ -806,8 +811,6 @@ function NhiLipidAiReview({
             : `目前保留 ${ai.lastCompleted.completedAt ?? ai.lastCompleted.startedAt} 完成的上次判讀；失敗的本次嘗試未覆蓋它。`}
         </p>
       ) : null}
-
-      {reviewAction}
 
       <DataSelectionDrawer
         open={dataScopeOpen}
@@ -932,48 +935,119 @@ function GoalRow({
   const limit = goal ? threshold(goal) : undefined
   const gap = reading && limit !== undefined ? reading.value - limit : undefined
   const age = daysSince(reading?.date)
+  const above = gap !== undefined && gap >= 0
   return (
-    <div className="grid grid-cols-[6.5rem_minmax(0,1fr)] items-baseline gap-x-3 gap-y-0.5 py-1.5" data-testid={`nhi-goal-${label}`}>
-      <div className="min-w-0">
-        <p className="text-sm font-medium">{label}</p>
-        <p className="text-xs text-muted-foreground tabular-nums">
-          {goal ? `${isEnglish ? 'Goal' : '目標'} ${goal}` : isEnglish ? 'Goal after tiering' : '分級確定後設定'}
-        </p>
-      </div>
-      <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-1">
-        <span className="text-xl font-semibold tabular-nums">{reading ? reading.value : '—'}</span>
+    <div className="min-w-0" data-testid={`nhi-goal-${label}`}>
+      <p className="text-xs text-muted-foreground tabular-nums">
+        {label} {goal ? `${isEnglish ? 'goal' : '目標'} ${goal}` : isEnglish ? '· goal after tiering' : '· 分級確定後設定'}
+      </p>
+      <p className="flex items-baseline gap-1.5">
+        <span className={cn(
+          'text-[26px] font-bold leading-tight tabular-nums',
+          !reading ? 'text-muted-foreground/60' : above ? 'text-amber-800 dark:text-amber-300' : gap !== undefined ? 'text-emerald-800 dark:text-emerald-300' : '',
+        )}>
+          {reading ? reading.value : '—'}
+        </span>
         {reading ? <span className="text-xs text-muted-foreground">mg/dL</span> : null}
-        {gap !== undefined ? (
+      </p>
+      {reading ? (
+        <p className="mt-0.5 flex flex-wrap gap-1.5 text-xs tabular-nums">
+          {gap !== undefined ? (
+            <span className={cn(
+              'rounded px-1.5 py-0.5 font-semibold',
+              above
+                ? 'bg-amber-100 text-amber-900 dark:bg-amber-500/15 dark:text-amber-200'
+                : 'bg-emerald-50 text-emerald-900 dark:bg-emerald-500/10 dark:text-emerald-200',
+            )}>
+              {above ? `${isEnglish ? 'Above goal' : '未達標'} +${gap}` : isEnglish ? 'At goal' : '已達標'}
+            </span>
+          ) : null}
           <span className={cn(
-            'rounded px-1.5 py-0.5 text-xs font-medium tabular-nums',
-            gap >= 0
-              ? 'bg-amber-50 text-amber-900 dark:bg-amber-500/10 dark:text-amber-200'
-              : 'bg-emerald-50 text-emerald-900 dark:bg-emerald-500/10 dark:text-emerald-200',
+            'rounded px-1.5 py-0.5',
+            age !== undefined && age > 365 ? 'bg-amber-50 text-amber-900 dark:bg-amber-500/10 dark:text-amber-200' : 'text-muted-foreground',
           )}>
-            {gap >= 0 ? `${isEnglish ? 'Above goal' : '未達標'} +${gap}` : isEnglish ? 'At goal' : '已達標'}
-          </span>
-        ) : null}
-        {reading ? (
-          <span className={cn('text-xs tabular-nums', age !== undefined && age > 365 ? 'font-medium text-amber-800 dark:text-amber-300' : 'text-muted-foreground')}>
             {reading.date ?? (isEnglish ? 'date unknown' : '日期不明')}
             {age !== undefined ? ` · ${isEnglish ? `${age} days ago` : `${age} 天前`}` : ''}
           </span>
-        ) : missing ? (
-          <span className="text-xs text-muted-foreground">{missing}</span>
-        ) : null}
-      </div>
+        </p>
+      ) : missing ? (
+        <p className="mt-0.5 text-xs text-muted-foreground">{missing}</p>
+      ) : null}
     </div>
   )
 }
 
-function SectionTitle({ index, children, action }: { index: string; children: ReactNode; action?: ReactNode }) {
+const CARD = 'rounded-xl border border-border bg-card px-4 py-3.5'
+
+function SectionTitle({ index, children, action }: { index: number; children: ReactNode; action?: ReactNode }) {
   return (
-    <div className="flex items-center gap-2">
-      <h3 className="flex min-w-0 flex-1 items-center gap-1.5 text-xs font-semibold text-muted-foreground">
-        <span aria-hidden="true" className="tabular-nums">{index}</span>
-        {children}
-      </h3>
+    <div className="flex min-h-7 items-center gap-2">
+      <span aria-hidden="true" className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-primary text-[11px] font-bold text-primary-foreground">
+        {index}
+      </span>
+      <h3 className="min-w-0 flex-1 text-[13px] font-medium text-muted-foreground">{children}</h3>
       {action}
+    </div>
+  )
+}
+
+const COPY_VERSION_KEY = 'mediprisma.lipidCopyVersion'
+
+/**
+ * ④ The English chart note, always previewed. The long version carries each
+ * basis row's evidence, the short one only names it; the last choice is kept
+ * for the next patient.
+ */
+function ChartNoteCard({ notes, isEnglish }: { notes: { long: string; short: string }; isEnglish: boolean }) {
+  const [long, setLong] = useState(() => {
+    try { return window.localStorage.getItem(COPY_VERSION_KEY) !== 'short' } catch { return true }
+  })
+  const { copied, copy } = useCopyToClipboard()
+  const [failed, setFailed] = useState(false)
+  const pick = (next: boolean) => {
+    setLong(next)
+    setFailed(false)
+    try { window.localStorage.setItem(COPY_VERSION_KEY, next ? 'long' : 'short') } catch { /* storage unavailable */ }
+  }
+  const text = long ? notes.long : notes.short
+  const segment = (on: boolean) => cn('min-h-9 px-2.5 text-xs lg:min-h-8', on ? 'bg-primary font-semibold text-primary-foreground' : 'bg-background text-foreground hover:bg-muted')
+  return (
+    <div className={cn(CARD, 'space-y-2.5')} data-testid="nhi-chart-note">
+      <SectionTitle
+        index={4}
+        action={(
+          <>
+            <div role="group" aria-label={isEnglish ? 'Note length' : '複製版本'} className="flex overflow-hidden rounded-lg border border-input">
+              <button type="button" aria-pressed={long} className={segment(long)} onClick={() => pick(true)}>{isEnglish ? 'Long' : '長版'}</button>
+              <button type="button" aria-pressed={!long} className={segment(!long)} onClick={() => pick(false)}>{isEnglish ? 'Short' : '短版'}</button>
+            </div>
+            <Button
+              type="button"
+              size="sm"
+              className={cn('min-h-9 gap-1.5 px-3 text-sm lg:min-h-8', copied && 'bg-emerald-700 hover:bg-emerald-700')}
+              data-testid="nhi-chart-note-copy"
+              onClick={async () => setFailed(!(await copy(text)))}
+            >
+              {copied ? <Check className="h-4 w-4" aria-hidden="true" /> : <Copy className="h-4 w-4" aria-hidden="true" />}
+              {copied ? (isEnglish ? 'Copied' : '已複製') : (isEnglish ? 'Copy' : '複製')}
+            </Button>
+          </>
+        )}
+      >
+        {isEnglish ? 'Copy to chart' : '複製到病歷'}
+      </SectionTitle>
+      {failed ? (
+        <p role="alert" className="text-xs text-destructive">
+          {isEnglish ? 'Copy failed. Select the text below and copy it manually.' : '複製失敗，請選取下方文字手動複製。'}
+        </p>
+      ) : null}
+      <pre
+        className="whitespace-pre-wrap break-words rounded-lg border border-border bg-muted/40 px-3 py-2.5 font-sans text-[13px] leading-relaxed"
+        data-testid="nhi-chart-note-preview"
+        lang="en"
+      >
+        {text}
+      </pre>
     </div>
   )
 }
@@ -1001,45 +1075,40 @@ function NhiTable1PanelContent({
   const pendingReview = [...new Map(allChecks.filter(check => check.editable).map(check => [check.id, check])).values()]
     .filter(check => check.editable && check.state !== 'unknown'
       && check.origin !== 'physician' && answerProvenance?.[check.id]?.source !== 'manual')
-  const reviewedCount = Object.values(answerProvenance ?? {}).filter(item => item.manualAction === 'reviewed').length
-  const reviewAction = onAnswer ? (
-        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-md bg-muted/40 px-2.5 py-2">
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            className="min-h-10 gap-1.5 bg-background px-2.5 text-xs shadow-none hover:shadow-none lg:min-h-8"
-            disabled={aiAssist?.isRunning || pendingReview.length === 0}
-            onClick={() => {
-              const reviewedAt = new Date().toISOString()
-              for (const check of pendingReview) {
-                const prior = answerProvenance?.[check.id]
-                onAnswer(check.id, check.state, {
-                  ...prior,
-                  source: 'manual',
-                  manualAction: 'reviewed',
-                  reviewedAt,
-                  recordState: prior?.recordState ?? check.state,
-                  overrides: prior?.source === 'ai' ? 'ai' : 'record',
-                })
-              }
-            }}
-          >
-            <Check className="h-4 w-4" aria-hidden="true" />
-            {isEnglish ? 'Review current results' : '一鍵覆核目前結果'}
-            {pendingReview.length > 0 ? `（${pendingReview.length}）` : ''}
-          </Button>
-          <p className="text-xs text-muted-foreground" role="status">
-            {isEnglish
-              ? `${reviewedCount} reviewed · Unknown items stay unknown.`
-              : `已覆核 ${reviewedCount} 項 · 未確認項目維持原狀。`}
-          </p>
-        </div>
-      ) : null
+  const reviewAction = onAnswer && pendingReview.length > 0 ? (
+    <Button
+      type="button"
+      size="sm"
+      variant="ghost"
+      className="min-h-9 gap-1 px-2 text-xs text-primary lg:min-h-7"
+      disabled={aiAssist?.isRunning}
+      onClick={() => {
+        const reviewedAt = new Date().toISOString()
+        for (const check of pendingReview) {
+          const prior = answerProvenance?.[check.id]
+          onAnswer(check.id, check.state, {
+            ...prior,
+            source: 'manual',
+            manualAction: 'reviewed',
+            reviewedAt,
+            recordState: prior?.recordState ?? check.state,
+            overrides: prior?.source === 'ai' ? 'ai' : 'record',
+          })
+        }
+      }}
+    >
+      <Check className="h-3.5 w-3.5" aria-hidden="true" />
+      {isEnglish ? 'Review current results' : '一鍵覆核目前結果'}
+      {`（${pendingReview.length}）`}
+    </Button>
+  ) : null
 
   const selected = tiers.find((tier) => tier.selected)
   const selectedIndex = selected ? COLUMNS.indexOf(selected.id as (typeof COLUMNS)[number]) : -1
   const tierName = (tier: Tier) => tier.id === 'none' ? (isEnglish ? '0 factors' : '0 項') : tier.label
+  // The ladder is one line at side-by-side width, so its steps drop 「風險」.
+  const stepName = (tier: Tier) => isEnglish ? tierName(tier) : tierName(tier).replace(/風險$/, '')
+  const ldlOf = (tier: Tier) => goals(tier).ldl?.replace(/^</, '')
   const navigateToEvidence = onNavigate ? (target: ResourceNavTarget) => {
     onNavigate(target.resourceType === 'Observation'
       ? { ...target, reportView: 'cumulative' }
@@ -1055,7 +1124,7 @@ function NhiTable1PanelContent({
     }
     return order.map((key) => ({ key, checks: checks.filter((check) => (check.group ?? '') === key) }))
   }
-  const criterion = (check: CdssCoverageCheck) => (
+  const criterion = (check: CdssCoverageCheck, inline: 'basis' | 'row' = 'row') => (
     <Criterion
       key={check.id}
       check={check}
@@ -1066,6 +1135,7 @@ function NhiTable1PanelContent({
       answerProvenance={answerProvenance?.[check.id]}
       recordSources={recordSources?.[check.id]}
       onNavigate={navigateToEvidence}
+      inline={inline}
     />
   )
   // The rows that put the patient in this tier, as the chart note names them:
@@ -1087,18 +1157,21 @@ function NhiTable1PanelContent({
       .map((check) => [check.id, check])).values()]
     : summary.factors.filter((check) => check.state === 'yes')
   const goal = goals(selected)
-  // `latestLipids` arrives with @voho0000/personalized-care after 2.32.0;
-  // until the bump the goals show 「—」 rather than parse the rows' text.
-  const latest = (summary as CdssCoverageSummary & {
+  // `latestLipids` and `chartNotes` arrive with @voho0000/personalized-care
+  // after 2.32.0; until the bump the goals show 「—」 and ④ keeps the old copy.
+  const next = summary as CdssCoverageSummary & {
     latestLipids?: { ldl?: { value: number; date?: string }; nonHdl?: { value: number; date?: string } }
-  }).latestLipids
+    chartNotes?: { long: string; short: string }
+  }
+  const latest = next.latestLipids
   const prescribing = selected?.prescribing ?? []
+  const openInfo = tiers.find((tier) => tier.id === openTier)
 
   return (
-    <section className="@container space-y-4 px-3 pb-4" aria-label={summary.title} data-testid="nhi-table1-panel">
-      <div className="space-y-2" data-testid="nhi-tier-ladder">
+    <section className="@container space-y-2.5 px-3 pb-4" aria-label={summary.title} data-testid="nhi-table1-panel">
+      <div className={cn(CARD, 'space-y-3')} data-testid="nhi-tier-ladder">
         <SectionTitle
-          index="①"
+          index={1}
           action={(
             <a className="text-xs text-primary underline underline-offset-2" href={summary.sourceUrl} target="_blank" rel="noreferrer">
               {summary.source}
@@ -1107,45 +1180,65 @@ function NhiTable1PanelContent({
         >
           {isEnglish ? 'Risk tier' : '風險分級'}
         </SectionTitle>
-        <p className="text-xl font-semibold leading-tight" data-testid="nhi-selected-tier">
+        <p className="text-[32px] font-bold leading-tight text-primary" data-testid="nhi-selected-tier">
           {selected ? tierName(selected) : isEnglish ? 'Tier not established' : '分級待定'}
         </p>
-        <div className="grid grid-cols-6 gap-1" role="group" aria-label={isEnglish ? 'NHI Table 1 tiers' : '健保表一分級'}>
-          {tiers.map((tier, index) => {
-            const open = openTier === tier.id
-            // A tier above the supported one is unresolved, not excluded.
-            const possible = !tier.selected && index > selectedIndex
-            return (
-              <button
-                key={tier.id}
-                type="button"
-                data-nhi-tier={tier.id}
-                aria-expanded={open}
-                aria-label={`${tierName(tier)} · ${tier.status}`}
-                onClick={() => setOpenTier(open ? null : tier.id)}
-                className={cn(
-                  'flex min-h-11 min-w-0 flex-col items-center justify-center rounded-md border px-1 py-1.5 text-center text-xs leading-tight focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
-                  tier.selected
-                    ? 'border-primary bg-primary font-semibold text-primary-foreground'
-                    : possible
-                      ? 'border-dashed border-primary/40 bg-[repeating-linear-gradient(135deg,transparent_0_4px,hsl(var(--primary)/0.08)_4px_8px)] text-foreground'
-                      : 'border-border bg-muted/30 text-muted-foreground',
-                  open && !tier.selected && 'ring-2 ring-inset ring-primary',
-                  open && tier.selected && 'ring-2 ring-primary ring-offset-1',
-                )}
-              >
-                <span className="break-keep">{tierName(tier)}{possible ? '?' : ''}</span>
-                <span className="hidden tabular-nums @min-[40rem]:block">LDL {goals(tier).ldl}</span>
-              </button>
-            )
-          })}
+        <div className="space-y-1">
+          <div className="grid grid-cols-6 gap-[3px]" role="group" aria-label={isEnglish ? 'NHI Table 1 tiers' : '健保表一分級'}>
+            {tiers.map((tier, index) => {
+              const open = openTier === tier.id
+              // A tier above the supported one is unresolved, not excluded.
+              const possible = !tier.selected && index > selectedIndex
+              return (
+                <button
+                  key={tier.id}
+                  type="button"
+                  data-nhi-tier={tier.id}
+                  aria-expanded={open}
+                  aria-label={`${tierName(tier)} · ${tier.status}`}
+                  onClick={() => setOpenTier(open ? null : tier.id)}
+                  className={cn(
+                    'flex h-9 min-w-0 items-center justify-center px-0.5 text-xs leading-tight focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                    index === 0 && 'rounded-l-md',
+                    index === tiers.length - 1 && 'rounded-r-md',
+                    tier.selected
+                      ? 'rounded-[3px] bg-primary text-[13px] font-bold text-primary-foreground ring-2 ring-primary ring-offset-2 ring-offset-card'
+                      : possible
+                        ? 'bg-[repeating-linear-gradient(135deg,color-mix(in_oklab,var(--primary)_6%,transparent)_0_5px,color-mix(in_oklab,var(--primary)_24%,transparent)_5px_7px)] text-primary'
+                        : 'bg-muted text-muted-foreground',
+                    open && !tier.selected && 'outline outline-2 outline-offset-1 outline-primary',
+                  )}
+                >
+                  <span className="break-keep">
+                    {stepName(tier)}{possible ? '?' : ''}{tier.selected && ldlOf(tier) ? ` ${ldlOf(tier)}` : ''}
+                  </span>
+                </button>
+              )
+            })}
+          </div>
+          <div className="grid grid-cols-6 gap-[3px]" aria-hidden="true">
+            {tiers.map((tier) => (
+              <span key={tier.id} className={cn('text-center text-[10px] leading-[10px] text-primary', openTier !== tier.id && 'invisible')}>▾</span>
+            ))}
+          </div>
+          {openTier ? null : (
+            <p className="text-xs text-muted-foreground">{isEnglish ? 'Select a tier to see its criteria' : '點任一級看該級條件'}</p>
+          )}
         </div>
-        {openTier ? (
-          <div className="space-y-1 rounded-md border border-border bg-card p-3" data-testid={`nhi-tier-criteria-${openTier}`}>
+        {openTier && openInfo ? (
+          <div className="space-y-2 rounded-lg border border-border bg-muted/30 px-3 py-2.5" data-testid={`nhi-tier-criteria-${openTier}`}>
+            <div className="flex items-baseline justify-between gap-2">
+              <p className="text-sm font-bold tabular-nums">
+                {tierName(openInfo)}（LDL-C {ldlOf(openInfo)}）{openInfo.selected ? (isEnglish ? ' · current' : ' · 目前') : ''}
+              </p>
+              <button type="button" className="min-h-7 text-xs text-primary" onClick={() => setOpenTier(null)}>
+                {isEnglish ? 'Collapse' : '收合'}
+              </button>
+            </div>
             {HIGH_TIERS.includes(openTier) ? groupsOf(openTier).map((group) => (
               <div key={group.key} className="space-y-0.5">
                 {group.key ? <p className="pt-1 text-xs font-semibold leading-snug">{group.key}</p> : null}
-                {group.checks.map(criterion)}
+                {group.checks.map((check) => criterion(check))}
               </div>
             )) : (
               <>
@@ -1154,24 +1247,22 @@ function NhiTable1PanelContent({
                     ? 'Confirmed zero, one, and two or more risk factors correspond to no-risk-factor, low-risk, and moderate-risk rows.'
                     : '確認 0、1、≥2 項風險因子，分別對應 0 項、低風險、中風險。'}
                 </p>
-                <div className="grid gap-x-4 @min-[32rem]:grid-cols-2">{summary.factors.map(criterion)}</div>
+                <div className="grid gap-x-4 @min-[32rem]:grid-cols-2">{summary.factors.map((check) => criterion(check))}</div>
                 <details className="border-t border-border pt-1">
                   <summary className="min-h-11 cursor-pointer py-2 text-xs font-medium text-primary">
                     {isEnglish ? 'Metabolic syndrome components' : '代謝性症候群五項細節'}
                   </summary>
-                  <div className="grid gap-x-4 @min-[32rem]:grid-cols-2">{summary.metabolicChecks.map(criterion)}</div>
+                  <div className="grid gap-x-4 @min-[32rem]:grid-cols-2">{summary.metabolicChecks.map((check) => criterion(check))}</div>
                 </details>
               </>
             )}
-            <p className="border-t border-border pt-2 text-[12px] text-muted-foreground">
+            <p className="border-t border-border pt-2 text-[11px] text-muted-foreground">
               {isEnglish
                 ? '✓ met · ◐ claims record, confirm clinically · ✕ not met · ? not found in the record'
                 : '✓ 符合 · ◐ 申報支持，須臨床確認 · ✕ 不符合 · ? 未找到資料'}
             </p>
           </div>
-        ) : (
-          <p className="text-[12px] text-muted-foreground">{isEnglish ? 'Select a tier to see its criteria' : '點任一級看該級條件'}</p>
-        )}
+        ) : null}
       </div>
 
       {aiAssist ? (
@@ -1184,14 +1275,13 @@ function NhiTable1PanelContent({
           onAnswer={onAnswer}
           answerProvenance={answerProvenance}
           onNavigate={navigateToEvidence}
-          reviewAction={reviewAction}
         />
-      ) : reviewAction}
+      ) : null}
 
-      <div className="grid gap-4 @min-[40rem]:grid-cols-2">
-        <div className="space-y-1" data-testid="nhi-tier-basis">
-          <SectionTitle index="②">{isEnglish ? 'Basis' : '判定依據'}</SectionTitle>
-          {basis.length > 0 ? basis.map(criterion) : (
+      <div className="grid gap-2.5 @min-[48rem]:grid-cols-2">
+        <div className={cn(CARD, 'space-y-1.5')} data-testid="nhi-tier-basis">
+          <SectionTitle index={2} action={reviewAction}>{isEnglish ? 'Basis' : '判定依據'}</SectionTitle>
+          {basis.length > 0 ? basis.map((check) => criterion(check, 'basis')) : (
             <p className="py-1.5 text-xs text-muted-foreground">
               {selected
                 ? isEnglish ? 'No confirmed criterion' : '尚無已確認條件'
@@ -1200,35 +1290,41 @@ function NhiTable1PanelContent({
           )}
         </div>
 
-        <div className="space-y-0.5" data-testid="nhi-goals">
-          <SectionTitle index="③">{isEnglish ? 'Goal vs current' : '控制目標 vs 現在'}</SectionTitle>
-          <GoalRow label="LDL-C" goal={goal.ldl} reading={latest?.ldl} missing={latest ? isEnglish ? 'Not found' : '未找到' : undefined} isEnglish={isEnglish} />
-          {goal.nonHdl || latest?.nonHdl ? (
-            <GoalRow label="non-HDL-C" goal={goal.nonHdl} reading={latest?.nonHdl} missing={latest ? isEnglish ? 'No same-day TC and HDL-C' : '缺同日 TC、HDL-C' : undefined} isEnglish={isEnglish} />
-          ) : null}
+        <div className={cn(CARD, 'space-y-2.5')} data-testid="nhi-goals">
+          <SectionTitle index={3}>{isEnglish ? 'Goal vs current' : '控制目標 vs 現在'}</SectionTitle>
+          <div className="grid grid-cols-2 gap-3">
+            <GoalRow label="LDL-C" goal={goal.ldl} reading={latest?.ldl} missing={latest ? isEnglish ? 'Not found' : '未找到' : undefined} isEnglish={isEnglish} />
+            {goal.nonHdl || latest?.nonHdl ? (
+              <GoalRow label="non-HDL-C" goal={goal.nonHdl} reading={latest?.nonHdl} missing={latest ? isEnglish ? 'No same-day TC and HDL-C' : '缺同日 TC、HDL-C' : undefined} isEnglish={isEnglish} />
+            ) : null}
+          </div>
         </div>
       </div>
 
-      <div className="space-y-2" data-testid="nhi-chart-note">
-        <SectionTitle index="④" action={chartNoteCopy.button}>{isEnglish ? 'Copy to chart' : '複製到病歷'}</SectionTitle>
-        {chartNoteCopy.copiedNote}
-      </div>
+      {next.chartNotes ? <ChartNoteCard notes={next.chartNotes} isEnglish={isEnglish} /> : (
+        <div className={cn(CARD, 'space-y-2')} data-testid="nhi-chart-note">
+          <SectionTitle index={4} action={chartNoteCopy.button}>{isEnglish ? 'Copy to chart' : '複製到病歷'}</SectionTitle>
+          {chartNoteCopy.copiedNote}
+        </div>
+      )}
 
-      <div className="space-y-2" data-testid="nhi-drugs">
-        <SectionTitle index="⑤">{isEnglish ? 'Medication' : '藥物'}</SectionTitle>
+      <div className={cn(CARD, 'space-y-2.5')} data-testid="nhi-drugs">
+        <SectionTitle index={5}>{isEnglish ? 'Medication' : '藥物'}</SectionTitle>
         {summary.therapy ? (
-          <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-sm">
-            <span className="text-xs text-muted-foreground">{isEnglish ? 'Current' : '目前'}</span>
-            <span className="font-medium">{summary.therapy.value}</span>
-            {summary.therapy.duration ? <span className="text-xs text-muted-foreground">{summary.therapy.duration}</span> : null}
+          <div className="flex items-baseline gap-2.5">
+            <span className="w-14 shrink-0 text-xs text-muted-foreground">{isEnglish ? 'Current' : '目前'}</span>
+            <span className="min-w-0 text-sm font-semibold">
+              {summary.therapy.value}
+              {summary.therapy.duration ? <span className="ml-2 text-xs font-normal text-muted-foreground">{summary.therapy.duration}</span> : null}
+            </span>
           </div>
         ) : null}
         {prescribing.length > 0 ? (
-          <div className="space-y-1">
-            <p className="text-xs text-muted-foreground">
-              {isEnglish ? `NHI prescribing for ${selected ? tierName(selected) : ''}` : `${selected ? tierName(selected) : ''}健保處方規定`}
-            </p>
-            {prescribing.map((step) => <PrescribingRow key={step.text} step={step} isEnglish={isEnglish} />)}
+          <div className="flex gap-2.5">
+            <span className="w-14 shrink-0 pt-2 text-xs text-muted-foreground">{isEnglish ? 'NHI' : '健保可用'}</span>
+            <div className="min-w-0 flex-1 space-y-1.5" aria-label={isEnglish ? `NHI prescribing for ${selected ? tierName(selected) : ''}` : `${selected ? tierName(selected) : ''}健保處方規定`}>
+              {prescribing.map((step) => <PrescribingRow key={step.text} step={step} isEnglish={isEnglish} />)}
+            </div>
           </div>
         ) : null}
         {summary.therapy && ((summary.therapy.timeline?.length ?? 0) > 0 || (summary.therapy.response?.length ?? 0) > 0) ? (
@@ -1259,13 +1355,15 @@ function PrescribingRow({ step, isEnglish }: { step: PrescribingStep; isEnglish:
       <PopoverTrigger
         data-current-medication={inUse ? 'true' : undefined}
         className={cn(
-          'flex min-h-9 w-full items-start gap-2 rounded-md px-2 py-1.5 text-left text-[13px] leading-snug hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+          'flex min-h-10 w-full items-center gap-2 rounded-lg border px-2.5 py-2 text-left text-sm leading-snug focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
           inUse
-            ? 'bg-emerald-500/10 text-emerald-950 dark:text-emerald-100'
-            : step.state === 'yes' ? 'bg-primary/10 font-medium' : 'text-muted-foreground',
+            ? 'border-emerald-200 bg-emerald-50 font-semibold text-emerald-950 dark:border-emerald-500/30 dark:bg-emerald-500/10 dark:text-emerald-100'
+            : step.state === 'yes'
+              ? 'border-primary/25 bg-primary/5 font-semibold'
+              : 'border-border text-foreground hover:bg-muted/50',
         )}
       >
-        <span aria-hidden="true" className="w-3 shrink-0 font-semibold">{MARK[step.state].glyph}</span>
+        <span aria-hidden="true" className={cn('w-3 shrink-0 text-center font-semibold', !inUse && step.state !== 'yes' && 'text-muted-foreground')}>{MARK[step.state].glyph}</span>
         <span className="min-w-0 flex-1">{step.text}</span>
         {inUse ? (
           <Badge variant="outline" className="shrink-0 border-emerald-500/40 px-1.5 py-0 text-[11px] text-emerald-700 dark:text-emerald-300">

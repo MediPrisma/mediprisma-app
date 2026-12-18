@@ -268,7 +268,7 @@ describe('NhiTable1Panel AI review', () => {
 
     expect(screen.getByTestId('nhi-selected-tier')).toHaveTextContent('低風險')
     expect(document.querySelector('[data-nhi-tier="low"]')).toHaveAttribute('aria-expanded', 'false')
-    expect(document.querySelector('[data-nhi-tier="extreme"]')).toHaveTextContent('極高風險?')
+    expect(document.querySelector('[data-nhi-tier="extreme"]')).toHaveTextContent('極高?')
     expect(document.querySelector('[data-nhi-tier="none"]')).not.toHaveTextContent('?')
     expect(screen.queryByRole('button', { name: '冠狀動脈疾病' })).not.toBeInTheDocument()
 
@@ -428,7 +428,8 @@ describe('NhiTable1Panel AI review', () => {
     )
 
     const row = screen.getByRole('button', { name: '抽菸' })
-    expect(row).toHaveTextContent('符合 · 病歷明確記載目前抽菸。')
+    // The basis names the row and its evidence on one line, without restating 「符合」.
+    expect(row).toHaveTextContent('抽菸病歷明確記載目前抽菸。')
     expect(row).toHaveTextContent('AI 判讀符合 · 已納入分級 · 1 筆來源 · 點擊查看')
     expect(row).not.toHaveTextContent('符合 · 未找到可判讀資料')
 
@@ -831,7 +832,7 @@ describe('NhiTable1Panel AI review', () => {
     expect(ldl).toHaveTextContent('未達標 +12')
     expect(ldl).toHaveTextContent('2026-09-01')
     expect(screen.getByTestId('nhi-goal-non-HDL-C')).toHaveTextContent('缺同日 TC、HDL-C')
-    expect(screen.getByTestId('nhi-drugs')).toHaveTextContent('低風險健保處方規定')
+    expect(screen.getByTestId('nhi-drugs')).toHaveTextContent('健保可用')
     expect(screen.getAllByText('生活型態改變，並處置心血管風險因子 3–6 個月')).toHaveLength(1)
     expect(screen.queryByTestId('nhi-table1-scroll')).not.toBeInTheDocument()
   })
@@ -844,7 +845,9 @@ describe('NhiTable1Panel AI review', () => {
       const { unmount } = render(<NhiTable1Panel summary={withValues} locale="zh-TW" />)
       expect(screen.getByTestId('nhi-goal-LDL-C')).toHaveTextContent('2026-12-17 · 1 天前')
       unmount()
-      render(<NhiTable1Panel summary={base} locale="zh-TW" />)
+      // As the pinned package sends it: no `latestLipids` at all.
+      const { latestLipids: _sent, ...pinned } = withValues
+      render(<NhiTable1Panel summary={pinned} locale="zh-TW" />)
       expect(screen.getByTestId('nhi-goal-LDL-C')).not.toHaveTextContent('未找到')
       expect(screen.getByTestId('nhi-goal-non-HDL-C')).not.toHaveTextContent('缺同日')
     } finally {
@@ -874,6 +877,21 @@ describe('NhiTable1Panel AI review', () => {
     expect(basis).toHaveTextContent('頸動脈狹窄')
     expect(basis).not.toHaveTextContent('急性冠心症')
     expect(basis).not.toHaveTextContent('糖尿病')
+  })
+
+  it('previews the English chart note and remembers the long or short choice for the next patient', () => {
+    window.localStorage.removeItem('mediprisma.lipidCopyVersion')
+    const base = coverageSummary()
+    const withNotes = { ...base, chartNotes: { long: 'Basis: DM (HbA1c 6.6%)', short: 'Basis: DM' } }
+    const { unmount } = render(<NhiTable1Panel summary={withNotes} locale="zh-TW" />)
+    expect(screen.getByTestId('nhi-chart-note-preview')).toHaveTextContent('Basis: DM (HbA1c 6.6%)')
+    fireEvent.click(screen.getByRole('button', { name: '短版' }))
+    expect(screen.getByTestId('nhi-chart-note-preview')).toHaveTextContent(/^Basis: DM$/)
+    unmount()
+    render(<NhiTable1Panel summary={withNotes} locale="zh-TW" />)
+    expect(screen.getByRole('button', { name: '短版' })).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByTestId('nhi-chart-note-preview')).toHaveTextContent(/^Basis: DM$/)
+    window.localStorage.removeItem('mediprisma.lipidCopyVersion')
   })
 
   it('marks a current medication in green on the selected tier without claiming the full rung is met', () => {
