@@ -105,8 +105,9 @@ describe('健保表一: diabetes from glucose-lowering drugs', () => {
       />,
     )
 
-    expect(screen.getByText('申報紀錄（診斷碼或處方）支持，須臨床確認')).toBeVisible()
-    const row = screen.getAllByRole('button', { name: /^糖尿病/ })[0]
+    // 糖尿病 places the patient in 高風險, so it is the basis row under the tier.
+    expect(screen.getByTestId('nhi-tier-basis')).toHaveTextContent('糖尿病')
+    const row = within(screen.getByTestId('nhi-tier-basis')).getAllByRole('button', { name: /^糖尿病/ })[0]
     expect(row).toHaveTextContent('◐')
     fireEvent.click(row)
     const popover = screen.getByTestId('nhi-criterion-popover-diabetes')
