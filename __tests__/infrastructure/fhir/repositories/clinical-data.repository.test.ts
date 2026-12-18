@@ -521,6 +521,30 @@ describe('FhirClinicalDataRepository', () => {
       expect(result).toMatchObject([{ id: 'enc-1', status: 'finished' }])
       expect(mockMapper.toEncounter).toHaveBeenCalledTimes(1)
     })
+
+    // Regression: OpenEMR answers an unsupported `_include` with an empty 200
+    // Bundle, not an error. An empty answer to an `_include` search is asked
+    // again without it before the patient is shown as having no encounters.
+    it('asks again without _include when the first answer is empty', async () => {
+      mockFhirClient.requestAllPages
+        .mockResolvedValueOnce({ resourceType: 'Bundle', total: 0 })
+        .mockResolvedValueOnce({ entry: [{ resource: { resourceType: 'Encounter', id: 'enc-1', status: 'finished' } }] })
+      mockMapper.toEncounter.mockImplementation((r: any) => ({ id: r.id, status: r.status }))
+
+      const result = await repository.fetchEncounters('patient-123')
+
+      expect(result).toMatchObject([{ id: 'enc-1', status: 'finished' }])
+      expect(mockFhirClient.requestAllPages).toHaveBeenCalledTimes(2)
+      expect(mockFhirClient.requestAllPages.mock.calls[0][0]).toContain('_include')
+      expect(mockFhirClient.requestAllPages.mock.calls[1][0]).not.toContain('_include')
+    })
+
+    it('does not ask again when the search has no _include', async () => {
+      mockFhirClient.requestAllPages.mockResolvedValue({ resourceType: 'Bundle', total: 0 })
+
+      expect(await repository.fetchConditions('patient-123')).toEqual([])
+      expect(mockFhirClient.requestAllPages).toHaveBeenCalledTimes(1)
+    })
   })
 })
 
@@ -542,6 +566,26 @@ describe('repository source intake', () => {
     await repo.fetchObservations('synthetic')
     expect(repo.getClinicalSource('synthetic').graph.nodes).toHaveLength(0)
   })
+})
+
+it('keeps loaded encounters when the retry after an empty _include answer fails', async () => {
+  const repo = new FhirClinicalDataRepository()
+  const request = fhirClient.requestAllPages as jest.Mock
+  request.mockReset()
+  ;(FhirMapper.toEncounter as jest.Mock).mockImplementation((resource: any) => ({ id: resource.id, status: resource.status }))
+  const encounter = { resource: { resourceType: 'Encounter', id: 'enc-1', status: 'finished', subject: { reference: 'Patient/empty-include' } } }
+  request.mockResolvedValueOnce({ resourceType: 'Bundle', total: 0 }).mockResolvedValueOnce({ entry: [encounter] })
+  expect(await repo.fetchEncounters('empty-include')).toHaveLength(1)
+  const consoleErrorSpy = jest.spyOn(console, 'error').mockImplementation()
+  const consoleWarnSpy = jest.spyOn(console, 'warn').mockImplementation()
+  request
+    .mockResolvedValueOnce({ resourceType: 'Bundle', total: 0 })
+    .mockRejectedValueOnce(Object.assign(new Error('server error'), { status: 500 }))
+  expect(await repo.fetchEncounters('empty-include')).toHaveLength(1)
+  expect(repo.getClinicalSource('empty-include').graph.nodes).toHaveLength(1)
+  expect(repo.getQueryStatus('Encounter')).toMatchObject({ state: 'error', httpStatus: 500 })
+  consoleErrorSpy.mockRestore()
+  consoleWarnSpy.mockRestore()
 })
 
 it('maps only the current successful refresh while replacing its active source capture', async () => {
