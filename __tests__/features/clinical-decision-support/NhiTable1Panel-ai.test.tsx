@@ -37,6 +37,13 @@ jest.mock('@/src/shared/components/ModelPicker', () => ({
 
 const mockedUseAiAssist = jest.mocked(useNhiLipidAiAssist)
 
+/** Criteria sit folded under their tier step until the clinician opens it. */
+function openTier(id: string) {
+  const step = document.querySelector<HTMLElement>(`[data-nhi-tier="${id}"]`)
+  if (!step) throw new Error(`Expected the ${id} tier step`)
+  fireEvent.click(step)
+}
+
 function coverageSummary() {
   const profile: CdssPatientProfile = {
     id: 'synthetic-ai-panel',
@@ -80,6 +87,7 @@ describe('NhiTable1Panel AI review', () => {
         <NhiTable1Panel summary={summary} locale="zh-TW" patientId="patient-1" onAnswer={jest.fn()} />
       </CarriedAnswerContext.Provider>,
     )
+    openTier(editable.tier ?? 'low')
     expect(screen.getByTestId(`nhi-criterion-carried-${editable.id}`)).toHaveTextContent('帶入 · 2025/09/01')
     expect(screen.getAllByText(/^帶入 · /)).toHaveLength(1)
   })
@@ -210,6 +218,7 @@ describe('NhiTable1Panel AI review', () => {
       />,
     )
 
+    openTier('low')
     fireEvent.pointerEnter(screen.getAllByRole('button', { name: '低 HDL-C' })[0], { pointerType: 'mouse' })
 
     expect(screen.queryByTestId('nhi-criterion-popover-low-hdl')).not.toBeInTheDocument()
@@ -241,6 +250,7 @@ describe('NhiTable1Panel AI review', () => {
       />,
     )
 
+    openTier('low')
     fireEvent.click(screen.getAllByRole('button', { name: '低 HDL-C' })[0])
     const popover = screen.getByTestId('nhi-criterion-popover-low-hdl')
     fireEvent.click(within(popover).getByRole('button', { name: /開啟原始病歷 · HDL cholesterol/ }))
@@ -253,76 +263,23 @@ describe('NhiTable1Panel AI review', () => {
     }))
   })
 
-  it('keeps the clicked extreme-risk tier in view when source navigation narrows the table', () => {
-    const originalResizeObserver = globalThis.ResizeObserver
-    let resizeCallback: ResizeObserverCallback | undefined
-    let animationCallback: FrameRequestCallback | undefined
-    const performanceNow = jest.spyOn(performance, 'now').mockReturnValue(1_000)
-    const requestAnimationFrame = jest.spyOn(window, 'requestAnimationFrame')
-      .mockImplementation((callback) => {
-        animationCallback = callback
-        return 1
-      })
-    globalThis.ResizeObserver = class {
-      private readonly callback: ResizeObserverCallback
-      constructor(callback: ResizeObserverCallback) {
-        this.callback = callback
-      }
-      observe(target: Element) {
-        if (target.getAttribute('data-testid') === 'nhi-table1-scroll') {
-          resizeCallback = this.callback
-        }
-      }
-      unobserve() {}
-      disconnect() {}
-    } as unknown as typeof ResizeObserver
+  it('folds every tier step and opens one step at a time', () => {
+    render(<NhiTable1Panel summary={coverageSummary()} locale="zh-TW" patientId="patient-1" onAnswer={jest.fn()} />)
 
-    try {
-      const onNavigate = jest.fn()
-      render(
-        <NhiTable1Panel
-          summary={coverageSummary()}
-          locale="zh-TW"
-          patientId="patient-1"
-          onNavigate={onNavigate}
-          recordSources={{
-            cad: [{
-              resourceType: 'Condition',
-              resourceId: 'condition-cad',
-              date: '2026-08-04',
-              coding: [{ code: 'I25.2', display: 'Old myocardial infarction' }],
-            }],
-          }}
-        />,
-      )
+    expect(screen.getByTestId('nhi-selected-tier')).toHaveTextContent('低風險')
+    expect(document.querySelector('[data-nhi-tier="low"]')).toHaveAttribute('aria-expanded', 'false')
+    expect(document.querySelector('[data-nhi-tier="extreme"]')).toHaveTextContent('極高風險?')
+    expect(document.querySelector('[data-nhi-tier="none"]')).not.toHaveTextContent('?')
+    expect(screen.queryByRole('button', { name: '冠狀動脈疾病' })).not.toBeInTheDocument()
 
-      const viewport = screen.getByTestId('nhi-table1-scroll')
-      const extremeTier = viewport.querySelector<HTMLElement>('[data-nhi-tier="extreme"]')
-      expect(extremeTier).not.toBeNull()
-      Object.defineProperty(viewport, 'scrollLeft', { configurable: true, writable: true, value: 400 })
-      jest.spyOn(viewport, 'getBoundingClientRect').mockReturnValue({
-        left: 0, right: 500, width: 500, top: 0, bottom: 800, height: 800, x: 0, y: 0, toJSON: () => ({}),
-      })
-      jest.spyOn(extremeTier!, 'getBoundingClientRect').mockReturnValue({
-        left: 700, right: 900, width: 200, top: 0, bottom: 80, height: 80, x: 700, y: 0, toJSON: () => ({}),
-      })
-
-      fireEvent.click(screen.getAllByRole('button', { name: '冠狀動脈疾病' })[0])
-      fireEvent.click(within(screen.getByTestId('nhi-criterion-popover-cad')).getByRole('button', { name: /開啟原始病歷 · Old myocardial infarction/ }))
-      expect(resizeCallback).toBeDefined()
-      resizeCallback?.([], {} as ResizeObserver)
-      animationCallback?.(0)
-
-      expect(onNavigate).toHaveBeenCalledWith(expect.objectContaining({
-        resourceType: 'Condition',
-        resourceId: 'condition-cad',
-      }))
-      expect(viewport.scrollLeft).toBe(950)
-    } finally {
-      globalThis.ResizeObserver = originalResizeObserver
-      requestAnimationFrame.mockRestore()
-      performanceNow.mockRestore()
-    }
+    openTier('extreme')
+    expect(screen.getByTestId('nhi-tier-criteria-extreme')).toBeVisible()
+    expect(screen.getAllByRole('button', { name: '冠狀動脈疾病' }).length).toBeGreaterThan(0)
+    openTier('low')
+    expect(screen.queryByTestId('nhi-tier-criteria-extreme')).not.toBeInTheDocument()
+    expect(screen.getByTestId('nhi-tier-criteria-low')).toHaveTextContent('確認 0、1、≥2 項風險因子')
+    openTier('low')
+    expect(screen.queryByTestId('nhi-tier-criteria-low')).not.toBeInTheDocument()
   })
 
   it('automatically includes a traceable AI assessment in the tier with provenance', async () => {
@@ -367,6 +324,7 @@ describe('NhiTable1Panel AI review', () => {
       />,
     )
 
+    openTier('low')
     expect(screen.getByText('AI 判讀符合 · 已納入分級 · 1 筆來源 · 點擊查看')).toBeInTheDocument()
     await waitFor(() => expect(onAnswer).toHaveBeenCalledWith('smoking', 'yes', expect.objectContaining({
       source: 'ai',
@@ -544,6 +502,7 @@ describe('NhiTable1Panel AI review', () => {
       />,
     )
 
+    openTier('very-high')
     const row = screen.getByRole('button', { name: '接受血管再通術' })
     expect(row).toHaveTextContent('符合 · 心導管報告明確記載已接受 PCI 血管再通術。')
     expect(row).toHaveTextContent('醫師已覆核此判讀 · 1 筆來源 · 點擊查看')
@@ -636,6 +595,7 @@ describe('NhiTable1Panel AI review', () => {
       />,
     )
 
+    openTier(criterion.tier!)
     fireEvent.click(screen.getByRole('button', { name: label }))
     const popover = screen.getByTestId(`nhi-criterion-popover-${criterion.id}`)
     expect(popover).toHaveTextContent(excerpt)
@@ -769,6 +729,7 @@ describe('NhiTable1Panel AI review', () => {
       />,
     )
 
+    openTier('low')
     fireEvent.click(screen.getByRole('button', { name: '抽菸' }))
     fireEvent.click(screen.getByRole('button', { name: '符合' }))
     expect(onAnswer).toHaveBeenCalledWith('smoking', 'yes', {
@@ -797,6 +758,7 @@ describe('NhiTable1Panel AI review', () => {
       />,
     )
 
+    openTier('extreme')
     fireEvent.click(screen.getByRole('button', { name: '冠狀動脈疾病' }))
     fireEvent.click(screen.getByRole('button', { name: '符合' }))
     expect(onAnswer).toHaveBeenCalledWith('cad', 'yes', {
@@ -856,26 +818,22 @@ describe('NhiTable1Panel AI review', () => {
     })
   })
 
-  it('keeps all six tiers while compacting the zero-factor tier beside low risk', () => {
-    const summary = coverageSummary()
+  it('puts the basis, the goals against the latest lipids and the prescribing ladder under the tier', () => {
+    const base = coverageSummary()
+    const summary = { ...base, latestLipids: { ldl: { value: 142, date: '2026-09-01' } } }
     render(<NhiTable1Panel summary={summary} locale="zh-TW" />)
 
-    expect(screen.getByText('代謝性症候群五項細節').closest('details')).toHaveAttribute('open')
-    expect(screen.getByTestId('nhi-zero-tier-compact')).toHaveAttribute('data-testid', 'nhi-zero-tier-compact')
-    expect(screen.getByLabelText('0 項心血管風險因子')).toBeInTheDocument()
-    expect(screen.getByTestId('nhi-zero-tier-compact')).toHaveTextContent('0 項')
-    expect(screen.getByTestId('nhi-zero-tier-compact')).toHaveTextContent('低風險')
-    expect(screen.getByTestId('nhi-lower-tier-prescribing')).toHaveTextContent('0 項、低風險與中風險共用')
+    expect(screen.getByTestId('nhi-tier-basis')).toHaveTextContent('年齡')
+    expect(screen.getByTestId('nhi-tier-basis')).not.toHaveTextContent('抽菸')
+    const ldl = screen.getByTestId('nhi-goal-LDL-C')
+    expect(ldl).toHaveTextContent('目標 <130')
+    expect(ldl).toHaveTextContent('142')
+    expect(ldl).toHaveTextContent('未達標 +12')
+    expect(ldl).toHaveTextContent('2026-09-01')
+    expect(screen.getByTestId('nhi-goal-non-HDL-C')).toHaveTextContent('缺同日 TC、HDL-C')
+    expect(screen.getByTestId('nhi-drugs')).toHaveTextContent('低風險健保處方規定')
     expect(screen.getAllByText('生活型態改變，並處置心血管風險因子 3–6 個月')).toHaveLength(1)
-    expect(screen.getAllByText('<160').length).toBeGreaterThan(0)
-    expect(screen.getByText('non-HDL-C <160')).toBeInTheDocument()
-    expect(screen.getAllByTestId('nhi-table1-scroll')).toHaveLength(1)
-    expect(screen.getByTestId('nhi-table1-clinical-summary')).toHaveTextContent(summary.rows[3].label)
-    expect(screen.getByTestId('nhi-table1-clinical-summary')).toHaveTextContent(summary.rows[3].value)
-    expect(screen.getByTestId('nhi-table1-clinical-summary')).toHaveTextContent(summary.rows[2].value)
-    expect(screen.getByTestId('nhi-table1-clinical-summary')).toHaveTextContent(summary.rows[5].value)
-    expect(screen.getByText('不符合')).toBeInTheDocument()
-    expect(screen.queryByText('有數值且不符合')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('nhi-table1-scroll')).not.toBeInTheDocument()
   })
 
   it('marks a current medication in green on the selected tier without claiming the full rung is met', () => {
@@ -899,33 +857,11 @@ describe('NhiTable1Panel AI review', () => {
 
     const currentMedication = screen.getByRole('button', { name: /中至高強度 statin 使用中/ })
     expect(currentMedication).toHaveAttribute('data-current-medication', 'true')
-    expect(currentMedication).toHaveTextContent('○')
-    expect(screen.getByText('綠＝目前用藥')).toBeInTheDocument()
+    expect(currentMedication).toHaveTextContent('?')
 
     fireEvent.click(currentMedication)
     expect(screen.getByText('目前有相關藥物處方；是否符合這一階的強度、療程與血脂條件，仍依下方判讀。')).toBeVisible()
     expect(screen.getByText('紀錄無法判讀')).toBeVisible()
-  })
-
-  it('shows the pack-owned clinician action points without rewording them', () => {
-    const summary = {
-      ...coverageSummary(),
-      clinicianActionPoints: [
-        { id: 'confirm-tier', kind: 'confirm' as const, label: '本次確認', text: '確認未確認的高風險條件與採檢時用藥。' },
-        { id: 'treatment', kind: 'treatment' as const, label: '處置', text: '依目前分層與表一門檻核對現行降脂治療。' },
-        { id: 'follow-up', kind: 'follow-up' as const, label: '複驗', text: '治療更動後 1–3 個月複驗血脂。' },
-      ],
-    }
-
-    render(<NhiTable1Panel summary={summary} locale="zh-TW" />)
-
-    const actions = screen.getByTestId('nhi-table1-action-points')
-    expect(actions).toHaveAccessibleName('建議處置')
-    expect(actions).toHaveTextContent('本次確認確認未確認的高風險條件與採檢時用藥。')
-    expect(actions).toHaveTextContent('處置依目前分層與表一門檻核對現行降脂治療。')
-    expect(actions).toHaveTextContent('複驗治療更動後 1–3 個月複驗血脂。')
-    expect(actions.querySelectorAll('[data-action-id]')).toHaveLength(3)
-    expect(actions.querySelector('[data-action-kind="treatment"]')).toHaveTextContent('依目前分層與表一門檻核對現行降脂治療。')
   })
 
   it('states the effective no answer directly on the criterion row', () => {
@@ -945,6 +881,7 @@ describe('NhiTable1Panel AI review', () => {
       />,
     )
 
+    openTier('high')
     expect(screen.getByRole('button', { name: criterion.label })).toHaveTextContent('不符合 · 未找到可判讀資料')
   })
 

@@ -54,6 +54,15 @@ const SCENARIOS: Record<string, Scenario> = {
       statinTherapy: fact('目前用藥中：Rosuvastatin 10 mg'),
     },
   },
+  'dm-ckd': {
+    label: '糖尿病＋慢性腎臟病（高風險，LDL-C 一年前）',
+    facts: {
+      type2DiabetesDiagnosis: fact('第二型糖尿病：E11.9'),
+      ckdChronicity: fact('eGFR <60 兩次，間隔 ≥3 個月（2017-01-25 → 2026-06-02）'),
+      hypertensionDiagnosis: fact('高血壓：I10'),
+      age: fact(74), LDL: { ...fact(112, 'mg/dL'), date: '2025-12-09' }, HDL: fact(37, 'mg/dL'),
+    },
+  },
   'no-ldl': {
     label: '紀錄無 LDL-C',
     facts: { hypertensionDiagnosis: fact('高血壓：I10'), age: fact(68) },
