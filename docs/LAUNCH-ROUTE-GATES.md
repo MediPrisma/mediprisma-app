@@ -1,5 +1,19 @@
 # Launch-route gates — what the app hides or suppresses, and why
 
+2026-12-10 owner decision, issue #755: when a 北榮 hospital-model request
+(`vghtpe-tvghbrain` or its VM-gateway copy) fails before any text arrives, the
+same request is sent once to GPT-6 Luna（院內） through the hospital gateway, on
+`/app`, `/app-staging` and `/app-hmc` with `?site=vghtpe`. Production `/app`
+reaches the intranet Luna only this way; its picker still does not offer it.
+The fallback never goes to a cloud model, the Luna request is not retried, and
+a user stop or a context overflow never falls back. A model the endpoint
+refuses (unknown name, 401/403) is skipped for 30 minutes on that page. The
+result shows one line of small text: 「改由 GPT-6 Luna（院內）產生。」 (summary,
+Insights, report interpretation, IPS inferred problems; 「部分內容…」 when only
+some summary cards fell back). Follow-up suggestion chips fall back too but show
+no line: they are suggested questions, not clinical content, and a chosen one is
+answered by the chat model.
+
 2026-12-10 owner decision (supersedes 2026-12-07 below): `/app-hmc` launches
 install `tvghbrain3.5` again. The hospital endpoint stopped serving
 `tvghbrain4` (every request returned HTTP 400 "Invalid model name"), so the
