@@ -1157,13 +1157,7 @@ function NhiTable1PanelContent({
       .map((check) => [check.id, check])).values()]
     : summary.factors.filter((check) => check.state === 'yes')
   const goal = goals(selected)
-  // `latestLipids` and `chartNotes` arrive with @voho0000/personalized-care
-  // after 2.32.0; until the bump the goals show 「—」 and ④ keeps the old copy.
-  const next = summary as CdssCoverageSummary & {
-    latestLipids?: { ldl?: { value: number; date?: string }; nonHdl?: { value: number; date?: string } }
-    chartNotes?: { long: string; short: string }
-  }
-  const latest = next.latestLipids
+  const latest = summary.latestLipids
   const prescribing = selected?.prescribing ?? []
   const openInfo = tiers.find((tier) => tier.id === openTier)
 
@@ -1301,7 +1295,7 @@ function NhiTable1PanelContent({
         </div>
       </div>
 
-      {next.chartNotes ? <ChartNoteCard notes={next.chartNotes} isEnglish={isEnglish} /> : (
+      {summary.chartNotes ? <ChartNoteCard notes={summary.chartNotes} isEnglish={isEnglish} /> : (
         <div className={cn(CARD, 'space-y-2')} data-testid="nhi-chart-note">
           <SectionTitle index={4} action={chartNoteCopy.button}>{isEnglish ? 'Copy to chart' : '複製到病歷'}</SectionTitle>
           {chartNoteCopy.copiedNote}
