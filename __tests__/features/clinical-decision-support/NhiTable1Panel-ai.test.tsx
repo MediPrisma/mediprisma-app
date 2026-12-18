@@ -860,6 +860,22 @@ describe('NhiTable1Panel AI review', () => {
     expect(screen.getByText('用藥歷程與 LDL-C')).toBeInTheDocument()
   })
 
+  it('names the met operands of the branch that placed the patient in the extreme tier', () => {
+    const profile: CdssPatientProfile = {
+      id: 'synthetic-extreme', evaluatedAt: '2026-09-18T10:00:00+08:00', demographics: { sex: 'male' }, facts: {},
+      nhiLipidReview: { cad: 'no', pad: 'yes', carotid: 'yes', acs: 'yes', diabetes: 'yes' },
+    }
+    const summary = HYPERLIPIDEMIA_GUIDELINE_PACK.build({ profile, locale: 'zh-TW' })
+      .recommendations.find((item) => item.id === 'dyslipidemia-risk-and-target')!.coverageSummary!
+    render(<NhiTable1Panel summary={summary} locale="zh-TW" />)
+    const basis = screen.getByTestId('nhi-tier-basis')
+    expect(screen.getByTestId('nhi-selected-tier')).toHaveTextContent('極高風險')
+    expect(basis).toHaveTextContent('周邊動脈疾病')
+    expect(basis).toHaveTextContent('頸動脈狹窄')
+    expect(basis).not.toHaveTextContent('急性冠心症')
+    expect(basis).not.toHaveTextContent('糖尿病')
+  })
+
   it('marks a current medication in green on the selected tier without claiming the full rung is met', () => {
     const base = coverageSummary()
     const summary = {

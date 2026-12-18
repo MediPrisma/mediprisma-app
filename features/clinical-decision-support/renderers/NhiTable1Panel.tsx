@@ -1072,9 +1072,15 @@ function NhiTable1PanelContent({
   // the tier's own disease rows from 高風險 up, the counted factors below it.
   // Compound rows only restate their operands.
   const byId = new Map(summary.diseaseChecks.map((check) => [check.id, check]))
+  // 極高風險's two branches: a branch whose anchor disease is not met did not place the patient there.
+  const anchorOf = new Map(['cad', 'pad'].map((id) => [byId.get(id)?.group, byId.get(id)] as const))
+  const inMetBranch = (check: CdssCoverageCheck) => {
+    const anchor = check.group === undefined ? undefined : anchorOf.get(check.group)
+    return !anchor || anchor.state === 'yes'
+  }
   const basis = !selected ? [] : HIGH_TIERS.includes(selected.id)
     ? [...new Map(forTier(selected.id)
-      .filter((check) => check.state === 'yes')
+      .filter((check) => check.state === 'yes' && inMetBranch(check))
       .flatMap((check) => check.origin === 'derived'
         ? (OPERANDS[check.id ?? ''] ?? []).map((id) => byId.get(id)).filter((op): op is CdssCoverageCheck => op?.state === 'yes')
         : [check])
