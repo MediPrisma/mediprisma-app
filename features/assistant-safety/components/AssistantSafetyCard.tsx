@@ -3,16 +3,19 @@
 import { useState } from 'react'
 import type { AssistantSafetyItem } from '@/src/application/stores/assistant-safety.store'
 import type { ResourceNavTarget } from '@/src/application/stores/resource-navigation.store'
-import styles from './VisitBookLayout.module.css'
+import styles from './AssistantSafetyCard.module.css'
 
 /**
- * The 門診 AI 助理's AI reminders at the top of 「全部」 (#804, owner 2026-12-21): a section of their
- * own, saying where they come from, apart from the packs' 安全 and not counted as open. High
+ * The 門診 AI 助理's AI reminders (#804, owner 2026-12-21), a card of its own: it works from its props
+ * alone and styles itself, so it can be placed on any page (today, the top of 「全部」). It says where
+ * the reminders come from, apart from the packs' 安全, and counts nothing as open. High
  * severity shows; medium and low wait behind one line the clinician opens. 「依據」 opens the lines
  * each rests on, as the imported record has them, or as the assistant gave them where it has not.
  */
-export function AssistantSafetySection({ items, isEnglish, onNavigate }: {
+export function AssistantSafetyCard({ items, isEnglish, onNavigate, className }: {
   items: readonly AssistantSafetyItem[]
+  /** Where the page places it (margins); the card's own look needs none. */
+  className?: string
   isEnglish: boolean
   onNavigate?: (target: ResourceNavTarget) => void
 }) {
@@ -70,7 +73,7 @@ export function AssistantSafetySection({ items, isEnglish, onNavigate }: {
     </li>
   )
   return (
-    <section className={styles.aiSection} data-testid="cdss-all-ai-safety" aria-label={isEnglish ? 'AI reminders from the clinic assistant' : '門診助理的 AI 提醒'}>
+    <section className={className ? `${styles.aiSection} ${className}` : styles.aiSection} data-testid="cdss-all-ai-safety" aria-label={isEnglish ? 'AI reminders from the clinic assistant' : '門診助理的 AI 提醒'}>
       <div className={styles.aiHead}>
         <span className={styles.aiTitle}>{isEnglish ? 'AI reminders' : 'AI 提醒'}</span>
         <span className={styles.aiFrom}>{isEnglish ? 'From the clinic assistant, not a guideline pack' : '來自門診助理，不是規則包'}</span>

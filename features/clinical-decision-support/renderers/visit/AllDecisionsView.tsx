@@ -8,7 +8,7 @@ import { EvidenceRows, MARK_WORDS, Mark, type BookMark } from './VisitBookLayout
 import styles from './VisitBookLayout.module.css'
 import { ALL_DECISIONS_SECTIONS, type AllDecisions, type AllDecisionsItem, type AllDecisionsLine, type AllDecisionsSection } from './all-decisions'
 import type { QueueStep } from './visit-decisions'
-import { AssistantSafetySection } from './AssistantSafetySection'
+import { AssistantSafetyCard } from '@/features/assistant-safety/components/AssistantSafetyCard'
 import type { AssistantSafetyItem } from '@/src/application/stores/assistant-safety.store'
 
 /** What a module offers to lengthen a line the pack clipped: its title, and what the record supports. */
@@ -147,7 +147,7 @@ export function AllDecisionsView({ all, missing = [], modules = new Map(), isEng
           <span><span className={styles.markAsk} />{isEnglish ? 'To confirm' : '待確認'}</span>
           <span><Mark mark="done" />{isEnglish ? 'Settled' : '已定'}</span>
         </div>
-        <AssistantSafetySection items={assistantSafety} isEnglish={isEnglish} onNavigate={onNavigate} />
+        <AssistantSafetyCard items={assistantSafety} isEnglish={isEnglish} onNavigate={onNavigate} className={styles.allAi} />
         {missing.length ? (
           <p className={styles.allMissing} data-all-missing="">
             {isEnglish ? 'Not built: ' : '未能整理：'}

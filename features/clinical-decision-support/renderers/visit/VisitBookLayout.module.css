@@ -940,25 +940,5 @@ div.mapLine:hover { background: transparent; }
 .allEmpty { margin: 8px 8px 0; font-size: 13px; color: var(--green); font-weight: 700; }
 .allMissing { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; margin: 8px 8px 0; font-size: 13px; color: var(--warn-ink); }
 
-/* 「全部」's AI reminders from the clinic assistant (#804): a section of their own above the packs'
-   lines, in the 安全 colours, said to come from the assistant. */
-.aiSection { display: flex; flex-direction: column; gap: 6px; margin: 8px 8px 4px; padding: 8px 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--row-safety); }
-.aiHead { display: flex; align-items: center; gap: 8px; padding: 0 4px; }
-.aiTitle { font-size: 13px; font-weight: 700; color: var(--red); }
-.aiFrom { font-size: 12px; color: var(--ink-3); }
-.aiList { display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 0; list-style: none; }
-.aiItem { display: flex; flex-direction: column; gap: 4px; padding: 8px 10px; border-radius: 6px; background: var(--sheet); }
-.aiText { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; margin: 0; font-size: 14px; font-weight: 700; line-height: 1.5; color: var(--ink); }
-.aiTag { padding: 1px 6px; border-radius: 4px; background: var(--row-safety); font-size: 12px; font-weight: 700; color: var(--red); }
-.aiLevel { font-size: 12px; font-weight: 400; color: var(--ink-3); }
-.aiUnchecked { padding: 0 6px; border-radius: 4px; background: var(--amber-bg); font-size: 12px; font-weight: 400; color: var(--amber-ink); }
-.aiWhy { margin: 0; font-size: 13px; line-height: 1.6; color: var(--ink-3); }
-.aiGroundsToggle, .aiOthers { align-self: flex-start; min-height: 28px; padding: 0 2px; border: 0; background: transparent; font: inherit; font-size: 13px; cursor: pointer; }
-.aiGroundsToggle { color: var(--blue-ink); }
-.aiOthers { padding: 0 4px; color: var(--ink-3); }
-.aiGroundsToggle:focus-visible, .aiOthers:focus-visible, .aiRecord:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; border-radius: 2px; }
-.aiGrounds { display: flex; flex-direction: column; gap: 2px; margin: 0; padding: 0 0 0 12px; list-style: disc; font-size: 13px; color: var(--ink-2); }
-.aiRecord { padding: 0; border: 0; background: transparent; font: inherit; text-align: left; color: var(--blue-ink); text-decoration: underline; cursor: pointer; }
-.aiRecord:disabled { color: inherit; text-decoration: none; cursor: default; }
-.aiRecordDate { margin-right: 6px; color: var(--ink-4); }
-@media (pointer: coarse) { .aiGroundsToggle, .aiOthers { min-height: 44px; } }
+/* Where 「全部」 places the clinic assistant's AI reminder card (#804); the card styles itself. */
+.allAi { margin: 8px 8px 4px; }
