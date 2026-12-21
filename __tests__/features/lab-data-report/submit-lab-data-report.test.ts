@@ -8,6 +8,7 @@ import {
   resolveInstitutionReportUrl,
   resolveLabDataReportUrl,
   submitLabDataReport,
+  TEAM_LAB_REPORT_MAX_BODY_BYTES,
   testLabDataReportConnection,
 } from '@/features/lab-data-report/utils/submit-lab-data-report'
 
@@ -194,23 +195,55 @@ describe('sending to a destination', () => {
   })
 
   it('does not apply the institution size limit or change headers/body for the team', async () => {
-    const size = jest.spyOn(Blob.prototype, 'size', 'get')
-      .mockReturnValue(INSTITUTION_LAB_REPORT_MAX_BODY_BYTES + 1)
     respond(200, { success: true, reportId: 'LDR-team' })
+    expect(await submitLabDataReport(payload, { url: 'https://team.example.test/submitLabDataReport' }))
+      .toEqual({ ok: true, reportId: 'LDR-team' })
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    const [url, request] = fetchMock.mock.calls[0]
+    expect(url).toBe('https://team.example.test/submitLabDataReport')
+    expect(request.headers).toEqual({
+      'Content-Type': 'application/json', Authorization: 'Bearer id-token',
+      'x-proxy-key': 'proxy-key', 'X-Firebase-AppCheck': 'app-check',
+    })
+    expect(JSON.parse(request.body)).toEqual({
+      ...payload, submissionKey: expect.stringMatching(/^[0-9a-f]{64}$/),
+    })
+  })
+
+  // The team Function answers 413 past 4 MiB (screenshot not counted). The
+  // sender must say so before uploading, with the Function's own sum.
+  it.each([-1, 0, 1])('checks the team wire body at 4 MiB with a %d-byte delta', async (delta) => {
+    expect(TEAM_LAB_REPORT_MAX_BODY_BYTES).toBe(4 * 1024 * 1024)
+    const size = jest.spyOn(Blob.prototype, 'size', 'get')
+      .mockReturnValue(TEAM_LAB_REPORT_MAX_BODY_BYTES + delta)
+    respond(200, { success: true, reportId: 'LDR-boundary' })
     try {
-      expect(await submitLabDataReport(payload, { url: 'https://team.example.test/submitLabDataReport' }))
-        .toEqual({ ok: true, reportId: 'LDR-team' })
-      expect(size).not.toHaveBeenCalled()
+      const result = await submitLabDataReport(payload, { url: 'https://team.example.test/submitLabDataReport' })
+      if (delta > 0) {
+        expect(result).toEqual({ ok: false, status: 413, reason: 'payload_too_large' })
+        expect(fetchMock).not.toHaveBeenCalled()
+      } else {
+        expect(result).toEqual({ ok: true, reportId: 'LDR-boundary' })
+        expect(fetchMock).toHaveBeenCalledTimes(1)
+      }
+    } finally {
+      size.mockRestore()
+    }
+  })
+
+  it('leaves the screenshot out of the team limit, as the Function does', async () => {
+    const data = 'A'.repeat(1000)
+    const withShot = { ...payload, screenshot: { contentType: 'image/jpeg' as const, data } }
+    const size = jest.spyOn(Blob.prototype, 'size', 'get')
+      .mockReturnValue(TEAM_LAB_REPORT_MAX_BODY_BYTES + data.length)
+    respond(200, { success: true, reportId: 'LDR-shot' })
+    try {
+      expect(await submitLabDataReport(withShot, { url: 'https://team.example.test/submitLabDataReport' }))
+        .toEqual({ ok: true, reportId: 'LDR-shot' })
+      size.mockReturnValue(TEAM_LAB_REPORT_MAX_BODY_BYTES + data.length + 1)
+      expect(await submitLabDataReport(withShot, { url: 'https://team.example.test/submitLabDataReport' }))
+        .toEqual({ ok: false, status: 413, reason: 'payload_too_large' })
       expect(fetchMock).toHaveBeenCalledTimes(1)
-      const [url, request] = fetchMock.mock.calls[0]
-      expect(url).toBe('https://team.example.test/submitLabDataReport')
-      expect(request.headers).toEqual({
-        'Content-Type': 'application/json', Authorization: 'Bearer id-token',
-        'x-proxy-key': 'proxy-key', 'X-Firebase-AppCheck': 'app-check',
-      })
-      expect(JSON.parse(request.body)).toEqual({
-        ...payload, submissionKey: expect.stringMatching(/^[0-9a-f]{64}$/),
-      })
     } finally {
       size.mockRestore()
     }
