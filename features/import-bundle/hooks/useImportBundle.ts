@@ -180,12 +180,15 @@ export function useImportBundle(): UseImportBundleReturn {
     purgeExpiredAiResultCaches()
     purgeAiResultCaches()
     setHasBundle(true)
-    setBundleIsActive(shouldUseLocalBundle())
+    const localIsShown = shouldUseLocalBundle()
+    setBundleIsActive(localIsShown)
     setIsDemo(demo)
     notifyBundleChanged(preserveMedicalSummary)
     // The AI reminders the record itself carries (#823), after the change above has dropped the
     // last record's. Each import stores a whole snapshot, so the latest stage's Bundle decides.
-    const reminders = demo ? undefined : detectedIssueReminders(bundle)
+    // Only while this Bundle is the record on screen: beside a SMART record, a local file's
+    // patient is another source's, whatever id the two share.
+    const reminders = demo || !localIsShown ? undefined : detectedIssueReminders(bundle)
     if (reminders) useAssistantSafetyStore.getState().set(reminders.patientId, reminders.items)
     else useAssistantSafetyStore.getState().clear()
     // Transfer retained reading history into the committed bundle's encryption

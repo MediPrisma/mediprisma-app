@@ -11,6 +11,9 @@ import { safetyItemsIn } from './embedded-safety-items'
  */
 type Resource = Record<string, unknown>
 
+// Withdrawn by whoever wrote it: not a reminder.
+const WITHDRAWN = new Set(['cancelled', 'entered-in-error'])
+
 const SEVERITY: Record<string, AssistantSafetyItem['severity']> = { high: 'high', moderate: 'medium', low: 'low' }
 
 function writtenOn(value: unknown): string | undefined {
@@ -57,7 +60,7 @@ export function detectedIssueReminders(bundle: unknown, now = Date.now()): { pat
   const today = taipeiDay(now)
   const issues = entries.flatMap((entry: { resource?: Resource }) => {
     const issue = entry?.resource
-    return issue?.resourceType === 'DetectedIssue' && isAiReminderResource(issue)
+    return issue?.resourceType === 'DetectedIssue' && isAiReminderResource(issue) && !WITHDRAWN.has(String(issue.status))
       && writtenOn(issue.identifiedDateTime) === today && patientOf(issue, patients[0], patientUrls) ? [asReminder(issue)] : []
   })
   if (!issues.length) return undefined

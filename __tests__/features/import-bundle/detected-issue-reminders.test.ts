@@ -36,6 +36,16 @@ describe('AI reminders carried in the Bundle as DetectedIssue (#823)', () => {
     expect(detectedIssueReminders({ ...record, entry: record.entry.slice(0, 2) }, NOW)).toBeUndefined()
   })
 
+  it('shows none withdrawn (cancelled, entered-in-error), and none at all where every one is', () => {
+    const record = recordWithReminders('sim-p6', '2026-12-22T08:00:00+08:00')
+    const withStatus = (status: (id: string) => string) => ({ ...record, entry: record.entry.map((entry) => entry.resource.resourceType === 'DetectedIssue'
+      ? { ...entry, resource: { ...entry.resource, status: status(entry.resource.id) } } : entry) })
+    for (const withdrawn of ['cancelled', 'entered-in-error']) {
+      expect(detectedIssueReminders(withStatus((id) => (id === 'ai-reminder-1' ? withdrawn : 'preliminary')), NOW)?.items.map((item) => item.severity)).toEqual(['medium'])
+      expect(detectedIssueReminders(withStatus(() => withdrawn), NOW)).toBeUndefined()
+    }
+  })
+
   it('reads them after 雲端懷爾抓抓 has rewritten their references to full URLs', () => {
     const record = recordWithReminders('sim-p6', '2026-12-22T08:00:00+08:00')
     const toUrl = (reference: string) => ({ 'Patient/sim-p6': 'urn:uuid:Patient-sim-p6', 'Observation/k1': 'urn:uuid:Observation-k1' } as Record<string, string>)[reference] ?? reference

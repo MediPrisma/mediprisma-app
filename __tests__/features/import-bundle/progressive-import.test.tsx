@@ -22,7 +22,8 @@ jest.mock('@/src/infrastructure/fhir/services/local-bundle.service', () => ({ Lo
   getActiveImportId: () => mockImportId, isDemoData: () => false, getUserEnteredPatientProfile: () => ({ birthDate: '1980-01-01' }),
 } }))
 jest.mock('@/features/import-bundle/services/local-import-file.service', () => ({ prepareLocalImportFile: () => mockPrepare() }))
-jest.mock('@/src/infrastructure/fhir/client/fhir-client.service', () => ({ shouldUseLocalBundle: () => true }))
+let mockLocalIsShown = true
+jest.mock('@/src/infrastructure/fhir/client/fhir-client.service', () => ({ shouldUseLocalBundle: () => mockLocalIsShown }))
 jest.mock('@/src/infrastructure/cache/encrypted-session-cache', () => ({ purgeAiResultCaches: jest.fn(), purgeExpiredAiResultCaches: jest.fn(), aiResultCacheKey: (...parts: string[]) => parts.join(':'), saveEncryptedCache: jest.fn(async () => {}), removeEncryptedCache: jest.fn() }))
 jest.mock('@/src/shared/utils/id.utils', () => ({ generateId: () => mockGenerateId() }))
 const bundle = (id = 'patient-a') => ({ resourceType: 'Bundle', entry: [{ resource: { resourceType: 'Patient', id } }] })
@@ -505,7 +506,19 @@ test('each progressive stage keeps the viewing doctor code only when its own inp
 describe('AI reminders carried in the Bundle (#823)', () => {
   const today = new Date().toISOString()
   const withReminders = (id = 'patient-a') => ({ ...bundle(id), entry: [...bundle(id).entry, ...aiReminderEntries(id, today)] })
-  beforeEach(() => useAssistantSafetyStore.getState().clear())
+  beforeEach(() => { useAssistantSafetyStore.getState().clear(); mockLocalIsShown = true })
+  afterAll(() => { mockLocalIsShown = true })
+
+  test('a local file imported beside a SMART record shows none, though its patient id is the same', async () => {
+    // The SMART record stays on screen; the local Bundle's patient is another source's.
+    mockBundle = null; mockImportId = null; mockLocalIsShown = false
+    useAssistantSafetyStore.getState().set('patient-a', [{ text: '舊的', why: '', severity: 'low', drugs: [], evidence: [], unchecked: false }])
+    render(<Workspace />)
+    mockIncoming = withReminders('patient-a')
+    await act(async () => { fireEvent.change(document.querySelector('input')!, { target: { files: [new File(['{}'], 'local.json')] } }) })
+    expect(mockSave).toHaveBeenCalledTimes(1)
+    expect(useAssistantSafetyStore.getState().items).toEqual([])
+  })
 
   function Workspace() {
     const { importFile } = useImportBundle()
