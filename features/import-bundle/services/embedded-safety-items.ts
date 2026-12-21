@@ -115,7 +115,12 @@ export function embeddedSafetyItems(raw: unknown, bundleText: string, loadedPati
   }
   const sent = patientIdsOf(bundle)
   if (sent.length !== 1 || loadedPatientIds.length !== 1 || sent[0] !== loadedPatientIds[0]) return undefined
-  const index = indexOf(bundle)
-  const items = raw.slice(0, MAX_ITEMS).flatMap((item) => itemOf(item, index) ?? [])
+  const items = safetyItemsIn(raw, bundle)
   return items.length ? { patientId: sent[0], items } : undefined
+}
+
+/** The well-formed reminders of `raw`, each ground matched to the resource of `bundle` it cites. */
+export function safetyItemsIn(raw: readonly unknown[], bundle: unknown): AssistantSafetyItem[] {
+  const index = indexOf(bundle)
+  return raw.slice(0, MAX_ITEMS).flatMap((item) => itemOf(item, index) ?? [])
 }

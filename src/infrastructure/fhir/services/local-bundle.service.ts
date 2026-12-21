@@ -1,3 +1,4 @@
+import { isAiReminderResource } from '@/src/core/utils/ai-reminder-resource'
 import { rememberLocalBundleVersion } from './local-bundle-version'
 import { rememberLocalBundleCapture } from './local-bundle-capture'
 import { clinicalContainedPatientExclusions } from '@/src/core/services/clinical-contained-patient-exclusions'
@@ -1806,7 +1807,8 @@ export const LocalBundleService = {
       const isSdkUnitPolicyAgent = names.some((name: string) =>
         name.startsWith('NHI-FHIR-Bridge sdk-unit-policy-'),
       )
-      return !isSdkUnitPolicyAgent
+      // Likewise the 門診 AI 助理 that wrote the record's AI reminders (#823).
+      return !isSdkUnitPolicyAgent && !isAiReminderResource(resource)
     })
     const carePlans = byType('CarePlan')
     const medicationRemainingSummaries = [...new Map(
