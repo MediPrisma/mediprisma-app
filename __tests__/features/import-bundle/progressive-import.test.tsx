@@ -2,6 +2,8 @@ import { BUNDLE_CHANGED_EVENT } from '@/src/shared/utils/reset-on-bundle-change'
 import { readLocalBundleOwnDoctor, rememberLocalBundleCapture } from '@/src/infrastructure/fhir/services/local-bundle-capture'
 import { act, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react'
 import { useImportBundle } from '@/features/import-bundle/hooks/useImportBundle'
+import { useAssistantSafetyStore } from '@/src/application/stores/assistant-safety.store'
+import { aiReminderEntries } from './detected-issue-reminders.fixture'
 import { BundleFileInput } from '@/features/import-bundle/components/BundleFileInput'
 import { ProgressiveImportStatus } from '@/features/import-bundle/components/ProgressiveImportStatus'
 import { PROGRESSIVE_IMPORT_EVENT, PROGRESSIVE_REQUEST_ATTRIBUTE, PROGRESSIVE_STATUS_MESSAGE, useProgressiveImportStore, completeProgressiveImport, stopProgressiveImport, isProgressiveAutoSummaryBlocked, restoreProgressiveImportStatus, parseProgressiveImportRequest } from '@/src/application/stores/progressive-import.store'
@@ -20,7 +22,8 @@ jest.mock('@/src/infrastructure/fhir/services/local-bundle.service', () => ({ Lo
   getActiveImportId: () => mockImportId, isDemoData: () => false, getUserEnteredPatientProfile: () => ({ birthDate: '1980-01-01' }),
 } }))
 jest.mock('@/features/import-bundle/services/local-import-file.service', () => ({ prepareLocalImportFile: () => mockPrepare() }))
-jest.mock('@/src/infrastructure/fhir/client/fhir-client.service', () => ({ shouldUseLocalBundle: () => true }))
+let mockLocalIsShown = true
+jest.mock('@/src/infrastructure/fhir/client/fhir-client.service', () => ({ shouldUseLocalBundle: () => mockLocalIsShown }))
 jest.mock('@/src/infrastructure/cache/encrypted-session-cache', () => ({ purgeAiResultCaches: jest.fn(), purgeExpiredAiResultCaches: jest.fn(), aiResultCacheKey: (...parts: string[]) => parts.join(':'), saveEncryptedCache: jest.fn(async () => {}), removeEncryptedCache: jest.fn() }))
 jest.mock('@/src/shared/utils/id.utils', () => ({ generateId: () => mockGenerateId() }))
 const bundle = (id = 'patient-a') => ({ resourceType: 'Bundle', entry: [{ resource: { resourceType: 'Patient', id } }] })
@@ -498,4 +501,64 @@ test('each progressive stage keeps the viewing doctor code only when its own inp
   expect(readLocalBundleOwnDoctor()).toBeNull()
   expect(input.hasAttribute('data-vghtpe-viewer-handoff')).toBe(false)
   act(() => rememberLocalBundleCapture(null))
+})
+
+describe('AI reminders carried in the Bundle (#823)', () => {
+  const today = new Date().toISOString()
+  const withReminders = (id = 'patient-a') => ({ ...bundle(id), entry: [...bundle(id).entry, ...aiReminderEntries(id, today)] })
+  beforeEach(() => { useAssistantSafetyStore.getState().clear(); mockLocalIsShown = true })
+  afterAll(() => { mockLocalIsShown = true })
+
+  test('a local file imported beside a SMART record shows none, though its patient id is the same', async () => {
+    // The SMART record stays on screen; the local Bundle's patient is another source's.
+    mockBundle = null; mockImportId = null; mockLocalIsShown = false
+    useAssistantSafetyStore.getState().set('patient-a', [{ text: '舊的', why: '', severity: 'low', drugs: [], evidence: [], unchecked: false }])
+    render(<Workspace />)
+    mockIncoming = withReminders('patient-a')
+    await act(async () => { fireEvent.change(document.querySelector('input')!, { target: { files: [new File(['{}'], 'local.json')] } }) })
+    expect(mockSave).toHaveBeenCalledTimes(1)
+    expect(useAssistantSafetyStore.getState().items).toEqual([])
+  })
+
+  function Workspace() {
+    const { importFile } = useImportBundle()
+    return <BundleFileInput importFile={importFile} />
+  }
+
+  test('a progressive import shows those of its latest stage, after the stage has replaced the record', async () => {
+    mockBundle = null; mockImportId = null
+    let revision = 0
+    mockGenerateId.mockImplementation(() => `import-${++revision}`)
+    render(<Workspace />)
+    const input = document.querySelector('input')!
+    const send = async (stage: string, incoming: any, expectedImportId?: string) => {
+      mockIncoming = incoming
+      input.setAttribute(PROGRESSIVE_REQUEST_ATTRIBUTE, JSON.stringify({ version: 1, runId: 'same-run', requestId: `request-${stage}`, stage, expectedImportId }))
+      await act(async () => { fireEvent.change(input, { target: { files: [new File(['{}'], `${stage}.json`)] } }) })
+    }
+    await send('cloud', bundle())
+    expect(useAssistantSafetyStore.getState().items).toEqual([])
+    // The 院內 stage brings them; each stage's own Bundle-changed clear runs before they are kept.
+    await send('hospital-visits', withReminders(), 'import-1')
+    expect(useAssistantSafetyStore.getState().patientId).toBe('patient-a')
+    expect(useAssistantSafetyStore.getState().items.map((item) => item.severity)).toEqual(['high', 'medium'])
+    // The final stage's Bundle decides: one without them leaves none.
+    await send('hospital', bundle(), 'import-2')
+    expect(useAssistantSafetyStore.getState().items).toEqual([])
+  })
+
+  test('「在醫析開啟」 shows them, and another patient opened afterwards does not', async () => {
+    mockBundle = null; mockImportId = null
+    render(<Workspace />)
+    const input = document.querySelector('input')!
+    mockIncoming = withReminders()
+    input.setAttribute('data-vghtpe-viewer-handoff', '')
+    await act(async () => { fireEvent.change(input, { target: { files: [new File(['{}'], 'handoff.json')] } }) })
+    expect(useAssistantSafetyStore.getState().patientId).toBe('patient-a')
+    expect(useAssistantSafetyStore.getState().items).toHaveLength(2)
+
+    mockIncoming = bundle('patient-b')
+    await act(async () => { fireEvent.change(input, { target: { files: [new File(['{}'], 'next.json')] } }) })
+    expect(useAssistantSafetyStore.getState().items).toEqual([])
+  })
 })

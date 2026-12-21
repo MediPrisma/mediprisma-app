@@ -30,6 +30,8 @@ import type { ClinicalSourceMetadata } from '@/src/core/entities/clinical-data.e
 import { prepareLocalImportFile } from '../services/local-import-file.service'
 import { ZipPasswordError } from '../services/encrypted-zip'
 import { patientIdsOf } from '../services/embedded-import'
+import { detectedIssueReminders } from '../services/detected-issue-reminders'
+import { useAssistantSafetyStore } from '@/src/application/stores/assistant-safety.store'
 import { ProgressiveImportError } from '../services/progressive-import-transaction'
 import { persistSummaryVersions } from '@/src/application/hooks/medical-summary/summary-versions.store'
 import { reportHospitalCapture } from '@/src/infrastructure/telemetry/hospital-capture'
@@ -178,9 +180,17 @@ export function useImportBundle(): UseImportBundleReturn {
     purgeExpiredAiResultCaches()
     purgeAiResultCaches()
     setHasBundle(true)
-    setBundleIsActive(shouldUseLocalBundle())
+    const localIsShown = shouldUseLocalBundle()
+    setBundleIsActive(localIsShown)
     setIsDemo(demo)
     notifyBundleChanged(preserveMedicalSummary)
+    // The AI reminders the record itself carries (#823), after the change above has dropped the
+    // last record's. Each import stores a whole snapshot, so the latest stage's Bundle decides.
+    // Only while this Bundle is the record on screen: beside a SMART record, a local file's
+    // patient is another source's, whatever id the two share.
+    const reminders = demo || !localIsShown ? undefined : detectedIssueReminders(bundle)
+    if (reminders) useAssistantSafetyStore.getState().set(reminders.patientId, reminders.items)
+    else useAssistantSafetyStore.getState().clear()
     // Transfer retained reading history into the committed bundle's encryption
     // namespace before query refresh can wait on a slow clinical-data fetch.
     if (preserveMedicalSummary) await persistSummaryVersions()
