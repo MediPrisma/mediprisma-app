@@ -1,4 +1,4 @@
-import { scopeClinicalDataForAi } from '@/src/core/utils/ai-clinical-scope.utils'
+import { scopeClinicalDataForAi, scopeVariantNoticeForAi } from '@/src/core/utils/ai-clinical-scope.utils'
 import {
   ALL_DATA_FILTERS,
   ALL_DATA_SELECTION,
@@ -329,4 +329,24 @@ it('keeps authoritative empty report membership after capture metadata has been 
   const scoped = scopeClinicalDataForAi(input, ALL_DATA_SELECTION, ALL_DATA_FILTERS, [], NOW)
   expect(scoped.diagnosticReports).toEqual([])
   expect(scoped.observations).toHaveLength(1)
+})
+
+describe('AI variant notice', () => {
+  it('does not select evidence windows when the decision boundary found no exclusions', () => {
+    const filters = { ...ALL_DATA_FILTERS, get labDepth(): never { throw new Error('unnecessary lab selection') } }
+    const data = { observations: [{ id: 'o1', code: { text: 'Lab' }, valueString: 'sample' }] } as any
+    expect(scopeVariantNoticeForAi(data, ALL_DATA_SELECTION, filters, [], NOW).clinicalRecordVariantExclusions).toBeUndefined()
+  })
+
+  it.each([true, false])('matches the full view for unresolved measurements with labs enabled = %s', labReports => {
+    const selection = { ...ALL_DATA_SELECTION, labReports }
+    const data = { observations: [{
+      id: 'o1', code: { text: 'Lab' }, valueString: 'sample', effectiveDateTime: '2026-07-01',
+      clinicalRecordVariant: { groupId: 'group', classification: 'conflict', variantCount: 2, reason: 'different versions' },
+    }] } as any
+    const full = scopeClinicalDataForAi(data, selection, ALL_DATA_FILTERS, [], NOW)
+    if (labReports) expect(full.clinicalRecordVariantExclusions).toHaveLength(1)
+    expect(scopeVariantNoticeForAi(data, selection, ALL_DATA_FILTERS, [], NOW))
+      .toEqual({ clinicalRecordVariantExclusions: full.clinicalRecordVariantExclusions })
+  })
 })

@@ -2,7 +2,7 @@
 "use client"
 
 import { excludeUnresolvedDecisionVariants, formatClinicalVariantExclusions } from '@/src/core/utils/clinical-variant-inputs'
-import { scopeClinicalDataForAi } from '@/src/core/utils/ai-clinical-scope.utils'
+import { scopeVariantNoticeForAi } from '@/src/core/utils/ai-clinical-scope.utils'
 import type { ClinicalRecordVariantExclusion } from '@/src/core/entities/clinical-data.entity'
 import { useCallback, useMemo } from "react"
 import {
@@ -277,7 +277,7 @@ export function useClinicalContext(
     return () => (formatted ??= [
       formatClinicalContext(getClinicalContext()),
       formatClinicalVariantExclusions(options.preScopedVariantExclusions === undefined
-        ? scopeClinicalDataForAi(sourceClinicalData as any ?? {}, selectedData, filters, includedDocumentIds, nowMs)
+        ? scopeVariantNoticeForAi(sourceClinicalData as any ?? {}, selectedData, filters, includedDocumentIds, nowMs)
         : { clinicalRecordVariantExclusions: options.preScopedVariantExclusions }),
     ].filter(Boolean).join("\n\n"))
   }, [getClinicalContext, sourceClinicalData, selectedData, filters, includedDocumentIds, nowMs, options.preScopedVariantExclusions])
