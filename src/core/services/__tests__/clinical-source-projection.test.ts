@@ -289,3 +289,28 @@ describe('createClinicalSourceProjectionIds', () => {
     expect(ids.get(panels[0].key)).toBe(ids.get(panels[1].key))
   })
 })
+
+
+describe('repeated source selection', () => {
+  it('scans an immutable graph once and isolates edits to the returned list and new captures', () => {
+    const capture = (valueInteger: number) => reconcileClinicalSources([{
+      ...scope, generation: 'same',
+      resources: [{ resourceType: 'Observation', id: 'one', valueInteger, subject: { reference: 'Patient/patient-1' } }],
+    }])
+    const source = capture(1)
+    const next = capture(2)
+    const filter = jest.spyOn(Array.prototype, 'filter')
+    try {
+      const rows = selectClinicalSourceNodes(source)
+      rows.length = 0
+      const repeated = selectClinicalSourceNodes(source)
+      const fresh = selectClinicalSourceNodes(next)
+      const scans = filter.mock.contexts.reduce((n, array) => n + Number(array === source.graph.nodes), 0)
+      expect(repeated.map(node => node.resource.valueInteger)).toEqual([1])
+      expect(fresh.map(node => node.resource.valueInteger)).toEqual([2])
+      expect(scans).toBe(1)
+    } finally {
+      filter.mockRestore()
+    }
+  })
+})
