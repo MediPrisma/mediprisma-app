@@ -15,6 +15,7 @@ import type { ImportBundleOptions } from '../hooks/useImportBundle'
 import { runProgressiveImport } from '../services/progressive-import-transaction'
 import { ZipPasswordError } from '../services/encrypted-zip'
 import { ZipPasswordDialog } from './ZipPasswordDialog'
+import { importWithSafetyItems, takeSafetyItems } from '../services/handoff-safety-items'
 import { parseProgressiveImportRequest, PROGRESSIVE_REQUEST_ATTRIBUTE } from '@/src/application/stores/progressive-import.store'
 
 /** File types the local-import picker offers. FHIR Bundles and Health Bank SDK
@@ -22,6 +23,7 @@ import { parseProgressiveImportRequest, PROGRESSIVE_REQUEST_ATTRIBUTE } from '@/
  *  so we accept both. 健保快易通 hands the 健康存摺 JSON out as a password-
  *  protected `.zip`. Import detects and validates by content. */
 export const BUNDLE_FILE_ACCEPT = '.json,.txt,.zip,application/json,text/plain,application/zip'
+const noPatients = async (): Promise<string[]> => []
 const HANDOFF_INPUT_STABILITY_DELAY_MS = 1_000
 // Set by 北榮懷爾抓抓 right before its hand-off: only then does the Bundle's viewing-doctor code count.
 const VIEWER_HANDOFF_ATTRIBUTE = 'data-vghtpe-viewer-handoff'
@@ -39,19 +41,22 @@ interface BundleFileInputProps {
   /** Import callback from the parent hook instance so loading/errors remain in
    * sync with the visible button or welcome screen. */
   importFile: (file: File, options?: ImportBundleOptions) => Promise<void>
+  /** The patients of the record now loaded, from the same hook instance: AI reminders handed over
+   *  with a record are kept only for that one patient (#823). Without it none are kept. */
+  loadedPatientIds?: () => Promise<string[]>
 }
 
 export const BundleFileInput = forwardRef<BundleFileInputHandle, BundleFileInputProps>(
-  function BundleFileInput({ testId, importFile }, ref) {
+  function BundleFileInput({ testId, importFile, loadedPatientIds = noPatients }, ref) {
     const inputRef = useRef<HTMLInputElement>(null)
     const [handoffReady, setHandoffReady] = useState(false)
     const [lockedZip, setLockedZip] = useState<{ file: File, options?: ImportBundleOptions, wrong: boolean } | null>(null)
 
     // A file someone picked: an encrypted 健保快易通 zip comes back as
     // ZipPasswordError, and the dialog below asks for the password.
-    const importPicked = useCallback(async (file: File, options?: ImportBundleOptions) => {
+    const importPicked = useCallback(async (file: File, options?: ImportBundleOptions, run = importFile) => {
       try {
-        await importFile(file, options)
+        await run(file, options)
       } catch (error) {
         if (error instanceof ZipPasswordError) setLockedZip({ file, options, wrong: error.wrong })
         else throw error
@@ -97,11 +102,13 @@ export const BundleFileInput = forwardRef<BundleFileInputHandle, BundleFileInput
         e.currentTarget.removeAttribute(PROGRESSIVE_REQUEST_ATTRIBUTE)
         const viewerHandoff = e.currentTarget.hasAttribute(VIEWER_HANDOFF_ATTRIBUTE)
         e.currentTarget.removeAttribute(VIEWER_HANDOFF_ATTRIBUTE)
+        const safetyItems = takeSafetyItems(e.currentTarget)
         const request = parseProgressiveImportRequest(rawRequest)
         try {
           if (rawRequest && !request) throw new Error('Invalid progressive import request')
-          if (file && request) await runProgressiveImport(request, file, importFile, viewerHandoff)
-          else if (file) await importPicked(file, viewerHandoff ? { viewerHandoff: true } : undefined)
+          // The AI reminders the hand-off carries are kept only once its import has committed (#823).
+          if (file && request) await importWithSafetyItems(safetyItems, file, (run) => runProgressiveImport(request, file, run, viewerHandoff), importFile, loadedPatientIds)
+          else if (file) await importWithSafetyItems(safetyItems, file, (run) => importPicked(file, viewerHandoff ? { viewerHandoff: true } : undefined, run), importFile, loadedPatientIds)
         } catch {
           // Error surfaces through the parent hook instance.
         } finally {
@@ -109,7 +116,7 @@ export const BundleFileInput = forwardRef<BundleFileInputHandle, BundleFileInput
           if (inputRef.current) inputRef.current.value = ''
         }
       },
-      [importFile, importPicked],
+      [importFile, importPicked, loadedPatientIds],
     )
 
     const dialog = lockedZip && (

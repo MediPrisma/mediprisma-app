@@ -41,7 +41,7 @@ export const ImportBundleButton = forwardRef<ImportBundleButtonHandle, ImportBun
   useImperativeHandle(ref, () => ({ open: () => fileRef.current?.open() }), [])
   const { t, locale } = useLanguage()
   const i18n = t.importBundle
-  const { importFile, clear, loading, error, hasBundle, bundleIsActive, isDemo } = useImportBundle()
+  const { importFile, clear, loading, error, hasBundle, bundleIsActive, isDemo, loadedPatientIds } = useImportBundle()
   // Clearing wipes the whole patient context in one click — confirm first
   const [confirmClearOpen, setConfirmClearOpen] = useState(false)
 
@@ -135,6 +135,7 @@ export const ImportBundleButton = forwardRef<ImportBundleButtonHandle, ImportBun
         ref={fileRef}
         testId="import-bundle-input"
         importFile={importFile}
+        loadedPatientIds={loadedPatientIds}
       />
     </div>
   )
