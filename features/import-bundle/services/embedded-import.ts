@@ -72,6 +72,11 @@ export interface EmbedImportMessage {
   /** The Bundle as JSON text, as a file the import button reads would hold it. */
   bundle: string
   filename?: string
+  /**
+   * The assistant's AI reminders for this patient (#804, mediprisma-ai-assistant#898), shown on
+   * 個人化照護指引's 「全部」: read by services/embedded-safety-items.ts; absent, or not readable, shows none.
+   */
+  safetyItems?: unknown
 }
 
 export function isEmbedImportMessage(data: unknown): data is EmbedImportMessage {

@@ -8,6 +8,8 @@ import { EvidenceRows, MARK_WORDS, Mark, type BookMark } from './VisitBookLayout
 import styles from './VisitBookLayout.module.css'
 import { ALL_DECISIONS_SECTIONS, type AllDecisions, type AllDecisionsItem, type AllDecisionsLine, type AllDecisionsSection } from './all-decisions'
 import type { QueueStep } from './visit-decisions'
+import { AssistantSafetySection } from './AssistantSafetySection'
+import type { AssistantSafetyItem } from '@/src/application/stores/assistant-safety.store'
 
 /** What a module offers to lengthen a line the pack clipped: its title, and what the record supports. */
 export interface AllDecisionsModule {
@@ -59,8 +61,10 @@ function markOf(item: AllDecisionsItem, section: AllDecisionsSection): BookMark 
  * opened in place to the page's own controls, recorded under the page's own
  * key. A decided row stays where it is, marked 已定, with 「改」 inside.
  */
-export function AllDecisionsView({ all, missing = [], modules = new Map(), isEnglish, packLabel, onDecide, onClear, onJump, onOpen, onNavigate, now = new Date() }: {
+export function AllDecisionsView({ all, missing = [], modules = new Map(), isEnglish, packLabel, onDecide, onClear, onJump, onOpen, onNavigate, assistantSafety = [], now = new Date() }: {
   all: AllDecisions
+  /** The clinic assistant's AI reminders for this patient (#804): their own section, not counted as open. */
+  assistantSafety?: readonly AssistantSafetyItem[]
   /** The modules behind the points, by id, to read back what the pack clipped. */
   modules?: ReadonlyMap<string, AllDecisionsModule>
   /** Pages whose map could not be built: named, so the list never reads as complete without them. */
@@ -143,6 +147,7 @@ export function AllDecisionsView({ all, missing = [], modules = new Map(), isEng
           <span><span className={styles.markAsk} />{isEnglish ? 'To confirm' : '待確認'}</span>
           <span><Mark mark="done" />{isEnglish ? 'Settled' : '已定'}</span>
         </div>
+        <AssistantSafetySection items={assistantSafety} isEnglish={isEnglish} onNavigate={onNavigate} />
         {missing.length ? (
           <p className={styles.allMissing} data-all-missing="">
             {isEnglish ? 'Not built: ' : '未能整理：'}

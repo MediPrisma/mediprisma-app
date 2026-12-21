@@ -15,6 +15,7 @@ import {
 } from '@/src/application/stores/beta-features.store'
 import { useVisitAnswersStore } from '@/features/clinical-decision-support/stores/visit-answers.store'
 import { usePhysicianDecisionsStore } from '@/features/clinical-decision-support/stores/physician-decisions.store'
+import { useAssistantSafetyStore } from '@/src/application/stores/assistant-safety.store'
 import type {
   BuildVisitDecisionModelInput,
   VisitAnswers,
@@ -349,6 +350,22 @@ describe('decision map wiring', () => {
     fireEvent.click(screen.getByRole('button', { name: 'collapse book' }))
     expect(view()).toHaveAttribute('data-pack', 'heart-failure-cdss')
     expect(view()).toHaveAttribute('data-book', 'inline')
+  })
+
+  it('shows the clinic assistant’s AI reminders on 「全部」 for their own patient only, and not over the whole window (#804)', () => {
+    const reminder = { text: 'K 6.1 偏高', why: '', severity: 'high' as const, drugs: [], evidence: [], unchecked: false }
+    useAssistantSafetyStore.getState().set('another-patient', [reminder])
+    const view = render(<LiveClinicalDecisionSupportFeature />)
+    expect(screen.getByTestId('cdss-all-decisions')).toBeInTheDocument()
+    expect(screen.queryByTestId('cdss-all-ai-safety')).toBeNull()
+    view.unmount()
+    useAssistantSafetyStore.getState().set(PATIENT_ID, [reminder])
+    render(<LiveClinicalDecisionSupportFeature />)
+    expect(within(screen.getByTestId('cdss-all-ai-safety')).getByText('K 6.1 偏高')).toBeInTheDocument()
+    fireEvent.click(screen.getByTestId('cdss-disease-switch-heart-failure-cdss'))
+    fireEvent.click(screen.getByRole('button', { name: 'expand book' }))
+    expect(screen.queryByTestId('cdss-all-ai-safety')).toBeNull()
+    useAssistantSafetyStore.getState().clear()
   })
 
   it('opens 決策地圖 v2 over the whole window from the panel, and returns to the panel', () => {
