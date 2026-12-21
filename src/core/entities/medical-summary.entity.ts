@@ -80,6 +80,11 @@ export type DocumentEvidence = z.infer<typeof DocumentEvidenceSchema> & {
   /** App-authored excerpt check. Never establishes clinical entailment. */
   verification?: import('@/src/core/utils/document-evidence.utils').DocumentQuoteVerification
 }
+/** An optional scalar a small model writes as null when it has nothing to
+ *  say. tvghbrain3.5 wrote "managedByRef": null (2026-12-16), which rejected
+ *  the whole problem list on all three attempts: null is no value. */
+const optionalOrNull = <T extends z.ZodTypeAny>(schema: T) =>
+  schema.nullable().transform((value) => value ?? undefined).optional()
 const optionalDocumentEvidence = () =>
   z.array(DocumentEvidenceSchema).max(4).optional()
 
@@ -94,7 +99,7 @@ export const SummaryProblemSchema = z.object({
   /** Short human-readable basis, e.g. "5 次檢驗異常" / "藥局調劑". */
   basis: optionalClampedLineTextOrList(80),
   /** What kind of evidence — drives the badge (off-list → 'other'). */
-  kind: z.string().optional(),
+  kind: optionalOrNull(z.string()),
   /** Data-first key indicator, e.g. "eGFR 33 → 32 ▼". */
   metric: optionalClampedLineTextOrList(120),
   /** Dates/units belonging to `metric`, rendered as its meta line. */
@@ -103,11 +108,11 @@ export const SummaryProblemSchema = z.object({
   managedBy: optionalClampedLineTextOrList(80),
   /** Catalog key of the latest encounter at that organization. The APP reads
    *  its date — the model never writes a date for this row. */
-  managedByRef: z.string().optional(),
+  managedByRef: optionalOrNull(z.string()),
   /** Legacy free text. When `medicationSources` resolve, the APP writes the
    *  names from those records instead. */
   medications: optionalClampedTextOrList(160),
-  flag: z.boolean().optional(),
+  flag: optionalOrNull(z.boolean()),
   // Each column cites its own records, so every claim on the row is one click
   // from its source: the condition (label/basis), the values (metric), and the
   // medicines. `sources` is the legacy single list (demo snapshots, caches).
