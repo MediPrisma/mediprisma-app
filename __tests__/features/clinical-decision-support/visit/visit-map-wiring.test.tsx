@@ -6,7 +6,7 @@
  * there is no model. The model builder is the pack's; here it is a stand-in
  * that records what it was given.
  */
-import { fireEvent, render, screen, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import { CARE_PACKS } from '@voho0000/personalized-care'
 import LiveClinicalDecisionSupportFeature from '@/features/clinical-decision-support/LiveFeature'
 import {
@@ -102,6 +102,7 @@ jest.mock('@/features/clinical-decision-support/renderers/ClinicalDecisionSuppor
         <button type="button" onClick={() => onVisitAnswer?.('dyspnoea-trend', 'worse')}>answer</button>
         {bookChrome?.onExpand ? <button type="button" onClick={bookChrome.onExpand}>expand book</button> : null}
         {bookChrome?.onCollapse ? <button type="button" onClick={bookChrome.onCollapse}>collapse book</button> : null}
+        {bookChrome?.tabs ? <div data-testid="mock-book-tabs">{bookChrome.tabs}</div> : null}
       </div>
     )
   },
@@ -230,10 +231,10 @@ describe('decision map wiring', () => {
     for (const packId of packIds) carry.onCarryForward(packId, {}, { inputs: true, decisions: true })
     expect(mockCarryForward.mock.calls.map((call) => [call[2], call[5]])).toEqual(packIds.map((packId) => [packId, { inputs: true, decisions: true, weight: false }]))
 
-    // A source tag opens that page.
+    // A source tag opens that page, over the whole window (#803).
     fireEvent.click(within(list).getByRole('button', { name: /^心房顫動/ }))
     expect(view()).toHaveAttribute('data-pack', 'atrial-fibrillation-cdss')
-    expect(screen.getByTestId('cdss-disease-switch-all')).toHaveAttribute('aria-pressed', 'false')
+    expect(view()).toHaveAttribute('data-book', 'window')
   })
 
   it('changes an answer the record keeps (AF DP-01’s diagnosis) on its page, leaving no decision behind', () => {
@@ -290,6 +291,75 @@ describe('decision map wiring', () => {
     openHeartFailure()
     expect(view()).toHaveAttribute('data-layout', 'map')
     expect(view()).toHaveAttribute('data-model', 'heart-failure-cdss')
+  })
+
+  it('opens a page named on 「全部」 over the whole window at its point, and returns to 「全部」 (#803)', () => {
+    const oac = { semanticId: 'af-oac-whether', decisionId: 'af-oac-whether', block: 'treatment' as const, group: 'af', label: '抗凝', state: 'act' as const, source: 'af', moduleIds: [],
+      headline: '開始抗凝？', actions: [{ id: 'start', label: '開始抗凝', decisionKind: 'prescribed' as const, primary: true }] }
+    mockBuildVisitModel.mockImplementation((input) => ({
+      ...model(input.packId),
+      queue: [input.packId === 'heart-failure-cdss' ? 'DP-14' : 'DP-07'],
+      points: [{ ...oac, dp: input.packId === 'heart-failure-cdss' ? 'DP-14' : 'DP-07' }],
+    }))
+    render(<LiveClinicalDecisionSupportFeature />)
+    const list = () => screen.getByTestId('cdss-all-decisions')
+    // The line itself still opens and folds in place.
+    const line = within(list()).getByRole('button', { name: /^DP-14/ })
+    fireEvent.click(line)
+    expect(line).toHaveAttribute('aria-expanded', 'false')
+    fireEvent.click(line)
+    expect(screen.getByTestId('cdss-all-decisions')).toBeInTheDocument()
+
+    // The page's name in the open row: that page, over the whole window, at the point.
+    const scrolled: string[] = []
+    const scrollIntoView = jest.fn(function (this: HTMLElement) { scrolled.push(this.id) })
+    Element.prototype.scrollIntoView = scrollIntoView
+    const anchor = document.createElement('span')
+    anchor.id = 'cdss-book-af-DP-07'
+    document.body.appendChild(anchor)
+    jest.useFakeTimers()
+    fireEvent.click(within(list()).getByRole('button', { name: /^心房顫動/ }))
+    expect(view()).toHaveAttribute('data-pack', 'atrial-fibrillation-cdss')
+    expect(view()).toHaveAttribute('data-book', 'window')
+    act(() => { jest.runOnlyPendingTimers() })
+    jest.useRealTimers()
+    anchor.remove()
+    expect(scrolled).toContain('cdss-book-af-DP-07')
+
+    // 「全部」 is among its tabs; the window's 回到面板 goes back to the panel's 「全部」.
+    expect(within(screen.getByTestId('mock-book-tabs')).getByTestId('cdss-disease-switch-all')).toHaveAttribute('aria-pressed', 'false')
+    fireEvent.click(screen.getByRole('button', { name: 'collapse book' }))
+    expect(screen.getByTestId('cdss-all-decisions')).toBeInTheDocument()
+    expect(screen.getByTestId('cdss-disease-switch-all')).toHaveAttribute('aria-pressed', 'true')
+
+    // A tab in the window keeps the window; its 「全部」 tab is the panel's 「全部」.
+    fireEvent.click(within(list()).getByRole('button', { name: /^心衰竭/ }))
+    expect(view()).toHaveAttribute('data-book', 'window')
+    fireEvent.click(within(screen.getByTestId('mock-book-tabs')).getByTestId('cdss-disease-switch-atrial-fibrillation-cdss'))
+    expect(view()).toHaveAttribute('data-pack', 'atrial-fibrillation-cdss')
+    expect(view()).toHaveAttribute('data-book', 'window')
+    fireEvent.click(within(screen.getByTestId('mock-book-tabs')).getByTestId('cdss-disease-switch-all'))
+    expect(screen.getByTestId('cdss-all-decisions')).toBeInTheDocument()
+
+    // A tab chosen in the panel opens its page in the panel, as before.
+    fireEvent.click(screen.getByTestId('cdss-disease-switch-heart-failure-cdss'))
+    expect(view()).toHaveAttribute('data-book', 'inline')
+    // Opened from the page's own 全螢幕, 回到面板 stays on that page.
+    fireEvent.click(screen.getByRole('button', { name: 'expand book' }))
+    fireEvent.click(screen.getByRole('button', { name: 'collapse book' }))
+    expect(view()).toHaveAttribute('data-pack', 'heart-failure-cdss')
+    expect(view()).toHaveAttribute('data-book', 'inline')
+  })
+
+  it('opens a page 「全部」 names as not built in the panel, where its only face is', () => {
+    mockBuildVisitModel.mockImplementation((input) => (input.packId === 'atrial-fibrillation-cdss' ? undefined : model(input.packId)))
+    render(<LiveClinicalDecisionSupportFeature />)
+    fireEvent.click(within(screen.getByTestId('cdss-all-decisions')).getByRole('button', { name: /^心房顫動/ }))
+    expect(view()).toHaveAttribute('data-pack', 'atrial-fibrillation-cdss')
+    expect(view()).toHaveAttribute('data-layout', 'sections')
+    // Back to 「全部」 by its tab, as from any page in the panel.
+    fireEvent.click(screen.getByTestId('cdss-disease-switch-all'))
+    expect(screen.getByTestId('cdss-all-decisions')).toBeInTheDocument()
   })
 
   it('opens 決策地圖 v2 over the whole window from the panel, and returns to the panel', () => {
