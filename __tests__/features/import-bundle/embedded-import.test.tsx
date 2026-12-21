@@ -34,6 +34,8 @@ jest.mock('@/src/application/hooks/patient/use-patient-query.hook', () => ({
 import { isAllowedEmbedParent, isEmbedImportMessage, isEmbedNavigateMessage, patientIdsOf, shownView, visiblePanel } from '@/features/import-bundle/services/embedded-import'
 import { useEmbeddedImport } from '@/features/import-bundle/hooks/useEmbeddedImport'
 import { useEmbedViewStore } from '@/src/application/stores/embed-view.store'
+import { useAssistantSafetyItems, useAssistantSafetyStore } from '@/src/application/stores/assistant-safety.store'
+import { notifyBundleChanged } from '@/src/shared/utils/reset-on-bundle-change'
 
 const ASSISTANT = 'https://opd-ai-agent.mediprisma.tw'
 const bundle = (id: string) => ({ resourceType: 'Bundle', type: 'collection', entry: [{ resource: { resourceType: 'Patient', id } }] })
@@ -98,6 +100,52 @@ describe('useEmbeddedImport', () => {
     expect(text).toBe(JSON.stringify(bundle('sim-v01')))
     expect(parent.postMessage).toHaveBeenCalledWith(
       expect.objectContaining({ type: 'mediprisma:embed-imported', requestId: 'r7', ok: true, patientIds: ['sim-v01'] }), ASSISTANT)
+  })
+
+  // Guard (#804, a must-fix class: one patient's reminders beside another's record): the AI reminders
+  // are only ever read back for the patient whose record they came with.
+  describe('AI reminders stay with their patient', () => {
+    const safetyItems = [{ text: 'K 6.1 偏高', why: 'K 6.1', severity: 'high', drugs: [], evidence: [] }]
+    const withItems = (patientId: string, requestId: string) => ({ ...message(requestId), bundle: JSON.stringify(bundle(patientId)), safetyItems })
+    const shownFor = (patientId: string) => renderHook(() => useAssistantSafetyItems(patientId)).result.current
+    beforeEach(() => useAssistantSafetyStore.getState().clear())
+
+    it('keeps the reminders sent with a record for that patient only', async () => {
+      load.mockResolvedValue(['sim-a'])
+      renderHook(() => useEmbeddedImport())
+      await send(withItems('sim-a', 'r1'), ASSISTANT)
+      expect(shownFor('sim-a').map((item) => item.text)).toEqual(['K 6.1 偏高'])
+      expect(shownFor('sim-b')).toEqual([])
+    })
+
+    it('drops them when the next record is handed over, whoever it is for, and keeps none for a record that did not load', async () => {
+      load.mockResolvedValue(['sim-a'])
+      renderHook(() => useEmbeddedImport())
+      await send(withItems('sim-a', 'r1'), ASSISTANT)
+      load.mockResolvedValue(['sim-b'])
+      await send({ ...message('r2'), bundle: JSON.stringify(bundle('sim-b')) }, ASSISTANT)
+      expect(shownFor('sim-a')).toEqual([])
+      expect(shownFor('sim-b')).toEqual([])
+      // A record whose import failed leaves none behind either.
+      load.mockResolvedValue(['sim-a'])
+      await send(withItems('sim-a', 'r3'), ASSISTANT)
+      importFile.mockRejectedValueOnce(new Error('格式錯誤'))
+      await send(withItems('sim-a', 'r4'), ASSISTANT)
+      expect(shownFor('sim-a')).toEqual([])
+      // Sent for one patient while another is what loaded: none kept.
+      load.mockResolvedValue(['sim-b'])
+      await send(withItems('sim-a', 'r5'), ASSISTANT)
+      expect(shownFor('sim-a')).toEqual([])
+      expect(shownFor('sim-b')).toEqual([])
+    })
+
+    it('drops them when the record changes by any other way (import button, demo, clear)', async () => {
+      load.mockResolvedValue(['sim-a'])
+      renderHook(() => useEmbeddedImport())
+      await send(withItems('sim-a', 'r1'), ASSISTANT)
+      act(() => notifyBundleChanged())
+      expect(shownFor('sim-a')).toEqual([])
+    })
   })
 
   it('takes nothing from another origin or from a window that is not its parent', async () => {
