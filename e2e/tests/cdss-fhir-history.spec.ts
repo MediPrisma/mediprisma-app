@@ -56,7 +56,7 @@ test('App saves and retrieves a synthetic snapshot through the independent FHIR 
   await page.getByRole('tab', { name: '顯示與關於', exact: true }).click()
   const beta = page.getByRole('switch', { name: '開啟 Beta 功能', exact: true })
   if (!(await beta.isChecked())) await beta.click()
-  await page.getByRole('tab', { name: /個人化照護指引/ }).click()
+  await page.getByRole('tab', { name: /CDSS/ }).click()
   const save = page.getByTestId('cdss-save-record')
   await expect(save).toBeVisible()
   if (process.env.FHIR_E2E_AUTH_MODE === 'firebase') await expect(page.getByTestId('cdss-fhir-authorize')).toHaveCount(0)
@@ -75,7 +75,7 @@ test('App saves and retrieves a synthetic snapshot through the independent FHIR 
     for (const width of [320, 390, 430, 768, 1024, 1440]) {
       await page.setViewportSize({ width, height: width >= 768 ? 900 : 844 })
       await openFeaturePanel(page)
-      await page.getByRole('tab', { name: /個人化照護指引/ }).click()
+      await page.getByRole('tab', { name: /CDSS/ }).click()
       const control = page.getByTestId('cdss-fhir-authorize')
       await expect(control).toBeVisible()
       expect((await control.boundingBox())!.height).toBeGreaterThanOrEqual(44)
@@ -157,7 +157,7 @@ test('App saves and retrieves a synthetic snapshot through the independent FHIR 
   expect(writes).toHaveLength(1)
   if (process.env.FHIR_E2E_AUTH_MODE === 'oauth2') {
     await openFeaturePanel(page)
-    await page.getByRole('tab', { name: /個人化照護指引/ }).click()
+    await page.getByRole('tab', { name: /CDSS/ }).click()
     await page.getByTestId('cdss-fhir-authorize').click()
     await expect(page.getByTestId('cdss-fhir-authorize')).toHaveText('登入 FHIR 授權')
     await save.click()
@@ -170,7 +170,7 @@ test('App saves and retrieves a synthetic snapshot through the independent FHIR 
     // reader. The current writer remains strict and never emits these formats.
     await page.setViewportSize({ width: 390, height: 844 })
     await openFeaturePanel(page)
-    await page.getByRole('tab', { name: /個人化照護指引/ }).click()
+    await page.getByRole('tab', { name: /CDSS/ }).click()
     for (const [name, patch] of [
       ['legacy-uuid', { patient_session_id: 'ABCDEFAB-1234-0000-0000-ABCDEFABCDEF' }],
       ['compact-time', { saved_at: '2026-10-03T12:34+0800' }],

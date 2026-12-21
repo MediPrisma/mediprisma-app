@@ -44,7 +44,7 @@ test('opening the guidance brings in the last saved record by itself and says so
   const open = async () => {
     await page.goto('/?site=vghtpe&visit=book')
     await openFeaturePanel(page)
-    if (!(await page.getByTestId('cdss-visit-book').isVisible())) await page.getByRole('tab', { name: /個人化照護指引/ }).click()
+    if (!(await page.getByTestId('cdss-visit-book').isVisible())) await page.getByRole('tab', { name: /CDSS/ }).click()
     await expect(page.getByTestId('cdss-visit-book')).toBeVisible()
   }
   await open()

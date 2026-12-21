@@ -1,6 +1,6 @@
 ---
 name: cdss-status-board
-description: Build or extend a disease-specific "status board" for the 個人化照護指引 tab — the view that puts a pack's safety inputs, phenotype, safety alerts and treatment pillars ahead of the generic module table. Use when asked to redesign a disease's CDSS view for at-a-glance reading (HF is the reference; dyslipidemia, CKD, AF… are next), to add a board for a new care pack, to add clinic-entered measurements to a board, or to reconcile a board with what its pack actually outputs.
+description: Build or extend a disease-specific "status board" for the CDSS tab — the view that puts a pack's safety inputs, phenotype, safety alerts and treatment pillars ahead of the generic module table. Use when asked to redesign a disease's CDSS view for at-a-glance reading (HF is the reference; dyslipidemia, CKD, AF… are next), to add a board for a new care pack, to add clinic-entered measurements to a board, or to reconcile a board with what its pack actually outputs.
 ---
 
 # CDSS status board

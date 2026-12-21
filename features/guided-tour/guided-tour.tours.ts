@@ -450,7 +450,7 @@ export const GUIDED_TOURS: GuidedTourDefinition[] = [
   {
     id: 'care-guidance',
     icon: 'guide',
-    title: { 'zh-TW': '個人化照護指引', en: 'Personalized care guidance' },
+    title: { 'zh-TW': 'CDSS', en: 'CDSS' },
     description: { 'zh-TW': '疾病切換、檢視方式（Beta）', en: 'Conditions and views (Beta)' },
     when: (context) => medicalOnly(context) && hasRightFeature(CLINICAL_DECISION_SUPPORT_FEATURE_ID)(context),
     steps: [

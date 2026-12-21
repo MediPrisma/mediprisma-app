@@ -113,7 +113,7 @@ export const en = {
     medicalCalculator: 'Calculator',
     medicationSafety: 'DDI',
     personalizedEducation: 'Education',
-    personalizedGuidance: 'Care guidance',
+    personalizedGuidance: 'CDSS',
     settings: 'Settings',
     // Right-panel overflow menu (tabs collapsed out of the tab bar)
     more: 'More',
@@ -2142,7 +2142,7 @@ export const en = {
     display: 'Display & About',
     betaFeatures: 'Beta features',
     enableBetaFeatures: 'Enable Beta features',
-    betaFeaturesDescription: 'Show experimental tools such as personalised care guidance and education. When signed in, this setting is saved to your account; otherwise it is saved in this browser.',
+    betaFeaturesDescription: 'Show experimental tools such as CDSS and personalised education. When signed in, this setting is saved to your account; otherwise it is saved in this browser.',
     betaFeaturesSyncError: 'Beta settings could not sync to your account and are saved only in this browser for now. Check your connection, then toggle the setting again.',
     theme: 'Theme',
     themeDescription: 'Switch between light and dark UI',
