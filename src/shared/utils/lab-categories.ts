@@ -612,7 +612,7 @@ export const LAB_CATEGORIES: LabCategory[] = [
  * routing. Kept as patterns rather than exact codes because lab names arrive
  * in many shapes ("Culture, Blood (Aerobic)", "痰液細菌培養", "AFB stain").
  */
-const MICROBIOLOGY_NAME_PATTERNS: RegExp[] = [
+const MICROBIOLOGY_NAME = new RegExp([
   /\bCULTURES?\b/,
   /ACID[- ]?FAST/,
   /GRAM[- ]?STAIN/,
@@ -629,7 +629,7 @@ const MICROBIOLOGY_NAME_PATTERNS: RegExp[] = [
   /黴菌|真菌/,
   /藥敏|抗生素敏感/,
   /最低抑制濃度|MINIMUM INHIBITORY CONCENTRATION|\bMIC\b/,
-]
+].map(pattern => pattern.source).join('|'))
 
 // Known NHI microbiology orders. Component rows flattened from these reports
 // may be named only "Neutrophil" or "W.B.C.-Sputum", so text matching alone
@@ -663,6 +663,12 @@ const CATEGORY_MATCHERS = LAB_CATEGORIES.map((category) => ({
   canonicalKeys: new Set([...(category.preferredOrder ?? []), ...category.codes].map(normalize)),
   nhiOrderCodes: new Set((category.nhiOrderCodes ?? []).map(normalize)),
 }))
+// A code may be listed in several panels. Preserve category order even
+// when codings on the observation itself arrive in the opposite order.
+const firstPanelByLoinc = new Map<string, number>()
+CATEGORY_MATCHERS.forEach(({ loincCodes }, index) => {
+  for (const code of loincCodes) if (!firstPanelByLoinc.has(code)) firstPanelByLoinc.set(code, index)
+})
 const MICROBIOLOGY_MATCHER = CATEGORY_MATCHERS.find(({ category }) => category.id === 'microbio')
 const NON_MICROBIOLOGY_LOINCS = new Set(CATEGORY_MATCHERS
   .filter(({ category }) => category.id !== 'microbio')
@@ -774,7 +780,17 @@ function ownNames(obs: any): string[] {
 export function isExcludedFromCumulativeReport(obs: any): boolean {
   const nhi = nhiOrderCode(obs)
   if (nhi && SPECIFIC_ALLERGEN_ORDER_SET.has(nhi)) return true
-  return ownNames(obs).some((name) => isAllergenName(name))
+  const matches = (name: unknown) => typeof name === 'string' && !!name.trim() && isAllergenName(name)
+  const text = obs?.code?.text
+  if (matches(text)) return true
+  const codings = obs?.code?.coding
+  if (!Array.isArray(codings)) return false
+  for (const coding of codings) {
+    if (isNhiOrderCodeSystem(coding?.system)) continue
+    if (coding?.code !== text && matches(coding?.code)) return true
+    if (coding?.display !== text && coding?.display !== coding?.code && matches(coding?.display)) return true
+  }
+  return false
 }
 
 /**
@@ -904,11 +920,13 @@ export function categorizeObservationWithReason(obs: any): LabCategoryResult {
   // its own (code.text or a non-NHI coding), only that name is matched as the
   // analyte; the order display stays order-level context (Pass 0's test
   // family, Pass 5's urine wording).
-  const ownCodings = codings.filter((c: any) => !isNhiOrderCodeSystem(c?.system))
-  const ownDisplayNorms = ownCodings.map((c: any) => (c?.display ? normalize(c.display) : '')).filter(Boolean)
-  const orderDisplayNorms = codings
-    .filter((c: any) => isNhiOrderCodeSystem(c?.system))
-    .map((c: any) => (c?.display ? normalize(c.display) : '')).filter(Boolean)
+  const ownDisplayNorms: string[] = []
+  const orderDisplayNorms: string[] = []
+  for (const coding of codings) {
+    if (!coding?.display) continue
+    const display = normalize(coding.display)
+    if (display) (isNhiOrderCodeSystem(coding.system) ? orderDisplayNorms : ownDisplayNorms).push(display)
+  }
   // The row's own name: code.text, an item coding display, or a bare local
   // code that names an analyte ("WBC" under 08011C "CBC"). Only an opaque
   // local identifier ("L0001", "72-001") lets the order display name the row.
@@ -921,7 +939,6 @@ export function categorizeObservationWithReason(obs: any): LabCategoryResult {
   const hasOwnName = !!nameNorm || ownDisplayNorms.length > 0
   const displayNorms = hasOwnName ? ownDisplayNorms : [...ownDisplayNorms, ...orderDisplayNorms]
 
-  const exactCandidates = [...codeNorms, textNorm, ...displayNorms].filter(Boolean)
   const fullText = [nameNorm, ...ownDisplayNorms, ...orderDisplayNorms].filter(Boolean).join(' ')
 
   // ── Early special cases ──────────────────────────────────────────────────
@@ -986,7 +1003,7 @@ export function categorizeObservationWithReason(obs: any): LabCategoryResult {
   const isMicrobiologyNhiOrder = !!nhiCode && MICROBIOLOGY_NHI_ORDER_CODES.has(nhiCode)
   const allowsMicrobiologyNameMatch = !nhiCode || nhiCode.startsWith('13')
   const isMicrobiologyName = allowsMicrobiologyNameMatch &&
-    MICROBIOLOGY_NAME_PATTERNS.some((pattern) => pattern.test(fullText) || pattern.test(nameNorm))
+    (MICROBIOLOGY_NAME.test(fullText) || MICROBIOLOGY_NAME.test(nameNorm))
   if (
     isMicrobiologyLoinc
     || (!hasKnownNonMicrobiologyLoinc && isMicrobiologyNhiOrder)
@@ -1015,11 +1032,12 @@ export function categorizeObservationWithReason(obs: any): LabCategoryResult {
   if (specimenBlocksPanels) return { category: fallbackCategory(obs), decidedBy: 'specimen-non-blood' }
 
   // ── Pass 2: LOINC against cat.loincCodes (authoritative) ───────────────
-  for (const { category: cat, loincCodes: loincSet } of CATEGORY_MATCHERS) {
-    for (const cand of codeNorms) {
-      if (loincSet.has(cand)) return { category: cat, decidedBy: 'loinc' }
-    }
+  let first = Infinity
+  for (const code of codeNorms) {
+    const index = firstPanelByLoinc.get(code)
+    if (index !== undefined && index < first) first = index
   }
+  if (first !== Infinity) return { category: CATEGORY_MATCHERS[first]!.category, decidedBy: 'loinc' }
 
   // ── Pass 2.5: NHI 醫令 order code that belongs wholly to one category ───
   // After LOINC (a bridge LOINC stays authoritative, and its mistakes stay
@@ -1099,6 +1117,7 @@ export function categorizeObservationWithReason(obs: any): LabCategoryResult {
   if (!specimenSaysBlood && isUrineAnalyteInUrine([nameNorm, ...displayNorms].join(' '))) {
     return { category: LAB_CATEGORIES.find((c) => c.id === 'urine') || null, decidedBy: 'text-urine' }
   }
+  const exactCandidates = [...codeNorms, textNorm, ...displayNorms].filter(Boolean)
   const byOwnName = matchNames(exactCandidates, [nameNorm, ...displayNorms])
   if (byOwnName) return byOwnName
 
