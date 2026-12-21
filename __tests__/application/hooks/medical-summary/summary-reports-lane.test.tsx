@@ -2,7 +2,7 @@
 // 影像與病理重點 runs as its own lane over the report digest: ONE request with
 // every report (merging a finding across reports needs them all in one
 // prompt), hidden reasoning off on the compact harness, one re-send after a
-// transport failure, and module retries that keep or replace the verified
+// transport failure or an unusable reply, and module retries that keep or replace the verified
 // points. Synthetic fixtures only.
 import { act, renderHook, waitFor } from '@testing-library/react'
 import { useMedicalSummary } from '@/src/application/hooks/medical-summary/use-medical-summary.hook'
@@ -293,7 +293,8 @@ test('an unparseable reply fails the card, and the section still lists every rep
   const { result } = renderHook(() => useMedicalSummary())
   await act(async () => { await result.current.generate() })
 
-  expect(reportsCalls()).toHaveLength(1)
+  // The first reply and its one re-send.
+  expect(reportsCalls()).toHaveLength(2)
   expect(mockResult.cardErrors).toEqual({ reports: 'PARSE_FAILED' })
   const highlights = mockResult.reportHighlights
   expect(highlights.summarized).toBe(false)
@@ -441,12 +442,29 @@ describe('a reports request that fails in transport', () => {
     expect(mockResult.reportHighlights.others).toHaveLength(10)
   })
 
-  test('an unparseable reply is not re-sent', async () => {
+  test('an unparseable reply is re-sent once and the second reply is used', async () => {
+    // tvghbrain3.5, 2026-12-21: three quoted report lines, no block, no JSON.
+    let first = true
+    answerEverything((keys) => {
+      if (!first) return reportsReply(keys)
+      first = false
+      return 'L12: "Increased infiltration over right lower lung field."'
+    })
+    const { result } = renderHook(() => useMedicalSummary())
+    await generateWithTimers(() => result.current.generate())
+
+    expect(reportsCalls()).toHaveLength(2)
+    expect(mockResult.cardErrors).toBeUndefined()
+    expect(mockResult.reportHighlights.summarized).toBe(true)
+    expect(mockResult.reportHighlights.groups).toHaveLength(1)
+  })
+
+  test('a reply that stays unparseable is re-sent only once', async () => {
     answerEverything(() => 'not json at all')
     const { result } = renderHook(() => useMedicalSummary())
     await generateWithTimers(() => result.current.generate())
 
-    expect(reportsCalls()).toHaveLength(1)
+    expect(reportsCalls()).toHaveLength(2)
     expect(mockResult.cardErrors).toEqual({ reports: 'PARSE_FAILED' })
   })
 

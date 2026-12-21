@@ -13,6 +13,10 @@ const SUBMIT_TIMEOUT_MS = 60_000
 const CONNECTION_TEST_TIMEOUT_MS = 30_000
 // Shared institution receiver/nginx contract: UTF-8 bytes of the final wire JSON.
 export const INSTITUTION_LAB_REPORT_MAX_BODY_BYTES = 64 * 1024 * 1024
+// The team Function's REPORT_BODY_BYTES: the wire JSON without the screenshot's
+// base64 text. Checked here so an oversized report fails at once instead of
+// after a multi-megabyte upload the Function then answers with 413.
+export const TEAM_LAB_REPORT_MAX_BODY_BYTES = 4 * 1024 * 1024
 
 /**
  * SHA-256 of the exact payload. The Function stores one report per key and
@@ -137,7 +141,7 @@ async function post(
   destination: LabDataReportDestination,
   url: string,
   body: () => Promise<string>,
-  { signal, timeoutMs }: { signal?: AbortSignal; timeoutMs: number },
+  { signal, timeoutMs, screenshotBytes = 0 }: { signal?: AbortSignal; timeoutMs: number; screenshotBytes?: number },
 ): Promise<Posted> {
   const controller = new AbortController()
   const abort = () => controller.abort()
@@ -152,9 +156,12 @@ async function post(
     const [headers, text] = await Promise.all([destinationHeaders(destination), body()])
     // Measure the exact fetch body, including submissionKey and JSON escaping.
     // Blob.size counts UTF-8 bytes, not UTF-16 string length. Never trim or reroute.
-    if (destination === 'institution' && new Blob([text]).size > INSTITUTION_LAB_REPORT_MAX_BODY_BYTES) {
-      return { ok: false, status: 413, reason: 'payload_too_large' }
-    }
+    const wireBytes = new Blob([text]).size
+    const overLimit = destination === 'institution'
+      ? wireBytes > INSTITUTION_LAB_REPORT_MAX_BODY_BYTES
+      // Base64 is ASCII, so its length is its byte count — the Function's own sum.
+      : wireBytes - screenshotBytes > TEAM_LAB_REPORT_MAX_BODY_BYTES
+    if (overLimit) return { ok: false, status: 413, reason: 'payload_too_large' }
     const response = await fetch(url, {
       method: 'POST',
       headers,
@@ -197,7 +204,7 @@ export async function submitLabDataReport(
   const sent = await post(destination, url, async () => {
     const submissionKey = await labDataReportSubmissionKey(report)
     return submissionKey ? JSON.stringify({ ...payload, submissionKey }) : report
-  }, { signal, timeoutMs: SUBMIT_TIMEOUT_MS })
+  }, { signal, timeoutMs: SUBMIT_TIMEOUT_MS, screenshotBytes: payload.screenshot?.data.length ?? 0 })
   if (!('response' in sent)) return sent
   const { response, result } = sent
   if (!response.ok || result.success !== true || !result.reportId) {

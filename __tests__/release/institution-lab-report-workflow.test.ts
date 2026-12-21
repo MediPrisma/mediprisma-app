@@ -38,3 +38,24 @@ describe('/app institution lab-report release configuration', () => {
     expect(workflow).toMatch(/^          NEXT_PUBLIC_GEMINI_URL: \$\{\{ secrets\.NEXT_PUBLIC_GEMINI_URL \}\}\r?$/m)
   })
 })
+
+describe('/app-hmc institution lab-report release configuration', () => {
+  const hmc = readFileSync(join(process.cwd(), '.github/workflows/hmc-build.yml'), 'utf8')
+
+  // 2026-12-17: the /app-hmc build lacked this variable, so a report chosen as
+  // 團隊和機構 went to the team only and never reached the hospital Collector.
+  // A new build that should deliver institution reports needs the same line.
+  it('passes the same public variable to the /app-hmc static build', () => {
+    const buildStep = hmc.match(
+      /^      - name: Build static HMC preview\r?\n([\s\S]*?)(?=^      - name:|$(?![\s\S]))/m,
+    )?.[1]
+
+    expect(buildStep).toBeDefined()
+    const bindings = (buildStep ?? '').split(/\r?\n/).filter((line) =>
+      new RegExp(`^\\s*${variable}:`).test(line),
+    )
+    expect(bindings).toEqual([
+      '          NEXT_PUBLIC_LAB_REPORT_INSTITUTION_URL: ${{ vars.NEXT_PUBLIC_LAB_REPORT_INSTITUTION_URL }}',
+    ])
+  })
+})
