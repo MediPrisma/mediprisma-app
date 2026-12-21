@@ -268,6 +268,8 @@ export default function LiveClinicalDecisionSupportFeature({
   const [urlBookMode] = useState(isVisitBookMode)
   // 決策地圖 v2 opened over the whole window from the panel; a new page load opens it in the panel.
   const [bookFullWindow, setBookFullWindow] = useState(false)
+  // Opened over the whole window from a page's name on 「全部」 (#803): it goes back to 「全部」.
+  const [fullFromAll, setFullFromAll] = useState(false)
   const [bookSaveTarget, setBookSaveTarget] = useState<HTMLDivElement | null>(null)
   const [nhiPageResetKey, setNhiPageResetKey] = useState(0)
 
@@ -594,7 +596,13 @@ export default function LiveClinicalDecisionSupportFeature({
     const frame = requestAnimationFrame(() => {
       const target = document.getElementById(jumpTo)
       if (!target) return
+      // Over the whole window the page's head stays on top and can wrap to two lines: the point
+      // lands under it, not behind it (#803).
+      const head = target.closest('[data-testid="cdss-visit-book"]')?.querySelector('header')
+      const covering = head && getComputedStyle(head).position === 'sticky' ? head.getBoundingClientRect().height : 0
+      if (covering) target.style.scrollMarginTop = `${Math.ceil(covering) + 8}px`
       target.scrollIntoView?.({ block: 'start' })
+      if (covering) target.style.scrollMarginTop = ''
       setJumpTo(null)
     })
     return () => cancelAnimationFrame(frame)
@@ -756,6 +764,16 @@ export default function LiveClinicalDecisionSupportFeature({
     if (patientId) recordCdssEvent(patientId, id, { kind: 'interaction', action: 'disease_selected' })
     setJumpTo(null)
     setRequestedPackId(id)
+    // The panel's tabs are chosen in the panel: a page opened from them is never over the window.
+    setBookFullWindow(false)
+    setFullFromAll(false)
+  }
+  // A page's name on 「全部」 opens that page over the whole window, at the point (#803).
+  const openFromAll = (packId: string, point: DecisionPointView) => {
+    selectPack(packId)
+    setJumpTo(bookAnchor(point))
+    setBookFullWindow(true)
+    setFullFromAll(true)
   }
   const switcherSelected = showAll ? ALL_PACKS_ID : selectedPack.id
 
@@ -818,10 +836,8 @@ export default function LiveClinicalDecisionSupportFeature({
               setJumpTo(bookAnchor(step.point))
             }
           }}
-          onJump={(packId: string, point: DecisionPointView) => {
-            selectPack(packId)
-            setJumpTo(bookAnchor(point))
-          }}
+          onJump={(packId: string, point: DecisionPointView) => openFromAll(packId, point)}
+          // A page whose map could not be built has no full-window page: it opens in the panel (#806 review).
           onOpen={selectPack}
         />
         </CarriedAnswerContext.Provider>
@@ -990,11 +1006,14 @@ export default function LiveClinicalDecisionSupportFeature({
             packs={guidelinePacks}
             applicablePackIds={applicablePackIds}
             selectedPackId={selectedPack.id}
-            onSelect={setRequestedPackId}
+            // 「全部」 is the panel's: chosen here, it goes back to the panel's 「全部」 (#803).
+            onSelect={(id) => (id === ALL_PACKS_ID ? selectPack(ALL_PACKS_ID) : setRequestedPackId(id))}
+            all={allSwitch}
           />
         ),
-        // Opened from the panel, it goes back there; opened by `?visit=book`, it leaves by its link.
-        ...(urlBookMode ? {} : { onCollapse: () => setBookFullWindow(false) }),
+        // Opened from the panel, it goes back there — to 「全部」 when opened from it; opened by
+        // `?visit=book`, it leaves by its link.
+        ...(urlBookMode ? {} : { onCollapse: () => (fullFromAll ? selectPack(ALL_PACKS_ID) : setBookFullWindow(false)) }),
       }}>
       <CarriedAnswerContext.Provider value={carriedLookup}>
       <ClinicalDecisionSupportView
