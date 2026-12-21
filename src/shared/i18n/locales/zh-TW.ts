@@ -3276,6 +3276,7 @@ export const zhTW = {
       READ_FAILED: '讀取失敗',
       EXTENSION_UNAVAILABLE: '擴充套件沒有回應',
       NO_LAB_SOURCE: '原始資料裡沒有檢驗',
+      TOO_LARGE: '原始列太大，這份沒有附',
     },
     policyLink: '隱私權政策 §2.10',
     previewToggle: '預覽要送出的 {count} 筆',
