@@ -31,6 +31,17 @@ describe('detectClinicalDataSource', () => {
     expect(detectClinicalDataSource({ observations: [{ meta: { tag: [{ system: 'https://example.com/cloud-wildcatch.invalid/fhir' }] } }] })).toBe('other')
   })
 
+  it('skips URL parsing for absent sources but still checks source tags', () => {
+    const url = jest.spyOn(globalThis, 'URL')
+    try {
+      const tagged = { meta: { tag: medcloud.meta.tag } }
+      expect(detectClinicalDataSource({ observations: [{}, tagged] })).toBe('nhi-medcloud')
+      expect(url).not.toHaveBeenCalled()
+    } finally {
+      url.mockRestore()
+    }
+  })
+
   it('treats a mixed or unmarked chart as other', () => {
     expect(detectClinicalDataSource({ observations: [medcloud], encounters: [healthBank] })).toBe('other')
     expect(detectClinicalDataSource({ observations: [{}] })).toBe('other')

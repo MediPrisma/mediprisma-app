@@ -24,6 +24,8 @@ const MEDCLOUD_HOST = 'medcloud2.nhi.gov.tw'
 
 /** The host a provenance string names, with or without a scheme. */
 function sourceHost(source: string): string {
+  // Most locally imported rows have no source. Avoid throwing twice per row.
+  if (!source) return ''
   try {
     return new URL(source).hostname.toLowerCase()
   } catch {
