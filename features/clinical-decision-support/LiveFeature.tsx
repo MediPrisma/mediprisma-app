@@ -7,7 +7,7 @@ import { HpaReadingContext, PceReadingContext } from './renderers/visit/HtnRiskP
 import { PreventReadingContext } from './renderers/PreventRiskSummary'
 
 
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { FileSearch, RotateCcw, ShieldCheck } from 'lucide-react'
 import { toast } from 'sonner'
 import { Badge } from '@/components/ui/badge'
@@ -95,6 +95,7 @@ import { CarriedAnswerContext, type CarriedLookup } from './renderers/visit/carr
 import { cdssSourceRecords } from './telemetry/source-records'
 import { useCdssGateway } from './telemetry/use-cdss-gateway'
 import { recordCdssEvent } from './telemetry/cdss-gateway'
+import { useEmbedViewStore } from '@/src/application/stores/embed-view.store'
 
 const LIPID_PACK_ID = 'hyperlipidemia-cdss'
 /** The switcher's 「全部」: every decision-map page's decisions for today (#695). */
@@ -271,6 +272,17 @@ export default function LiveClinicalDecisionSupportFeature({
   const [bookFullWindow, setBookFullWindow] = useState(false)
   // Opened over the whole window from a page's name on 「全部」 (#803): it goes back to 「全部」.
   const [fullFromAll, setFullFromAll] = useState(false)
+  // The page framing this app asked for CDSS (#819): 「全部」, where the record has one, and
+  // out of a page opened over the whole window. Without 「全部」 the panel shows what it shows unasked.
+  const cdssAllRequest = useEmbedViewStore((state) => state.cdssAllRequest)
+  const handledCdssAllRequest = useRef(0)
+  useEffect(() => {
+    if (cdssAllRequest <= handledCdssAllRequest.current) return
+    handledCdssAllRequest.current = cdssAllRequest
+    setRequestedPackId(ALL_PACKS_ID)
+    setBookFullWindow(false)
+    setFullFromAll(false)
+  }, [cdssAllRequest])
   const [bookSaveTarget, setBookSaveTarget] = useState<HTMLDivElement | null>(null)
   const [nhiPageResetKey, setNhiPageResetKey] = useState(0)
 

@@ -16,11 +16,11 @@
 // The page can also ask which part of this app the frame shows
 // (mediprisma:embed-navigate): the clinical record as it was left, one of its
 // tabs (總覽, 上次門診, …), 醫療摘要's 標準摘要／自訂摘要, 安全 (the hospital
-// drug-interaction check) or 醫療計算機, so a tab on the page opens straight
-// onto it. A view
+// drug-interaction check), 醫療計算機 or CDSS (on its 「全部」 where the
+// record has one, #819), so a tab on the page opens straight onto it. A view
 // this version does not know, or a tab this patient or this browser does not
 // have (上次門診 without a hospital visit; 安全 off the hospital network or in
-// a build without the check), is answered as not shown, and the page leaves
+// a build without the check; CDSS with the Beta switch off), is answered as not shown, and the page leaves
 // the frame where it was. With `compact: true` the frame leaves out what the
 // page already draws around it: the whole header row (brand, patient line,
 // import, sign-in, menu) and its own tab rows (stores/embed-view.store.ts), and
@@ -139,14 +139,14 @@ export function lentSignInReply(requestId: string, idToken: string | null) {
 
 /**
  * What the page may ask the frame to show: the clinical record as it was left
- * (`record`), one of its tabs by id, 醫療摘要's two views, or 安全.
+ * (`record`), one of its tabs by id, 醫療摘要's two views, 安全, 醫療計算機 or CDSS.
  */
 export const EMBED_LEFT_VIEWS = ['overview', 'last-outpatient', 'patient', 'visits', 'reports', 'meds', 'documents'] as const
-export const EMBED_VIEWS = ['record', 'standard-summary', 'custom-summary', 'safety', 'calculator', ...EMBED_LEFT_VIEWS] as const
+export const EMBED_VIEWS = ['record', 'standard-summary', 'custom-summary', 'safety', 'calculator', 'cdss', ...EMBED_LEFT_VIEWS] as const
 /** The right-panel tab `safety` opens. */
 export const EMBED_SAFETY_TAB = 'medication-safety'
 /** The right-panel tabs a view of its own opens, and the view each is reported as. */
-export const EMBED_RIGHT_TAB_VIEWS = { safety: EMBED_SAFETY_TAB, calculator: 'medical-calculator' } as const
+export const EMBED_RIGHT_TAB_VIEWS = { safety: EMBED_SAFETY_TAB, calculator: 'medical-calculator', cdss: 'clinical-decision-support' } as const
 export type EmbedRightTabView = keyof typeof EMBED_RIGHT_TAB_VIEWS
 export const isEmbedRightTabView = (view: string): view is EmbedRightTabView => Object.hasOwn(EMBED_RIGHT_TAB_VIEWS, view)
 export type EmbedView = typeof EMBED_VIEWS[number]

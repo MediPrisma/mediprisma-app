@@ -101,6 +101,7 @@ export function useEmbeddedImport() {
         // in the frame: the medical professional's view, always.
         if (data.compact && importRef.current.audience !== 'medical') importRef.current.setAudience('medical')
         if (isEmbedRightTabView(view)) {
+          if (view === 'cdss') embed.requestCdssAll()
           importRef.current.revealTab(EMBED_RIGHT_TAB_VIEWS[view])
         } else if (view === 'custom-summary' || view === 'standard-summary') {
           importRef.current.revealTab('medical-summary', { summaryView: view === 'custom-summary' ? 'custom' : 'standard' })

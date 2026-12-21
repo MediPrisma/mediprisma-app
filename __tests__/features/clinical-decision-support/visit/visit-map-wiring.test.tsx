@@ -16,6 +16,7 @@ import {
 import { useVisitAnswersStore } from '@/features/clinical-decision-support/stores/visit-answers.store'
 import { usePhysicianDecisionsStore } from '@/features/clinical-decision-support/stores/physician-decisions.store'
 import { useAssistantSafetyStore } from '@/src/application/stores/assistant-safety.store'
+import { useEmbedViewStore } from '@/src/application/stores/embed-view.store'
 import type {
   BuildVisitDecisionModelInput,
   VisitAnswers,
@@ -163,6 +164,7 @@ describe('decision map wiring', () => {
     mockVisitMapOf.mockReset()
     mockVisitMapOf.mockImplementation(visitMapOf)
     useVisitAnswersStore.setState({ byPatientId: {}, hydratedPatientIds: {} })
+    useEmbedViewStore.setState({ cdssAllRequest: 0 })
     useBetaFeaturesStore.setState({ enabledByUser: {} })
     useBetaFeaturesStore.getState().setBetaFeaturesEnabled(GUEST_BETA_FEATURES_KEY, true)
     mockUsePatient.mockReturnValue({ patient: { id: PATIENT_ID, resourceType: 'Patient', age: 74 }, loading: false, error: null })
@@ -366,6 +368,33 @@ describe('decision map wiring', () => {
     fireEvent.click(screen.getByRole('button', { name: 'expand book' }))
     expect(screen.queryByTestId('cdss-all-ai-safety')).toBeNull()
     useAssistantSafetyStore.getState().clear()
+  })
+
+  it('opens 「全部」 when the framing page asks for CDSS, from a page and from over the whole window (#819)', () => {
+    const reminder = { text: 'K 6.1 偏高', why: '', severity: 'high' as const, drugs: [], evidence: [], unchecked: false }
+    useAssistantSafetyStore.getState().set(PATIENT_ID, [reminder])
+    render(<LiveClinicalDecisionSupportFeature />)
+    openHeartFailure()
+    fireEvent.click(screen.getByRole('button', { name: 'expand book' }))
+    expect(view()).toHaveAttribute('data-book', 'window')
+    act(() => { useEmbedViewStore.getState().requestCdssAll() })
+    expect(screen.getByTestId('cdss-disease-switch-all')).toHaveAttribute('aria-pressed', 'true')
+    expect(within(screen.getByTestId('cdss-all-ai-safety')).getByText('K 6.1 偏高')).toBeInTheDocument()
+    // A page chosen afterwards stays chosen until the page asks again.
+    openHeartFailure()
+    expect(view()).toHaveAttribute('data-pack', 'heart-failure-cdss')
+    act(() => { useEmbedViewStore.getState().requestCdssAll() })
+    expect(screen.getByTestId('cdss-all-decisions')).toBeInTheDocument()
+    useAssistantSafetyStore.getState().clear()
+  })
+
+  it('opens 「全部」 on a request made before the panel was drawn, also where one map page applies (#819)', () => {
+    const { visitMapOf } = jest.requireActual<typeof import('@/features/clinical-decision-support/renderers/visit/visit-model.source')>('@/features/clinical-decision-support/renderers/visit/visit-model.source')
+    mockVisitMapOf.mockImplementation((packId) => (packId === 'heart-failure-cdss' ? { ...visitMapOf(packId)!, companions: [] } : undefined))
+    act(() => { useEmbedViewStore.getState().requestCdssAll() })
+    render(<LiveClinicalDecisionSupportFeature />)
+    expect(screen.getByTestId('cdss-disease-switch-all')).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByTestId('cdss-all-decisions')).toBeInTheDocument()
   })
 
   it('opens a page 「全部」 names as not built in the panel, where its only face is', () => {
