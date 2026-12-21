@@ -414,18 +414,30 @@ export function useClinicalAiInput(
     // Intermediate tiers cannot be sent or cached. Building their outbound
     // records/catalog only repeats expensive report extraction before the next
     // tier replaces them; the final settled tier still uses the same builder.
-    () => (!includeSources || needsSmallerTier ? null : prioritizedResult
-      ? prioritizedResult.data as ClinicalAiDataInput
-      : rawDataReady && activeClinicalData
-        ? scopeClinicalDataForAi(
-          activeClinicalData as unknown as Partial<ClinicalDataCollection>,
-          fitCandidate.profile.selection,
-          fitCandidate.profile.filters,
-          includedDocumentIds,
-          scopeNowMs,
-        ) as ClinicalAiDataInput
-        : null),
+    () => {
+      if (!includeSources || needsSmallerTier) return null
+      if (prioritizedResult) return prioritizedResult.data as ClinicalAiDataInput
+      if (!rawDataReady || !activeClinicalData) return null
+      // Same render, patient snapshot and clock as the saved source signature.
+      // Fitting can omit documents even when it keeps the original filters.
+      const selection = fitCandidate.profile.selection
+      const filters = fitCandidate.profile.filters
+      if (baseScopedClinicalData
+        && selection === activeProfile.selection && filters === activeProfile.filters
+        && includedDocumentIds.length === baseDocumentIds.length
+        && includedDocumentIds.every((id, index) => id === baseDocumentIds[index])) {
+        return baseScopedClinicalData
+      }
+      return scopeClinicalDataForAi(
+        activeClinicalData as unknown as Partial<ClinicalDataCollection>,
+        selection, filters, includedDocumentIds, scopeNowMs,
+      ) as ClinicalAiDataInput
+    },
     [
+      baseScopedClinicalData,
+      activeProfile.selection,
+      activeProfile.filters,
+      baseDocumentIds,
       prioritizedResult,
       rawDataReady,
       activeClinicalData,
