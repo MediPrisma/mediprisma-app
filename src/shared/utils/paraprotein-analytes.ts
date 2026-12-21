@@ -332,14 +332,14 @@ export function paraproteinIdentity(obs: any): { key: string; display?: string }
   if (loinc && PARAPROTEIN_LOINC_TO_KEY[loinc]) return { key: PARAPROTEIN_LOINC_TO_KEY[loinc] }
 
   const order = nhiOrderCode(obs)
+  if (!order || (!SPEP_SET.has(order) && !ORDER_SET.has(order))) return null
   const name = ownName(obs)
   const upper = name.normalize('NFKC').toUpperCase()
 
-  if (order && SPEP_SET.has(order)) {
+  if (SPEP_SET.has(order)) {
     if (!M_PROTEIN_RE.test(upper)) return null
     return { key: `${prefixFor(specimenOf(obs, order, name))}M-PROTEIN${mProteinQualifier(upper)}` }
   }
-  if (!order || !ORDER_SET.has(order)) return null
 
   const specimen = specimenOf(obs, order, name)
   const prefix = prefixFor(specimen)

@@ -388,6 +388,7 @@ function matchSegment(segment: string): ImmunologyMatch | null {
  *  full-width 「；」「（」「）」. */
 function nameParts(name: string): { full: string; leading: string; parenthetical: string | null } {
   const full = normalizeImmunologyName(name)
+  if (!/[([]/.test(full)) return { full, leading: full, parenthetical: null }
   const bilingual = full.match(/^(.*?)\s*;\s*\((.*)\)\s*$/)
   if (bilingual) return { full, leading: bilingual[1].trim(), parenthetical: bilingual[2].trim() || null }
   const inner = full.match(/^(.*?)\s*[(\[]([^()\[\]]+)[)\]]\s*$/)
@@ -437,9 +438,8 @@ const ALLERGEN_NAME_SET = new Set(ALLERGEN_NAMES.map(normalizeImmunologyName))
 export function isAllergenName(name: string | undefined | null): boolean {
   if (!name) return false
   const { full, leading, parenthetical } = nameParts(name)
-  return [full, leading, parenthetical]
-    .filter((part): part is string => !!part)
-    .some((part) => ALLERGEN_NAME_SET.has(part) || ALLERGEN_NAME_SET.has(stripNeutral(part)))
+  const matches = (part: string) => !!part && (ALLERGEN_NAME_SET.has(part) || ALLERGEN_NAME_SET.has(stripNeutral(part)))
+  return matches(full) || (leading !== full && matches(leading)) || (parenthetical !== null && matches(parenthetical))
 }
 
 /** LOINC Scale of every immunology LOINC the app maps (IMMUNOLOGY_LOINC_TO_KEY

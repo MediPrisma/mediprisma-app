@@ -12,6 +12,7 @@
 import {
   CANONICAL_TO_CATEGORY,
   categorizeObservation,
+  categorizeObservationWithReason,
   LAB_CATEGORIES,
 } from '@/src/shared/utils/lab-categories'
 
@@ -424,5 +425,27 @@ describe('categorizeObservation — total protein and PTH', () => {
 
   it('keeps TP as a standard chemistry column even when no result is present', () => {
     expect(chem.pinnedColumns).toContain('TP')
+  })
+})
+
+
+describe('panel lookup order and classification reasons', () => {
+  const coding = (code: string) => ({ system: 'http://loinc.org', code })
+
+  it('keeps the first matching panel, independent of coding order', () => {
+    for (const codes of [['2345-7', '718-7'], ['718-7', '2345-7']]) {
+      const observation = { code: { coding: codes.map(coding) } }
+      expect(categorizeObservationWithReason(observation)).toEqual({ category: cbc, decidedBy: 'loinc' })
+    }
+  })
+
+  it('rechecks specimen, test family and exclusion even for the same LOINC', () => {
+    const code = { coding: [coding('2345-7')], text: 'Glucose' }
+    const result = (text: string, display: string) =>
+      categorizeObservationWithReason({ code: { ...code, text }, specimen: { display } })
+    expect(result('Glucose', 'Urine')).toMatchObject({ category: { id: 'urine' }, decidedBy: 'specimen-urine' })
+    expect(result('Culture', 'Urine')).toMatchObject({ category: { id: 'microbio' }, decidedBy: 'microbiology' })
+    expect(result('混合黴菌', 'Serum')).toEqual({ category: null, decidedBy: 'excluded' })
+    expect(result('Glucose', 'Serum')).toMatchObject({ category: { id: 'glucose' }, decidedBy: 'loinc' })
   })
 })
