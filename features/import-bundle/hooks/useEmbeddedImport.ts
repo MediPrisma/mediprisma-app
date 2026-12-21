@@ -7,6 +7,8 @@ import { useAudience } from '@/src/application/providers/audience.provider'
 import { useRightPanel } from '@/src/application/providers/right-panel.provider'
 import { usePatient } from '@/src/application/hooks/patient/use-patient-query.hook'
 import { useEmbedViewStore } from '@/src/application/stores/embed-view.store'
+import { useAssistantSafetyStore } from '@/src/application/stores/assistant-safety.store'
+import { embeddedSafetyItems } from '../services/embedded-safety-items'
 import {
   EMBED_READY,
   EMBED_RIGHT_TAB_VIEWS,
@@ -53,6 +55,8 @@ export function useEmbeddedImport() {
 
   useEffect(() => {
     if (typeof window === 'undefined' || window.parent === window) return
+    // The latest record handed over: an earlier one finishing late keeps no AI reminders.
+    let latestImport = 0
     const receive = async (event: MessageEvent) => {
       if (event.source !== window.parent || !isAllowedEmbedParent(event.origin, location.origin)) return
       const data: unknown = event.data
@@ -111,10 +115,15 @@ export function useEmbeddedImport() {
       }
       if (!isEmbedImportMessage(data)) return
       const answer = (reply: ReturnType<typeof importedReply>) => window.parent.postMessage(reply, event.origin)
+      // The AI reminders belong to the record they came with: none are left from before it.
+      const importNumber = ++latestImport
+      useAssistantSafetyStore.getState().clear()
       try {
         const file = new File([data.bundle], data.filename || 'assistant-record.json', { type: 'application/fhir+json' })
         await importRef.current.importFile(file)
         const patientIds = await importRef.current.loadedPatientIds()
+        const safety = importNumber === latestImport ? embeddedSafetyItems(data.safetyItems, data.bundle, patientIds) : undefined
+        if (safety) useAssistantSafetyStore.getState().set(safety.patientId, safety.items)
         setParentOrigin(event.origin)
         answer(importedReply(data.requestId, { ok: true, patientIds }))
       } catch (error) {
