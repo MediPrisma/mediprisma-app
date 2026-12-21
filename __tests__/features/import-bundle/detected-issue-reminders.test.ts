@@ -34,10 +34,16 @@ describe('AI reminders carried in the Bundle as DetectedIssue (#823)', () => {
     const untagged = { ...record, entry: record.entry.map((entry) => ({ ...entry, resource: { ...entry.resource, meta: undefined } })) }
     expect(detectedIssueReminders(untagged, NOW)).toBeUndefined()
     expect(detectedIssueReminders({ ...record, entry: record.entry.slice(0, 2) }, NOW)).toBeUndefined()
-    // A reference by the Patient's full URL names the same patient.
-    const byUrl = { ...record, entry: record.entry.map((entry) => entry.resource.resourceType === 'DetectedIssue'
-      ? { ...entry, resource: { ...entry.resource, patient: { reference: 'urn:uuid:Patient-sim-p6' } } } : entry) }
-    expect(detectedIssueReminders(byUrl, NOW)?.items).toHaveLength(2)
+  })
+
+  it('reads them after 雲端懷爾抓抓 has rewritten their references to full URLs', () => {
+    const record = recordWithReminders('sim-p6', '2026-12-22T08:00:00+08:00')
+    const toUrl = (reference: string) => ({ 'Patient/sim-p6': 'urn:uuid:Patient-sim-p6', 'Observation/k1': 'urn:uuid:Observation-k1' } as Record<string, string>)[reference] ?? reference
+    const merged = JSON.parse(JSON.stringify(record), (key, value) => (key === 'reference' && typeof value === 'string' ? toUrl(value) : value))
+    expect(merged.entry[3].resource.patient.reference).toBe('urn:uuid:Patient-sim-p6')
+    const reminders = detectedIssueReminders(merged, NOW)
+    expect(reminders?.items).toHaveLength(2)
+    expect(reminders?.items[0].evidence[0]).toEqual(expect.objectContaining({ source: 'urn:uuid:Observation-k1', record: expect.objectContaining({ resourceId: 'k1', label: 'K 6.1 mmol/L' }) }))
   })
 
   // Guard: the reminders and the Device that wrote them are the assistant's assertions, not the
