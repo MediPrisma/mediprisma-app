@@ -74,7 +74,6 @@ export function AssistantSafetySection({ items, isEnglish, onNavigate }: {
       <div className={styles.aiHead}>
         <span className={styles.aiTitle}>{isEnglish ? 'AI reminders' : 'AI 提醒'}</span>
         <span className={styles.aiFrom}>{isEnglish ? 'From the clinic assistant, not a guideline pack' : '來自門診助理，不是規則包'}</span>
-        {high.length ? <span className={styles.aiCount}>{high.length}</span> : null}
       </div>
       {high.length ? <ul className={styles.aiList}>{high.map(reminder)}</ul> : null}
       {others.length ? (

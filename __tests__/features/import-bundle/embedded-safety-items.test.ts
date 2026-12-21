@@ -33,6 +33,32 @@ describe('embeddedSafetyItems', () => {
     expect(read?.items[0].evidence[2].text).toBe('草稿')
   })
 
+  it('keeps a bound’s comparator with its value', () => {
+    const withBounds = JSON.stringify({ resourceType: 'Bundle', type: 'collection', entry: [
+      { resource: { resourceType: 'Patient', id: 'sim-a' } },
+      ...['<', '<=', '>=', '>'].map((comparator, n) => ({ resource: { resourceType: 'Observation', id: `b${n}`, code: { text: 'eGFR' }, valueQuantity: { comparator, value: 90, unit: 'mL/min' } } })),
+    ] })
+    const read = embeddedSafetyItems([item({ evidence: [0, 1, 2, 3].map((n) => ({ text: 'eGFR', source: `Observation/b${n}` })) })], withBounds, ['sim-a'])
+    expect(read?.items[0].evidence.map((line) => line.record?.label)).toEqual(['eGFR <90 mL/min', 'eGFR <=90 mL/min', 'eGFR >=90 mL/min', 'eGFR >90 mL/min'])
+  })
+
+  it('finds a cited resource only where the reference names exactly one, and keeps the assistant’s line otherwise', () => {
+    const twoSources = JSON.stringify({ resourceType: 'Bundle', type: 'collection', entry: [
+      { resource: { resourceType: 'Patient', id: 'sim-a' } },
+      { fullUrl: 'https://a.example/Observation/x', resource: { resourceType: 'Observation', id: 'x', code: { text: 'eGFR' }, valueQuantity: { value: 90 } } },
+      { fullUrl: 'https://a.example/Observation/y', resource: { resourceType: 'Observation', id: 'y', code: { text: 'K' }, valueQuantity: { value: 4.4 } } },
+      { fullUrl: 'https://b.example/Observation/y', resource: { resourceType: 'Observation', id: 'y', code: { text: 'K' }, valueQuantity: { value: 6.1 } } },
+    ] })
+    const cite = (source: string) => embeddedSafetyItems([item({ evidence: [{ text: 'as given', source }] })], twoSources, ['sim-a'])?.items[0].evidence[0]
+    // Exact full URL; another source's URL with the same Type/id is not it.
+    expect(cite('https://a.example/Observation/x')?.record?.label).toBe('eGFR 90')
+    expect(cite('https://b.example/Observation/x')).toEqual({ text: 'as given', source: 'https://b.example/Observation/x' })
+    expect(cite('Observation/x')?.record?.resourceId).toBe('x')
+    // Two sources' Observation/y: neither, however it is cited.
+    expect(cite('Observation/y')?.record).toBeUndefined()
+    expect(cite('https://a.example/Observation/y')?.record).toBeUndefined()
+  })
+
   it('keeps none when the record loaded is not the one sent, or holds other than one patient', () => {
     expect(embeddedSafetyItems([item()], bundle(), ['sim-b'])).toBeUndefined()
     expect(embeddedSafetyItems([item()], bundle(['sim-a', 'sim-b']), ['sim-a'])).toBeUndefined()

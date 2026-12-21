@@ -27,7 +27,9 @@ function conceptName(concept: Concept): string | undefined {
 
 function valueOf(resource: Resource): string | undefined {
   const quantity = resource.valueQuantity as { value?: unknown; unit?: unknown } | undefined
-  if (quantity && typeof quantity.value === 'number') return `${quantity.value}${typeof quantity.unit === 'string' && quantity.unit ? ` ${quantity.unit}` : ''}`
+  // A bound (>90, <0.5) is not the value: its comparator stays with it.
+  const comparator = ['<', '<=', '>=', '>'].find((item) => item === (quantity as { comparator?: unknown } | undefined)?.comparator) ?? ''
+  if (quantity && typeof quantity.value === 'number') return `${comparator}${quantity.value}${typeof quantity.unit === 'string' && quantity.unit ? ` ${quantity.unit}` : ''}`
   if (typeof resource.valueString === 'string') return resource.valueString
   return conceptName(resource.valueCodeableConcept as Concept)
 }
@@ -48,27 +50,38 @@ export function recordLabel(resource: Resource, given: string): string {
   return [name, value].filter(Boolean).join(' ')
 }
 
-/** The resources of a Bundle by `Type/id`, and by their full URL. */
-function indexOf(bundle: unknown): Map<string, Resource> {
-  const index = new Map<string, Resource>()
+/**
+ * The resources of a Bundle by their full URL and by `Type/id`. A `Type/id` two entries share (two
+ * sources' copies) names neither: the import tells them apart under other ids, so neither is the one
+ * the assistant cited.
+ */
+function indexOf(bundle: unknown): { byUrl: Map<string, Resource>; byId: Map<string, Resource | null> } {
+  const byUrl = new Map<string, Resource>()
+  const byId = new Map<string, Resource | null>()
   const entries = (bundle as { entry?: { fullUrl?: unknown; resource?: Resource }[] } | null)?.entry ?? []
   for (const entry of Array.isArray(entries) ? entries : []) {
     const resource = entry?.resource
     if (!resource || typeof resource.resourceType !== 'string' || typeof resource.id !== 'string') continue
-    index.set(`${resource.resourceType}/${resource.id}`, resource)
-    if (typeof entry.fullUrl === 'string') index.set(entry.fullUrl, resource)
+    const key = `${resource.resourceType}/${resource.id}`
+    byId.set(key, byId.has(key) ? null : resource)
+    if (typeof entry.fullUrl === 'string') byUrl.set(entry.fullUrl, resource)
   }
-  return index
+  return { byUrl, byId }
 }
 
-function recordFor(index: Map<string, Resource>, source: string, given: string): AssistantSafetyRecord | undefined {
-  const resource = index.get(source) ?? index.get(source.split('/').slice(-2).join('/'))
-  if (!resource) return undefined
+/**
+ * The cited resource: an absolute reference only by the entry with that exact full URL, a relative
+ * `Type/id` only where one entry has it; and only one the import keeps under its own id.
+ */
+function recordFor(index: ReturnType<typeof indexOf>, source: string, given: string): AssistantSafetyRecord | undefined {
+  const absolute = /^[a-z][a-z0-9+.-]*:/i.test(source)
+  const resource = absolute ? index.byUrl.get(source) : index.byId.get(source)
+  if (!resource || !index.byId.get(`${resource.resourceType}/${resource.id}`)) return undefined
   const date = dateOf(resource)
   return { resourceType: String(resource.resourceType), resourceId: String(resource.id), label: recordLabel(resource, given), ...(date ? { date } : {}) }
 }
 
-function itemOf(raw: unknown, index: Map<string, Resource>): AssistantSafetyItem | undefined {
+function itemOf(raw: unknown, index: ReturnType<typeof indexOf>): AssistantSafetyItem | undefined {
   if (!raw || typeof raw !== 'object') return undefined
   const item = raw as Record<string, unknown>
   const said = text(item.text)?.trim()
