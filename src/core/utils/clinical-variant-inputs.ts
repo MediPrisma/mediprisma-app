@@ -93,6 +93,7 @@ export function excludeUnresolvedDecisionVariants<T extends object>(input: T, se
   // Missing dates cannot establish that a retained value supersedes a pending result.
   const pending = [...excluded.values()].filter(item => item.resourceType === 'Observation' || item.resourceType === 'DiagnosticReport')
   const unblocked = (row: any) => {
+    if (!pending.length) return true
     const date = clinicalVariantMeasurement(row).effectiveDate
     return !pending.some(item => sameAnalyte(row, item) && (!item.effectiveDate || !date || !(Date.parse(date) > Date.parse(item.effectiveDate))))
   }

@@ -1,5 +1,5 @@
 import { excludeUnresolvedDecisionVariants, formatClinicalVariantExclusions } from '@/src/core/utils/clinical-variant-inputs'
-import { scopeClinicalDataForAi } from '@/src/core/utils/ai-clinical-scope.utils'
+import { scopeVariantNoticeForAi } from '@/src/core/utils/ai-clinical-scope.utils'
 // Use Case: Generate Clinical Context
 import type { PatientEntity } from '@/src/core/entities/patient.entity'
 import type {
@@ -21,7 +21,7 @@ export class GenerateClinicalContextUseCase {
     options: ClinicalContextOptions
   ): ClinicalContextSection[] {
     const { selection, filters } = options
-    const uncertainty = scopeClinicalDataForAi(clinicalData, selection, filters, [])
+    const uncertainty = scopeVariantNoticeForAi(clinicalData, selection, filters, [])
     clinicalData = excludeUnresolvedDecisionVariants(clinicalData, selection)
     const context: ClinicalContextSection[] = []
 

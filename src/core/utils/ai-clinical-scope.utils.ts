@@ -289,12 +289,23 @@ export function scopeClinicalDataForAi(
   includedDocumentIds: string[],
   nowMs = Date.now(),
 ): Partial<ClinicalDataCollection> {
-  return scopeClinicalDataView(input, selection, filters, includedDocumentIds, nowMs, true)
+  return scopeClinicalDataView(input, selection, filters, includedDocumentIds, nowMs, 'records')
+}
+
+/** Prompt formatters only consume the value-free variant notice. */
+export function scopeVariantNoticeForAi(
+  input: Partial<ClinicalDataCollection>, selection: DataSelection, filters: DataFilters,
+  includedDocumentIds: string[], nowMs = Date.now(),
+) {
+  const { clinicalRecordVariantExclusions } = scopeClinicalDataView(
+    input, selection, filters, includedDocumentIds, nowMs, 'notice',
+  )
+  return { clinicalRecordVariantExclusions }
 }
 
 function scopeClinicalDataView(
   input: Partial<ClinicalDataCollection>, selection: DataSelection, filters: DataFilters,
-  includedDocumentIds: string[], nowMs: number, decisionBoundary: boolean,
+  includedDocumentIds: string[], nowMs: number, mode: 'records' | 'notice' | 'candidates',
 ): Partial<ClinicalDataCollection> {
   const original = input
   // Apply the product-level domain exclusions before any time-window or
@@ -309,7 +320,12 @@ function scopeClinicalDataView(
     ...(!selectedObservationDomain ? { observations: [], vitalSigns: [] } : {}),
     ...(!selectedReportDomain ? { diagnosticReports: [] } : {}),
   }
+  const decisionBoundary = mode !== 'candidates'
   input = decisionBoundary ? excludeUnresolvedDecisionVariants(selectedInput, selection) : selectedInput
+
+  // Only after applying the same decision boundary do we know whether
+  // any exclusions need the full evidence window and redaction rules.
+  if (mode === 'notice' && !input.clinicalRecordVariantExclusions?.length) return {}
 
   const encounters = selection.encounters
     ? filterEncounterRecords(input.encounters ?? [], filters.encounterTimeRange, input)
@@ -492,7 +508,7 @@ function scopeClinicalDataView(
     // Reuse the exact switches, windows, panel and document selectors on the
     // source rows solely to decide which value-free uncertainty details may
     // leave the app. These candidate rows never become decision facts.
-    const candidates = scopeClinicalDataView(original, selection, filters, includedDocumentIds, nowMs, false)
+    const candidates = scopeClinicalDataView(original, selection, filters, includedDocumentIds, nowMs, 'candidates')
     const evidence = new Set<string>()
     const key = (row: any) => row.clinicalSourceNodeKey ?? JSON.stringify([row.clinicalRecordVariant?.groupId, row.sourceId ?? row.id, row.sourceVersionId ?? row.meta?.versionId])
     const visit = (row: any) => {
