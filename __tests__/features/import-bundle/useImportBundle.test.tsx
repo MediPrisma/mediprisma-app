@@ -39,6 +39,7 @@ jest.mock('@/src/shared/utils/reset-on-bundle-change', () => ({
   BUNDLE_CHANGED_EVENT: 'mediprisma:local-bundle-changed',
   notifyBundleChangeSettled: jest.fn(),
   notifyBundleChanged: jest.fn(),
+  resetOnBundleChange: jest.fn(),
 }))
 
 describe('useImportBundle initial bundle reconciliation', () => {

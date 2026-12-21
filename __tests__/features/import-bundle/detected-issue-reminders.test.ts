@@ -1,0 +1,53 @@
+import { detectedIssueReminders } from '@/features/import-bundle/services/detected-issue-reminders'
+import { LocalBundleService } from '@/src/infrastructure/fhir/services/local-bundle.service'
+import { recordWithReminders } from './detected-issue-reminders.fixture'
+
+const NOW = Date.parse('2026-12-22T09:00:00+08:00')
+
+describe('AI reminders carried in the Bundle as DetectedIssue (#823)', () => {
+  it('reads the assistant\'s DetectedIssues into the card, with severity, grounds and 依據未核對', () => {
+    const reminders = detectedIssueReminders(recordWithReminders('sim-p6', '2026-12-22T08:00:00+08:00'), NOW)
+    expect(reminders?.patientId).toBe('sim-p6')
+    expect(reminders?.items).toEqual([
+      { text: 'K 6.1 偏高，仍在用 spironolactone', why: 'K 6.1（12/01），spironolactone 25 mg 使用中', severity: 'high', drugs: [], unchecked: false,
+        evidence: [
+          { text: 'K 6.1 (12/01)', source: 'Observation/k1', record: { resourceType: 'Observation', resourceId: 'k1', label: 'K 6.1 mmol/L', date: '2026-12-01' } },
+          { text: '去年的 K 5.9', source: '' },
+        ] },
+      { text: 'eGFR 下降中', why: 'eGFR 45 → 38', severity: 'medium', drugs: [], unchecked: true, evidence: [] },
+    ])
+  })
+
+  it('shows only those written today in Taiwan', () => {
+    // 2026-12-21 23:30 in Taiwan is yesterday there, though the same UTC day as the morning after.
+    expect(detectedIssueReminders(recordWithReminders('sim-p6', '2026-12-21T23:30:00+08:00'), NOW)).toBeUndefined()
+    expect(detectedIssueReminders(recordWithReminders('sim-p6', '2026-12-21T16:30:00Z'), NOW)?.items).toHaveLength(2)
+    expect(detectedIssueReminders(recordWithReminders('sim-p6', '2026-12-22'), NOW)?.items).toHaveLength(2)
+  })
+
+  it('shows none for another patient, without the tag, or with no DetectedIssue', () => {
+    const record = recordWithReminders('sim-p6', '2026-12-22T08:00:00+08:00')
+    const otherPatient = { ...record, entry: record.entry.map((entry) => entry.resource.resourceType === 'DetectedIssue'
+      ? { ...entry, resource: { ...entry.resource, patient: { reference: 'Patient/someone-else' } } } : entry) }
+    expect(detectedIssueReminders(otherPatient, NOW)).toBeUndefined()
+    // Another system's DetectedIssue (no ai-reminder tag) is not shown this time.
+    const untagged = { ...record, entry: record.entry.map((entry) => ({ ...entry, resource: { ...entry.resource, meta: undefined } })) }
+    expect(detectedIssueReminders(untagged, NOW)).toBeUndefined()
+    expect(detectedIssueReminders({ ...record, entry: record.entry.slice(0, 2) }, NOW)).toBeUndefined()
+    // A reference by the Patient's full URL names the same patient.
+    const byUrl = { ...record, entry: record.entry.map((entry) => entry.resource.resourceType === 'DetectedIssue'
+      ? { ...entry, resource: { ...entry.resource, patient: { reference: 'urn:uuid:Patient-sim-p6' } } } : entry) }
+    expect(detectedIssueReminders(byUrl, NOW)?.items).toHaveLength(2)
+  })
+
+  // Guard: the reminders and the Device that wrote them are the assistant's assertions, not the
+  // patient's record. Nothing the clinical lists, CDSS rules or AI context read may carry them.
+  // If this fails, a new mapping picked them up: filter `isAiReminderResource` where it reads them.
+  it('keeps them out of the clinical data every screen, CDSS rule and AI context reads', () => {
+    const parsed = LocalBundleService.parse(recordWithReminders('sim-p6', '2026-12-22T08:00:00+08:00'))
+    expect(parsed?.collection.observations).toHaveLength(1)
+    expect(parsed?.collection.devices).toEqual([])
+    const clinical = JSON.stringify(parsed)
+    expect(clinical).not.toMatch(/DetectedIssue|ai-reminder|門診助理 AI|spironolactone/)
+  })
+})
