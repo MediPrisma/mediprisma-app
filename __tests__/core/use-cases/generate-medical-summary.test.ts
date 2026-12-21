@@ -896,6 +896,26 @@ describe('modular summary generation contract', () => {
     expect(useCase.parseBatchModuleResult('problems', text)).toBeNull()
   })
 
+  it('keeps the problem list when an optional field of one problem is null', () => {
+    // tvghbrain3.5, 2026-12-16: valid JSON on all three attempts, one problem
+    // with "managedByRef": null, and the whole card was rejected.
+    const text = [
+      '<<<MEDIPRISMA_MODULE:problems>>>',
+      JSON.stringify({ problems: [
+        { label: '高血壓', kind: 'diagnosis', basisSources: ['C1'], managedBy: '甲醫院 心臟內科', managedByRef: 'E1', flag: false },
+        { label: '乾眼症', kind: null, basisSources: ['C2'], managedBy: '乙眼科', managedByRef: null, flag: null },
+      ] }),
+      '<<<END_MEDIPRISMA_MODULE:problems>>>',
+    ].join('\n')
+    const problems = useCase.parseBatchModuleResult('problems', text)?.problems
+    expect(problems).toHaveLength(2)
+    expect(problems?.[0].managedByRef).toBe('E1')
+    expect(problems?.[1]).toMatchObject({ label: '乾眼症', managedBy: '乙眼科' })
+    expect(problems?.[1].managedByRef).toBeUndefined()
+    expect(problems?.[1].kind).toBeUndefined()
+    expect(problems?.[1].flag).toBeUndefined()
+  })
+
   it('salvages a complete final JSON block when only its closing marker is truncated', () => {
     const text = [
       '<<<MEDIPRISMA_MODULE:overview>>>',
