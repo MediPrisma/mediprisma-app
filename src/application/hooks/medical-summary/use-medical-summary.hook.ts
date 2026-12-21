@@ -146,9 +146,9 @@ class ReportsParseError extends Error {
   }
 }
 
-/** Pause before the one re-send of the `reports` request after it failed in
- *  transport. The live run (2026-10-01) lost a reports request to a provider
- *  HTTP 429; a short wait is what a rate limit asks for. */
+/** Pause before the one re-send of the `reports` request after it failed.
+ *  The live run (2026-10-01) lost a reports request to a provider HTTP 429; a
+ *  short wait is what a rate limit asks for. */
 export const REPORTS_RETRY_DELAY_MS = 2_000
 
 function abortError(): Error {
@@ -157,13 +157,16 @@ function abortError(): Error {
   return error
 }
 
-/** True for a reports REQUEST that failed (network, 429, 5xx) — worth one
- *  re-send. A stop, a context-window rejection (already shrunk inside the
- *  request), an unparseable reply and the card watchdog are not: re-sending
- *  the same prompt would not change them. */
+/** True for a reports request worth one re-send: it failed in transport
+ *  (network, 429, 5xx), or its reply held nothing usable. The second is not
+ *  stable on a small model: in the week to 2026-12-21 tvghbrain3.5 wrote 11
+ *  such replies (prose, or a block it never closed) and none was re-sent,
+ *  while the same failure on the problems lane was recovered by its retry
+ *  about two times in three. A stop, a context-window rejection (already
+ *  shrunk inside the request) and the card watchdog are not: re-sending the
+ *  same prompt would not change them. */
 function isRetryableReportsError(error: unknown): boolean {
   if (error instanceof Error && error.name === 'AbortError') return false
-  if (error instanceof ReportsParseError) return false
   if (error instanceof MedicalSummaryCardProgressTimeoutError) return false
   if (isContextOverflowError(error) || isProviderContextWindowExceededError(error)) return false
   return true
@@ -829,7 +832,7 @@ export function useMedicalSummary(): UseMedicalSummaryReturn {
     /**
      * 影像與病理重點: ONE request over the whole digest (merging the same
      * finding across reports needs every report in the same prompt), with one
-     * re-send after a transport failure. A request cut off by the watchdog
+     * re-send after a transport failure or an unusable reply. A request cut off by the watchdog
      * keeps the points it finished. Only a user stop escapes; every other
      * failure is recorded on the card, and the section still lists every
      * report from the digest.
