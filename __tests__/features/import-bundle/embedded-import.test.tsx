@@ -27,6 +27,10 @@ const setAudience = jest.fn()
 jest.mock('@/src/application/providers/audience.provider', () => ({
   useAudience: () => ({ audience, setAudience: (next: 'medical' | 'patient') => setAudience(next) }),
 }))
+let betaFeaturesEnabled = false
+jest.mock('@/src/application/hooks/use-beta-features.hook', () => ({
+  useBetaFeatures: () => ({ enabled: betaFeaturesEnabled }),
+}))
 jest.mock('@/src/application/hooks/patient/use-patient-query.hook', () => ({
   usePatient: () => ({ patient: { id: 'sim-v01' } }),
 }))
@@ -78,7 +82,8 @@ describe('useEmbeddedImport', () => {
     load.mockReset().mockResolvedValue(['sim-v01'])
     parent.postMessage.mockReset()
     audience = 'medical'
-    useEmbedViewStore.setState({ compact: false, framed: false, leftRequest: null, leftTab: null, listedLeftTabs: [], rightTab: null, listedRightTabs: [], panel: 'left', detailOpen: false })
+    betaFeaturesEnabled = false
+    useEmbedViewStore.setState({ compact: false, framed: false, leftRequest: null, leftTab: null, listedLeftTabs: [], rightTab: null, listedRightTabs: [], panel: 'left', detailOpen: false, cdssAllRequest: 0 })
     Object.defineProperty(window, 'parent', { configurable: true, value: parent })
   })
   afterEach(() => Object.defineProperty(window, 'parent', original))
@@ -271,6 +276,51 @@ describe('useEmbeddedImport', () => {
     expect(parent.postMessage).toHaveBeenLastCalledWith(expect.objectContaining({ type: 'mediprisma:embed-shown', view: 'calculator' }), ASSISTANT)
   })
 
+  it('opens CDSS on its 「全部」 where the Beta switch lists it, and reports it as itself (#819)', async () => {
+    renderHook(() => useEmbeddedImport())
+    // Beta off: no CDSS tab, so not shown and nothing asked of the panel.
+    await send(navigateMessage('cdss', 'd1'), ASSISTANT)
+    expect(revealTab).not.toHaveBeenCalled()
+    expect(useEmbedViewStore.getState().cdssAllRequest).toBe(0)
+    expect(parent.postMessage).toHaveBeenLastCalledWith(expect.objectContaining({ requestId: 'd1', ok: false }), ASSISTANT)
+    useEmbedViewStore.setState({ listedRightTabs: ['medical-summary', 'clinical-decision-support'] })
+    await send({ ...navigateMessage('cdss', 'd2'), compact: true }, ASSISTANT)
+    expect(revealTab).toHaveBeenCalledWith('clinical-decision-support')
+    expect(useEmbedViewStore.getState().cdssAllRequest).toBe(1)
+    expect(parent.postMessage).toHaveBeenCalledWith(expect.objectContaining({ requestId: 'd2', ok: true, view: 'cdss', compact: true }), ASSISTANT)
+    // Asked again (the doctor has since opened a disease page): asked of the panel again.
+    await send(navigateMessage('cdss', 'd3'), ASSISTANT)
+    expect(useEmbedViewStore.getState().cdssAllRequest).toBe(2)
+    await act(async () => {
+      useEmbedViewStore.setState({ panel: 'right', rightTab: 'clinical-decision-support' })
+      await new Promise((resolve) => setTimeout(resolve, 0))
+    })
+    expect(parent.postMessage).toHaveBeenLastCalledWith(expect.objectContaining({ type: 'mediprisma:embed-shown', view: 'cdss' }), ASSISTANT)
+  })
+
+  it('opens CDSS in 精簡 from the patient view, where the Beta switch is on (#820)', async () => {
+    audience = 'patient'
+    // The patient view lists no CDSS tab.
+    useEmbedViewStore.setState({ listedRightTabs: ['medical-summary'] })
+    const before = renderHook(() => useEmbeddedImport())
+    // Beta off: still not there in the professionals' view; nothing changes.
+    await send({ ...navigateMessage('cdss', 'p1'), compact: true }, ASSISTANT)
+    expect(setAudience).not.toHaveBeenCalled()
+    expect(revealTab).not.toHaveBeenCalled()
+    expect(useEmbedViewStore.getState().compact).toBe(false)
+    expect(parent.postMessage).toHaveBeenLastCalledWith(expect.objectContaining({ requestId: 'p1', ok: false }), ASSISTANT)
+    before.unmount()
+    betaFeaturesEnabled = true
+    renderHook(() => useEmbeddedImport())
+    // Without 精簡 the view stays the patient's, which has no CDSS.
+    await send(navigateMessage('cdss', 'p2'), ASSISTANT)
+    expect(parent.postMessage).toHaveBeenLastCalledWith(expect.objectContaining({ requestId: 'p2', ok: false }), ASSISTANT)
+    await send({ ...navigateMessage('cdss', 'p3'), compact: true }, ASSISTANT)
+    expect(setAudience).toHaveBeenCalledWith('medical')
+    expect(revealTab).toHaveBeenCalledWith('clinical-decision-support')
+    expect(parent.postMessage).toHaveBeenCalledWith(expect.objectContaining({ requestId: 'p3', ok: true, view: 'cdss', compact: true }), ASSISTANT)
+  })
+
   it('shows the medical professional view in 精簡, and leaves the audience alone otherwise', async () => {
     audience = 'patient'
     renderHook(() => useEmbeddedImport())
@@ -345,6 +395,7 @@ describe('shownView', () => {
     expect(shownView({ panel: 'right', leftTab: 'reports', rightTab: 'ips-export', summaryView: 'standard' })).toBe('features')
     expect(shownView({ panel: 'right', leftTab: 'reports', rightTab: 'medication-safety', summaryView: 'standard' })).toBe('safety')
     expect(shownView({ panel: 'right', leftTab: 'reports', rightTab: 'medical-calculator', summaryView: 'standard' })).toBe('calculator')
+    expect(shownView({ panel: 'right', leftTab: 'reports', rightTab: 'clinical-decision-support', summaryView: 'standard' })).toBe('cdss')
     // A visit or trend detail drawn over the right panel is read as its clinical tab.
     expect(shownView({ panel: 'right', leftTab: 'visits', rightTab: 'medical-summary', summaryView: 'standard', detailOpen: true })).toBe('visits')
     expect(shownView({ panel: 'left', leftTab: null, rightTab: 'medical-summary', summaryView: 'standard' })).toBeNull()

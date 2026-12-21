@@ -24,6 +24,10 @@ interface EmbedViewState {
   /** A clinical tab asked for from outside the left panel; `seq` re-fires it. */
   leftRequest: { tab: string; seq: number } | null
   requestLeftTab: (tab: string) => void
+  /** The page asked for CDSS (#819): its panel opens 「全部」 where the record
+   *  has one, out of a page opened over the whole window; `seq` re-fires it. */
+  cdssAllRequest: number
+  requestCdssAll: () => void
   /** Written by the left panel. */
   leftTab: string | null
   listedLeftTabs: readonly string[]
@@ -47,6 +51,8 @@ export const useEmbedViewStore = create<EmbedViewState>((set, get) => ({
   setFramed: () => { if (!get().framed) set({ framed: true }) },
   leftRequest: null,
   requestLeftTab: (tab) => set((state) => ({ leftRequest: { tab, seq: (state.leftRequest?.seq ?? 0) + 1 } })),
+  cdssAllRequest: 0,
+  requestCdssAll: () => set((state) => ({ cdssAllRequest: state.cdssAllRequest + 1 })),
   leftTab: null,
   listedLeftTabs: [],
   setLeftTabs: (leftTab, listed) => set((state) => (
