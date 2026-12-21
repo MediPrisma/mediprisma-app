@@ -4,6 +4,8 @@ import { useEffect, useRef, useState } from 'react'
 import { useImportBundle } from './useImportBundle'
 import { useAuth } from '@/src/application/providers/auth.provider'
 import { useAudience } from '@/src/application/providers/audience.provider'
+import { useBetaFeatures } from '@/src/application/hooks/use-beta-features.hook'
+import { getEnabledRightPanelFeatures } from '@/src/shared/config/right-panel-registry'
 import { useRightPanel } from '@/src/application/providers/right-panel.provider'
 import { usePatient } from '@/src/application/hooks/patient/use-patient-query.hook'
 import { useEmbedViewStore } from '@/src/application/stores/embed-view.store'
@@ -45,13 +47,14 @@ export function useEmbeddedImport() {
   const { signInAsEmbeddingAccount, lendSignIn } = useAuth()
   const { revealTab, revealRecord, summaryView } = useRightPanel()
   const { audience, setAudience } = useAudience()
+  const { enabled: betaFeaturesEnabled } = useBetaFeatures()
   // The allowlisted parent that handed a record or asked for a view: the only
   // place the frame reports what it shows. Unset, it reports nothing.
   const [parentOrigin, setParentOrigin] = useState<string | null>(null)
-  const importRef = useRef({ importFile, loadedPatientIds, signInAsEmbeddingAccount, lendSignIn, revealTab, revealRecord, audience, setAudience })
+  const importRef = useRef({ importFile, loadedPatientIds, signInAsEmbeddingAccount, lendSignIn, revealTab, revealRecord, audience, setAudience, betaFeaturesEnabled })
   useEffect(() => {
-    importRef.current = { importFile, loadedPatientIds, signInAsEmbeddingAccount, lendSignIn, revealTab, revealRecord, audience, setAudience }
-  }, [importFile, loadedPatientIds, signInAsEmbeddingAccount, lendSignIn, revealTab, revealRecord, audience, setAudience])
+    importRef.current = { importFile, loadedPatientIds, signInAsEmbeddingAccount, lendSignIn, revealTab, revealRecord, audience, setAudience, betaFeaturesEnabled }
+  }, [importFile, loadedPatientIds, signInAsEmbeddingAccount, lendSignIn, revealTab, revealRecord, audience, setAudience, betaFeaturesEnabled])
 
   useEffect(() => {
     if (typeof window === 'undefined' || window.parent === window) return
@@ -90,6 +93,11 @@ export function useEmbeddedImport() {
         const missing = isEmbedLeftView(view)
           ? (listed.length > 0 ? !listed.includes(view) : view === 'last-outpatient')
           : isEmbedRightTabView(view) && !embed.listedRightTabs.includes(EMBED_RIGHT_TAB_VIEWS[view])
+            // CDSS is the professionals' tab: a 精簡 request turns that view on below, so a
+            // browser left on the patient view still has it when Beta is on (#820).
+            && !(view === 'cdss' && data.compact && importRef.current.audience !== 'medical'
+              && getEnabledRightPanelFeatures('medical', { betaFeaturesEnabled: importRef.current.betaFeaturesEnabled })
+                .some((feature) => feature.id === EMBED_RIGHT_TAB_VIEWS.cdss))
         if (missing) {
           window.parent.postMessage(navigatedReply(data.requestId, { ok: false, error: `這位病人沒有「${view}」這個畫面` }), event.origin)
           return

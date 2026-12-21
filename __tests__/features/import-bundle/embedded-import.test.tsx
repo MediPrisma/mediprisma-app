@@ -27,6 +27,10 @@ const setAudience = jest.fn()
 jest.mock('@/src/application/providers/audience.provider', () => ({
   useAudience: () => ({ audience, setAudience: (next: 'medical' | 'patient') => setAudience(next) }),
 }))
+let betaFeaturesEnabled = false
+jest.mock('@/src/application/hooks/use-beta-features.hook', () => ({
+  useBetaFeatures: () => ({ enabled: betaFeaturesEnabled }),
+}))
 jest.mock('@/src/application/hooks/patient/use-patient-query.hook', () => ({
   usePatient: () => ({ patient: { id: 'sim-v01' } }),
 }))
@@ -78,6 +82,7 @@ describe('useEmbeddedImport', () => {
     load.mockReset().mockResolvedValue(['sim-v01'])
     parent.postMessage.mockReset()
     audience = 'medical'
+    betaFeaturesEnabled = false
     useEmbedViewStore.setState({ compact: false, framed: false, leftRequest: null, leftTab: null, listedLeftTabs: [], rightTab: null, listedRightTabs: [], panel: 'left', detailOpen: false, cdssAllRequest: 0 })
     Object.defineProperty(window, 'parent', { configurable: true, value: parent })
   })
@@ -291,6 +296,29 @@ describe('useEmbeddedImport', () => {
       await new Promise((resolve) => setTimeout(resolve, 0))
     })
     expect(parent.postMessage).toHaveBeenLastCalledWith(expect.objectContaining({ type: 'mediprisma:embed-shown', view: 'cdss' }), ASSISTANT)
+  })
+
+  it('opens CDSS in 精簡 from the patient view, where the Beta switch is on (#820)', async () => {
+    audience = 'patient'
+    // The patient view lists no CDSS tab.
+    useEmbedViewStore.setState({ listedRightTabs: ['medical-summary'] })
+    const before = renderHook(() => useEmbeddedImport())
+    // Beta off: still not there in the professionals' view; nothing changes.
+    await send({ ...navigateMessage('cdss', 'p1'), compact: true }, ASSISTANT)
+    expect(setAudience).not.toHaveBeenCalled()
+    expect(revealTab).not.toHaveBeenCalled()
+    expect(useEmbedViewStore.getState().compact).toBe(false)
+    expect(parent.postMessage).toHaveBeenLastCalledWith(expect.objectContaining({ requestId: 'p1', ok: false }), ASSISTANT)
+    before.unmount()
+    betaFeaturesEnabled = true
+    renderHook(() => useEmbeddedImport())
+    // Without 精簡 the view stays the patient's, which has no CDSS.
+    await send(navigateMessage('cdss', 'p2'), ASSISTANT)
+    expect(parent.postMessage).toHaveBeenLastCalledWith(expect.objectContaining({ requestId: 'p2', ok: false }), ASSISTANT)
+    await send({ ...navigateMessage('cdss', 'p3'), compact: true }, ASSISTANT)
+    expect(setAudience).toHaveBeenCalledWith('medical')
+    expect(revealTab).toHaveBeenCalledWith('clinical-decision-support')
+    expect(parent.postMessage).toHaveBeenCalledWith(expect.objectContaining({ requestId: 'p3', ok: true, view: 'cdss', compact: true }), ASSISTANT)
   })
 
   it('shows the medical professional view in 精簡, and leaves the audience alone otherwise', async () => {
