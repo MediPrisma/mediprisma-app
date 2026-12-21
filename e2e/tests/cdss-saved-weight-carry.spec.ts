@@ -12,13 +12,13 @@ async function turnOnBeta(page: Page) {
   await page.getByRole('tab', { name: '顯示與關於', exact: true }).click()
   const beta = page.getByRole('switch', { name: '開啟 Beta 功能', exact: true })
   if (!(await beta.isChecked())) await beta.click()
-  await page.getByRole('tab', { name: /個人化照護指引/ }).click()
+  await page.getByRole('tab', { name: /CDSS/ }).click()
 }
 
 async function openCdss(page: Page) {
   await page.goto('/?site=vghtpe&visit=book')
   await openFeaturePanel(page)
-  if (!(await page.getByTestId('cdss-visit-book').isVisible())) await page.getByRole('tab', { name: /個人化照護指引/ }).click()
+  if (!(await page.getByTestId('cdss-visit-book').isVisible())) await page.getByRole('tab', { name: /CDSS/ }).click()
   await expect(page.getByTestId('cdss-save-record')).toBeVisible()
 }
 

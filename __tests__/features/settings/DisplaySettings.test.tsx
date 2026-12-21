@@ -2,7 +2,7 @@
  * The Beta switch used to be rendered only for a signed-in account, so a
  * visitor who never logs in had no way to reach the experimental tabs at all.
  * The owner's rule is now the opposite: open 設定 → 顯示與關於, flip the switch,
- * and 個人化照護指引 appears — no account anywhere in that path.
+ * and the CDSS tab appears — no account anywhere in that path.
  */
 import { fireEvent, render, screen } from '@testing-library/react'
 import { DisplaySettings } from '@/features/settings/components/DisplaySettings'

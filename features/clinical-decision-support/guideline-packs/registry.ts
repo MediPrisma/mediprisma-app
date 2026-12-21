@@ -21,7 +21,7 @@
  * further branch packs through DEV_EXTRA_PACK_IDS below.
  *
  * WHETHER a listed pack shows: the Beta switch, for a pack the package ships
- * `enabled: false`. Heart failure is released; hypertension and dyslipidemia remain pilots. The 個人化照護指引 tab is itself `beta: true`,
+ * `enabled: false`. Heart failure is released; hypertension and dyslipidemia remain pilots. The CDSS tab is itself `beta: true`,
  * so the people who reach this list are visitors who turned Beta features on
  * in Settings either way. Signing in is not part of that gate (owner decision,
  * 2026-09); the switch is stored per browser under the account uid, the
@@ -58,7 +58,7 @@ const DEV_EXTRA_PACK_IDS: readonly string[] = process.env.NODE_ENV === 'developm
 
 /**
  * The default the package validates against. Heart failure carries that role
- * as the released pathway. The 個人化照護指引 tab is itself Beta-only, so the readers who
+ * as the released pathway. The CDSS tab is itself Beta-only, so the readers who
  * reach this list are still the ones the Beta switch admits; what the switcher
  * opens on is decided by `getDefaultClinicalGuidelinePack` below, which
  * follows the host order and the visibility rule instead.

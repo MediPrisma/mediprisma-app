@@ -164,7 +164,7 @@ npm run build
 
 **本次交接保持 localhost 關閉，沒有自動重啟。** 新 agent 應在使用者需要本機預覽時才啟動。
 
-載入 `public/demo/demo-bundle.json` 可檢查高血脂；HF 合成案例在 `public/demo/hfrEF/`。必要時設定中開啟 Beta，再到「個人化照護指引」。版面請選 **三區塊**；「新版流程」仍是舊的四步版面。舊瀏覽器會記住 `cdss-layout-preference`，所以看到舊畫面不一定是部署失敗。
+載入 `public/demo/demo-bundle.json` 可檢查高血脂；HF 合成案例在 `public/demo/hfrEF/`。必要時設定中開啟 Beta，再到「CDSS」分頁（2026-12-21 前叫「個人化照護指引」）。版面請選 **三區塊**；「新版流程」仍是舊的四步版面。舊瀏覽器會記住 `cdss-layout-preference`，所以看到舊畫面不一定是部署失敗。
 
 ## 6. 功能位置與限制
 

@@ -114,7 +114,7 @@ export const zhTW = {
     medicalCalculator: '計算機',
     medicationSafety: 'DDI',
     personalizedEducation: '個人化衛教',
-    personalizedGuidance: '個人化照護指引',
+    personalizedGuidance: 'CDSS',
     settings: '設定',
     // Right-panel overflow menu (tabs collapsed out of the tab bar)
     more: '更多',
@@ -2151,7 +2151,7 @@ export const zhTW = {
     display: '顯示與關於',
     betaFeatures: 'Beta 功能',
     enableBetaFeatures: '開啟 Beta 功能',
-    betaFeaturesDescription: '顯示個人化照護指引與個人化衛教等測試中功能。登入後設定隨帳號保存；未登入時保存在此瀏覽器。',
+    betaFeaturesDescription: '顯示 CDSS 與個人化衛教等測試中功能。登入後設定隨帳號保存；未登入時保存在此瀏覽器。',
     betaFeaturesSyncError: '目前無法同步 Beta 設定至帳號，暫時只保存在此瀏覽器。請確認連線後再次切換設定。',
     theme: '主題',
     themeDescription: '切換亮色 / 暗色介面',

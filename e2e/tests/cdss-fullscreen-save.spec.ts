@@ -31,7 +31,7 @@ for (const [entry, width] of [
     const beta = page.getByRole('switch', { name: '開啟 Beta 功能', exact: true })
     if (!(await beta.isChecked())) await beta.click()
     if (entry === 'url') {
-      await page.getByRole('tab', { name: /個人化照護指引/ }).click()
+      await page.getByRole('tab', { name: /CDSS/ }).click()
       await page.goto('/?site=vghtpe&visit=book')
       await openFeaturePanel(page)
     } else {
@@ -41,7 +41,7 @@ for (const [entry, width] of [
       })
     }
     if (!(await page.getByTestId('cdss-visit-book').isVisible())) {
-      await page.getByRole('tab', { name: /個人化照護指引/ }).click()
+      await page.getByRole('tab', { name: /CDSS/ }).click()
     }
     if (entry === 'expanded') {
       await expect(page.getByTestId('cdss-save-record')).toBeVisible()
@@ -104,7 +104,7 @@ test('guest full-window save stays disabled and sends no CDSS requests', async (
   if (!(await beta.isChecked())) await beta.click()
   await page.goto('/?site=vghtpe&visit=book')
   await openFeaturePanel(page)
-  if (!(await page.getByTestId('cdss-visit-book').isVisible())) await page.getByRole('tab', { name: /個人化照護指引/ }).click()
+  if (!(await page.getByTestId('cdss-visit-book').isVisible())) await page.getByRole('tab', { name: /CDSS/ }).click()
   await expect(page.getByTestId('cdss-visit-book')).toBeVisible()
   const save = page.getByTestId('cdss-visit-book').getByTestId('cdss-save-record')
   await expect(save).toBeVisible()

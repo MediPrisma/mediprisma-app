@@ -51,7 +51,7 @@ async function openHypertensionPage(page: import('@playwright/test').Page, chron
   await page.getByRole('tab', { name: '顯示與關於', exact: true }).click()
   const beta = page.getByRole('switch', { name: '開啟 Beta 功能', exact: true })
   if (!(await beta.isChecked())) await beta.click()
-  await page.getByRole('tab', { name: /個人化照護指引/ }).click()
+  await page.getByRole('tab', { name: /CDSS/ }).click()
   await page.getByTestId('cdss-disease-switch-hypertension-cdss').click()
   const book = page.getByTestId('cdss-visit-book')
   await expect(book).toBeVisible()

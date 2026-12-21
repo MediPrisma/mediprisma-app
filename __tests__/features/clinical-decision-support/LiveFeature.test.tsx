@@ -37,7 +37,7 @@ const ICD10_SYSTEM = 'http://hl7.org/fhir/sid/icd-10-cm'
 // `@voho0000/personalized-care` develops one pathway per branch and the
 // released package ships heart failure alone, so the switcher lists that one
 // pathway. It is released (`enabled: true`), so the Beta switch no longer
-// decides whether it appears — the 個人化照護指引 tab is itself `beta: true`,
+// decides whether it appears — the CDSS tab is itself `beta: true`,
 // and that is the gate a reader passes to reach this component at all.
 //
 // Beta is still flipped on in most of these tests because that is the state a
