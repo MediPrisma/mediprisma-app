@@ -201,6 +201,9 @@ export const LAB_DATA_REPORT_RAW_ERRORS = [
   'READ_FAILED',
   'EXTENSION_UNAVAILABLE',
   'NO_LAB_SOURCE',
+  // Set by the sender, not the extension: the raw rows were left out of the
+  // team's copy because the report would not fit its body limit with them.
+  'TOO_LARGE',
 ] as const
 export type LabDataReportRawError = (typeof LAB_DATA_REPORT_RAW_ERRORS)[number]
 
