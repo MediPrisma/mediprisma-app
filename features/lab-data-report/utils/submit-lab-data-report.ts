@@ -211,9 +211,11 @@ async function post(
       && packed.length <= TEAM_LAB_REPORT_MAX_BODY_BYTES
     if (!packedFits) return plainFits ? await send(text) : tooLarge
     const sent = await send(packed)
+    if (sent.response.status !== 400) return sent
     // A Function from before gzipReport answers 400 to the envelope: the
-    // report still goes, as it always did, when it fits uncompressed.
-    return sent.response.status === 400 && plainFits ? await send(text) : sent
+    // report goes as it did before — plain when it fits, and otherwise as
+    // too large, so the caller sends it again without its raw rows.
+    return plainFits ? await send(text) : tooLarge
   } catch {
     return { ok: false, status: timedOut ? 'timeout' : 'network' }
   } finally {
