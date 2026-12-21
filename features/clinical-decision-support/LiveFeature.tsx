@@ -596,7 +596,13 @@ export default function LiveClinicalDecisionSupportFeature({
     const frame = requestAnimationFrame(() => {
       const target = document.getElementById(jumpTo)
       if (!target) return
+      // Over the whole window the page's head stays on top and can wrap to two lines: the point
+      // lands under it, not behind it (#803).
+      const head = target.closest('[data-testid="cdss-visit-book"]')?.querySelector('header')
+      const covering = head && getComputedStyle(head).position === 'sticky' ? head.getBoundingClientRect().height : 0
+      if (covering) target.style.scrollMarginTop = `${Math.ceil(covering) + 8}px`
       target.scrollIntoView?.({ block: 'start' })
+      if (covering) target.style.scrollMarginTop = ''
       setJumpTo(null)
     })
     return () => cancelAnimationFrame(frame)
