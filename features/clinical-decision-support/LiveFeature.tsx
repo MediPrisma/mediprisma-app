@@ -772,9 +772,9 @@ export default function LiveClinicalDecisionSupportFeature({
     setFullFromAll(false)
   }
   // A page's name on 「全部」 opens that page over the whole window, at the point (#803).
-  const openFromAll = (packId: string, point?: DecisionPointView) => {
+  const openFromAll = (packId: string, point: DecisionPointView) => {
     selectPack(packId)
-    if (point) setJumpTo(bookAnchor(point))
+    setJumpTo(bookAnchor(point))
     setBookFullWindow(true)
     setFullFromAll(true)
   }
@@ -841,7 +841,8 @@ export default function LiveClinicalDecisionSupportFeature({
             }
           }}
           onJump={(packId: string, point: DecisionPointView) => openFromAll(packId, point)}
-          onOpen={(packId: string) => openFromAll(packId)}
+          // A page whose map could not be built has no full-window page: it opens in the panel (#806 review).
+          onOpen={selectPack}
         />
         </CarriedAnswerContext.Provider>
       </div>

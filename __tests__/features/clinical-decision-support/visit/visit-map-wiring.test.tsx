@@ -368,6 +368,17 @@ describe('decision map wiring', () => {
     useAssistantSafetyStore.getState().clear()
   })
 
+  it('opens a page 「全部」 names as not built in the panel, where its only face is', () => {
+    mockBuildVisitModel.mockImplementation((input) => (input.packId === 'atrial-fibrillation-cdss' ? undefined : model(input.packId)))
+    render(<LiveClinicalDecisionSupportFeature />)
+    fireEvent.click(within(screen.getByTestId('cdss-all-decisions')).getByRole('button', { name: /^心房顫動/ }))
+    expect(view()).toHaveAttribute('data-pack', 'atrial-fibrillation-cdss')
+    expect(view()).toHaveAttribute('data-layout', 'sections')
+    // Back to 「全部」 by its tab, as from any page in the panel.
+    fireEvent.click(screen.getByTestId('cdss-disease-switch-all'))
+    expect(screen.getByTestId('cdss-all-decisions')).toBeInTheDocument()
+  })
+
   it('opens 決策地圖 v2 over the whole window from the panel, and returns to the panel', () => {
     render(<LiveClinicalDecisionSupportFeature />)
     openHeartFailure()
