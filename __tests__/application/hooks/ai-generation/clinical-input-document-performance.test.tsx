@@ -52,6 +52,24 @@ describe('document-only clinical input changes', () => {
   })
   afterEach(() => jest.restoreAllMocks())
 
+  it('reuses the saved scope only for the matching outbound selection', () => {
+    const catalog = jest.mocked(summarySources.getSourceCatalog)
+    catalog.mockClear()
+    const { result, rerender } = renderHook(() => useClinicalAiInput())
+    const firstScope = catalog.mock.calls[0]![0]
+    expect(result.current.dataReady).toBe(true)
+    expect(result.current.clinicalData === firstScope).toBe(true)
+    expect(result.current.clinicalData?.compositions).toEqual([])
+
+    mockProfile = { ...mockProfile, selection: { ...mockProfile.selection, documents: true } }
+    rerender()
+    expect(result.current.clinicalData).not.toBe(firstScope)
+    expect(result.current.clinicalData?.compositions).toHaveLength(24)
+    mockProfile = { ...mockProfile, documentMode: 'latestAdmission' }
+    rerender()
+    expect(result.current.clinicalData?.compositions?.map(item => item.id)).toEqual(['document-1'])
+  })
+
   it('blocks stale generation input while capacity or saved document choices are deferred', () => {
     const commits: Array<ReturnType<typeof useClinicalAiInput>> = []
     const { result, rerender } = renderHook(({ limit }) => {
