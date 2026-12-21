@@ -3267,6 +3267,7 @@ export const en = {
       READ_FAILED: 'the read failed',
       EXTENSION_UNAVAILABLE: 'the extension did not answer',
       NO_LAB_SOURCE: 'the raw data has no lab results',
+      TOO_LARGE: 'the raw rows were too large for this copy',
     },
     policyLink: 'Privacy policy §2.10',
     previewToggle: 'Preview the {count} rows',

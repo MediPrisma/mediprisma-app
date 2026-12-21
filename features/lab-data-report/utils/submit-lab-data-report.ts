@@ -200,11 +200,21 @@ export async function submitLabDataReport(
   }: { signal?: AbortSignal; destination?: LabDataReportDestination; url?: string | null } = {},
 ): Promise<LabDataReportSubmitResult> {
   if (!url) return { ok: false, status: 'unconfigured' }
-  const report = JSON.stringify(payload)
-  const sent = await post(destination, url, async () => {
-    const submissionKey = await labDataReportSubmissionKey(report)
-    return submissionKey ? JSON.stringify({ ...payload, submissionKey }) : report
-  }, { signal, timeoutMs: SUBMIT_TIMEOUT_MS, screenshotBytes: payload.screenshot?.data.length ?? 0 })
+  const send = (sending: LabDataReportPayload) => {
+    const report = JSON.stringify(sending)
+    return post(destination, url, async () => {
+      const submissionKey = await labDataReportSubmissionKey(report)
+      return submissionKey ? JSON.stringify({ ...sending, submissionKey }) : report
+    }, { signal, timeoutMs: SUBMIT_TIMEOUT_MS, screenshotBytes: sending.screenshot?.data.length ?? 0 })
+  }
+  let sent = await send(payload)
+  // Over the team's limit before anything was uploaded: the raw rows are the
+  // bulk, so the team gets the report without them and with the reason. The
+  // institution's copy is never trimmed.
+  if (destination === 'team' && !('response' in sent) && sent.status === 413 && payload.rawSource) {
+    const { rawSource: _rawSource, ...rest } = payload
+    sent = await send({ ...rest, rawSourceError: 'TOO_LARGE' })
+  }
   if (!('response' in sent)) return sent
   const { response, result } = sent
   if (!response.ok || result.success !== true || !result.reportId) {

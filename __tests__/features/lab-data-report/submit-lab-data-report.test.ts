@@ -231,6 +231,56 @@ describe('sending to a destination', () => {
     }
   })
 
+  it('sends the team an over-limit report without its raw rows, and says why', async () => {
+    const withRaw = { ...payload, rawSource: { rows: [{ any: 'raw row' }] } } as unknown as typeof payload
+    const realSize = Object.getOwnPropertyDescriptor(Blob.prototype, 'size')!.get!
+    // Over the limit only while the raw rows are in the body.
+    const size = jest.spyOn(Blob.prototype, 'size', 'get').mockImplementation(function (this: Blob) {
+      return realSize.call(this) > rawFreeBytes ? TEAM_LAB_REPORT_MAX_BODY_BYTES + 1 : realSize.call(this)
+    })
+    const rawFreeBytes = Buffer.byteLength(JSON.stringify({
+      ...payload, rawSourceError: 'TOO_LARGE', submissionKey: 'a'.repeat(64),
+    }), 'utf8')
+    respond(200, { success: true, reportId: 'LDR-trimmed' })
+    try {
+      expect(await submitLabDataReport(withRaw, { url: 'https://team.example.test/submitLabDataReport' }))
+        .toEqual({ ok: true, reportId: 'LDR-trimmed' })
+      expect(fetchMock).toHaveBeenCalledTimes(1)
+      expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({
+        ...payload, rawSourceError: 'TOO_LARGE', submissionKey: expect.stringMatching(/^[0-9a-f]{64}$/),
+      })
+      expect(withRaw).toHaveProperty('rawSource') // The caller's payload (the institution's copy) is untouched.
+    } finally {
+      size.mockRestore()
+    }
+  })
+
+  it('still answers 413 when the report is over the team limit without raw rows', async () => {
+    const withRaw = { ...payload, rawSource: { rows: [] } } as unknown as typeof payload
+    const size = jest.spyOn(Blob.prototype, 'size', 'get').mockReturnValue(TEAM_LAB_REPORT_MAX_BODY_BYTES + 1)
+    try {
+      expect(await submitLabDataReport(withRaw, { url: 'https://team.example.test/submitLabDataReport' }))
+        .toEqual({ ok: false, status: 413, reason: 'payload_too_large' })
+      expect(size).toHaveBeenCalledTimes(2)
+      expect(fetchMock).not.toHaveBeenCalled()
+    } finally {
+      size.mockRestore()
+    }
+  })
+
+  it('never trims the institution copy', async () => {
+    const withRaw = { ...payload, rawSource: { rows: [] } } as unknown as typeof payload
+    const size = jest.spyOn(Blob.prototype, 'size', 'get').mockReturnValue(INSTITUTION_LAB_REPORT_MAX_BODY_BYTES + 1)
+    try {
+      expect(await submitLabDataReport(withRaw, { destination: 'institution', url: 'https://gateway.example.test/r' }))
+        .toEqual({ ok: false, status: 413, reason: 'payload_too_large' })
+      expect(size).toHaveBeenCalledTimes(1)
+      expect(fetchMock).not.toHaveBeenCalled()
+    } finally {
+      size.mockRestore()
+    }
+  })
+
   it('leaves the screenshot out of the team limit, as the Function does', async () => {
     const data = 'A'.repeat(1000)
     const withShot = { ...payload, screenshot: { contentType: 'image/jpeg' as const, data } }
