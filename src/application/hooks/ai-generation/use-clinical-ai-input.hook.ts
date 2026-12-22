@@ -137,6 +137,7 @@ export function useClinicalAiInput(
   requestedTargetFraction = 1,
   options: {
     includeSources?: boolean
+    deferInput?: boolean
     /** Latency budget in tokens. When tighter than the window-derived target
      *  it becomes the fitting target, and the adaptation reports
      *  `local-latency`. Undefined keeps the window-only behaviour. */
@@ -152,7 +153,8 @@ export function useClinicalAiInput(
   const { patient } = usePatient()
   const piiLiterals = useMemo(() => buildPatientTextLiterals(patient), [patient])
   const { locale } = useLanguage()
-  const clinicalData = useClinicalData() as unknown as ClinicalAiDataInput | null
+  const queriedData = useClinicalData() as unknown as ClinicalAiDataInput | null
+  const clinicalData = options.deferInput ? null : queriedData
   const consumerClinicalData = useMemo(
     () => (clinicalData && consumer === 'nhiLipid'
       ? scopeClinicalDataForNhiLipidAi(
@@ -333,7 +335,7 @@ export function useClinicalAiInput(
   )
   const contextView = useClinicalContext(consumer, {
     profile: fitCandidate.profile,
-    clinicalDataOverride: (prioritizedResult?.data
+    clinicalDataOverride: options.deferInput ? null : (prioritizedResult?.data
       ?? (consumer === 'nhiLipid' ? activeClinicalData : undefined)) as ClinicalData | undefined,
     preScopedVariantExclusions: prioritizedResult
       ? prioritizedResult.data.clinicalRecordVariantExclusions ?? EMPTY_VARIANT_EXCLUSIONS

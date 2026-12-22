@@ -9,6 +9,7 @@ import type { ClinicalSourceMetadata } from '@/src/core/entities/clinical-data.e
 const MAX_SDK_IMPORT_BYTES = 32 * 1024 * 1024
 
 export interface PreparedLocalImport {
+  digests?: ReadonlyMap<object, string>
   bundle: Record<string, unknown>
   /** Snapshot before application enrichment, parsing, and image extraction. */
   originalFhir: Blob

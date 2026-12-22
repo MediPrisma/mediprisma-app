@@ -67,8 +67,8 @@ function recordScopeIdentity(node: ClinicalSourceNode, nodes: ReadonlyMap<string
 /** Evidence is deliberately separate from the clinical projection. Repeated audit
  * snapshots, identifiers, similar values and graph connectivity cannot create or
  * collapse clinical events. Unknown resource types remain available in the graph. */
-export function reconcileClinicalSources(captures: readonly ClinicalSourceCapture[]): ClinicalReconciliationResult {
-  const graph = buildClinicalSourceGraph(captures)
+export function reconcileClinicalSources(captures: readonly ClinicalSourceCapture[], digests?: ReadonlyMap<object, string>): ClinicalReconciliationResult {
+  const graph = buildClinicalSourceGraph(captures, digests)
   selectedByGraph.set(graph, null)
   const graphNodesByKey = new Map(graph.nodes.map(node => [node.key, node]))
   const policies: Record<string, ClinicalResourcePolicy> = { ...CLINICAL_RESOURCE_POLICIES }

@@ -1,3 +1,4 @@
+import { contentDigest } from './clinical-source-digest'
 import { clinicalSourceNodesEqualWithContext } from './clinical-source-context'
 import { clinicalSourceRestIdentity } from './clinical-source-rest-identity'
 
@@ -125,7 +126,7 @@ const referencesIn = (value: unknown, path = ''): Array<{ path: string; referenc
   return found
 }
 
-export function buildClinicalSourceGraph(captures: readonly ClinicalSourceCapture[]): ClinicalSourceGraph {
+export function buildClinicalSourceGraph(captures: readonly ClinicalSourceCapture[], digests?: ReadonlyMap<object, string>): ClinicalSourceGraph {
   type Staged = Omit<ClinicalSourceNode, 'key' | 'occurrences' | 'parentKey' | 'embeddedIn'> & { fingerprint: string; contentHash: string; base?: string; identity: string; metadata: string; parentIdentity?: string; embeddedIdentity?: string; occurrences: number }
   const staged: Staged[] = []
   const stagedByFingerprint = new Map<string, Staged[]>()
@@ -138,36 +139,6 @@ export function buildClinicalSourceGraph(captures: readonly ClinicalSourceCaptur
       a = Math.imul(a ^ code, 0x01000193) >>> 0
       b = Math.imul(b ^ (code + i), 0x85ebca6b) >>> 0
     }
-    return `${a.toString(16).padStart(8, '0')}${b.toString(16).padStart(8, '0')}`
-  }
-  const contentDigest = (value: unknown): string => {
-    // Stream fields directly into the digest so large inline attachments never
-    // need a second, canonical JSON string in memory. Equality checks handle collisions.
-    let a = 0x811c9dc5
-    let b = 0x9e3779b9
-    const feed = (text: string) => {
-      for (let i = 0; i < text.length; i++) {
-        const code = text.charCodeAt(i)
-        a = Math.imul(a ^ code, 0x01000193) >>> 0
-        b = Math.imul(b ^ (code + i), 0x85ebca6b) >>> 0
-      }
-    }
-    const visit = (item: unknown): void => {
-      if (item === null) { feed('null;'); return }
-      if (typeof item === 'string') { feed(`s${item.length}:`); feed(item); return }
-      if (typeof item !== 'object') { feed(`${typeof item}:${String(item)};`); return }
-      if (Array.isArray(item)) {
-        feed('[')
-        for (const child of item) visit(child)
-        feed(']')
-        return
-      }
-      const record = item as Record<string, unknown>
-      feed('{')
-      for (const key of Object.keys(record).sort()) { visit(key); visit(record[key]) }
-      feed('}')
-    }
-    visit(value)
     return `${a.toString(16).padStart(8, '0')}${b.toString(16).padStart(8, '0')}`
   }
   const add = (capture: ClinicalSourceCapture, resource: FhirSourceResource, fullUrl?: string, parentIdentity?: string, occurrenceSlot = '', embeddedIdentity?: string, precomputedContentHash?: string): Staged => {
@@ -202,7 +173,7 @@ export function buildClinicalSourceGraph(captures: readonly ClinicalSourceCaptur
     const prepared = capture.resources.map((entry) => {
       const wrapped = 'resource' in entry && entry.resource && typeof entry.resource === 'object'
       const resource = (wrapped ? entry.resource : entry) as FhirSourceResource
-      return { resource, fullUrl: wrapped && typeof entry.fullUrl === 'string' ? entry.fullUrl : undefined, contentHash: contentDigest(resource) }
+      return { resource, fullUrl: wrapped && typeof entry.fullUrl === 'string' ? entry.fullUrl : undefined, contentHash: digests?.get(resource) ?? contentDigest(resource) }
     })
     const captureSignature = digest(stable([metadata, prepared.map((entry) => [entry.fullUrl ?? '', entry.contentHash])]))
     const priorCaptures = seenCaptures.get(captureSignature) ?? []

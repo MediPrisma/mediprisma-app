@@ -70,6 +70,20 @@ describe('document-only clinical input changes', () => {
     expect(result.current.clinicalData?.compositions?.map(item => item.id)).toEqual(['document-1'])
   })
 
+  it('defers manual input until reveal and never exposes the old signature while deferred', () => {
+    const { result, rerender } = renderHook((deferInput: boolean) =>
+      useClinicalAiInput(154_000, 'insights', 1, { deferInput }), { initialProps: true })
+    expect(result.current.dataReady).toBe(false)
+    expect(result.current.inputSignature).toBe('')
+    expect(result.current.clinicalContext).toBe('')
+    rerender(false)
+    expect(result.current.dataReady).toBe(true)
+    expect(result.current.inputSignature).toBeTruthy()
+    rerender(true)
+    expect(result.current.inputSignature).toBe('')
+    expect(result.current.clinicalData).toBeNull()
+  })
+
   it('blocks stale generation input while capacity or saved document choices are deferred', () => {
     const commits: Array<ReturnType<typeof useClinicalAiInput>> = []
     const { result, rerender } = renderHook(({ limit }) => {
