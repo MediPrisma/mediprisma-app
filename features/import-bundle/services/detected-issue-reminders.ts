@@ -1,12 +1,12 @@
 import type { AssistantSafetyItem } from '@/src/application/stores/assistant-safety.store'
-import { AI_REMINDER_UNCHECKED_URL, isAiReminderResource } from '@/src/core/utils/ai-reminder-resource'
+import { AI_REMINDER_UNCHECKED_URL, AI_REMINDER_VISIT_DATE_URL, isAiReminderResource } from '@/src/core/utils/ai-reminder-resource'
 import { taipeiDay } from '@/src/core/utils/calendar-day'
 import { patientIdsOf } from './embedded-import'
 import { safetyItemsIn } from './embedded-safety-items'
 
 /**
  * The AI reminders a Bundle carries as tagged `DetectedIssue`s (#823), in the card's shape. Only
- * those written today (Taipei) for the Bundle's one patient; a `DetectedIssue` without the tag
+ * those for a visit today or still to come, or written today (Taipei), for the Bundle's one patient; a `DetectedIssue` without the tag
  * (another system's) is not shown. Undefined when there are none.
  */
 type Resource = Record<string, unknown>
@@ -22,6 +22,14 @@ function writtenOn(value: unknown): string | undefined {
   if (/^\d{4}-\d{2}-\d{2}$/.test(value)) return value
   const instant = Date.parse(value)
   return Number.isNaN(instant) ? undefined : taipeiDay(instant)
+}
+
+/** The clinic may be prepared days ahead, so the visit's day decides; without one, only a reminder written today stands. */
+function isCurrent(issue: Resource, today: string): boolean {
+  const extensions = Array.isArray(issue.extension) ? issue.extension : []
+  const visit: unknown = extensions.find((item: { url?: unknown }) => item?.url === AI_REMINDER_VISIT_DATE_URL)?.valueDate
+  return writtenOn(issue.identifiedDateTime) === today
+    || (typeof visit === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(visit) && visit >= today)
 }
 
 function patientOf(issue: Resource, patientId: string, patientUrls: ReadonlySet<string>): boolean {
@@ -61,7 +69,7 @@ export function detectedIssueReminders(bundle: unknown, now = Date.now()): { pat
   const issues = entries.flatMap((entry: { resource?: Resource }) => {
     const issue = entry?.resource
     return issue?.resourceType === 'DetectedIssue' && isAiReminderResource(issue) && !WITHDRAWN.has(String(issue.status))
-      && writtenOn(issue.identifiedDateTime) === today && patientOf(issue, patients[0], patientUrls) ? [asReminder(issue)] : []
+      && isCurrent(issue, today) && patientOf(issue, patients[0], patientUrls) ? [asReminder(issue)] : []
   })
   if (!issues.length) return undefined
   const items = safetyItemsIn(issues, bundle)

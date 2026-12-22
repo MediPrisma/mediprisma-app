@@ -9,6 +9,9 @@ export const AI_REMINDER_TAG = 'ai-reminder'
 /** One entry per reason the assistant could not check a reminder's grounds (shown 依據未核對). */
 export const AI_REMINDER_UNCHECKED_URL = 'https://mediprisma.tw/fhir/StructureDefinition/ai-reminder-unchecked'
 
+/** The day of the visit a reminder was prepared for (`valueDate`): a clinic is often prepared the evening before. */
+export const AI_REMINDER_VISIT_DATE_URL = 'https://mediprisma.tw/fhir/StructureDefinition/ai-reminder-visit-date'
+
 /** Whether a resource carries the AI reminder tag. */
 export function isAiReminderResource(resource: unknown): boolean {
   const tags = (resource as { meta?: { tag?: unknown } } | null)?.meta?.tag

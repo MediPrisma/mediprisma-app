@@ -18,7 +18,22 @@ describe('AI reminders carried in the Bundle as DetectedIssue (#823)', () => {
     ])
   })
 
-  it('shows only those written today in Taiwan', () => {
+  it('shows those written before the day of the visit they were prepared for, until that day is over', () => {
+    const preparedAhead = (at: string, visit: string) => detectedIssueReminders(recordWithReminders('sim-p6', at, visit), NOW)?.items
+    // The evening before, and on Friday for Tuesday.
+    expect(preparedAhead('2026-12-21T22:00:00+08:00', '2026-12-22')).toHaveLength(2)
+    expect(preparedAhead('2026-12-18T22:00:00+08:00', '2026-12-22')).toHaveLength(2)
+    // 依據未核對 is still read beside the visit's day.
+    expect(preparedAhead('2026-12-21T22:00:00+08:00', '2026-12-22')?.map((item) => item.unchecked)).toEqual([false, true])
+    // Tomorrow's clinic, read ahead of it.
+    expect(preparedAhead('2026-12-21T22:00:00+08:00', '2026-12-23')).toHaveLength(2)
+    // A visit that is over: only what was written today.
+    expect(preparedAhead('2026-12-20T22:00:00+08:00', '2026-12-21')).toBeUndefined()
+    expect(preparedAhead('2026-12-22T08:00:00+08:00', '2026-12-21')).toHaveLength(2)
+    expect(preparedAhead('2026-12-21T22:00:00+08:00', 'soon')).toBeUndefined()
+  })
+
+  it('without a visit day, shows only those written today in Taiwan', () => {
     // 2026-12-21 23:30 in Taiwan is yesterday there, though the same UTC day as the morning after.
     expect(detectedIssueReminders(recordWithReminders('sim-p6', '2026-12-21T23:30:00+08:00'), NOW)).toBeUndefined()
     expect(detectedIssueReminders(recordWithReminders('sim-p6', '2026-12-21T16:30:00Z'), NOW)?.items).toHaveLength(2)
