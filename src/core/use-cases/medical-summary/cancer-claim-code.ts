@@ -211,19 +211,29 @@ export function quotedCancer(
         continue
       }
       if (clause.search(SPREAD_ORGAN) >= 0) said.elsewhere = true
-      if (cancer && names(spread ? clause : text, cancer)) {
+      // The sample's organ is where a metastatic cancer went: below, only what the clause names besides it counts.
+      const sampledOnly = !spread && SPECIMEN.test(`${context} ${text}`) && (unknown || (METASTASIS_WORD.test(text) && !beganInSpecimen(text)))
+      const besides = text.replace(SAMPLED_ORGAN, ' ')
+      if (sampledOnly && sitesNamed(besides).length === 0 && sitesNamed(`${context} ${text}`).length > 0) {
+        if (NAMED_MALIGNANCY.test(text)) {
+          said.elsewhere = true
+          if (cancer && names(`${context} ${text}`, cancer)) said.sampled = true
+        }
+        said.spreadTo += ` ${context} ${text}`
+        continue
+      }
+      if (cancer && names(spread ? clause : sampledOnly ? besides : text, cancer)) {
         // Named only by where the sample came from, it is stated by a diagnosis that began there.
-        if (spread || names(text.replace(SAMPLED_ORGAN, ' '), cancer)) said.named = true
-        else if (unknown || !beganInSpecimen(text)) said.elsewhere = said.sampled = true
+        if (spread || names(besides, cancer)) said.named = true
         else said.specimen = true
-        if (!spread) said.others.push(...sitesNamed(text).filter((site) => !ownSites.includes(site)).map(([, words]) => words))
+        if (!spread) said.others.push(...sitesNamed(sampledOnly ? besides : text).filter((site) => !ownSites.includes(site)).map(([, words]) => words))
         continue
       }
       if (spread || BENIGN_WORD.test(text) || !NAMED_MALIGNANCY.test(text)) continue
       // "Ovary, left, excision: carcinoma" names its organ ahead of the diagnosis.
-      const own = sitesNamed(text)
+      const own = sitesNamed(sampledOnly ? besides : text)
       const sites = own.length > 0 ? own : sitesNamed(context)
-      const primaries = sites.length > 0 ? [] : otherPrimaries(text, context)
+      const primaries = sites.length > 0 ? [] : otherPrimaries(sampledOnly ? besides : text, context)
       if (cancer && sites.length > 0 && !sites.some((site) => ownSites.includes(site))) {
         said.others.push(...sites.map(([, words]) => words))
       } else if (sites.length > 0 && SPECIMEN.test(`${context} ${text}`)) {

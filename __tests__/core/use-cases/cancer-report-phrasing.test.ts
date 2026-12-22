@@ -122,6 +122,24 @@ describe('the wording of a report', () => {
   it.each([['C71.9 - 腦惡性腫瘤', 'Malignant brain tumor'], ['C71.9 - 腦惡性腫瘤', '腦惡性腫瘤'], ['C74.90 - 腎上腺惡性腫瘤', 'Adrenal cortical carcinoma'], ['C09.9 - 扁桃腺惡性腫瘤', 'Tonsillar cancer'], ['C02.9 - 舌惡性腫瘤', 'Squamous cell carcinoma of the tongue'], ['C24.9 - 膽道惡性腫瘤', 'Biliary tract cancer'], ['C23 - 膽囊惡性腫瘤', 'Biliary tract cancer']])(
     '%s is stated by "%s" and with its spread', (code, quote) => expect([read(code, quote), read(code, `${quote} with lung metastases`), read(code, `${quote} with lung, liver and bone metastases`)]).toEqual(['stated', 'stated', 'stated']))
 
+  // Round 4: the sampled organ is not another cancer of the report either, whichever organ and code.
+  it.each([['Liver', 'Liver cancer', LIVER], ['Lung', 'Lung cancer', LUNG], ['Breast', 'Breast cancer', BREAST], ['Ovary', 'Ovarian cancer', OVARY]])(
+    'a metastatic %s sample never makes "%s" a cancer of the report', (organ, label, own) => {
+      const wrong: string[] = []
+      for (const sample of [`${organ} biopsy showed metastatic adenocarcinoma`, `${organ}, biopsy: metastatic adenocarcinoma`, `${organ}, core needle biopsy, adenocarcinoma (metastatic)`, `Metastatic adenocarcinoma in ${organ} biopsy`, `${organ} biopsy showed adenocarcinoma of unknown primary`]) {
+        if (read(own, sample) !== 'none') wrong.push(`own code: ${sample}`)
+        for (const code of ['C18.9 - 大腸惡性腫瘤', PROSTATE]) {
+          const cancer = coded(code), name = code === PROSTATE ? 'Prostate cancer' : 'Colon cancer'
+          for (const text of [sample, `${name}. ${sample}.`]) {
+            const found = quotedCancer([{ source: 'L1', quote: text, verification: 'exact' }], () => ({ resourceType: 'DiagnosticReport', text }), cancer[0])
+            if (found.otherSites.some((words) => words.test(label))) wrong.push(`${code}: ${text}`)
+            if (text !== sample && (found.status !== 'stated' || !namesAnotherOrgan(label, cancer, found.otherSites))) wrong.push(`row: ${code}: ${text}`)
+          }
+        }
+      }
+      expect(wrong).toEqual([])
+    })
+
   it.each([
     [LIVER, 'Liver biopsy showed metastatic adenocarcinoma', 'none'], [LIVER, 'Liver biopsy: metastatic adenocarcinoma', 'none'], [LIVER, 'Liver core needle biopsy revealed metastatic carcinoma', 'none'],
     [LIVER, 'Metastatic adenocarcinoma in liver biopsy', 'none'], [LIVER, 'Liver, biopsy, metastatic adenocarcinoma', 'none'], [LIVER, 'Liver biopsy showed adenocarcinoma of unknown primary', 'none'], [LIVER, '肝臟切片：轉移性腺癌', 'none'],
@@ -131,6 +149,7 @@ describe('the wording of a report', () => {
   ])('%s, sampled or named: "%s" is %s', (code, quote, status) => expect(read(code, quote)).toBe(status))
 
   it.each([
+    ['C18.9 - 大腸惡性腫瘤', 'Liver biopsy showed metastatic adenocarcinoma'], ['C18.9 - 大腸惡性腫瘤', 'Colon cancer, liver biopsy showed metastatic adenocarcinoma'],
     [LIVER, 'Liver, biopsy, metastatic adenocarcinoma'], [LIVER, 'Liver biopsy showed metastatic adenocarcinoma'], [LIVER, 'Liver, biopsy, adenocarcinoma of unknown primary'], [LIVER, 'Liver, left lobe, resection, adenocarcinoma'],
     [LUNG, 'Lung, right upper lobe, lobectomy, primary adenocarcinoma with metastatic carcinoma in 2 of 10 lymph nodes'],
     [OVARY, 'Ovarian endometrioid carcinoma, FIGO IA, s/p debulking'], [OVARY, 'Endometrial cancer s/p staging operation'], [OVARY, 'Ovary, left, excision, endometrioid carcinoma'],
