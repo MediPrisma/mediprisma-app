@@ -55,7 +55,7 @@ describe('the wording of a report', () => {
   })
 
   // Reset round 1 of #836: each organ's cancer, English and Chinese, is stated under its own code and under no other.
-  const SITE_CODES = [LUNG, BREAST, OVARY, 'C18.9 - 大腸惡性腫瘤']
+  const SITE_CODES = [LIVER, LUNG, BREAST, OVARY, 'C18.9 - 大腸惡性腫瘤']
   const ORGAN_CANCERS: Array<[string, string, string]> = [
     ['C22.0 - 肝細胞癌', 'Hepatocellular carcinoma', '肝細胞癌'], ['C22.1 - 肝內膽管惡性腫瘤', 'Intrahepatic cholangiocarcinoma', '肝內膽管癌'],
     ['C23 - 膽囊惡性腫瘤', 'Gallbladder cancer', '膽囊癌'], ['C24.1 - 壺腹惡性腫瘤', 'Ampullary cancer', '壺腹癌'],
@@ -91,7 +91,9 @@ describe('the wording of a report', () => {
         if (SITE_CODES.includes(code) && read(code, `${specimen}: primary adenocarcinoma ${spread}`) !== 'stated') wrong.push(`${specimen}: primary, ${spread}`)
       }
       // Where the tissue came from is not where the cancer began.
-      for (const diagnosis of ['metastatic adenocarcinoma of unknown primary', 'adenocarcinoma, unknown primary', 'metastatic adenocarcinoma']) {
+      for (const diagnosis of ['metastatic adenocarcinoma of unknown primary', 'adenocarcinoma, unknown primary', 'metastatic adenocarcinoma',
+        'adenocarcinoma (metastatic)', 'adenocarcinoma of metastatic origin', 'metastasis of adenocarcinoma', 'metastatic poorly differentiated squamous cell carcinoma',
+        'metastatic adenocarcinoma with necrosis', '轉移性腺癌']) {
         if ((SITE_CODES.includes(code) || diagnosis.includes('unknown')) && read(code, `${specimen}: ${diagnosis}`) === 'stated') wrong.push(`${specimen}: ${diagnosis}`)
       }
       expect(wrong).toEqual([])
