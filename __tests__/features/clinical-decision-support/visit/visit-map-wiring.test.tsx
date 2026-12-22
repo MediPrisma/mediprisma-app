@@ -354,38 +354,26 @@ describe('decision map wiring', () => {
     expect(view()).toHaveAttribute('data-book', 'inline')
   })
 
-  it('shows the clinic assistant’s AI reminders on 「全部」 for their own patient only, and not over the whole window (#804)', () => {
-    const reminder = { text: 'K 6.1 偏高', why: '', severity: 'high' as const, drugs: [], evidence: [], unchecked: false }
-    useAssistantSafetyStore.getState().set('another-patient', [reminder])
-    const view = render(<LiveClinicalDecisionSupportFeature />)
-    expect(screen.getByTestId('cdss-all-decisions')).toBeInTheDocument()
-    expect(screen.queryByTestId('cdss-all-ai-safety')).toBeNull()
-    view.unmount()
-    useAssistantSafetyStore.getState().set(PATIENT_ID, [reminder])
+  it('leaves the clinic assistant’s AI reminders to the 安全 tab, so none shows twice (owner 2026-12-22)', () => {
+    useAssistantSafetyStore.getState().set(PATIENT_ID, [{ text: 'K 6.1 偏高', why: '', severity: 'high', drugs: [], evidence: [], unchecked: false }])
     render(<LiveClinicalDecisionSupportFeature />)
-    expect(within(screen.getByTestId('cdss-all-ai-safety')).getByText('K 6.1 偏高')).toBeInTheDocument()
-    fireEvent.click(screen.getByTestId('cdss-disease-switch-heart-failure-cdss'))
-    fireEvent.click(screen.getByRole('button', { name: 'expand book' }))
-    expect(screen.queryByTestId('cdss-all-ai-safety')).toBeNull()
+    expect(screen.getByTestId('cdss-all-decisions')).toBeInTheDocument()
+    expect(screen.queryByText('K 6.1 偏高')).toBeNull()
     useAssistantSafetyStore.getState().clear()
   })
 
   it('opens 「全部」 when the framing page asks for CDSS, from a page and from over the whole window (#819)', () => {
-    const reminder = { text: 'K 6.1 偏高', why: '', severity: 'high' as const, drugs: [], evidence: [], unchecked: false }
-    useAssistantSafetyStore.getState().set(PATIENT_ID, [reminder])
     render(<LiveClinicalDecisionSupportFeature />)
     openHeartFailure()
     fireEvent.click(screen.getByRole('button', { name: 'expand book' }))
     expect(view()).toHaveAttribute('data-book', 'window')
     act(() => { useEmbedViewStore.getState().requestCdssAll() })
     expect(screen.getByTestId('cdss-disease-switch-all')).toHaveAttribute('aria-pressed', 'true')
-    expect(within(screen.getByTestId('cdss-all-ai-safety')).getByText('K 6.1 偏高')).toBeInTheDocument()
     // A page chosen afterwards stays chosen until the page asks again.
     openHeartFailure()
     expect(view()).toHaveAttribute('data-pack', 'heart-failure-cdss')
     act(() => { useEmbedViewStore.getState().requestCdssAll() })
     expect(screen.getByTestId('cdss-all-decisions')).toBeInTheDocument()
-    useAssistantSafetyStore.getState().clear()
   })
 
   it('opens 「全部」 on a request made before the panel was drawn, also where one map page applies (#819)', () => {

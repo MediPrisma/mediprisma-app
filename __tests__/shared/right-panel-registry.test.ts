@@ -12,6 +12,7 @@ describe('right-panel registry', () => {
       'medical-summary',
       'medical-chat',
       'medical-calculator',
+      'medication-safety',
       'ips-export',
       'settings',
     ])
@@ -35,6 +36,7 @@ describe('right-panel registry', () => {
       'medical-calculator',
       'personalized-education',
       'clinical-decision-support',
+      'medication-safety',
       'ips-export',
     ])
 

@@ -321,6 +321,22 @@ describe('useEmbeddedImport', () => {
     expect(parent.postMessage).toHaveBeenCalledWith(expect.objectContaining({ requestId: 'p3', ok: true, view: 'cdss', compact: true }), ASSISTANT)
   })
 
+  it('opens 安全 in 精簡 from the patient view for a record with AI reminders, and only then', async () => {
+    audience = 'patient'
+    useEmbedViewStore.setState({ listedRightTabs: ['medical-summary'] })
+    renderHook(() => useEmbeddedImport())
+    act(() => useAssistantSafetyStore.getState().clear())
+    await send({ ...navigateMessage('safety', 's1'), compact: true }, ASSISTANT)
+    expect(setAudience).not.toHaveBeenCalled()
+    expect(parent.postMessage).toHaveBeenLastCalledWith(expect.objectContaining({ requestId: 's1', ok: false }), ASSISTANT)
+    act(() => useAssistantSafetyStore.getState().set('sim-v01', [{ text: 'K 6.1', why: '', severity: 'high', drugs: [], evidence: [], unchecked: false }]))
+    await send({ ...navigateMessage('safety', 's2'), compact: true }, ASSISTANT)
+    expect(setAudience).toHaveBeenCalledWith('medical')
+    expect(revealTab).toHaveBeenCalledWith('medication-safety')
+    expect(parent.postMessage).toHaveBeenCalledWith(expect.objectContaining({ requestId: 's2', ok: true, view: 'safety', compact: true }), ASSISTANT)
+    act(() => useAssistantSafetyStore.getState().clear())
+  })
+
   it('shows the medical professional view in 精簡, and leaves the audience alone otherwise', async () => {
     audience = 'patient'
     renderHook(() => useEmbeddedImport())

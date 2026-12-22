@@ -1,3 +1,4 @@
+import fs from 'node:fs'
 import path from 'node:path'
 import type { Page } from '@playwright/test'
 import { test, expect } from '../fixtures/test'
@@ -57,11 +58,11 @@ test('DDI counts cross-visit interactions, opens from the 用藥 line, and sends
 
   const line = panel.getByRole('button', { name: /交互作用：需注意 4 項（避免併用 1）/ })
   await expect(line).toBeVisible()
-  // An unmatched ingredient is ours to fix: only the DDI tab names it.
+  // An unmatched ingredient is ours to fix: only the 安全 tab names it.
   await expect(line).not.toContainText('未檢核')
   await line.click()
   // The tab carries the count; the unchecked drug behind the dot is in its name.
-  await expect(page.getByRole('tab', { name: 'DDI · 需注意 4 項，另有 1 項未檢核' }).first()).toBeVisible()
+  await expect(page.getByRole('tab', { name: '安全 · DDI：需注意 4 項，另有 1 項未檢核' }).first()).toBeVisible()
 
   const section = page.locator('[data-tour="right-content-medication-safety"]').getByRole('region', { name: '藥物交互作用' })
   await expect(section.getByText('需注意 4 項（避免併用 1） · 已檢核 6／7 項')).toBeVisible()
@@ -113,5 +114,43 @@ test('DDI stays, greyed, and says why when the hospital service cannot be reache
   const content = page.locator('[data-tour="right-content-medication-safety"]')
   await expect(content.getByText('連不上院內藥劑資料庫，交互作用未檢核')).toBeVisible()
   await expect(content.getByRole('button', { name: '重試' })).toBeVisible()
-  await expect(page.getByRole('tab', { name: 'DDI · 未檢核：連不上院內服務' }).first()).toBeAttached()
+  await expect(page.getByRole('tab', { name: '安全 · DDI：未檢核，連不上院內服務' }).first()).toBeAttached()
+})
+
+test('安全 counts AI reminders and DDI apart and keeps its own name beside both numbers', async ({ page }, testInfo) => {
+  await page.clock.setFixedTime(new Date('2026-11-13T04:00:00Z'))
+  await mockInteractionService(page)
+  const bundle = JSON.parse(fs.readFileSync(bundlePath, 'utf8'))
+  bundle.entry.push({ resource: {
+    resourceType: 'DetectedIssue', id: 'ai-reminder-1', status: 'preliminary', severity: 'high',
+    meta: { tag: [{ system: 'https://mediprisma.tw/fhir/CodeSystem/resource-origin', code: 'ai-reminder' }] },
+    extension: [{ url: 'https://mediprisma.tw/fhir/StructureDefinition/ai-reminder-visit-date', valueDate: '2026-11-13' }],
+    code: { text: 'K 5.7 偏高，仍在用 spironolactone' }, patient: { reference: 'Patient/synthetic-interaction' },
+    identifiedDateTime: '2026-11-12T22:00:00+08:00',
+  } })
+  const file = testInfo.outputPath('with-reminder.json')
+  fs.writeFileSync(file, JSON.stringify(bundle))
+  await importBundle(page, { bundlePath: file })
+  const tab = page.getByRole('tab', { name: '安全 · AI 提醒：高 1 項；DDI：需注意 4 項，另有 1 項未檢核' }).locator('visible=true').first()
+  await expect(tab).toBeVisible()
+  // In a narrow strip the counts must not squeeze the name out.
+  expect(await tab.locator('span.truncate').evaluate((el) => el.clientWidth > 0 && el.scrollWidth <= el.clientWidth)).toBe(true)
+  await tab.click()
+  const content = page.locator('[data-tour="right-content-medication-safety"]')
+  await expect(content.getByText('K 5.7 偏高，仍在用 spironolactone')).toBeVisible()
+  await expect(content.getByRole('region', { name: '藥物交互作用' })).toBeVisible()
+  // A split too narrow for every tab scrolls: neither end of the strip is cut off for good.
+  await page.setViewportSize({ width: 800, height: 900 })
+  const strip = page.locator('[data-tour="right-tabs"]').locator('visible=true')
+  const ends = await strip.evaluate((el) => {
+    const box = el.getBoundingClientRect()
+    const tabs = el.querySelectorAll('[role="tab"]')
+    el.scrollLeft = 0
+    const first = tabs[0]!.getBoundingClientRect().left - box.left
+    el.scrollLeft = el.scrollWidth
+    return { first, last: box.right - tabs[tabs.length - 1]!.getBoundingClientRect().right }
+  })
+  expect(ends.first).toBeGreaterThanOrEqual(-1)
+  expect(ends.last).toBeGreaterThanOrEqual(-1)
+  await page.screenshot({ path: testInfo.outputPath('narrow.png') })
 })

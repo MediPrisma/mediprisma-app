@@ -940,5 +940,3 @@ div.mapLine:hover { background: transparent; }
 .allEmpty { margin: 8px 8px 0; font-size: 13px; color: var(--green); font-weight: 700; }
 .allMissing { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; margin: 8px 8px 0; font-size: 13px; color: var(--warn-ink); }
 
-/* Where 「全部」 places the clinic assistant's AI reminder card (#804); the card styles itself. */
-.allAi { margin: 8px 8px 4px; }
