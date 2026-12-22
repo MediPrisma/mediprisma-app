@@ -37,3 +37,29 @@ it('foreground work cancels a stale prediction and does not wait for it', async 
   expect(v.bundle.n).toBe(3)
 })
 
+
+it('revokes the association of files still waiting for the mutation queue', async () => {
+  const cache = handoffCache()
+  await preparedHandoff(cache.select('a', 'first'), () => convert(1))
+  const queued = cache.select('a', 'first')
+  cache.clear()
+  expect((await preparedHandoff(queued, () => convert(2))).bundle.n).toBe(2)
+})
+
+it('releases a failed prediction without allowing its rejection to cancel a newer slot', async () => {
+  const cache = handoffCache()
+  cache.select('a', 'first')
+  let failed!: AbortSignal
+  cache.warm('b', 'second', async (_, signal) => {
+    failed = signal
+    throw new Error('timeout')
+  })
+  await Promise.resolve()
+  await Promise.resolve()
+  expect(failed.aborted).toBe(true)
+  cache.warm('b', 'second', async () => { throw new Error('late failure') })
+  cache.warm('c', 'third', () => convert(3))
+  await Promise.resolve()
+  await Promise.resolve()
+  expect((await preparedHandoff(cache.select('c', 'third'), () => convert(99))).bundle.n).toBe(3)
+})
