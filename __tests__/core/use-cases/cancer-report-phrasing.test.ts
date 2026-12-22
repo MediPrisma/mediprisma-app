@@ -62,6 +62,10 @@ describe('the wording of a report', () => {
     ['C18.9 - 大腸惡性腫瘤', 'Colon cancer', '大腸癌'], ['C21.0 - 肛門惡性腫瘤', 'Anal cancer', '肛門癌'], ['C15.9 - 食道惡性腫瘤', 'Esophageal cancer', '食道癌'],
     ['C53.9 - 子宮頸惡性腫瘤', 'Cervical cancer', '子宮頸癌'], ['C54.1 - 子宮內膜惡性腫瘤', 'Endometrial cancer', '子宮內膜癌'], ['C56.9 - 卵巢惡性腫瘤', 'Ovarian cancer', '卵巢癌'],
     ['C64.9 - 腎惡性腫瘤', 'Renal cell carcinoma', '腎細胞癌'], ['C67.9 - 膀胱惡性腫瘤', 'Bladder cancer', '膀胱癌'], ['C61 - 攝護腺惡性腫瘤', 'Prostate cancer', '攝護腺癌'],
+    ['C74.90 - 腎上腺惡性腫瘤', 'Adrenal cortical carcinoma', '腎上腺癌術後'], ['C71.9 - 腦惡性腫瘤', 'Malignant brain tumor', '腦惡性腫瘤'], ['C32.9 - 喉惡性腫瘤', 'Laryngeal cancer', '喉癌'],
+    ['C02.9 - 舌惡性腫瘤', 'Tongue cancer', '舌癌'], ['C09.9 - 扁桃腺惡性腫瘤', 'Tonsillar cancer', '扁桃腺癌'], ['C13.9 - 下咽惡性腫瘤', 'Hypopharyngeal cancer', '下咽癌'], ['C07 - 腮腺惡性腫瘤', 'Parotid carcinoma', '腮腺癌'],
+    ['C44.90 - 皮膚惡性腫瘤', 'Skin, back, excision: squamous cell carcinoma', '皮膚癌'], ['C37 - 胸腺惡性腫瘤', 'Thymic carcinoma', '胸腺癌'], ['C62.90 - 睪丸惡性腫瘤', 'Testicular cancer', '睪丸癌'],
+    ['C60.9 - 陰莖惡性腫瘤', 'Penile cancer', '陰莖癌'], ['C51.9 - 外陰惡性腫瘤', 'Vulvar cancer', '外陰癌'], ['C52 - 陰道惡性腫瘤', 'Vaginal cancer', '陰道癌'], ['C57.00 - 輸卵管惡性腫瘤', 'Fallopian tube carcinoma', '輸卵管癌'],
     ['C34.90 - 肺惡性腫瘤', 'Lung cancer', '肺癌'], ['C50.919 - 乳房惡性腫瘤', 'Breast cancer', '乳癌'], ['C73 - 甲狀腺惡性腫瘤', 'Thyroid cancer', '甲狀腺癌'], ['C11.9 - 鼻咽惡性腫瘤', 'Nasopharyngeal carcinoma', '鼻咽癌'],
   ]
   it('states the cancer of each organ under its own code only', () => {
@@ -73,6 +77,9 @@ describe('the wording of a report', () => {
     }
     expect(wrong).toEqual([])
   })
+
+  it.each(['Skin, chest wall, biopsy: metastatic carcinoma', 'Brain MRI: no metastasis; invasive ductal carcinoma s/p oral chemotherapy', 'Invasive carcinoma, on oral tamoxifen'])(
+    'an organ that is not where the cancer began does not differ from breast cancer: "%s"', (quote) => expect(read(BREAST, quote)).toBe('stated'))
 
   it.each(['C71.9 - 腦惡性腫瘤', 'C32.9 - 喉惡性腫瘤', 'C74.90 - 腎上腺惡性腫瘤', 'C44.90 - 皮膚惡性腫瘤', 'C80.1 - 惡性腫瘤，未明示', LUNG, 'C23 - 膽囊惡性腫瘤'])(
     '%s is not stated by a carcinoma given only with where it went', (code) => {
@@ -96,9 +103,9 @@ describe('the wording of a report', () => {
     }
     const whole = status(`${sentence}\nNext`), wrong: string[] = []
     for (let at = 0; at < sentence.length; at++) {
-      const cut = `${sentence.slice(0, at).trimEnd()}|${sentence.slice(at).trimStart()}`
-      const found = status(`${lead}${cut.replace('|', '\n\n')}\nNext`)
-      if (found !== whole) wrong.push(`${cut}: ${found}, not ${whole}`)
+      const [before, after] = [sentence.slice(0, at).trimEnd(), sentence.slice(at).trimStart()]
+      const found = status(`${lead}${before}\n\n${after}\nNext`)
+      if (found !== whole) wrong.push(`${before}|${after}: ${found}, not ${whole}`)
     }
     expect(wrong).toEqual([])
   })

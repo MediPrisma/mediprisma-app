@@ -33,10 +33,10 @@ const SITES: Site[] = [[/^C3[34]/, /lung|bronch|pulmon|\bN?SCLC\b|肺/i], [/^C22
   [/^C66/, /\bureter|\bUTUC\b|輸尿管/i], [/^C67/, /(?<!gall\s?)bladde|膀胱/i], [/^C56/, /ovar|卵巢/i], [/^C53/, /cervi|子宮頸/i], [/^C5[45]/, /uter(?:us|ine)(?!\s+cervi)|endometri(?!\s?o)|子宮(?!頸|內膜\s?異位)/i], [/^C73/, /thyroi|甲狀腺/i], [/^C15/, /esopha|oesoph|食道/i],
   [/^C11/, /nasophar|\bNPC\b|鼻咽/i], [/^C8[1-8]/, /lymphoma|\b(?:DLBCL|NHL)\b|淋巴瘤/i], [/^C90/, /myeloma|骨髓瘤/i], [/^C92\.[0456A]/, /acute myelo|\bAML\b|急性骨髓/i],
   [/^C92\.[12]/, /chronic myelo|\bCML\b|慢性骨髓/i], [/^C91\.0/, /acute lympho|急性淋巴/i], [/^C91\.1/, /chronic lympho|\bCLL\b|慢性淋巴/i], ...SHARED_SITES]
-// Organs the table above leaves out, read only to tell the cancer's own organ from the ones it spread to.
-const OTHER_PRIMARIES: Site[] = [[/^C0[0-6]/, /\boral|mouth|tongue|\blips?\b|gingiv|\bgums?\b|bucca|palat|口腔|舌|唇|齦|頰|顎/i], [/^C0[78]/, /parotid|salivary|唾液|腮腺/i], [/^C(09|10)/, /tonsil|orophar|扁桃|口咽/i], [/^C1[23]/, /hypophar|pyriform|piriform|下咽|梨狀/i],
-  [/^C3[01]/, /nasal|sinus|鼻/i], [/^C32/, /laryn|glotti|vocal|喉/i], [/^C37/, /thym(?!r)|胸腺/i], [/^C38/, /mediastin|pleura|縱膈|縱隔|胸膜/i], [/^C4[34]/, /\bskin|cutaneous|basal cell|皮膚/i], [/^C48/, /peritone|腹膜/i], [/^C51/, /vulv|外陰/i], [/^C52/, /vagin|陰道/i], [/^C57/, /fallopian|\btubal|輸卵管/i],
-  [/^C60/, /peni[sl]|陰莖/i], [/^C62/, /testi|germ cell|睪丸|生殖細胞/i], [/^C68\.0/, /urethr|(?<!輸)尿道/i], [/^C69/, /\beye|ocular|orbit|眼/i], [/^C71/, /brain|cerebr|cerebell|腦/i], [/^C74/, /adrenal|腎上腺/i], [/^C75/, /pituit|parathyr|腦下垂體|副甲狀腺/i]]
+// Organs the table above leaves out, read only beside the malignancy ("brain MRI", "oral chemotherapy" name no cancer).
+const OTHER_PRIMARIES: Site[] = [[/^C0[0-6]/, /\boral|mouth|tongue|\blips?\b|gingiv|\bgums?\b|bucca|palat|口腔|舌|唇|齦|頰|顎/i], [/^C0[78]/, /parotid|salivary|唾液|腮腺/i], [/^C(01|02\.4|05\.[12]|09|10)/, /tonsil|orophar|扁桃|口咽/i], [/^C1[23]/, /hypophar|pyriform|piriform|下咽|梨狀/i],
+  [/^C3[01]/, /nasal|sinus|鼻/i], [/^C32/, /laryn|glotti|vocal|喉/i], [/^C37/, /thym(?!r)|胸腺/i], [/^C3[78]/, /mediastin|縱膈|縱隔/i], [/^C(38|45)/, /pleura|胸膜/i], [/^C4[346]/, /\bskin|cutaneous|basal cell|皮膚/i], [/^C4[58]/, /peritone|腹膜/i], [/^C51/, /vulv|外陰/i], [/^C52/, /vagin|陰道/i], [/^C57/, /fallopian|\btubal|輸卵管/i],
+  [/^C60/, /peni[sl]|陰莖/i], [/^C62/, /testi|睪丸/i], [/^C(37|38|48|56|62|71|75)/, /germ cell|生殖細胞/i], [/^C68\.0/, /urethr|(?<!輸)尿道/i], [/^C69/, /\beye(?!lid)|ocular|orbit|眼(?!瞼|皮)/i], [/^C7[0125]/, /brain|cerebr|cerebell|腦/i], [/^C74/, /adrenal|腎上腺/i], [/^C75/, /pituit|parathyr|腦下垂體|副甲狀腺/i]]
 // C77–C79 are the spread of another cancer, never the primary.
 const isSpread = (cancer: CodedCancer) => /^C7[789]/.test(cancer.code)
 const DOUBT = String.raw`(?:\br\/o|\brule[sd]? out|\bsuspect\w*|\bsuspicious|\bpossibl[ey]|\bprobabl[ey]|\bcannot exclude|\bto exclude|\bno|\bnot|\bwithout|\bfree of|\bnegative for)\b`
@@ -119,9 +119,12 @@ const cancerSites = (label: string) => {
   const text = aboutPrimary(label)
   return NAMED_MALIGNANCY.test(text) ? sitesNamed(text) : []
 }
-/** "Laryngeal cancer" for C32: an organ the app's table leaves out, beside the malignancy. */
-const namesOtherPrimary = (text: string, cancer: CodedCancer) =>
-  [...OTHER_PRIMARIES, ...SHARED_SITES].some(([codes, words]) => codes.test(cancer.code) && besideMalignancy(words, text))
+const SPECIMEN = /biops|excis|resect|ectomy|切片|切除/i
+/** The organs the app's table leaves out whose cancer a clause names: "Laryngeal cancer", or "Skin, biopsy: carcinoma". */
+const otherPrimaries = (text: string, context: string) => {
+  const beside = [...OTHER_PRIMARIES, SHARED_SITES[2]].filter(([, words]) => besideMalignancy(words, text))
+  return beside.length > 0 || METASTASIS_WORD.test(text) || !SPECIMEN.test(`${context} ${text}`) ? beside : OTHER_PRIMARIES.filter(([, words]) => context.trim().search(words) === 0)
+}
 /** A malignancy named with no organ says nothing of the coded one when its primary is unknown, when only the organ
  *  it spread to is given, or when its cell type belongs to the ovary and the uterus. */
 const otherOrigin = (clause: string, cancer?: CodedCancer) => /unknown (?:primary|origin)|\bCUP\b|原發(?:部位)?不明/i.test(clause) ||
@@ -204,10 +207,12 @@ export function quotedCancer(
       // "Ovary, left, excision: carcinoma" names its organ ahead of the diagnosis.
       const own = sitesNamed(text)
       const sites = own.length > 0 ? own : sitesNamed(context)
+      const primaries = sites.length > 0 ? [] : otherPrimaries(text, context)
       if (cancer && sites.length > 0 && !sites.some((site) => ownSites.includes(site))) {
         said.others.push(...sites.map(([, words]) => words))
-      } else if (cancer && namesOtherPrimary(text, cancer)) {
-        said.named = true
+      } else if (cancer && primaries.length > 0) {
+        if (primaries.some(([codes]) => codes.test(cancer.code))) said.named = true
+        else said.others.push(...primaries.map(([, words]) => words))
       } else if (otherOrigin(clause, cancer)) {
         said.elsewhere = true
       } else if (!cancer?.selfNaming && MALIGNANCY_WORD.test(text) && !otherCancers.some((other) => names(text, other))) {
