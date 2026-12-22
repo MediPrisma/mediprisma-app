@@ -86,6 +86,7 @@ describe('the wording of a report', () => {
     ['C64.2 - 左側腎惡性腫瘤', 'Renal tumor s/p nephrectomy, no evidence of recurrence or distant metastasis', 'none'], ['C64.2 - 左側腎惡性腫瘤', 'Renal tumor s/p nephrectomy without recurrence or metastasis', 'none'], ['C64.2 - 左側腎惡性腫瘤', '腎腫瘤術後，無復發或轉移', 'none'], ['C64.2 - 左側腎惡性腫瘤', 'Renal tumor with lung metastasis, no recurrence', 'stated'],
     ['C74.90 - 腎上腺惡性腫瘤', 'Right adrenal tumor, functional capacity > 4 METs', 'none'], ['C74.90 - 腎上腺惡性腫瘤', 'Right adrenal tumor, functional capacity > 4 METs, suspect pheochromocytoma', 'none'], ['C74.90 - 腎上腺惡性腫瘤', 'Right adrenal tumor, exercise tolerance: good, METs >4', 'none'], ['C74.90 - 腎上腺惡性腫瘤', 'Right adrenal tumor, 4METs', 'none'],
     [BREAST, 'History provided by daughter: patient had breast cancer s/p mastectomy', 'stated'], [BREAST, 'History obtained from daughter: breast cancer s/p mastectomy', 'stated'], [LUNG, 'Patient accompanied by daughter has lung cancer', 'stated'], [LUNG, 'Lung cancer, main caregiver: wife', 'stated'], [LUNG, 'Lung cancer, lives with son', 'stated'],
+    [BREAST, 'Breast cancer s/p MRM (daughter at bedside)', 'stated'], [BREAST, 'Breast cancer s/p MRM, wife: main caregiver', 'stated'],
     [BREAST, "Her daughter's breast cancer", 'none'], [BREAST, 'Breast cancer in her aunt', 'none'], [BREAST, 'Breast cancer (aunt)', 'none'], [LUNG, 'Husband died of lung cancer', 'none'],
     [BREAST, "Daughter reports patient's sister had breast cancer", 'none'], [LUNG, 'Lives with husband who had lung cancer', 'none'], [BREAST, 'Daughter had breast cancer', 'none'],
     ['C74.11 - 右側腎上腺髓質惡性腫瘤', 'Right adrenal pheochromocytoma', 'stated'], ['C74.11 - 右側腎上腺髓質惡性腫瘤', 'Pheochromocytoma s/p adrenalectomy', 'stated'], ['C75.4 - 頸動脈體惡性腫瘤', 'Left carotid paraganglioma', 'stated'],
@@ -96,6 +97,19 @@ describe('the wording of a report', () => {
     ['C74.11 - 右側腎上腺髓質惡性腫瘤', 'Left carotid paraganglioma'], ['C75.4 - 頸動脈體惡性腫瘤', 'Right adrenal pheochromocytoma'], ['C69.9 - 眼惡性腫瘤', 'Cutaneous melanoma'],
     ['C43.9 - 皮膚惡性黑色素瘤', 'Uveal melanoma'], ['C43.9 - 皮膚惡性黑色素瘤', 'Choroidal malignant melanoma'],
   ])('%s is not stated by the same disease of another organ: "%s"', (code, quote) => expect(read(code, quote)).not.toBe('stated'))
+
+  // Round 4 of #842: whoever has the cancer, against whoever tells the history or lives with the patient.
+  it.each(['husband', 'wife', 'son', 'daughter', 'aunt', 'uncle', 'cousin', 'grandmother', 'grandfather', 'mother', 'father', 'sister', 'brother'])(
+    'a %s with breast cancer is not the patient', (who) => {
+      const Who = who[0].toUpperCase() + who.slice(1)
+      expect([`${Who}: breast cancer at age 50`, `Maternal ${who}: breast cancer`, `Breast cancer in maternal ${who}`, `Breast cancer in ${who}`, `Breast cancer in her ${who}`, `Breast cancer (${who})`, `Breast cancer (elder ${who})`, `${Who} breast cancer`,
+        `${Who} had breast cancer`, `Her ${who} has breast cancer`, `Her ${who}'s breast cancer`, `${Who} died of breast cancer`, `Lives with ${who} who has breast cancer`, `Lives with ${who} suffering from breast cancer`, `Elder ${who} diagnosed with breast cancer`]
+        .filter((quote) => read(BREAST, quote) === 'stated')).toEqual([])
+    })
+  it.each(['husband', 'wife', 'son', 'daughter', 'aunt', 'cousin', 'grandmother'])('a %s beside the patient leaves the cancer theirs', (who) => {
+    expect([`History provided by ${who}: patient had breast cancer s/p mastectomy`, `History obtained from ${who}: breast cancer s/p mastectomy`, `Breast cancer per ${who}, accompanied by ${who}`, `Breast cancer s/p MRM, lives with ${who}`, `Breast cancer s/p MRM, discussed with ${who}`, `Patient accompanied by ${who} has breast cancer`]
+      .filter((quote) => read(BREAST, quote) !== 'stated')).toEqual([])
+  })
 
   // Round 5 of #836: organs outside the app's table, and those in it, read the same with and without a spread.
   it.each([

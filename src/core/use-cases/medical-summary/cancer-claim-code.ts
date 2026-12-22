@@ -36,10 +36,19 @@ const BENIGN_WORD = /benign|良性/i
 const SELF_NAMING_TERM = /oma$|[ae]mia$|癌|瘤|白血病/
 const UNCERTAIN_PASSAGE =
   /\br\/o\b|rule[sd]? out|suspect|suspicious|possib|probabl|favou?r|cannot exclude|can't exclude|\b(?:cannot|can't) be (?:excluded|ruled)|to exclude|differential|\bddx\b|\bno\b|\bnot\b|\bwithout\b|free of|negative for|benign|疑|排除|待查|(?:未|無|沒有|否認)[^，,]*(?:癌|瘤|惡性)|可能|良性|screening|篩檢|risk of|markers?\b|腫瘤(?:標記|指標)|family history|\b(?:FHx?|father|mother|brother|sister)\b|家族|父|母(?!細胞)|兄|弟|哥|姊|姐|妹/i
-// Another relative counts only as the one who has the cancer, not as who tells the history or comes along:
-// "her husband's gastric cancer", "daughter had", never "history provided by daughter".
-const RELATIVE = String.raw`\b(?:husband|wife|son|daughter|aunt|uncle|cousin|grand(?:father|mother))\b`
-const RELATIVES_CANCER = new RegExp(String.raw`${RELATIVE}(?:'s|\s+(?:with|who|suffer\w*|undergo\w*|receiv\w*|treated|diagnosed|died))|(?<!\b(?:by|with)\s+(?:(?:his|her|the)\s+)?)${RELATIVE}\s+(?:had|has|having)\b|\b(?:in|of)\s+(?:his|her|the)\s+${RELATIVE}|\(\s*${RELATIVE}\s*\)`, 'i')
+// Another relative counts as the one who has the cancer, not as who tells the history or comes along: "her husband's
+// gastric cancer", "daughter: breast cancer", never "history provided by daughter: breast cancer".
+const RELATIVE = String.raw`(?:(?:elder|older|younger|eldest|youngest|maternal|paternal)\s+)?\b(?:husband|wife|son|daughter|aunt|uncle|cousin|niece|nephew|grand(?:father|mother|parents?))s?\b`
+const TOLD_BY = String.raw`(?<!\b(?:by|with|from|per)\s+(?:(?:his|her|the|patient's)\s+)?(?:(?:elder|older|younger|eldest|youngest|maternal|paternal)\s+)?)`
+const RELATIVES_CANCER = new RegExp([
+  String.raw`${RELATIVE}(?:'s|’s|\s+(?:with|who|suffer\w*|undergo\w*|receiv\w*|treated|diagnosed|died))`,
+  String.raw`${TOLD_BY}${RELATIVE}\s+(?:had|has|having)\b`,
+  String.raw`\b(?:in|of)\s+(?:(?:his|her|the|patient's)\s+)?${RELATIVE}`, String.raw`\(\s*${RELATIVE}\s*(?:\)|\d|at\s+(?:age|\d))`,
+  // An entry of a family history: "Daughter: breast cancer", "daughter breast cancer".
+  String.raw`^\W*(?:(?:his|her|patient's)\s+)?${RELATIVE}\s*(?:[:：=–-]|(?:[\w-]+\s+)?(?:cancer|carcinoma|lymphoma|leukemia|ca)\b)`,
+  // These are seldom named but for their illness.
+  String.raw`${TOLD_BY}\b(?:aunt|uncle|cousin|niece|nephew|grand(?:father|mother|parents?))s?\b`,
+].join('|'), 'i')
 const isUncertain = (text: string) => UNCERTAIN_PASSAGE.test(text) || RELATIVES_CANCER.test(text)
 // One organ or disease each, by ICD category and by its words: a passage naming another one's cancer supports none here.
 type Site = [codes: RegExp, words: RegExp]
