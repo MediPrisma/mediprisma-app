@@ -33,7 +33,7 @@
   --ai-warn-ink: #F2C26B;
 }
 .aiSection { display: flex; flex-direction: column; gap: 6px; padding: 8px 8px 10px; border: 1px solid var(--ai-line); border-radius: 8px; background: var(--ai-tint); }
-.aiHead { display: flex; align-items: center; gap: 8px; padding: 0 4px; }
+.aiHead { display: flex; align-items: center; gap: 8px; min-height: 28px; padding: 0 4px; border: 0; background: transparent; font: inherit; text-align: left; cursor: pointer; }
 .aiTitle { font-size: 13px; font-weight: 700; color: var(--ai-red); }
 .aiFrom { font-size: 12px; color: var(--ai-ink-3); }
 .aiList { display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 0; list-style: none; }
@@ -46,9 +46,9 @@
 .aiGroundsToggle, .aiOthers { align-self: flex-start; min-height: 28px; padding: 0 2px; border: 0; background: transparent; font: inherit; font-size: 13px; cursor: pointer; }
 .aiGroundsToggle { color: var(--ai-link); }
 .aiOthers { padding: 0 4px; color: var(--ai-ink-3); }
-.aiGroundsToggle:focus-visible, .aiOthers:focus-visible, .aiRecord:focus-visible { outline: 2px solid var(--ai-focus); outline-offset: 2px; border-radius: 2px; }
+.aiHead:focus-visible, .aiGroundsToggle:focus-visible, .aiOthers:focus-visible, .aiRecord:focus-visible { outline: 2px solid var(--ai-focus); outline-offset: 2px; border-radius: 2px; }
 .aiGrounds { display: flex; flex-direction: column; gap: 2px; margin: 0; padding: 0 0 0 12px; list-style: disc; font-size: 13px; color: var(--ai-ink-2); }
 .aiRecord { padding: 0; border: 0; background: transparent; font: inherit; text-align: left; color: var(--ai-link); text-decoration: underline; cursor: pointer; }
 .aiRecord:disabled { color: inherit; text-decoration: none; cursor: default; }
 .aiRecordDate { margin-right: 6px; color: var(--ai-ink-4); }
-@media (pointer: coarse) { .aiGroundsToggle, .aiOthers { min-height: 44px; } }
+@media (pointer: coarse) { .aiHead, .aiGroundsToggle, .aiOthers { min-height: 44px; } }

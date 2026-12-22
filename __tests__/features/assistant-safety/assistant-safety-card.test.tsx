@@ -35,6 +35,26 @@ describe('AssistantSafetyCard, on its own', () => {
     expect(within(card).getByText('依據未核對')).toBeInTheDocument()
   })
 
+  it('folds to its counts from the heading, and comes open for another record', () => {
+    const { rerender } = render(<AssistantSafetyCard items={items} isEnglish={false} />)
+    const card = screen.getByTestId('cdss-all-ai-safety')
+    const heading = screen.getByRole('button', { name: /AI 提醒/ })
+    expect(heading).toHaveAttribute('aria-expanded', 'true')
+    fireEvent.click(heading)
+    expect(heading).toHaveAttribute('aria-expanded', 'false')
+    expect(heading).toHaveTextContent('高 1・中、低 1')
+    expect(within(card).queryByText('K 6.1 偏高，仍在用 spironolactone')).toBeNull()
+    expect(screen.queryByTestId('cdss-all-ai-others')).toBeNull()
+    fireEvent.click(heading)
+    expect(within(card).getByText('K 6.1 偏高，仍在用 spironolactone')).toBeInTheDocument()
+    // Folded for this patient; the next one's reminders are not hidden, and a group with none is not counted.
+    fireEvent.click(heading)
+    rerender(<AssistantSafetyCard items={[{ ...items[0], text: '下一位的提醒' }]} isEnglish={false} />)
+    expect(within(card).getByText('下一位的提醒')).toBeInTheDocument()
+    fireEvent.click(heading)
+    expect(heading).toHaveTextContent(/高 1$/)
+  })
+
   it('draws nothing without reminders, and takes the placing page’s class', () => {
     const { container, rerender } = render(<AssistantSafetyCard items={[]} isEnglish={false} />)
     expect(container).toBeEmptyDOMElement()
