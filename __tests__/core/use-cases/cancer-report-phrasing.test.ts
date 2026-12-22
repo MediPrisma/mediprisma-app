@@ -41,7 +41,29 @@ describe('the wording of a report', () => {
     [OVARY, 'Ovarian endometrioid cell cancer, FIGO IA, grade 2, s/p debulking'],
     [OVARY, 'Endometrioid adenocarcinoma arising from endometriosis'],
     [OVARY, '卵巢癌合併子宮內膜異位'],
+    ['C37 - 胸腺惡性腫瘤', 'Known history of LLL lung cancer and thymic cancer s/p operation'],
+    ['C34.30 - 肺下葉惡性腫瘤', 'Known history of LLL lung cancer and thymic cancer s/p operation'],
+    ['C37 - 胸腺惡性腫瘤', 'Squamous cell carcinoma of thymus'],
+    [UTERUS, 'EM CA'],
+    ['C43.31 - 鼻惡性黑色素瘤', 'malignant melanoma s/p operation'],
+    ['C83.30 - 瀰漫性大B細胞淋巴瘤', 'DLBC lymphoma s/p complete course C/T'],
+    ['C43.31 - 鼻惡性黑色素瘤', 'Left nasal melanoma s/p operation'],
+    ['C75.4 - 頸動脈體惡性腫瘤', 'left carotid paraganglioma s/p left carotid body tumor removal'],
+    ['C05.1 - 軟顎惡性腫瘤', 'Impression: LT PALATE CA S/P OP'],
+    ['C22.1 - 肝內膽管癌', 'Small duct type cholangiocarcinoma, pT2, stage II; mixed with HCC, pT1a'],
+    [LIVER, 'Small duct type cholangiocarcinoma, pT2, stage II; mixed with HCC, pT1a'],
   ])('%s is stated by "%s"', (code, quote) => expect(read(code, quote)).toBe('stated'))
+
+  it.each([
+    ['C16.9 - 胃惡性腫瘤', "took care of her husband's gastric cancer"],
+    [BREAST, 'FH(+): sister diagnosed with breast cancer at age 62'],
+    [UTERUS, 'Suspected endometrial carcinoma or breast cancer patient on Tamoxifen who present with uterine bleeding'],
+    ['C34.30 - 肺下葉惡性腫瘤', 'Squamous cell carcinoma of thymus'],
+    ['C43.31 - 鼻惡性黑色素瘤', 'Lung cancer s/p op'],
+    ['C74.11 - Malignant neoplasm of medulla of right adrenal gland', 'Right adrenal tumor, suspect pheochromocytoma'],
+    ['C64.2 - 左側腎惡性腫瘤', 'Left kidney tumor s/p partial nephrectomy'],
+    ['C64.2 - 左側腎惡性腫瘤', 'lung metastasis in RLL stable; mass lesion left kidney r/o RCC'],
+  ])('%s is not stated by "%s"', (code, quote) => expect(read(code, quote)).not.toBe('stated'))
 
   // Round 5 of #836: organs outside the app's table, and those in it, read the same with and without a spread.
   it.each([
