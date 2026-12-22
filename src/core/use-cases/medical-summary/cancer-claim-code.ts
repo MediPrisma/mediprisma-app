@@ -199,7 +199,7 @@ export function quotedCancer(
   const readSentence = (sentence: string, heading: string) => {
     let before = heading
     const unknown = UNKNOWN_PRIMARY.test(sentence)
-    const said = { named: false, unnamed: false, doubt: false, elsewhere: unknown, spreadTo: (sentence.match(SPREAD_ORGAN) ?? []).join(' '), others: [] as RegExp[] }
+    const said = { named: false, specimen: false, unknown, metastatic: METASTASIS_WORD.test(sentence), unnamed: false, doubt: false, elsewhere: unknown, spreadTo: (sentence.match(SPREAD_ORGAN) ?? []).join(' '), others: [] as RegExp[] }
     for (const clause of clausesOf(sentence)) {
       const context = before
       before += ` ${clause}`
@@ -225,7 +225,7 @@ export function quotedCancer(
         // "Lung, right upper lobe, lobectomy: adenocarcinoma" names the organ it began in; "Lung, biopsy: metastatic
         // adenocarcinoma" only where it was taken from.
         if (unknown || !beganInSpecimen(text)) said.elsewhere = true
-        else said.named = true
+        else said.specimen = true
       } else if (cancer && primaries.length > 0 && !unknown) {
         if (primaries.some(([codes]) => codes.test(cancer.code))) said.named = true
         else said.others.push(...primaries.map(([, words]) => words))
@@ -254,7 +254,10 @@ export function quotedCancer(
       // A specimen on a line of its own heads the diagnosis below it.
       const plain = readHardWraps(sentence)[0]
       if (plain.trim()) heading = SPECIMEN.test(plain) && !NAMED_MALIGNANCY.test(plain) ? `${plain}, ` : ''
-      if (readings.some((said) => said.named) && readings.every((said) => said.named || !said.doubt)) stated = true
+      // "Liver, biopsy: meta|static adenocarcinoma": the reading that misses the word does not make it a liver primary.
+      const specimen = !readings.some((said) => said.unknown || (said.metastatic && !said.specimen && !readings.every((other) => other.metastatic)))
+      const holds = (said: (typeof readings)[number]) => said.named || (specimen && said.specimen)
+      if (readings.some(holds) && readings.every((said) => holds(said) || !said.doubt)) stated = true
       if (readings.some((said) => said.unnamed) && readings.every((said) => said.unnamed || (!said.doubt && said.others.length === 0))) unnamed = true
       if (readings.some((said) => said.elsewhere)) elsewhere = true
       // An organ one reading takes for the cancer's own is none when the other reads it as where the cancer went.

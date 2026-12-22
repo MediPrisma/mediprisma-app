@@ -123,6 +123,8 @@ describe('the wording of a report', () => {
     '%s is stated by "%s" and with its spread', (code, quote) => expect([read(code, quote), read(code, `${quote} with lung metastases`), read(code, `${quote} with lung, liver and bone metastases`)]).toEqual(['stated', 'stated', 'stated']))
 
   it.each([
+    [LIVER, 'Liver, biopsy, metastatic adenocarcinoma'], [LIVER, 'Liver biopsy showed metastatic adenocarcinoma'], [LIVER, 'Liver, biopsy, adenocarcinoma of unknown primary'], [LIVER, 'Liver, left lobe, resection, adenocarcinoma'],
+    [LUNG, 'Lung, right upper lobe, lobectomy, primary adenocarcinoma with metastatic carcinoma in 2 of 10 lymph nodes'],
     [OVARY, 'Ovarian endometrioid carcinoma, FIGO IA, s/p debulking'], [OVARY, 'Endometrial cancer s/p staging operation'], [OVARY, 'Ovary, left, excision, endometrioid carcinoma'],
     [PROSTATE, 'Previously diagnosed metastatic rectal cancer'], [PROSTATE, 'Prostate cancer with bone, liver and lung metastases'], [PROSTATE, 'Adenocarcinoma, Gleason grade group 3'],
     ['C71.9 - 腦惡性腫瘤', 'Adenocarcinoma with brain, liver and bone metastases'], ['C23 - 膽囊惡性腫瘤', 'Cholangiocarcinoma with liver metastases'], ['C32.9 - 喉惡性腫瘤', 'Laryngeal cancer with bone metastases'],
