@@ -98,6 +98,26 @@ describe('cancer known only from its codes', () => {
     expect(result.headline).toMatch(/multiple myeloma/)
   })
 
+  // The same cut through a word of doubt must not turn "negative for myeloma" into evidence of myeloma.
+  const LEAD = 'Bone marrow examination performed for evaluation of persistent anemia and elevated serum protein was'
+  it.each([
+    ['negat', 'ive for multiple myeloma', 'negative for multiple myeloma'],
+    ['with', 'out multiple myeloma', 'without multiple myeloma'],
+    ['susp', 'icious for multiple myeloma', 'suspicious for multiple myeloma'],
+    ['negative for multiple mye', 'loma', 'negative for multiple myeloma'],
+    ['negative for', 'multiple myeloma', 'multiple myeloma'],
+    ['negat', 'ive for multiple myeloma', 'multiple myeloma'],
+  ])('does not accept a doubt cut at the end of its line: %s | %s, quoted "%s"', (before, after, quote) => {
+    const result = finalize([report('rep-1', `${LEAD.padEnd(105)} ${before}\n\n${after}.`)], (key) => [{ source: key, quote }])
+    expect(result.problems[0].label).toMatch(/claim code only, unconfirmed/)
+    expect(result.headline).not.toMatch(/myeloma/i)
+  })
+
+  it('accepts the cancer whose own name was cut', () => {
+    const result = finalize([report('rep-1', `${LEAD.padEnd(105)} diagnostic of multiple mye\n\nloma.`)], (key) => [{ source: key, quote: 'diagnostic of multiple myeloma' }])
+    expect(result.problems[0].label).toBe('Multiple myeloma, not in remission')
+  })
+
   it('does not accept a visit as the source of the passage', () => {
     expect(hasEstablishingQuote(
       [{ source: 'E1', quote: 'Multiple myeloma not having achieved remission', verification: 'exact' }],

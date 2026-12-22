@@ -1,4 +1,5 @@
 import { verifyDocumentQuote } from '@/src/core/utils/document-evidence.utils'
+import { verifyReportQuote } from '@/src/core/utils/report-quote.utils'
 
 test('restores whitespace from one contiguous source span without rewriting clinical content', () => {
   const raw = 'Report:\nNo pneumonia.\n\nFollow up in 7 days.'
@@ -54,20 +55,26 @@ describe('a line the hospital system cut at a fixed width', () => {
     ['between two words', 's/p subtotal glossectomy and free flap', 'reconstruction', 'glossectomy and free flap reconstruction'],
   ])('is still found when it cuts %s, and shown as the source wrote it', (_, line, rest, quote) => {
     const raw = cut(line, rest)
-    const found = verifyDocumentQuote(quote, raw)
+    const found = verifyDocumentQuote(quote, raw, { hardWrap: true })
     expect(found.verification).toBe('whitespace-restored')
     expect(raw).toContain(found.quote)
   })
 
+  test('is left to callers that read the cut: a report excerpt stays as strict as before', () => {
+    const raw = cut('s/p optimal debulk', 'ing surgery')
+    expect(verifyDocumentQuote('optimal debulking surgery', raw).verification).toBe('not-found')
+    expect(verifyReportQuote('optimal debulking surgery', raw)).toBeNull()
+  })
+
   test('joins nothing at a break of an ordinary, shorter line', () => {
-    expect(verifyDocumentQuote('optimal debulking surgery', 'optimal debulk\ning surgery').verification).toBe('not-found')
-    expect(verifyDocumentQuote('warfarin dose 510 mg', 'warfarin dose 5\n10 mg').verification).toBe('not-found')
+    expect(verifyDocumentQuote('optimal debulking surgery', 'optimal debulk\ning surgery', { hardWrap: true }).verification).toBe('not-found')
+    expect(verifyDocumentQuote('warfarin dose 510 mg', 'warfarin dose 5\n10 mg', { hardWrap: true }).verification).toBe('not-found')
   })
 
   test('still refuses a changed word, number or negation across the cut', () => {
     const raw = cut('No evidence of recurrence after left optimal debulk', 'ing surgery on 2017/12/7')
     for (const quote of ['after right optimal debulking surgery', 'optimal debulking surgery on 2017/12/8', 'Evidence of recurrence after left optimal debulking']) {
-      expect(verifyDocumentQuote(quote, raw).verification).toBe('not-found')
+      expect(verifyDocumentQuote(quote, raw, { hardWrap: true }).verification).toBe('not-found')
     }
   })
 })

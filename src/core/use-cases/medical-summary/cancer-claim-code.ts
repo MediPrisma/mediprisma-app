@@ -2,6 +2,7 @@
 // ignore the prompt, so the app marks a code-only cancer itself. Evidence is a passage the model copies
 // from a report or document, naming a malignancy without doubt or negation. Treatment is no test.
 import type { DocumentEvidence, SummarySourceCatalogEntry } from '@/src/core/entities/medical-summary.entity'
+import { markHardWraps, readHardWraps } from '@/src/core/utils/document-evidence.utils'
 
 export interface CodedCancer {
   code: string
@@ -109,9 +110,11 @@ export function hasEstablishingQuote(
     if (entry.verification !== 'exact' && entry.verification !== 'whitespace-restored') return false
     const source = sourceOf(entry.source)
     if (!EVIDENCE_TYPES.has(source?.resourceType ?? '')) return false
-    return sentenceAround(source?.text ?? entry.quote, entry.quote)
-      .split(/[,，;；]/)
-      .some((clause) => supports(clause) && !UNCERTAIN_PASSAGE.test(clause))
+    // A line cut at a fixed width can cut "negative" or "myeloma": a doubt in either reading of the cut counts.
+    const text = source?.text ?? entry.quote, at = text.indexOf(entry.quote), marked = markHardWraps(text)
+    return sentenceAround(marked, at < 0 ? entry.quote : marked.slice(at, at + entry.quote.length))
+      .split(/[,，;；]/).map(readHardWraps)
+      .some((readings) => readings.some(supports) && !readings.some((clause) => UNCERTAIN_PASSAGE.test(clause)))
   })
 }
 

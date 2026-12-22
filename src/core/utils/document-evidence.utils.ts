@@ -29,7 +29,16 @@ function isHardWrap(text: string, start: number, end: number): boolean {
     columns(text.slice(text.lastIndexOf('\n', start - 1) + 1, start)) >= HARD_WRAP_COLUMNS
 }
 
-export function verifyDocumentQuote(quote: string, sourceText?: string): {
+/** The text with every such break blanked by a same-length filler, so offsets still hold. */
+export const markHardWraps = (text: string): string =>
+  text.replace(/\s+/g, (space, at: number) => (isHardWrap(text, at, at + space.length) ? WRAP.repeat(space.length) : space))
+/** Both readings of marked text: each break a space, and each break nothing. */
+export const readHardWraps = (marked: string): string[] =>
+  marked.includes(WRAP) ? [marked.replace(/\0+/g, ' '), marked.replace(/\0+/g, '')] : [marked]
+
+/** `hardWrap` accepts a passage through such a break. Only for a caller that reads the passage with readHardWraps:
+ *  as shown, its "negat\nive for" is no longer a negation. */
+export function verifyDocumentQuote(quote: string, sourceText?: string, { hardWrap = false } = {}): {
   quote: string
   verification: DocumentQuoteVerification
 } {
@@ -51,7 +60,7 @@ export function verifyDocumentQuote(quote: string, sourceText?: string): {
     if (/\s/.test(sourceText[i])) {
       while (i < sourceText.length && /\s/.test(sourceText[i])) i++
       if (i < sourceText.length && /[.,;:)\]]/.test(halfWidth(sourceText[i]))) continue
-      chars.push(isHardWrap(sourceText, start, i) ? WRAP : ' ')
+      chars.push(hardWrap && isHardWrap(sourceText, start, i) ? WRAP : ' ')
     } else chars.push(halfWidth(sourceText[i++]))
     starts.push(start); ends.push(i)
   }
