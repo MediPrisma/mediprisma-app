@@ -18,6 +18,17 @@ function halfWidth(char: string): string {
   return code >= 0xff01 && code <= 0xff5e ? String.fromCharCode(code - 0xfee0) : char
 }
 
+/** A hospital system that wraps its text at a fixed width (臺北榮總 discharge summaries: about 110 columns) cuts through a word
+ *  or a date: "debulk\ning", "20\n23/06/16". Which of the two a break was, a space or nothing, cannot be told
+ *  from the text, so a break ending a line this long matches either. */
+const HARD_WRAP_COLUMNS = 100
+const WRAP = '\u0000'
+const columns = (line: string) => [...line].reduce((width, char) => width + (char.charCodeAt(0) > 0xff ? 2 : 1), 0)
+function isHardWrap(text: string, start: number, end: number): boolean {
+  return /[A-Za-z0-9]/.test(text[start - 1] ?? '') && /[A-Za-z0-9]/.test(text[end] ?? '') && text.slice(start, end).includes('\n') &&
+    columns(text.slice(text.lastIndexOf('\n', start - 1) + 1, start)) >= HARD_WRAP_COLUMNS
+}
+
 export function verifyDocumentQuote(quote: string, sourceText?: string): {
   quote: string
   verification: DocumentQuoteVerification
@@ -27,7 +38,8 @@ export function verifyDocumentQuote(quote: string, sourceText?: string): {
   if (sourceText.includes(quote)) return { quote, verification: 'exact' }
   // Only whitespace and character width may differ. Do not fuzzy-match,
   // translate, case-fold units, remove negation, change numbers, or join
-  // non-contiguous passages. Whitespace before closing punctuation counts as
+  // non-contiguous passages. A line cut at a fixed width may have
+  // cut a word (isHardWrap). Whitespace before closing punctuation counts as
   // absent on both sides: reports break a line before a sentence's full stop
   // ("SI joint\n."), which a quote of that sentence writes as "SI joint.".
   // The returned quote is always the source's own span.
@@ -39,14 +51,21 @@ export function verifyDocumentQuote(quote: string, sourceText?: string): {
     if (/\s/.test(sourceText[i])) {
       while (i < sourceText.length && /\s/.test(sourceText[i])) i++
       if (i < sourceText.length && /[.,;:)\]]/.test(halfWidth(sourceText[i]))) continue
-      chars.push(' ')
+      chars.push(isHardWrap(sourceText, start, i) ? WRAP : ' ')
     } else chars.push(halfWidth(sourceText[i++]))
     starts.push(start); ends.push(i)
   }
-  const index = chars.join('').indexOf(target)
+  const source = chars.join('')
+  let index = source.replaceAll(WRAP, ' ').indexOf(target)
+  let length = target.length
+  if (index < 0 && source.includes(WRAP)) {
+    const pattern = [...target].map((char) => (char === ' ' ? `[ ${WRAP}]` : char.replace(/[\\^$.*+?()[\]{}|/-]/g, '\\$&'))).join(`${WRAP}?`)
+    const match = new RegExp(pattern).exec(source)
+    if (match) { index = match.index; length = match[0].length }
+  }
   if (index < 0) return { quote, verification: 'not-found' }
   return {
-    quote: sourceText.slice(starts[index], ends[index + target.length - 1]),
+    quote: sourceText.slice(starts[index], ends[index + length - 1]),
     verification: 'whitespace-restored',
   }
 }

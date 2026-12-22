@@ -45,3 +45,29 @@ test('a full-width character quoted half-width is the same passage, shown as the
   expect(verifyDocumentQuote('adjust Thyroxine dose 1-> 3PC QD.', raw).verification).toBe('not-found')
   expect(verifyDocumentQuote('ADJUST Thyroxine dose 1-> 2PC QD.', raw).verification).toBe('not-found')
 })
+
+describe('a line the hospital system cut at a fixed width', () => {
+  const cut = (line: string, rest: string) => `Diagnosis:\n${line.padStart(110, ' ')}\n\n${rest}\nNext line`
+  test.each([
+    ['a word', 'Ovarian endometrioid type cancer FIGO IIIB, wide spreading, s/p optimal debulk', '  ing surgery', 'type cancer FIGO IIIB, wide spreading, s/p optimal debulking surgery'],
+    ['a date', 's/p subtotal glossectomy and free flap reconstruction on 20', '23/06/16', 'free flap reconstruction on 2023/06/16'],
+    ['between two words', 's/p subtotal glossectomy and free flap', 'reconstruction', 'glossectomy and free flap reconstruction'],
+  ])('is still found when it cuts %s, and shown as the source wrote it', (_, line, rest, quote) => {
+    const raw = cut(line, rest)
+    const found = verifyDocumentQuote(quote, raw)
+    expect(found.verification).toBe('whitespace-restored')
+    expect(raw).toContain(found.quote)
+  })
+
+  test('joins nothing at a break of an ordinary, shorter line', () => {
+    expect(verifyDocumentQuote('optimal debulking surgery', 'optimal debulk\ning surgery').verification).toBe('not-found')
+    expect(verifyDocumentQuote('warfarin dose 510 mg', 'warfarin dose 5\n10 mg').verification).toBe('not-found')
+  })
+
+  test('still refuses a changed word, number or negation across the cut', () => {
+    const raw = cut('No evidence of recurrence after left optimal debulk', 'ing surgery on 2017/12/7')
+    for (const quote of ['after right optimal debulking surgery', 'optimal debulking surgery on 2017/12/8', 'Evidence of recurrence after left optimal debulking']) {
+      expect(verifyDocumentQuote(quote, raw).verification).toBe('not-found')
+    }
+  })
+})

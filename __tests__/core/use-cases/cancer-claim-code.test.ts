@@ -87,6 +87,17 @@ describe('cancer known only from its codes', () => {
     expect(result.problems[0].label).toMatch(/claim code only, unconfirmed/)
   })
 
+  // 臺北榮總 discharge summaries are cut at a fixed width, through words: the model quotes the word whole.
+  it('accepts a passage whose word the hospital system cut at the end of its line', () => {
+    const line = '1. Multiple myeloma, IgG kappa type, ISS stage II, with compression fracture of the T12 vertebral body, s/p vertebropl'
+    const result = finalize(
+      [report('rep-1', `Diagnosis:\n${line}\n\nasty on 2026/04/07\n2. Hypertension`)],
+      (key) => [{ source: key, quote: `${line.slice(3)}asty on 2026/04/07` }],
+    )
+    expect(result.problems[0].label).toBe('Multiple myeloma, not in remission')
+    expect(result.headline).toMatch(/multiple myeloma/)
+  })
+
   it('does not accept a visit as the source of the passage', () => {
     expect(hasEstablishingQuote(
       [{ source: 'E1', quote: 'Multiple myeloma not having achieved remission', verification: 'exact' }],
