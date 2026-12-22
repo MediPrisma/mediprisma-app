@@ -20,12 +20,13 @@ function halfWidth(char: string): string {
 
 /** A hospital system that wraps its text at a fixed width (臺北榮總 discharge summaries: about 110 columns) cuts through a word
  *  or a date: "debulk\ning", "20\n23/06/16". Which of the two a break was, a space or nothing, cannot be told
- *  from the text, so a break ending a line this long matches either. */
+ *  from the text, so a break ending a line this long matches either. A finished sentence or a list item after it is no cut. */
 const HARD_WRAP_COLUMNS = 100
 const WRAP = '\u0000'
 const columns = (line: string) => [...line].reduce((width, char) => width + (char.charCodeAt(0) > 0xff ? 2 : 1), 0)
 function isHardWrap(text: string, start: number, end: number): boolean {
-  return /[A-Za-z0-9]/.test(text[start - 1] ?? '') && /[A-Za-z0-9]/.test(text[end] ?? '') && text.slice(start, end).includes('\n') &&
+  return text.slice(start, end).includes('\n') && /[^\s.。:：;；]/.test(text[start - 1] ?? '') &&
+    /^(?!\d{1,2}[.)]\s)[^\s\-*#•>+]/.test(text.slice(end, end + 4)) &&
     columns(text.slice(text.lastIndexOf('\n', start - 1) + 1, start)) >= HARD_WRAP_COLUMNS
 }
 

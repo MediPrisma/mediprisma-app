@@ -114,6 +114,34 @@ describe('cancer known only from its codes', () => {
     expect(result.headline).not.toMatch(/myeloma/i)
   })
 
+  it.each([
+    ['C61 - Malignant neoplasm of prostate', 'Adenocarcinoma of grade group 2', true],
+    ['C61 - Malignant neoplasm of prostate', 'Prostatic adenocarcinoma after radical prostatectomy', true],
+    ['C61 - Malignant neoplasm of prostate', 'previously diagnosed metastatic rectal cancer', false],
+    ['C61 - Malignant neoplasm of prostate', 'Prostate cancer s/p operation on 2023/06/16', true],
+    ['C61 - 攝護腺惡性腫瘤', '病理報告為攝護腺癌且已手術', true],
+    ['C61 - 攝護腺惡性腫瘤', '切片未見攝護腺癌細胞', false],
+    ['C61 - Malignant neoplasm of prostate', 'biopsy was negative for prostate cancer', false],
+    ['C61 - Malignant neoplasm of prostate', 'prostate cancer cannot exclude', false],
+    ['C50.912 - Malignant neoplasm of left breast', 'Breast invasive ductal carcinoma s/p lumpectomy', true],
+    ['C50.912 - Malignant neoplasm of left breast', 'without evidence of breast cancer', false],
+    ['C34.10 - Malignant neoplasm of upper lobe bronchus or lung', 'Benign lung tumor', false],
+    ['C90.00 - Multiple myeloma', 'Multiple myeloma of IgG kappa type', true],
+    ['C90.00 - Multiple myeloma', 'suspicious for multiple myeloma', false],
+  ])('reads %s | "%s" the same wherever its line is cut', (code, sentence, expected) => {
+    const [cancer] = codedCancers([{ resourceType: 'Encounter', getContentText: () => code }] as never)
+    const lead = 'The patient was admitted to this hospital for further evaluation and management.'.padEnd(110)
+    const wrong: string[] = []
+    for (let at = 0; at < sentence.length; at++) {
+      // At a word's end the cut takes the place of the space.
+      const text = `${lead}${sentence.slice(0, at).trimEnd()}\n\n${sentence.slice(at).trimStart()}\nNext`
+      const found = verifyDocumentQuote(sentence, text, { hardWrap: true })
+      const established = hasEstablishingQuote([{ source: 'D1', ...found }], () => ({ resourceType: 'Composition', text }), cancer)
+      if (found.verification === 'not-found' || established !== expected) wrong.push(`${sentence.slice(0, at)}|${sentence.slice(at)}: ${found.verification} ${established}`)
+    }
+    expect(wrong).toEqual([])
+  })
+
   it.each([['metastatic', 'rectal cancer.', 'rectal cancer'], ['metastatic rec', 'tal cancer.', 'rectal cancer'], ['', 'rectal cancer.', 'rectal cancer']])(
     'does not take the cancer of another organ for this one at a cut: %s | %s', (before, after, quote) => {
       const text = `${LEAD.padEnd(105)} for ${before}\n\n${after}`
@@ -122,6 +150,12 @@ describe('cancer known only from its codes', () => {
       expect(found.verification).not.toBe('not-found')
       expect(hasEstablishingQuote([{ source: 'L1', ...found }], () => ({ resourceType: 'DiagnosticReport', text }), prostate)).toBe(false)
     })
+
+  it.each(['- No evidence of recurrence', '2. No known drug allergy'])('does not read the next list item into a long line: %s', (next) => {
+    const text = `${LEAD.padEnd(105)} prostate cancer\n${next}`
+    const [prostate] = codedCancers([{ resourceType: 'Encounter', getContentText: () => 'C61 - Malignant neoplasm of prostate' }] as never)
+    expect(hasEstablishingQuote([{ source: 'L1', quote: 'prostate cancer', verification: 'exact' }], () => ({ resourceType: 'Composition', text }), prostate)).toBe(true)
+  })
 
   it('accepts the cancer whose own name was cut', () => {
     const result = finalize([report('rep-1', `${LEAD.padEnd(105)} diagnostic of multiple mye\n\nloma.`)], (key) => [{ source: key, quote: 'diagnostic of multiple myeloma' }])
