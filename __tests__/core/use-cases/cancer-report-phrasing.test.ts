@@ -76,6 +76,12 @@ describe('the wording of a report', () => {
     ['C64.2 - 左側腎惡性腫瘤', 'Renal tumor with lung metastases', 'stated'], [BREAST, 'Breast tumor with axillary lymph node metastasis', 'stated'], ['C64.2 - 左側腎惡性腫瘤', '腎腫瘤合併肺轉移', 'stated'],
     ['C64.2 - 左側腎惡性腫瘤', 'Renal tumor without metastasis', 'none'], ['C64.2 - 左側腎惡性腫瘤', 'Renal tumor with suspected lung metastases', 'none'], ['C64.2 - 左側腎惡性腫瘤', '腎腫瘤，無轉移', 'none'], ['C64.2 - 左側腎惡性腫瘤', '腎腫瘤未見肺轉移', 'none'],
     [BREAST, 'Daughter reports patient had breast cancer s/p mastectomy', 'stated'], [BREAST, 'Breast cancer per daughter', 'stated'], [LUNG, 'Patient with lung cancer accompanied by son', 'stated'],
+    // Round 2: "mets", a spread after the comma, and a relative who lives with the patient.
+    ['C64.2 - 左側腎惡性腫瘤', 'Renal tumor with lung mets', 'stated'], [BREAST, 'Breast tumor with bone mets', 'stated'], ['C64.2 - 左側腎惡性腫瘤', 'Renal tumor, lung metastases', 'stated'], ['C64.2 - 左側腎惡性腫瘤', 'Renal tumor s/p nephrectomy, bone mets, lung mets', 'stated'], ['C64.2 - 左側腎惡性腫瘤', '左腎腫瘤，肺轉移', 'stated'],
+    ['C64.2 - 左側腎惡性腫瘤', 'Renal tumor, suspected lung metastases', 'none'], ['C64.2 - 左側腎惡性腫瘤', 'Renal tumor, no lung mets', 'none'], ['C64.2 - 左側腎惡性腫瘤', 'Renal tumor, metastasis cannot be excluded', 'none'], [LUNG, 'Lung cancer cannot be excluded', 'none'], ['C64.2 - 左側腎惡性腫瘤', 'Renal tumor, r/o lung mets', 'none'], ['C74.90 - 腎上腺惡性腫瘤', 'Lung cancer, right adrenal tumor, bone mets', 'other-site'], ['C64.2 - 左側腎惡性腫瘤', 'Renal tumor, liver tumor, lung metastases', 'none'],
+    ['C78.7 - 肝續發性惡性腫瘤', 'Liver tumor, lung metastases', 'none'],
+    [BREAST, 'Lives with mother suffering from breast cancer', 'none'], [BREAST, 'Lives with her mother undergoing treatment for breast cancer', 'none'], [BREAST, 'Came with her sister suffering from breast cancer', 'none'], [BREAST, 'Cared for by daughter with breast cancer', 'none'], [BREAST, 'Accompanied by her sister treated for breast cancer', 'none'],
+    [BREAST, 'Breast cancer s/p MRM, came with her daughter for follow-up', 'stated'],
     [BREAST, "Daughter reports patient's sister had breast cancer", 'none'], [LUNG, 'Lives with husband who had lung cancer', 'none'], [BREAST, 'Daughter had breast cancer', 'none'],
     ['C74.11 - 右側腎上腺髓質惡性腫瘤', 'Right adrenal pheochromocytoma', 'stated'], ['C74.11 - 右側腎上腺髓質惡性腫瘤', 'Pheochromocytoma s/p adrenalectomy', 'stated'], ['C75.4 - 頸動脈體惡性腫瘤', 'Left carotid paraganglioma', 'stated'],
     ['C43.31 - 鼻惡性黑色素瘤', 'Cutaneous melanoma', 'stated'], ['C69.9 - 眼惡性腫瘤', 'Uveal melanoma', 'stated'], ['C69.9 - 眼惡性腫瘤', 'Choroidal malignant melanoma', 'stated'],
@@ -196,7 +202,7 @@ describe('the wording of a report', () => {
   ])('%s, sampled or named: "%s" is %s', (code, quote, status) => expect(read(code, quote)).toBe(status))
 
   it.each([
-    ['C74.90 - 腎上腺惡性腫瘤', 'Lung cancer with right adrenal tumor'], [LUNG, 'Lung cancer with right adrenal tumor'], ['C64.2 - 左側腎惡性腫瘤', 'Left kidney tumor s/p partial nephrectomy'], ['C64.2 - 左側腎惡性腫瘤', 'Renal tumor with lung metastases'],
+    ['C74.90 - 腎上腺惡性腫瘤', 'Lung cancer with right adrenal tumor'], [LUNG, 'Lung cancer with right adrenal tumor'], ['C64.2 - 左側腎惡性腫瘤', 'Left kidney tumor s/p partial nephrectomy'], ['C64.2 - 左側腎惡性腫瘤', 'Renal tumor with lung metastases'], ['C64.2 - 左側腎惡性腫瘤', 'Renal tumor, lung mets'],
     ['C78.7 - 肝續發性惡性腫瘤', 'Colon cancer with liver tumor'], ['C71.9 - 腦惡性腫瘤', 'Brain MRI for lung cancer'], ['C37 - 胸腺惡性腫瘤', 'Lung cancer and thymic cancer'],
     ['C18.9 - 大腸惡性腫瘤', 'Liver biopsy showed metastatic adenocarcinoma'], ['C18.9 - 大腸惡性腫瘤', 'Colon cancer, liver biopsy showed metastatic adenocarcinoma'],
     [LIVER, 'Biopsy of liver showed metastatic adenocarcinoma'], [LIVER, 'Liver tumor, biopsy, metastatic adenocarcinoma'], [LIVER, 'Liver, biopsy, adenocarcinoma, metastatic'], [LUNG, 'Lung tumor, biopsy, adenocarcinoma'],

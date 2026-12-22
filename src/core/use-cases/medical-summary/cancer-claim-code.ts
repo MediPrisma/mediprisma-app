@@ -20,7 +20,7 @@ const MALIGNANCY_WORD = /cancer|carcinoma|malignan|adenoca|neoplasm|tumou?r|\b(?
 const NAMED_MALIGNANCY = new RegExp(`${MALIGNANCY_WORD.source}|\\bca\\b(?!\\s*[-:=]?\\s*\\d)|\\b(?:NPC|DLBCL|NHL|AML|CML|CLL)\\b|gleason|lymphoma|myeloma|melanoma|paraganglioma|pheochromocytoma|leuk[ae]+mia|黑色素瘤|嗜鉻細胞瘤|淋巴瘤|骨髓瘤|白血病`, 'i')
 // A tumour or mass alone is no cancer yet: "Right adrenal tumor, suspect pheochromocytoma".
 const TUMOUR_ONLY = /(?:tumou?rs?|neoplasms?)\b|腫瘤/gi
-const MALIGNANT_TUMOUR = /malignan|惡性|metasta|轉移|(?:germ cell|neuroendocrine|stromal|carcinoid|wilms)\s+tumou?r|gleason/i
+const MALIGNANT_TUMOUR = /malignan|惡性|metasta|轉移|\bmets\b|(?:germ cell|neuroendocrine|stromal|carcinoid|wilms)\s+tumou?r|gleason/i
 const isPlainTumour = (text: string) => text.search(TUMOUR_ONLY) >= 0 && !MALIGNANT_TUMOUR.test(text) && !NAMED_MALIGNANCY.test(text.replace(TUMOUR_ONLY, ' '))
 /** The clause without the tumours no word of their own calls malignant: in "lung cancer with right adrenal tumor" only
  *  the lung is a cancer. One that has spread is malignant, unless a cancer named beside it may be what spread. */
@@ -29,14 +29,15 @@ function withoutPlainTumours(text: string, hasSpread: boolean): string {
   return text.split(/(\b(?:with|and|plus|or)\b|&|合併|併|及|和|與)/i).map((part) => (isPlainTumour(part) ? ' ' : part)).join('')
 }
 const NEGATED_SPREAD = /(?:未|無|沒有|疑|可能|排除)[^，,]*轉移/
+const HAS_SPREAD = /metasta|轉移|\bmets\b/i
 const METASTASIS_WORD = /metasta|轉移/i
 const BENIGN_WORD = /benign|良性/i
 const SELF_NAMING_TERM = /oma$|[ae]mia$|癌|瘤|白血病/
 const UNCERTAIN_PASSAGE =
-  /\br\/o\b|rule[sd]? out|suspect|suspicious|possib|probabl|favou?r|cannot exclude|can't exclude|to exclude|differential|\bddx\b|\bno\b|\bnot\b|\bwithout\b|free of|negative for|benign|疑|排除|待查|(?:未|無|沒有|否認)[^，,]*(?:癌|瘤|惡性)|可能|良性|screening|篩檢|risk of|markers?\b|腫瘤(?:標記|指標)|family history|\b(?:FHx?|father|mother|brother|sister|husband|wife|son|daughter|aunt|uncle|cousin|grand(?:father|mother))\b|家族|父|母(?!細胞)|兄|弟|哥|姊|姐|妹/i
+  /\br\/o\b|rule[sd]? out|suspect|suspicious|possib|probabl|favou?r|cannot exclude|can't exclude|\b(?:cannot|can't) be (?:excluded|ruled)|to exclude|differential|\bddx\b|\bno\b|\bnot\b|\bwithout\b|free of|negative for|benign|疑|排除|待查|(?:未|無|沒有|否認)[^，,]*(?:癌|瘤|惡性)|可能|良性|screening|篩檢|risk of|markers?\b|腫瘤(?:標記|指標)|family history|\b(?:FHx?|father|mother|brother|sister|husband|wife|son|daughter|aunt|uncle|cousin|grand(?:father|mother))\b|家族|父|母(?!細胞)|兄|弟|哥|姊|姐|妹/i
 // A relative who tells the history or comes along has no cancer in it: "daughter reports patient had", "accompanied by son".
 const RELATIVE = String.raw`(?:father|mother|brother|sister|husband|wife|son|daughter|aunt|uncle|cousin|grand(?:father|mother))`
-const INFORMANT = new RegExp(String.raw`\b(?:per|by|with|from)\s+(?:(?:his|her|the)\s+)?${RELATIVE}\b(?!'s|\s+(?:with|had|has|having|who|diagnosed|died))|\b${RELATIVE}\s+(?:report(?:s|ed)|stat(?:es|ed)|sa(?:ys|id)|mention(?:s|ed))\b(?=.*\b(?:patient|pt)\b)`, 'gi')
+const INFORMANT = new RegExp(String.raw`\b(?:per|(?:accompanied|brought|escorted)(?:\s+in)?\s+by|(?:came|comes|visits|visited|here|along|together)\s+with)\s+(?:(?:his|her|the)\s+)?${RELATIVE}\b(?=\s*(?:$|[).,;]|(?:for|because|due|today|this|and)\b))|\b${RELATIVE}\s+(?:report(?:s|ed)|stat(?:es|ed)|sa(?:ys|id)|mention(?:s|ed))\b(?=.*\b(?:patient|pt)\b)`, 'gi')
 // One organ or disease each, by ICD category and by its words: a passage naming another one's cancer supports none here.
 type Site = [codes: RegExp, words: RegExp]
 // Words several sites share; a clause that also names one of them is about that one.
@@ -222,11 +223,17 @@ export function quotedCancer(
     let before = heading
     const unknown = UNKNOWN_PRIMARY.test(sentence)
     const said = { named: false, specimen: false, sampled: false, plainTumour: false, firm: false, unknown, metastatic: METASTASIS_WORD.test(sentence), unnamed: false, doubt: false, elsewhere: unknown, spreadTo: (sentence.match(SPREAD_ORGAN) ?? []).join(' '), others: [] as RegExp[] }
-    for (const clause of clausesOf(sentence.replace(SAMPLED_TUMOUR, '$1').replace(TRAILING_METASTATIC, ' '))) {
+    const clauses = clausesOf(sentence.replace(SAMPLED_TUMOUR, '$1').replace(TRAILING_METASTATIC, ' '))
+    const withoutRecurrence = (clause: string) => RECURRENCE_DOUBTS.reduce((rest, doubt) => rest.replace(doubt, ' '), clause)
+    const spreads = (text: string) => HAS_SPREAD.test(text) && !NEGATED_SPREAD.test(text)
+    // "Renal tumor, lung mets": the sentence's one tumour is what spread, when it names no other cancer.
+    const certain = clauses.map(withoutRecurrence).filter((clause) => !UNCERTAIN_PASSAGE.test(clause))
+    const oneSpread = !spread && certain.some(spreads) && (certain.join(' ').match(TUMOUR_ONLY) ?? []).length === 1 && !NAMED_MALIGNANCY.test(certain.join(' ').replace(TUMOUR_ONLY, ' '))
+    for (const clause of clauses) {
       const context = before
       before += ` ${clause}`
-      const sure = RECURRENCE_DOUBTS.reduce((rest, doubt) => rest.replace(doubt, ' '), clause)
-      const hasSpread = METASTASIS_WORD.test(sure) && !NEGATED_SPREAD.test(sure)
+      const sure = withoutRecurrence(clause)
+      const hasSpread = oneSpread || spreads(sure)
       const primary = aboutPrimary(sure), text = withoutPlainTumours(primary, hasSpread)
       if (UNCERTAIN_PASSAGE.test((spread ? clause : primary).replace(INFORMANT, ' '))) {
         said.doubt = true
