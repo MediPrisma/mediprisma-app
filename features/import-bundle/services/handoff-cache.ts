@@ -1,12 +1,12 @@
 import type { PreparedLocalImport } from './sdk-import-converter'
 
 type Slot = { ticket: string; text: string; ready?: PreparedLocalImport }
-const files = new WeakMap<File, Slot>()
+const files = new WeakMap<File, (file: File) => Slot | undefined>()
 
 /** Every foreground handoff still supplies the full file. Only the allowlisted
  * parent can associate it with a slot and only an exact text match can hit. */
 export function preparedHandoff(file: File, convert: () => Promise<PreparedLocalImport>) {
-  const slot = files.get(file)
+  const slot = files.get(file)?.(file)
   if (!slot) return convert()
   files.delete(file)
   if (slot.ready) {
@@ -21,6 +21,13 @@ export function preparedHandoff(file: File, convert: () => Promise<PreparedLocal
 }
 
 export function handoffCache() {
+  // A queued File must consult the live instance at consumption time.
+  let pending = new WeakMap<File, Slot>()
+  const take = (file: File) => {
+    const slot = pending.get(file)
+    pending.delete(file)
+    return slot
+  }
   let current: Slot | undefined
   let previous: Slot | undefined
   let next: Slot | undefined
@@ -32,6 +39,7 @@ export function handoffCache() {
   }
   const clear = () => {
     cancel()
+    pending = new WeakMap()
     previous = current = undefined
   }
   const eligible = (ticket: unknown, text: string): ticket is string =>
@@ -49,7 +57,9 @@ export function handoffCache() {
       warming = new AbortController()
       void prepare(new File([text], 'assistant-record.json'), warming.signal).then(prepared => {
         if (next === slot) slot.ready = prepared
-      }).catch(() => { /* a foreground selection can still use the ordinary importer */ })
+      }).catch(() => {
+        if (next === slot) cancel()
+      })
     },
     select(ticket: unknown, text: string, filename?: string) {
       const file = new File([text], filename || 'assistant-record.json', { type: 'application/fhir+json' })
@@ -58,7 +68,8 @@ export function handoffCache() {
       cancel()
       if (current?.ticket !== ticket) previous = current
       current = match?.ready ? match : { ticket, text }
-      files.set(file, current)
+      pending.set(file, current)
+      files.set(file, take)
       return file
     },
   }
