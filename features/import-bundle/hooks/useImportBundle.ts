@@ -139,12 +139,13 @@ export function useImportBundle(): UseImportBundleReturn {
     beforeCommit?: () => void,
     onCommitted?: (importId: string) => void,
     preserveMedicalSummary = false,
+    digests?: ReadonlyMap<object, string>,
   ) => {
     if (bundle?.resourceType !== 'Bundle') {
       throw new Error('Not a FHIR Bundle (resourceType must be "Bundle")')
     }
     const localImportId = generateId()
-    const parsed = LocalBundleService.validateImport(bundle, { importId: localImportId, sourceMetadata })
+    const parsed = LocalBundleService.validateImport(bundle, { importId: localImportId, sourceMetadata, digests })
     if (!parsed) {
       throw new Error('Bundle must contain at least one Patient resource')
     }
@@ -230,7 +231,7 @@ export function useImportBundle(): UseImportBundleReturn {
         assertExpectedImport()
         await persistBundle(prepared.bundle, false, prepared.originalFhir, prepared.sourceMetadata, patientProfile,
           options?.signal, assertExpectedImport, options?.onCommitted,
-          Boolean(options?.progressiveRunId && options.expectedImportId))
+          Boolean(options?.progressiveRunId && options.expectedImportId), prepared.digests)
         reportHospitalCapture(prepared.bundle, options?.progressiveStage, options?.progressiveReason)
       })
     } catch (err) {

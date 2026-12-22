@@ -1483,9 +1483,9 @@ export const LocalBundleService = {
    */
   validateImport(
     bundle: any,
-    options: { importId: string; sourceMetadata?: ClinicalSourceMetadata },
+    options: { importId: string; sourceMetadata?: ClinicalSourceMetadata; digests?: ReadonlyMap<object, string> },
   ): LocalBundleData | null {
-    const parsed = this.parse(bundle, options.sourceMetadata, options.importId)
+    const parsed = this.parse(bundle, options.sourceMetadata, options.importId, options.digests)
     if (parsed && bundle && typeof bundle === 'object' && !hasInlineImages(bundle)) {
       validatedImportByBundle.set(bundle, {
         importId: options.importId,
@@ -1500,6 +1500,7 @@ export const LocalBundleService = {
     bundle: any,
     sourceMetadata?: ClinicalSourceMetadata,
     captureGeneration?: string,
+    digests?: ReadonlyMap<object, string>,
   ): LocalBundleData | null {
     // Preserve every source before identity rewriting, expansion or mapping.
     const rawEntries = Array.isArray(bundle?.entry) ? bundle.entry : []
@@ -1510,7 +1511,7 @@ export const LocalBundleService = {
       patientScope: String(originalPatient?.fullUrl ?? originalPatient?.resource?.id ?? 'unknown-patient'),
       generation,
       resources: rawEntries.filter((entry: any) => typeof entry?.resource?.resourceType === 'string'),
-    }])
+    }], digests)
     // Canonicalise identity FIRST: stamp ids onto id-less resources and rewrite
     // urn:uuid / absolute references to the relative ResourceType/id form, so
     // every downstream step (patient-id gate, report-member linking, the inline
