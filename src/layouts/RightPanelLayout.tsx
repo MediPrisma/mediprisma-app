@@ -447,7 +447,7 @@ function RightPanelContentInner() {
       <>
         <ClinicalTabList
           data-tour="right-tabs"
-          className="scroll-hint-x grid gap-1 overflow-x-auto overscroll-x-contain touch-pan-x [scrollbar-width:none] [&::-webkit-scrollbar]:hidden md:hidden"
+          className="scroll-hint-x grid justify-start gap-1 overflow-x-auto overscroll-x-contain touch-pan-x [scrollbar-width:none] [&::-webkit-scrollbar]:hidden md:hidden"
           style={{ gridTemplateColumns: features.map(columnOf).join(' ') }}
         >
           {features.map(renderTrigger)}
@@ -455,7 +455,7 @@ function RightPanelContentInner() {
 
         <ClinicalTabList
           data-tour="right-tabs"
-          className="grid gap-1 max-md:hidden"
+          className="scroll-hint-x grid justify-start gap-1 overflow-x-auto overscroll-x-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden max-md:hidden"
           style={{ gridTemplateColumns: desktopColumns }}
         >
           {pinnedFeatures.map(renderTrigger)}

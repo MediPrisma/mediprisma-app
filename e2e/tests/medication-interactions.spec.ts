@@ -139,4 +139,18 @@ test('安全 counts AI reminders and DDI apart and keeps its own name beside bot
   const content = page.locator('[data-tour="right-content-medication-safety"]')
   await expect(content.getByText('K 5.7 偏高，仍在用 spironolactone')).toBeVisible()
   await expect(content.getByRole('region', { name: '藥物交互作用' })).toBeVisible()
+  // A split too narrow for every tab scrolls: neither end of the strip is cut off for good.
+  await page.setViewportSize({ width: 800, height: 900 })
+  const strip = page.locator('[data-tour="right-tabs"]').locator('visible=true')
+  const ends = await strip.evaluate((el) => {
+    const box = el.getBoundingClientRect()
+    const tabs = el.querySelectorAll('[role="tab"]')
+    el.scrollLeft = 0
+    const first = tabs[0]!.getBoundingClientRect().left - box.left
+    el.scrollLeft = el.scrollWidth
+    return { first, last: box.right - tabs[tabs.length - 1]!.getBoundingClientRect().right }
+  })
+  expect(ends.first).toBeGreaterThanOrEqual(-1)
+  expect(ends.last).toBeGreaterThanOrEqual(-1)
+  await page.screenshot({ path: testInfo.outputPath('narrow.png') })
 })
