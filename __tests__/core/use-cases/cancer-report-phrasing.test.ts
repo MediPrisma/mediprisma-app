@@ -61,6 +61,12 @@ describe('the wording of a report', () => {
     [LUNG, 'No evidence of lung cancer without contrast study'],
     [PROSTATE, 'Tumor marker follow up'],
     [PROSTATE, 'Ca 9.2 mg/dL'],
+    [LUNG, 'Carcinoma of unknown primary'],
+    [LUNG, 'Carcinoma of unknown primary with liver metastases'],
+    [LUNG, 'Carcinoma of unknown primary with lung metastases'],
+    [LUNG, 'Adenocarcinoma with liver metastases'],
+    [LUNG, 'Endometrioid adenocarcinoma arising from endometriosis'],
+    [LUNG, '原發不明癌'],
   ])('%s is not stated by "%s"', (code, quote) => expect(read(code, quote)).toBe('none'))
 
   it.each([
@@ -170,6 +176,12 @@ describe('the row and the headline', () => {
       'Endometrial cancer, s/p treatment (claim code and report name another cancer; check pathology)', '62F with HBV, and HTN'])
     expect(run({ ...base, label: 'Ovarian cancer', report: quote, quote, headline: '62F with ovarian cancer, and HTN' })).toEqual([
       'Ovarian cancer', '62F with ovarian cancer, and HTN'])
+  })
+
+  // Round 4 of #836: a disease known by its initials.
+  it.each(['HCC', 'RCC', 'NPC', 'AML', 'CML', 'CLL', 'DLBCL', 'NSCLC'])('takes a misnamed "%s" out of the headline too', (label) => {
+    expect(run({ codes: [['C50.911', '右側乳房惡性腫瘤']], basis: '9 visits, C50.911; CT report', label, report: 'Breast cancer s/p MRM', quote: 'Breast cancer s/p MRM', headline: `62F with ${label}, and HTN` })).toEqual([
+      `${label} (claim code and report name another cancer; check pathology)`, '62F with HTN'])
   })
 
   it.each([

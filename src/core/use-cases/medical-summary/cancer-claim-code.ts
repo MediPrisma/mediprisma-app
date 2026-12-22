@@ -99,6 +99,15 @@ function sitesNamed(text: string): Site[] {
   const specific = sites.filter((site) => !SHARED_SITES.includes(site))
   return specific.length > 0 ? specific : sites
 }
+/** The organs or diseases whose cancer a label or a headline item names, "HCC" included. */
+const cancerSites = (label: string) => {
+  const text = aboutPrimary(label)
+  return NAMED_MALIGNANCY.test(text) ? sitesNamed(text) : []
+}
+/** A malignancy named with no organ says nothing of the coded one when its primary is unknown, when only the organ
+ *  it spread to is given, or when its cell type belongs to the ovary and the uterus. */
+const otherOrigin = (clause: string, cancer?: CodedCancer) => /unknown (?:primary|origin)|\bCUP\b|原發(?:部位)?不明/i.test(clause) ||
+  clause.search(SPREAD_ORGAN) >= 0 || (/endometrio/i.test(clause) && !/^C5[3-7]/.test(cancer?.code ?? ''))
 function names(raw: string, cancer: CodedCancer): boolean {
   if (BENIGN_WORD.test(raw)) return false
   const own = sitesOf(cancer)
@@ -178,7 +187,7 @@ export function quotedCancer(
         const sites = own.length > 0 ? own : sitesNamed(context)
         if (cancer && sites.length > 0 && !sites.some((site) => ownSites.includes(site))) {
           otherSites.push(...sites.map(([, words]) => words))
-        } else if (!cancer?.selfNaming && MALIGNANCY_WORD.test(text) && !otherCancers.some((other) => names(text, other))) {
+        } else if (!cancer?.selfNaming && !otherOrigin(clause, cancer) && MALIGNANCY_WORD.test(text) && !otherCancers.some((other) => names(text, other))) {
           // A malignancy of no other organ or coded cancer ("adenocarcinoma, Gleason 4+3").
           stated = true
         }
@@ -193,8 +202,7 @@ export function quotedCancer(
 export function namesAnotherOrgan(label: string, cancers: readonly CodedCancer[], otherSites: readonly RegExp[]): boolean {
   const own = cancers.flatMap(sitesOf)
   if (own.length === 0 || cancers.some(isSpread) || own.every((site) => SHARED_SITES.includes(site))) return false
-  const text = aboutPrimary(label)
-  const named = NAMED_MALIGNANCY.test(text) ? sitesNamed(text) : []
+  const named = cancerSites(label)
   return named.length > 0 && !named.some((site) => own.includes(site) || otherSites.includes(site[1]))
 }
 
@@ -240,8 +248,9 @@ export function removeClaimCodeOnlyCancers(
     [first, second].every((word) => SITES.some(([, words]) => words.test(word))) ? `${first} cancer, ${second} cancer` : all)
   const items = body.split(/\s*[,，、;；:：]\s*(?:and\s+)?|\s+and\s+/i)
     .map((item) => item.trim()).filter(Boolean)
-  const kept = items.filter((item) =>
-    established.some((cancer) => names(item, cancer)) || !marked.some((cancer) => names(item, cancer)))
+  const markedSites = markedLabels.flatMap(cancerSites)
+  const kept = items.filter((item) => established.some((cancer) => names(item, cancer)) ||
+    !(marked.some((cancer) => names(item, cancer)) || cancerSites(item).some((site) => markedSites.includes(site))))
   if (kept.length === items.length) return headline
   if (kept.length === 0) return fallback
   return lead + (chinese ? kept.join('、') : kept.length > 1
