@@ -2,6 +2,7 @@
 // ignore the prompt, so the app marks a code-only cancer itself. Evidence is a passage the model copies
 // from a report or document, naming a malignancy without doubt or negation. Treatment is no test.
 import type { DocumentEvidence, SummarySourceCatalogEntry } from '@/src/core/entities/medical-summary.entity'
+import { markHardWraps, readHardWraps } from '@/src/core/utils/document-evidence.utils'
 
 export interface CodedCancer {
   code: string
@@ -102,16 +103,20 @@ export function hasEstablishingQuote(
 ): boolean {
   // This cancer, or a malignancy of no other organ or coded cancer ("adenocarcinoma, Gleason 4+3").
   const ownSite = cancer && siteOf(cancer)
-  const supports = (clause: string) => (cancer && names(clause, cancer)) ||
-    (!cancer?.selfNaming && MALIGNANCY_WORD.test(clause) && !otherCancers.some((other) => names(clause, other)) &&
-      !(cancer && SITES.some((site) => site !== ownSite && site[1].test(clause))))
+  const named = (clause: string) => cancer !== undefined && names(clause, cancer)
+  const unnamed = (clause: string) => !cancer?.selfNaming && MALIGNANCY_WORD.test(clause)
+  const another = (clause: string) => otherCancers.some((other) => names(clause, other)) ||
+    (cancer !== undefined && SITES.some((site) => site !== ownSite && site[1].test(clause)))
   return (evidence ?? []).some((entry) => {
     if (entry.verification !== 'exact' && entry.verification !== 'whitespace-restored') return false
     const source = sourceOf(entry.source)
     if (!EVIDENCE_TYPES.has(source?.resourceType ?? '')) return false
-    return sentenceAround(source?.text ?? entry.quote, entry.quote)
-      .split(/[,，;；]/)
-      .some((clause) => supports(clause) && !UNCERTAIN_PASSAGE.test(clause))
+    // A line cut at a fixed width can cut any word here, and only one reading of the cut has it whole:
+    // what either reading finds counts, for the cancer ("adenoc|arcinoma") and against it ("negat|ive", "metastatic|rectal").
+    const text = source?.text ?? entry.quote, at = text.indexOf(entry.quote), marked = markHardWraps(text)
+    return sentenceAround(marked, at < 0 ? entry.quote : marked.slice(at, at + entry.quote.length))
+      .split(/[,，;；]/).map(readHardWraps)
+      .some((readings) => (readings.some(named) || (readings.some(unnamed) && !readings.some(another))) && !readings.some((clause) => UNCERTAIN_PASSAGE.test(clause)))
   })
 }
 

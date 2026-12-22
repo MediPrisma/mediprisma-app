@@ -13,6 +13,7 @@ import {
   removeClaimCodeOnlyCancers,
   withClaimCodeMarker,
 } from '@/src/core/use-cases/medical-summary/cancer-claim-code'
+import { verifyDocumentQuote } from '@/src/core/utils/document-evidence.utils'
 
 const useCase = new GenerateMedicalSummaryUseCase()
 const icd = (code: string, display: string) => ({ coding: [{ system: 'http://hl7.org/fhir/sid/icd-10-cm', code, display }] })
@@ -85,6 +86,82 @@ describe('cancer known only from its codes', () => {
       (key) => [{ source: key, quote: 'Plasma cell myeloma, kappa type.' }],
     )
     expect(result.problems[0].label).toMatch(/claim code only, unconfirmed/)
+  })
+
+  // 臺北榮總 discharge summaries are cut at a fixed width, through words: the model quotes the word whole.
+  it('accepts a passage whose word the hospital system cut at the end of its line', () => {
+    const line = '1. Multiple myeloma, IgG kappa type, ISS stage II, with compression fracture of the T12 vertebral body, s/p vertebropl'
+    const result = finalize(
+      [report('rep-1', `Diagnosis:\n${line}\n\nasty on 2026/04/07\n2. Hypertension`)],
+      (key) => [{ source: key, quote: `${line.slice(3)}asty on 2026/04/07` }],
+    )
+    expect(result.problems[0].label).toBe('Multiple myeloma, not in remission')
+    expect(result.headline).toMatch(/multiple myeloma/)
+  })
+
+  // The same cut through a word of doubt must not turn "negative for myeloma" into evidence of myeloma.
+  const LEAD = 'Bone marrow examination performed for evaluation of persistent anemia and elevated serum protein was'
+  it.each([
+    ['negat', 'ive for multiple myeloma', 'negative for multiple myeloma'],
+    ['with', 'out multiple myeloma', 'without multiple myeloma'],
+    ['susp', 'icious for multiple myeloma', 'suspicious for multiple myeloma'],
+    ['negative for multiple mye', 'loma', 'negative for multiple myeloma'],
+    ['negative for', 'multiple myeloma', 'multiple myeloma'],
+    ['negat', 'ive for multiple myeloma', 'multiple myeloma'],
+  ])('does not accept a doubt cut at the end of its line: %s | %s, quoted "%s"', (before, after, quote) => {
+    const result = finalize([report('rep-1', `${LEAD.padEnd(105)} ${before}\n\n${after}.`)], (key) => [{ source: key, quote }])
+    expect(result.problems[0].label).toMatch(/claim code only, unconfirmed/)
+    expect(result.headline).not.toMatch(/myeloma/i)
+  })
+
+  it.each([
+    ['C61 - Malignant neoplasm of prostate', 'Adenocarcinoma of grade group 2', true],
+    ['C61 - Malignant neoplasm of prostate', 'Prostatic adenocarcinoma after radical prostatectomy', true],
+    ['C61 - Malignant neoplasm of prostate', 'previously diagnosed metastatic rectal cancer', false],
+    ['C61 - Malignant neoplasm of prostate', 'Prostate cancer s/p operation on 2023/06/16', true],
+    ['C61 - 攝護腺惡性腫瘤', '病理報告為攝護腺癌且已手術', true],
+    ['C61 - 攝護腺惡性腫瘤', '切片未見攝護腺癌細胞', false],
+    ['C61 - Malignant neoplasm of prostate', 'biopsy was negative for prostate cancer', false],
+    ['C61 - Malignant neoplasm of prostate', 'prostate cancer cannot exclude', false],
+    ['C50.912 - Malignant neoplasm of left breast', 'Breast invasive ductal carcinoma s/p lumpectomy', true],
+    ['C50.912 - Malignant neoplasm of left breast', 'without evidence of breast cancer', false],
+    ['C34.10 - Malignant neoplasm of upper lobe bronchus or lung', 'Benign lung tumor', false],
+    ['C90.00 - Multiple myeloma', 'Multiple myeloma of IgG kappa type', true],
+    ['C90.00 - Multiple myeloma', 'suspicious for multiple myeloma', false],
+  ])('reads %s | "%s" the same wherever its line is cut', (code, sentence, expected) => {
+    const [cancer] = codedCancers([{ resourceType: 'Encounter', getContentText: () => code }] as never)
+    const lead = 'The patient was admitted to this hospital for further evaluation and management.'.padEnd(110)
+    const wrong: string[] = []
+    for (let at = 0; at < sentence.length; at++) {
+      // At a word's end the cut takes the place of the space.
+      for (const end of ['', '.', '。']) {
+        const text = `${lead}${sentence.slice(0, at).trimEnd()}\n\n${sentence.slice(at).trimStart()}${end}\nNext`
+        const found = verifyDocumentQuote(sentence, text, { hardWrap: true })
+        const established = hasEstablishingQuote([{ source: 'D1', ...found }], () => ({ resourceType: 'Composition', text }), cancer)
+        if (found.verification === 'not-found' || established !== expected) wrong.push(`${sentence.slice(0, at)}|${sentence.slice(at)}${end}: ${found.verification} ${established}`)
+      }
+    }
+    expect(wrong).toEqual([])
+  })
+
+  it.each([['metastatic', 'rectal cancer.', 'rectal cancer'], ['metastatic rec', 'tal cancer.', 'rectal cancer'], ['', 'rectal cancer.', 'rectal cancer']])(
+    'does not take the cancer of another organ for this one at a cut: %s | %s', (before, after, quote) => {
+      const text = `${LEAD.padEnd(105)} for ${before}\n\n${after}`
+      const [prostate] = codedCancers([{ resourceType: 'Encounter', getContentText: () => 'C61 - Malignant neoplasm of prostate' }] as never)
+      const found = verifyDocumentQuote(quote, text, { hardWrap: true })
+      expect(found.verification).not.toBe('not-found')
+      expect(hasEstablishingQuote([{ source: 'L1', ...found }], () => ({ resourceType: 'DiagnosticReport', text }), prostate)).toBe(false)
+    })
+
+  it.each(['-', '*', '#', '>', '•', '●', '·', '○', '■', '※', '(2)', '（2）', '[2]', '②', '2.', '2)', '2、', 'b.', 'B)', 'ii.', 'IV)', '二、', 'B:', ''].flatMap((marker) => [`${marker} No evidence of recurrence`, `${marker}No evidence of recurrence`]))('does not read the next item or sentence into a long line: %s', (next) => {
+    const text = `${LEAD.padEnd(105)} prostate cancer\n${next}`
+    const [prostate] = codedCancers([{ resourceType: 'Encounter', getContentText: () => 'C61 - Malignant neoplasm of prostate' }] as never)
+    expect(hasEstablishingQuote([{ source: 'L1', quote: 'prostate cancer', verification: 'exact' }], () => ({ resourceType: 'Composition', text }), prostate)).toBe(true)
+  })
+
+  it('accepts the cancer whose own name was cut', () => {
+    const result = finalize([report('rep-1', `${LEAD.padEnd(105)} diagnostic of multiple mye\n\nloma.`)], (key) => [{ source: key, quote: 'diagnostic of multiple myeloma' }])
+    expect(result.problems[0].label).toBe('Multiple myeloma, not in remission')
   })
 
   it('does not accept a visit as the source of the passage', () => {

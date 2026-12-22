@@ -2816,7 +2816,7 @@ export class GenerateMedicalSummaryUseCase {
     ): DocumentEvidence[] | undefined => {
       const finalized = (evidence ?? []).map((entry) => {
         const source = normaliseSummarySourceKey(entry.source)
-        return { source, ...verifyDocumentQuote(entry.quote, byKey.get(source)?.getContentText?.()) }
+        return { source, ...verifyDocumentQuote(entry.quote, byKey.get(source)?.getContentText?.(), { hardWrap: true }) }
       })
       return finalized.length > 0 ? finalized : undefined
     }
