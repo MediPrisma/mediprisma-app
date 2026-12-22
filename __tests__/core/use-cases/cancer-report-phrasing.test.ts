@@ -44,7 +44,7 @@ describe('the wording of a report', () => {
     ['C37 - 胸腺惡性腫瘤', 'Known history of LLL lung cancer and thymic cancer s/p operation'],
     ['C34.30 - 肺下葉惡性腫瘤', 'Known history of LLL lung cancer and thymic cancer s/p operation'],
     ['C37 - 胸腺惡性腫瘤', 'Squamous cell carcinoma of thymus'],
-    [UTERUS, 'EM CA'],
+    [UTERUS, 'EM CA s/p op'],
     ['C43.31 - 鼻惡性黑色素瘤', 'malignant melanoma s/p operation'],
     ['C83.30 - 瀰漫性大B細胞淋巴瘤', 'DLBC lymphoma s/p complete course C/T'],
     ['C43.31 - 鼻惡性黑色素瘤', 'Left nasal melanoma s/p operation'],
@@ -64,6 +64,27 @@ describe('the wording of a report', () => {
     ['C64.2 - 左側腎惡性腫瘤', 'Left kidney tumor s/p partial nephrectomy'],
     ['C64.2 - 左側腎惡性腫瘤', 'lung metastasis in RLL stable; mass lesion left kidney r/o RCC'],
   ])('%s is not stated by "%s"', (code, quote) => expect(read(code, quote)).not.toBe('stated'))
+
+  // Round 1 of #842: each cancer stands on words of its own.
+  it.each([
+    ['C71.9 - 腦惡性腫瘤', 'Brain MRI for lung cancer', 'other-site'], ['C71.9 - 腦惡性腫瘤', 'Brain MRI in breast cancer', 'other-site'], ['C37 - 胸腺惡性腫瘤', 'Thymic cyst in a patient with lung cancer', 'other-site'], ['C06.9 - 口腔惡性腫瘤', 'Lung cancer on oral chemotherapy', 'other-site'],
+    ['C37 - 胸腺惡性腫瘤', 'Lung cancer and thymic cancer', 'stated'], ['C37 - 胸腺惡性腫瘤', 'Lung cancer and squamous cell carcinoma of the thymus', 'stated'], ['C71.9 - 腦惡性腫瘤', '肺癌及腦惡性腫瘤', 'stated'],
+    ['C74.90 - 腎上腺惡性腫瘤', 'Lung cancer with right adrenal tumor', 'other-site'], ['C37 - 胸腺惡性腫瘤', 'Lung cancer and thymic tumor', 'other-site'], [LIVER, 'Breast cancer and liver tumor', 'other-site'], ['C37 - 胸腺惡性腫瘤', '肺癌合併胸腺腫瘤', 'other-site'],
+    ['C74.90 - 腎上腺惡性腫瘤', 'Lung cancer with bone metastases and right adrenal tumor', 'other-site'], [LUNG, 'Lung cancer with right adrenal tumor', 'stated'], [LUNG, 'Lung tumor biopsy showed adenocarcinoma', 'stated'],
+    ['C75.0 - 副甲狀腺惡性腫瘤', 'Thyroid cancer s/p total thyroidectomy and parathyroid tumor', 'other-site'], ['C75.0 - 副甲狀腺惡性腫瘤', 'Parathyroid carcinoma s/p op', 'stated'],
+    ['C78.7 - 肝續發性惡性腫瘤', 'Colon cancer with liver tumor', 'none'], ['C78.7 - 肝續發性惡性腫瘤', 'Colon cancer with liver metastases', 'stated'], ['C78.7 - 肝續發性惡性腫瘤', 'Liver tumor', 'none'], ['C78.7 - 肝續發性惡性腫瘤', '肝腫瘤', 'none'], ['C78.7 - 肝續發性惡性腫瘤', 'Metastatic liver tumor', 'stated'], ['C78.7 - 肝續發性惡性腫瘤', 'Multiple liver metastases', 'stated'],
+    ['C64.2 - 左側腎惡性腫瘤', 'Renal tumor with lung metastases', 'stated'], [BREAST, 'Breast tumor with axillary lymph node metastasis', 'stated'], ['C64.2 - 左側腎惡性腫瘤', '腎腫瘤合併肺轉移', 'stated'],
+    ['C64.2 - 左側腎惡性腫瘤', 'Renal tumor without metastasis', 'none'], ['C64.2 - 左側腎惡性腫瘤', 'Renal tumor with suspected lung metastases', 'none'], ['C64.2 - 左側腎惡性腫瘤', '腎腫瘤，無轉移', 'none'], ['C64.2 - 左側腎惡性腫瘤', '腎腫瘤未見肺轉移', 'none'],
+    [BREAST, 'Daughter reports patient had breast cancer s/p mastectomy', 'stated'], [BREAST, 'Breast cancer per daughter', 'stated'], [LUNG, 'Patient with lung cancer accompanied by son', 'stated'],
+    [BREAST, "Daughter reports patient's sister had breast cancer", 'none'], [LUNG, 'Lives with husband who had lung cancer', 'none'], [BREAST, 'Daughter had breast cancer', 'none'],
+    ['C74.11 - 右側腎上腺髓質惡性腫瘤', 'Right adrenal pheochromocytoma', 'stated'], ['C74.11 - 右側腎上腺髓質惡性腫瘤', 'Pheochromocytoma s/p adrenalectomy', 'stated'], ['C75.4 - 頸動脈體惡性腫瘤', 'Left carotid paraganglioma', 'stated'],
+    ['C43.31 - 鼻惡性黑色素瘤', 'Cutaneous melanoma', 'stated'], ['C69.9 - 眼惡性腫瘤', 'Uveal melanoma', 'stated'], ['C69.9 - 眼惡性腫瘤', 'Choroidal malignant melanoma', 'stated'],
+  ])('%s, by its own words: "%s" is %s', (code, quote, status) => expect(read(code, quote)).toBe(status))
+
+  it.each([
+    ['C74.11 - 右側腎上腺髓質惡性腫瘤', 'Left carotid paraganglioma'], ['C75.4 - 頸動脈體惡性腫瘤', 'Right adrenal pheochromocytoma'], ['C69.9 - 眼惡性腫瘤', 'Cutaneous melanoma'],
+    ['C43.9 - 皮膚惡性黑色素瘤', 'Uveal melanoma'], ['C43.9 - 皮膚惡性黑色素瘤', 'Choroidal malignant melanoma'],
+  ])('%s is not stated by the same disease of another organ: "%s"', (code, quote) => expect(read(code, quote)).not.toBe('stated'))
 
   // Round 5 of #836: organs outside the app's table, and those in it, read the same with and without a spread.
   it.each([
@@ -175,6 +196,8 @@ describe('the wording of a report', () => {
   ])('%s, sampled or named: "%s" is %s', (code, quote, status) => expect(read(code, quote)).toBe(status))
 
   it.each([
+    ['C74.90 - 腎上腺惡性腫瘤', 'Lung cancer with right adrenal tumor'], [LUNG, 'Lung cancer with right adrenal tumor'], ['C64.2 - 左側腎惡性腫瘤', 'Left kidney tumor s/p partial nephrectomy'], ['C64.2 - 左側腎惡性腫瘤', 'Renal tumor with lung metastases'],
+    ['C78.7 - 肝續發性惡性腫瘤', 'Colon cancer with liver tumor'], ['C71.9 - 腦惡性腫瘤', 'Brain MRI for lung cancer'], ['C37 - 胸腺惡性腫瘤', 'Lung cancer and thymic cancer'],
     ['C18.9 - 大腸惡性腫瘤', 'Liver biopsy showed metastatic adenocarcinoma'], ['C18.9 - 大腸惡性腫瘤', 'Colon cancer, liver biopsy showed metastatic adenocarcinoma'],
     [LIVER, 'Biopsy of liver showed metastatic adenocarcinoma'], [LIVER, 'Liver tumor, biopsy, metastatic adenocarcinoma'], [LIVER, 'Liver, biopsy, adenocarcinoma, metastatic'], [LUNG, 'Lung tumor, biopsy, adenocarcinoma'],
     [LIVER, 'Liver, biopsy, metastatic adenocarcinoma'], [LIVER, 'Liver biopsy showed metastatic adenocarcinoma'], [LIVER, 'Liver, biopsy, adenocarcinoma of unknown primary'], [LIVER, 'Liver, left lobe, resection, adenocarcinoma'],

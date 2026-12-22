@@ -19,13 +19,24 @@ const MALIGNANCY_WORD = /cancer|carcinoma|malignan|adenoca|neoplasm|tumou?r|\b(?
 // Beside its organ or disease also "breast ca" (never "Ca 9.2", "CA 125") and a disease's own name.
 const NAMED_MALIGNANCY = new RegExp(`${MALIGNANCY_WORD.source}|\\bca\\b(?!\\s*[-:=]?\\s*\\d)|\\b(?:NPC|DLBCL|NHL|AML|CML|CLL)\\b|gleason|lymphoma|myeloma|melanoma|paraganglioma|pheochromocytoma|leuk[ae]+mia|黑色素瘤|嗜鉻細胞瘤|淋巴瘤|骨髓瘤|白血病`, 'i')
 // A tumour or mass alone is no cancer yet: "Right adrenal tumor, suspect pheochromocytoma".
-const TUMOUR_ONLY = /\b(?:tumou?rs?|neoplasms?)\b|腫瘤/gi
+const TUMOUR_ONLY = /(?:tumou?rs?|neoplasms?)\b|腫瘤/gi
 const MALIGNANT_TUMOUR = /malignan|惡性|metasta|轉移|(?:germ cell|neuroendocrine|stromal|carcinoid|wilms)\s+tumou?r|gleason/i
+const isPlainTumour = (text: string) => text.search(TUMOUR_ONLY) >= 0 && !MALIGNANT_TUMOUR.test(text) && !NAMED_MALIGNANCY.test(text.replace(TUMOUR_ONLY, ' '))
+/** The clause without the tumours no word of their own calls malignant: in "lung cancer with right adrenal tumor" only
+ *  the lung is a cancer. One that has spread is malignant, unless a cancer named beside it may be what spread. */
+function withoutPlainTumours(text: string, hasSpread: boolean): string {
+  if (hasSpread && !NAMED_MALIGNANCY.test(text.replace(TUMOUR_ONLY, ' '))) return text
+  return text.split(/(\b(?:with|and|plus|or)\b|&|合併|併|及|和|與)/i).map((part) => (isPlainTumour(part) ? ' ' : part)).join('')
+}
+const NEGATED_SPREAD = /(?:未|無|沒有|疑|可能|排除)[^，,]*轉移/
 const METASTASIS_WORD = /metasta|轉移/i
 const BENIGN_WORD = /benign|良性/i
 const SELF_NAMING_TERM = /oma$|[ae]mia$|癌|瘤|白血病/
 const UNCERTAIN_PASSAGE =
   /\br\/o\b|rule[sd]? out|suspect|suspicious|possib|probabl|favou?r|cannot exclude|can't exclude|to exclude|differential|\bddx\b|\bno\b|\bnot\b|\bwithout\b|free of|negative for|benign|疑|排除|待查|(?:未|無|沒有|否認)[^，,]*(?:癌|瘤|惡性)|可能|良性|screening|篩檢|risk of|markers?\b|腫瘤(?:標記|指標)|family history|\b(?:FHx?|father|mother|brother|sister|husband|wife|son|daughter|aunt|uncle|cousin|grand(?:father|mother))\b|家族|父|母(?!細胞)|兄|弟|哥|姊|姐|妹/i
+// A relative who tells the history or comes along has no cancer in it: "daughter reports patient had", "accompanied by son".
+const RELATIVE = String.raw`(?:father|mother|brother|sister|husband|wife|son|daughter|aunt|uncle|cousin|grand(?:father|mother))`
+const INFORMANT = new RegExp(String.raw`\b(?:per|by|with|from)\s+(?:(?:his|her|the)\s+)?${RELATIVE}\b(?!'s|\s+(?:with|had|has|having|who|diagnosed|died))|\b${RELATIVE}\s+(?:report(?:s|ed)|stat(?:es|ed)|sa(?:ys|id)|mention(?:s|ed))\b(?=.*\b(?:patient|pt)\b)`, 'gi')
 // One organ or disease each, by ICD category and by its words: a passage naming another one's cancer supports none here.
 type Site = [codes: RegExp, words: RegExp]
 // Words several sites share; a clause that also names one of them is about that one.
@@ -33,13 +44,13 @@ const SHARED_SITES: Site[] = [[/^C6[5-8]/, /urothe|尿路上皮/i], [/^C9[1-5]/,
   [/^C(22\.1|23|24)/, /biliary (?:tract )?(?:cancer|carcinoma|adenoca)|膽道(?:癌|惡性)/i]]
 const SITES: Site[] = [[/^C3[34]/, /lung|bronch|pulmon|\bN?SCLC\b|肺/i], [/^C22(?!\.1)/, /liver|hepat(?!ic\s+(?:cholangio|bile))|\bHCC\b|肝(?![內外門]?部?膽)/i], [/^C6[45]/, /kidney|\brenal|\bRCC\b|腎(?!上腺)/i],
   [/^C50/, /breast|乳/i], [/^C(1[89]|20)/, /colon|colorect|\brect|\bCRC\b|(?<![小指])腸/i], [/^C17/, /duoden|jejun|small bowel|十二指腸|小腸/i], [/^C(22\.1|24(?!\.1))/, /cholangio|bile duct|膽管/i], [/^C23/, /gall\s?bl|膽囊/i], [/^C24\.1/, /ampull|壺腹/i], [/^C21/, /\banus|\banal\b|肛/i], [/^C16/, /gastr|stomac|胃/i], [/^C25/, /pancre|胰/i], [/^C61/, /prosta|gleason|攝護腺|前列腺/i],
-  [/^C66/, /\bureter|\bUTUC\b|輸尿管/i], [/^C67/, /(?<!gall\s?)bladde|膀胱/i], [/^C56/, /ovar|卵巢/i], [/^C53/, /cervi|子宮頸/i], [/^C5[45]/, /uter(?:us|ine)(?!\s+cervi)|endometri(?!\s?o)|\bEM\s+ca\b|子宮(?!頸|內膜\s?異位)/i], [/^C73/, /thyroi|甲狀腺/i], [/^C15/, /esopha|oesoph|食道/i],
-  [/^C11/, /nasophar|\bNPC\b|鼻咽/i], [/^C8[1-8]/, /lymphoma|\b(?:DLBCL|NHL)\b|淋巴瘤/i], [/^C90/, /myeloma|骨髓瘤/i], [/^C(43|69)/, /melanoma|黑色素瘤/i], [/^C7(4\.1|5\.[45])/, /paragangli|pheochromo|嗜鉻細胞/i], [/^C92\.[0456A]/, /acute myelo|\bAML\b|急性骨髓/i],
+  [/^C66/, /\bureter|\bUTUC\b|輸尿管/i], [/^C67/, /(?<!gall\s?)bladde|膀胱/i], [/^C56/, /ovar|卵巢/i], [/^C53/, /cervi|子宮頸/i], [/^C5[45]/, /uter(?:us|ine)(?!\s+cervi)|endometri(?!\s?o)|\bEM\s+ca\b|子宮(?!頸|內膜\s?異位)/i], [/^C73/, /(?<!para)thyroi|(?<!副)甲狀腺/i], [/^C15/, /esopha|oesoph|食道/i],
+  [/^C11/, /nasophar|\bNPC\b|鼻咽/i], [/^C8[1-8]/, /lymphoma|\b(?:DLBCL|NHL)\b|淋巴瘤/i], [/^C90/, /myeloma|骨髓瘤/i], [/^C43/, /(?<!\b(?:eye|ocular|uveal|choroidal|conjunctival)\s(?:malignant\s)?)melanoma|(?<![眼膜][部]?)黑色素瘤/i], [/^C92\.[0456A]/, /acute myelo|\bAML\b|急性骨髓/i],
   [/^C92\.[12]/, /chronic myelo|\bCML\b|慢性骨髓/i], [/^C91\.0/, /acute lympho|急性淋巴/i], [/^C91\.1/, /chronic lympho|\bCLL\b|慢性淋巴/i], ...SHARED_SITES]
 // Organs the table above leaves out, read only beside the malignancy ("brain MRI", "oral chemotherapy" name no cancer).
 const OTHER_PRIMARIES: Site[] = [[/^C0[0-6]/, /\boral|mouth|tongue|\blips?\b|gingiv|\bgums?\b|bucca|palat|口腔|舌|唇|齦|頰|顎/i], [/^C0[78]/, /parotid|salivary|唾液|腮腺/i], [/^C(01|02\.4|05\.[12]|09|10)/, /tonsil|orophar|扁桃|口咽/i], [/^C1[23]/, /hypophar|pyriform|piriform|下咽|梨狀/i],
   [/^C3[01]/, /nasal|sinus|鼻/i], [/^C32/, /laryn|glotti|vocal|喉/i], [/^C37/, /thym(?!r)|胸腺/i], [/^C3[78]/, /mediastin|縱膈|縱隔/i], [/^C(38|45)/, /pleura|胸膜/i], [/^C4[346]/, /\bskin|cutaneous|basal cell|皮膚/i], [/^C4[58]/, /peritone|腹膜/i], [/^C51/, /vulv|外陰/i], [/^C52/, /vagin|陰道/i], [/^C57/, /fallopian|\btubal|輸卵管/i],
-  [/^C60/, /peni[sl]|陰莖/i], [/^C62/, /testi|睪丸/i], [/^C(37|38|48|56|62|71|75)/, /germ cell|生殖細胞/i], [/^C68\.0/, /urethr|(?<!輸)尿道/i], [/^C69/, /\beye(?!lid)|ocular|orbit|眼(?!瞼|皮)/i], [/^C7[0125]/, /brain|cerebr|cerebell|腦/i], [/^C74/, /adrenal|腎上腺/i], [/^C75/, /pituit|parathyr|腦下垂體|副甲狀腺/i]]
+  [/^C60/, /peni[sl]|陰莖/i], [/^C62/, /testi|睪丸/i], [/^C(37|38|48|56|62|71|75)/, /germ cell|生殖細胞/i], [/^C68\.0/, /urethr|(?<!輸)尿道/i], [/^C69/, /\beye(?!lid)|ocular|orbit|uvea|choroidal|conjunctiv|眼(?!瞼|皮)|脈絡膜|葡萄膜/i], [/^C7[0125]/, /brain|cerebr|cerebell|腦/i], [/^C74/, /adrenal|pheochromocytoma|腎上腺|嗜鉻細胞瘤/i], [/^C75\.4/, /carotid|頸動脈體/i], [/^C75/, /pituit|parathyr|腦下垂體|副甲狀腺/i]]
 // C77–C79 are the spread of another cancer, never the primary.
 const isSpread = (cancer: CodedCancer) => /^C7[789]/.test(cancer.code)
 const DOUBT = String.raw`(?:\br\/o|\brule[sd]? out|\bsuspect\w*|\bsuspicious|\bpossibl[ey]|\bprobabl[ey]|\bcannot exclude|\bto exclude|\bno|\bnot|\bwithout|\bfree of|\bnegative for)\b`
@@ -109,6 +120,8 @@ function besideMalignancy(words: RegExp, text: string): boolean {
   return new RegExp(String.raw`(?:${own})[\w-]*(?:\s*(?:and|&|\/)\s*[\w-]+)?(?:\s+(?!(?:with|and|or|from|post|after)\b|s\/p)[\w-]+){0,3}?\s+(?:${malignancy})|(?:${own})[一-鿿]{0,4}(?:癌|惡性|瘤)|(?:${malignancy})\w*\s+(?:of|in)\s+(?:[\w-]+\s+){0,2}?(?:${own})`, 'i').test(text) ||
     (text.match(new RegExp(own, 'gi')) ?? []).some((word) => NAMED_MALIGNANCY.test(word))
 }
+/** Joined to its own malignancy, beside the cancer of another organ: "lung cancer and thymic cancer", never "brain MRI for lung cancer". */
+const namesItsOwn = (words: RegExp, text: string) => new RegExp(String.raw`(?:${words.source})[\w-]*\s+(?:(?:malignant|invasive|squamous|basal|epithelial|cell)\s+){0,3}(?:${NAMED_MALIGNANCY.source})|(?:${words.source})[一-鿿]{0,2}(?:癌|惡性|瘤)|(?:${NAMED_MALIGNANCY.source})\w*\s+of\s+(?:(?:the|left|right|soft|hard)\s+){0,2}(?:${words.source})`, 'i').test(text)
 /** The sites whose cancer a clause names. Of several, those beside the malignancy: "breast cancer s/p RT with lung fibrosis" is breast. */
 function sitesNamed(text: string): Site[] {
   const found = SITES.filter(([, words]) => words.test(text))
@@ -157,7 +170,7 @@ function names(raw: string, cancer: CodedCancer): boolean {
   const malignant = NAMED_MALIGNANCY.test(text)
   const sites = malignant ? sitesNamed(text) : []
   if (sites.length > 0 && own.length > 0) return sites.some((site) => own.includes(site))
-  if (malignant && otherPrimaries(text).some(([codes]) => codes.test(cancer.code))) return true
+  if (malignant && otherPrimaries(text).some(([codes, words]) => codes.test(cancer.code) && (sites.length === 0 || namesItsOwn(words, text)))) return true
   const naming = cancer.terms.filter((term) => text.toLowerCase().includes(term))
   return naming.some((term) => SELF_NAMING_TERM.test(term)) || (naming.length > 0 && !cancer.selfNaming && malignant)
 }
@@ -208,17 +221,22 @@ export function quotedCancer(
   const readSentence = (sentence: string, heading: string) => {
     let before = heading
     const unknown = UNKNOWN_PRIMARY.test(sentence)
-    const said = { named: false, specimen: false, sampled: false, unknown, metastatic: METASTASIS_WORD.test(sentence), unnamed: false, doubt: false, elsewhere: unknown, spreadTo: (sentence.match(SPREAD_ORGAN) ?? []).join(' '), others: [] as RegExp[] }
+    const said = { named: false, specimen: false, sampled: false, plainTumour: false, firm: false, unknown, metastatic: METASTASIS_WORD.test(sentence), unnamed: false, doubt: false, elsewhere: unknown, spreadTo: (sentence.match(SPREAD_ORGAN) ?? []).join(' '), others: [] as RegExp[] }
     for (const clause of clausesOf(sentence.replace(SAMPLED_TUMOUR, '$1').replace(TRAILING_METASTATIC, ' '))) {
       const context = before
       before += ` ${clause}`
-      const text = aboutPrimary(RECURRENCE_DOUBTS.reduce((rest, doubt) => rest.replace(doubt, ' '), clause))
-      if (UNCERTAIN_PASSAGE.test(spread ? clause : text)) {
+      const sure = RECURRENCE_DOUBTS.reduce((rest, doubt) => rest.replace(doubt, ' '), clause)
+      const hasSpread = METASTASIS_WORD.test(sure) && !NEGATED_SPREAD.test(sure)
+      const primary = aboutPrimary(sure), text = withoutPlainTumours(primary, hasSpread)
+      if (UNCERTAIN_PASSAGE.test((spread ? clause : primary).replace(INFORMANT, ' '))) {
         said.doubt = true
         continue
       }
       if (clause.search(SPREAD_ORGAN) >= 0) said.elsewhere = true
-      if (!spread && text.replace(TUMOUR_ONLY, ' ') !== text && !MALIGNANT_TUMOUR.test(text) && !NAMED_MALIGNANCY.test(text.replace(TUMOUR_ONLY, ' '))) continue
+      const whole = spread ? withoutPlainTumours(clause, hasSpread) : text
+      // "Lung cancer wi|th adrenal tumor": the reading that misses the word does not make the tumour a cancer.
+      if (cancer && names(spread ? clause : primary, cancer) && !names(whole, cancer)) said.plainTumour = true
+      if (cancer && ((!spread && names(whole.replace(TUMOUR_ONLY, ' '), cancer)) || (hasSpread && names(whole, cancer)))) said.firm = true
       // The sample's organ is where a metastatic cancer went: below, only what the clause names besides it counts.
       const sampledOnly = !spread && SPECIMEN.test(`${context} ${text}`) && (unknown || (METASTASIS_WORD.test(text) && !beganInSpecimen(text)))
       const besides = text.replace(SAMPLED_ORGAN, ' ')
@@ -230,7 +248,7 @@ export function quotedCancer(
         said.spreadTo += ` ${context} ${text}`
         continue
       }
-      if (cancer && names(spread ? clause : sampledOnly ? besides : text, cancer)) {
+      if (cancer && names(spread ? whole : sampledOnly ? besides : text, cancer)) {
         // Named only by where the sample came from, it is stated by a diagnosis that began there.
         if (spread || names(besides, cancer)) said.named = true
         else said.specimen = true
@@ -275,13 +293,14 @@ export function quotedCancer(
     for (const sentence of sentenceAround(marked, at < 0 ? entry.quote : marked.slice(at, at + entry.quote.length)).split(/[\n。]|\.\s/)) {
       const readings = readHardWraps(sentence).map((text) => readSentence(text, heading))
       // A specimen on a line of its own heads the diagnosis below it.
-      const plain = readHardWraps(sentence)[0]
-      if (plain.trim()) heading = SPECIMEN.test(plain) && !NAMED_MALIGNANCY.test(plain) ? `${plain}, ` : ''
+      const line = readHardWraps(sentence)[0]
+      if (line.trim()) heading = SPECIMEN.test(line) && !NAMED_MALIGNANCY.test(line) ? `${line}, ` : ''
       // "Liver, biopsy: meta|static adenocarcinoma": the reading that misses the word does not make it a liver primary.
       const specimen = !readings.some((said) => said.unknown || (said.metastatic && !said.specimen && !readings.every((other) => other.metastatic)))
       // "Liver biop|sy showed metastatic adenocarcinoma": nor does the reading that misses the biopsy.
       const sampled = readings.some((said) => said.sampled && !said.named)
-      const holds = (said: (typeof readings)[number]) => (said.named && !sampled) || (specimen && said.specimen)
+      const plain = readings.some((said) => said.plainTumour) && !readings.some((said) => said.firm)
+      const holds = (said: (typeof readings)[number]) => (said.named && !sampled && !plain) || (specimen && said.specimen)
       if (readings.some(holds) && readings.every((said) => holds(said) || !said.doubt)) stated = true
       if (readings.some((said) => said.unnamed) && readings.every((said) => said.unnamed || (!said.doubt && said.others.length === 0))) unnamed = true
       if (readings.some((said) => said.elsewhere)) elsewhere = true
