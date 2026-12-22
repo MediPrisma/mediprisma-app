@@ -64,7 +64,15 @@ export function isAllowedEmbedParent(parentOrigin: string, ownOrigin: string): b
   return local(ownOrigin) && local(parentOrigin)
 }
 
+export function isHandoffHint(raw: unknown): raw is { type: 'mediprisma:prepare' | 'mediprisma:forget'; ticket?: string; bundle?: string } {
+  const data = raw as Record<string, unknown> | null
+  return data?.source === EMBED_SOURCE_PARENT && data.version === EMBED_VERSION
+    && (data.type === 'mediprisma:forget' || (data.type === 'mediprisma:prepare'
+      && typeof data.ticket === 'string' && typeof data.bundle === 'string'))
+}
+
 export interface EmbedImportMessage {
+  ticket?: string
   source: typeof EMBED_SOURCE_PARENT
   type: typeof EMBED_IMPORT
   version: typeof EMBED_VERSION
