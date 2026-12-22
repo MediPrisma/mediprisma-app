@@ -122,6 +122,8 @@ const cancerSites = (label: string) => {
   return sites.length > 0 ? sites : otherPrimaries(text)
 }
 const UNKNOWN_PRIMARY = /unknown (?:primary|origin)|\bCUP\b|原發(?:部位)?不明/i
+// "Liver core needle biopsy showed": the organ a sample came from, never "lung cancer s/p resection".
+const SAMPLED_ORGAN = new RegExp(String.raw`(?:(?!(?:${NAMED_MALIGNANCY.source})|metasta|showed)\b[a-z][\w-]*\s+){0,4}\b\w*(?:biops|excis|resect|ectom)\w*|(?:(?![癌瘤])[一-鿿]){1,6}(?:切片|切除)`, 'gi')
 /** A specimen's diagnosis is of a cancer that began there: one called metastatic nowhere, or named ahead of "with metastatic carcinoma in 2 nodes". */
 const beganInSpecimen = (text: string) => {
   const diagnosis = METASTASIS_WORD.test(text) ? text.split(/\b(?:with|and|plus)\b|合併|併/i)[0] : text
@@ -199,7 +201,7 @@ export function quotedCancer(
   const readSentence = (sentence: string, heading: string) => {
     let before = heading
     const unknown = UNKNOWN_PRIMARY.test(sentence)
-    const said = { named: false, specimen: false, unknown, metastatic: METASTASIS_WORD.test(sentence), unnamed: false, doubt: false, elsewhere: unknown, spreadTo: (sentence.match(SPREAD_ORGAN) ?? []).join(' '), others: [] as RegExp[] }
+    const said = { named: false, specimen: false, sampled: false, unknown, metastatic: METASTASIS_WORD.test(sentence), unnamed: false, doubt: false, elsewhere: unknown, spreadTo: (sentence.match(SPREAD_ORGAN) ?? []).join(' '), others: [] as RegExp[] }
     for (const clause of clausesOf(sentence)) {
       const context = before
       before += ` ${clause}`
@@ -210,7 +212,10 @@ export function quotedCancer(
       }
       if (clause.search(SPREAD_ORGAN) >= 0) said.elsewhere = true
       if (cancer && names(spread ? clause : text, cancer)) {
-        said.named = true
+        // Named only by where the sample came from, it is stated by a diagnosis that began there.
+        if (spread || names(text.replace(SAMPLED_ORGAN, ' '), cancer)) said.named = true
+        else if (unknown || !beganInSpecimen(text)) said.elsewhere = said.sampled = true
+        else said.specimen = true
         if (!spread) said.others.push(...sitesNamed(text).filter((site) => !ownSites.includes(site)).map(([, words]) => words))
         continue
       }
@@ -256,7 +261,9 @@ export function quotedCancer(
       if (plain.trim()) heading = SPECIMEN.test(plain) && !NAMED_MALIGNANCY.test(plain) ? `${plain}, ` : ''
       // "Liver, biopsy: meta|static adenocarcinoma": the reading that misses the word does not make it a liver primary.
       const specimen = !readings.some((said) => said.unknown || (said.metastatic && !said.specimen && !readings.every((other) => other.metastatic)))
-      const holds = (said: (typeof readings)[number]) => said.named || (specimen && said.specimen)
+      // "Liver biop|sy showed metastatic adenocarcinoma": nor does the reading that misses the biopsy.
+      const sampled = readings.some((said) => said.sampled && !said.named)
+      const holds = (said: (typeof readings)[number]) => (said.named && !sampled) || (specimen && said.specimen)
       if (readings.some(holds) && readings.every((said) => holds(said) || !said.doubt)) stated = true
       if (readings.some((said) => said.unnamed) && readings.every((said) => said.unnamed || (!said.doubt && said.others.length === 0))) unnamed = true
       if (readings.some((said) => said.elsewhere)) elsewhere = true
