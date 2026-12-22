@@ -57,14 +57,14 @@ const response = {
   expect(review.uncheckedRowIds).toEqual(['h-isdn', 'c-sild'])
 })
 
-;(missingDdi ? it : it.skip)('without the package, the DDI tab is off even with a service configured', () => {
+;(missingDdi ? it : it.skip)('without the package, the interaction check has no service even with one configured', () => {
   process.env.NEXT_PUBLIC_DDI_SERVICE_ORIGIN = 'https://ddi.example.test'
   process.env.NEXT_PUBLIC_DDI_CHECK_AVAILABLE = 'false'
   try {
     jest.isolateModules(() => {
       // eslint-disable-next-line @typescript-eslint/no-require-imports
-      const { MEDICATION_SAFETY_MODULE } = require('@/features/medication-safety/module')
-      expect(MEDICATION_SAFETY_MODULE.rightPanel.enabled).toBe(false)
+      const { ddiServiceOrigin } = require('@/features/clinical-summary/medications/hooks/hospital-service-reach')
+      expect(ddiServiceOrigin()).toBe('')
     })
   } finally {
     delete process.env.NEXT_PUBLIC_DDI_SERVICE_ORIGIN

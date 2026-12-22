@@ -7,8 +7,8 @@ import styles from './AssistantSafetyCard.module.css'
 
 /**
  * The 門診 AI 助理's AI reminders (#804, owner 2026-12-21), a card of its own: it works from its props
- * alone and styles itself, so it can be placed on any page (today, the top of 「全部」). It says where
- * the reminders come from, apart from the packs' 安全, and counts nothing as open. High
+ * alone and styles itself, so it can be placed on any page (today, the top of the 安全 tab, owner
+ * 2026-12-22). It says where the reminders come from, apart from the hospital's DDI check. High
  * severity shows; medium and low wait behind one line the clinician opens. 「依據」 opens the lines
  * each rests on, as the imported record has them, or as the assistant gave them where it has not.
  * The heading folds the card to its counts (owner 2026-12-22), for these reminders only: another
@@ -81,16 +81,16 @@ export function AssistantSafetyCard({ items, isEnglish, onNavigate, className }:
     </li>
   )
   return (
-    <section className={className ? `${styles.aiSection} ${className}` : styles.aiSection} data-testid="cdss-all-ai-safety" aria-label={isEnglish ? 'AI reminders from the clinic assistant' : '門診助理的 AI 提醒'}>
-      <button type="button" className={styles.aiHead} aria-expanded={!folded} onClick={() => setFoldedItems(folded ? null : items)} data-testid="cdss-all-ai-toggle">
+    <section className={className ? `${styles.aiSection} ${className}` : styles.aiSection} data-testid="assistant-safety-card" aria-label={isEnglish ? 'AI reminders from the clinic assistant' : '門診助理的 AI 提醒'}>
+      <button type="button" className={styles.aiHead} aria-expanded={!folded} onClick={() => setFoldedItems(folded ? null : items)} data-testid="assistant-safety-toggle">
         <span className={styles.aiFrom} aria-hidden="true">{folded ? '▸' : '▾'}</span>
         <span className={styles.aiTitle}>{isEnglish ? 'AI reminders' : 'AI 提醒'}</span>
-        <span className={styles.aiFrom}>{folded ? counts : isEnglish ? 'From the clinic assistant, not a guideline pack' : '來自門診助理，不是規則包'}</span>
+        <span className={styles.aiFrom}>{folded ? counts : isEnglish ? 'From the clinic assistant' : '來自門診助理'}</span>
       </button>
       {!folded && high.length ? <ul className={styles.aiList}>{high.map(reminder)}</ul> : null}
       {!folded && others.length ? (
         <>
-          <button type="button" className={styles.aiOthers} aria-expanded={othersOpen} onClick={() => setOthersOpen(!othersOpen)} data-testid="cdss-all-ai-others">
+          <button type="button" className={styles.aiOthers} aria-expanded={othersOpen} onClick={() => setOthersOpen(!othersOpen)} data-testid="assistant-safety-others">
             {othersOpen ? '▾' : '▸'} {isEnglish ? `Medium and low ${others.length}` : `中、低嚴重度 ${others.length}`}
           </button>
           {othersOpen ? <ul className={styles.aiList}>{others.map(reminder)}</ul> : null}

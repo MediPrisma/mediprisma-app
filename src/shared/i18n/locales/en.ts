@@ -111,7 +111,7 @@ export const en = {
     medicalSummary: 'Summary',
     ipsExport: 'Copy',
     medicalCalculator: 'Calculator',
-    medicationSafety: 'DDI',
+    medicationSafety: 'Safety',
     personalizedEducation: 'Education',
     personalizedGuidance: 'CDSS',
     settings: 'Settings',
