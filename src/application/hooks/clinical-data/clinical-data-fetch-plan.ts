@@ -1,5 +1,6 @@
 import { CLINICAL_RECONCILIATION_POLICY_VERSION } from '@/src/core/services/clinical-reconciliation'
 import { getClinicalSourceLifecycleEpoch } from '@/src/infrastructure/fhir/services/clinical-source-session'
+import { CLINICAL_DATA_QUERY_ROOT } from './clinical-session-cache'
 import { localImportScopeSegment } from '@/src/infrastructure/fhir/services/local-bundle-scope'
 import type { ClinicalReconciliationResult } from '@/src/core/services/clinical-reconciliation'
 /**
@@ -113,7 +114,7 @@ export const CLINICAL_RESOURCE_UNITS: readonly ClinicalResourceUnit[] = [
 /** The unit that also produces `vitalSigns`. */
 const OBSERVATIONS_UNIT_ID: ClinicalResourceId = 'observations'
 
-export const CLINICAL_DATA_QUERY_ROOT = 'clinical-data'
+export { CLINICAL_DATA_QUERY_ROOT } from './clinical-session-cache'
 
 /** Third key segment of the shared data-source query. Never a resource id. */
 const SOURCE_KEY_SEGMENT = '__source'
