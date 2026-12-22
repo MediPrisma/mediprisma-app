@@ -87,6 +87,9 @@ describe('the wording of a report', () => {
         if (read(code, quote) !== 'stated') wrong.push(quote)
         if (read(PROSTATE, quote) === 'stated') wrong.push(`prostate: ${quote}`)
       }
+      for (const spread of ['with metastatic carcinoma in 2 of 10 lymph nodes', 'with lymph node metastasis (2/10)', 'and metastatic adenocarcinoma in regional lymph nodes']) {
+        if (SITE_CODES.includes(code) && read(code, `${specimen}: primary adenocarcinoma ${spread}`) !== 'stated') wrong.push(`${specimen}: primary, ${spread}`)
+      }
       // Where the tissue came from is not where the cancer began.
       for (const diagnosis of ['metastatic adenocarcinoma of unknown primary', 'adenocarcinoma, unknown primary', 'metastatic adenocarcinoma']) {
         if ((SITE_CODES.includes(code) || diagnosis.includes('unknown')) && read(code, `${specimen}: ${diagnosis}`) === 'stated') wrong.push(`${specimen}: ${diagnosis}`)

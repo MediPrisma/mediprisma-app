@@ -122,6 +122,7 @@ const cancerSites = (label: string) => {
   return sites.length > 0 ? sites : otherPrimaries(text)
 }
 const UNKNOWN_PRIMARY = /unknown (?:primary|origin)|\bCUP\b|原發(?:部位)?不明/i
+const METASTATIC_CANCER = /metastatic\s+(?:[\w-]+\s+){0,3}?(?:cancer|\w*carcinoma|tumou?r|malignan\w*)|轉移性?[一-鿿]{0,4}(?:癌|瘤)/gi
 const SPECIMEN = /biops|excis|resect|ectomy|切片|切除/i
 /** The organs the app's table leaves out whose cancer a clause names: "Laryngeal cancer", or "Skin, biopsy: carcinoma". */
 function otherPrimaries(text: string, context = ''): Site[] {
@@ -218,8 +219,8 @@ export function quotedCancer(
         said.others.push(...sites.map(([, words]) => words))
       } else if (sites.length > 0 && SPECIMEN.test(`${context} ${text}`)) {
         // "Lung, right upper lobe, lobectomy: adenocarcinoma" names the organ it began in; "Lung, biopsy: metastatic
-        // adenocarcinoma" only where it was taken from.
-        if (unknown || METASTASIS_WORD.test(text)) said.elsewhere = true
+        // adenocarcinoma" only where it was taken from, unless a cancer that is not the metastatic one is named too.
+        if (unknown || !NAMED_MALIGNANCY.test(text.replace(METASTATIC_CANCER, ' '))) said.elsewhere = true
         else said.named = true
       } else if (cancer && primaries.length > 0 && !unknown) {
         if (primaries.some(([codes]) => codes.test(cancer.code))) said.named = true
