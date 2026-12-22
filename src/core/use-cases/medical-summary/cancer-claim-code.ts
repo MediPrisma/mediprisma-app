@@ -37,7 +37,8 @@ const DOUBT = String.raw`(?:\br\/o|\brule[sd]? out|\bsuspect\w*|\bsuspicious|\bp
 const NOT_ORGAN = String.raw`(?!(?:cancer|carcinoma|tumou?r|HCC|RCC|NPC|ca|with|from|and|or|no|the|of)\b)`
 const ORGANS = String.raw`(?:the\s+)?(?:(?:left|right|both|bilateral)\s+)?${NOT_ORGAN}[a-z]+(?:\s*(?:and|&|\/)\s*${NOT_ORGAN}[a-z]+)?`
 // The organ a cancer went to, not the one it started in: "metastasis to the lung", "lung mets", "ovarian involvement", 肺轉移.
-const SPREAD_ORGAN = new RegExp(String.raw`\b(?:metasta\w*|mets?|invasion|extension|invading|involving|involvement)\s+(?:(?:to|in|into|of)\s+)?${ORGANS}|\b${ORGANS}\s+(?:metasta(?:sis|ses)|mets?|involvement|invasion|extension)\b|(?:肺|肝|骨|腦|卵巢|淋巴結?|腹膜)(?:部)?(?:轉移|侵犯)`, 'gi')
+const NOT_CANCER_NEXT = String.raw`\b(?!\s+(?:(?!and\b)[\w-]+\s+){0,2}?(?:cancer|carcinoma|adenoca\w*|tumou?r|ca)\b)`
+const SPREAD_ORGAN = new RegExp(String.raw`\b(?:(?:metasta\w*|mets?|invasion|extension)\s+(?:to|in|into|of)|invading|involving|involvement\s+of)\s+${ORGANS}${NOT_CANCER_NEXT}|\bmetastatic\s+${ORGANS}\s+(?:nodules?|lesions?|disease)\b|\b${ORGANS}\s+(?:metasta(?:sis|ses)|mets?|involvement|invasion|extension)\b|(?:肺|肝|骨|腦|卵巢|淋巴結?|腹膜)(?:部)?(?:轉移|侵犯)`, 'gi')
 // "no evidence of breast cancer recurrence": doubt about a recurrence says nothing against the cancer, it implies it.
 const RECURRENCE_DOUBTS = [
   new RegExp(String.raw`${DOUBT}(?=(?:\s+(?!(?:vs|versus|or|and|nor|with)\b)[\w'-]+){0,5}?\s+(?:recurren\w*|relapse|residual|remission)\b)`, 'gi'),

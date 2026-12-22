@@ -73,6 +73,14 @@ describe('the wording of a report', () => {
     ['Breast cancer with metastases to the lung', BREAST, LUNG],
     ['Breast cancer with metastasis to left lung and liver', BREAST, LIVER],
     ['Breast ca with lung mets', BREAST, LUNG],
+    // Round 2: "metastatic" before a cancer's name keeps the organ it started in.
+    ['Metastatic breast cancer', BREAST, LUNG],
+    ['Metastatic breast carcinoma s/p chemotherapy', BREAST, OVARY],
+    ['Recurrent metastatic left breast cancer', BREAST, LUNG],
+    ['Lung metastasis in breast cancer', BREAST, LUNG],
+    ['Breast cancer with metastatic lung nodules', BREAST, LUNG],
+    ['Breast cancer, metastatic to lung', BREAST, LUNG],
+    ['Breast cancer with invasion of the lung', BREAST, LUNG],
     ['Breast cancer with no evidence of lung cancer', BREAST, LUNG],
     ['Breast cancer with no lung nodules', BREAST, LUNG],
     ['Breast cancer s/p RT with lung fibrosis', BREAST, LUNG],
@@ -87,6 +95,18 @@ describe('the wording of a report', () => {
     ['CLL under observation', 'C91.10 - 慢性淋巴球性白血病', 'C92.00 - 急性骨髓性白血病'],
   ])('"%s" states %s, not %s', (quote, stated, mentioned) => {
     expect([read(stated, quote), read(mentioned, quote)]).toEqual(['stated', 'other-site'])
+  })
+
+  // Any everyday modifier around "<organ> cancer" leaves it the cancer of that organ and of no other.
+  it('keeps the organ under everyday modifiers', () => {
+    const organs: [string, string][] = [['breast', BREAST], ['lung', LUNG], ['ovarian', OVARY], ['endometrial', UTERUS], ['prostate', PROSTATE], ['liver', LIVER]]
+    const phrases = ['metastatic X cancer', 'advanced X cancer', 'recurrent X cancer', 'stage IV X cancer', 'history of X cancer', 'X cancer s/p op', 'X cancer with bone metastasis',
+      'X cancer with multiple metastases', 'X cancer, no metastasis', 'X cancer without distant metastasis', 'locally advanced X carcinoma', 'invasive X carcinoma', 'X cancer with lymph node involvement', 'cancer of the X', 'known case of X ca']
+    const wrong = organs.flatMap(([word, own]) => phrases.flatMap((phrase) => organs.flatMap(([, code]) => {
+      const text = phrase.replace('X', word), status = read(code, text)
+      return status === (code === own ? 'stated' : 'other-site') ? [] : [`${text} / ${code}: ${status}`]
+    })))
+    expect(wrong).toEqual([])
   })
 
   it.each(['Renal angiomyolipoma (AML)', 'Right renal AML 1.2 cm'])('"%s" is no leukemia', (quote) =>
@@ -161,6 +181,10 @@ describe('the row and the headline', () => {
 
   it('separates two cancers that share one word in the headline', () => {
     expect(removeClaimCodeOnlyCancers('62F with endometrial and ovarian cancer, HTN', coded(OVARY), 'x')).toBe('62F with endometrial cancer, and HTN')
+  })
+
+  it('takes an unconfirmed metastatic cancer out of the headline', () => {
+    expect(removeClaimCodeOnlyCancers('62F with metastatic breast cancer, HTN', coded(BREAST), 'x', ['Metastatic breast cancer'])).toBe('62F with HTN')
   })
 
   it('writes one note, in the language of the label', () => {
