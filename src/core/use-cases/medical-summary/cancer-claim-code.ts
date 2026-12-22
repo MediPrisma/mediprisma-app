@@ -190,8 +190,8 @@ export function quotedCancer(
   let verified = false
 
   /** What a sentence says, clause by clause. */
-  const readSentence = (sentence: string) => {
-    let before = ''
+  const readSentence = (sentence: string, heading: string) => {
+    let before = heading
     const said = { named: false, unnamed: false, doubt: false, elsewhere: false, spreadTo: (sentence.match(SPREAD_ORGAN) ?? []).join(' '), others: [] as RegExp[] }
     for (const clause of clausesOf(sentence)) {
       const context = before
@@ -214,6 +214,9 @@ export function quotedCancer(
       const primaries = sites.length > 0 ? [] : otherPrimaries(text, context)
       if (cancer && sites.length > 0 && !sites.some((site) => ownSites.includes(site))) {
         said.others.push(...sites.map(([, words]) => words))
+      } else if (sites.length > 0 && SPECIMEN.test(`${context} ${text}`)) {
+        // "Lung, right upper lobe, lobectomy: adenocarcinoma" names the organ it began in.
+        said.named = true
       } else if (cancer && primaries.length > 0) {
         if (primaries.some(([codes]) => codes.test(cancer.code))) said.named = true
         else said.others.push(...primaries.map(([, words]) => words))
@@ -233,12 +236,15 @@ export function quotedCancer(
     if (!EVIDENCE_TYPES.has(source?.resourceType ?? '')) continue
     verified = true
     // "Adenocarcinoma, brain metastases": where it went, in any clause of the passage, leaves the primary unsaid.
-    let unnamed = false, elsewhere = false
+    let unnamed = false, elsewhere = false, heading = ''
     // A line cut at a fixed width can cut any word here, and only one reading of the cut has it whole:
     // what either reading finds counts, for the cancer ("adenoc|arcinoma") and against it ("negat|ive", "metastatic|rectal").
     const full = source?.text ?? entry.quote, at = full.indexOf(entry.quote), marked = markHardWraps(full)
     for (const sentence of sentenceAround(marked, at < 0 ? entry.quote : marked.slice(at, at + entry.quote.length)).split(/[\n。]|\.\s/)) {
-      const readings = readHardWraps(sentence).map(readSentence)
+      const readings = readHardWraps(sentence).map((text) => readSentence(text, heading))
+      // A specimen on a line of its own heads the diagnosis below it.
+      const plain = readHardWraps(sentence)[0]
+      if (plain.trim()) heading = SPECIMEN.test(plain) && !NAMED_MALIGNANCY.test(plain) ? `${plain}, ` : ''
       if (readings.some((said) => said.named) && readings.every((said) => said.named || !said.doubt)) stated = true
       if (readings.some((said) => said.unnamed) && readings.every((said) => said.unnamed || (!said.doubt && said.others.length === 0))) unnamed = true
       if (readings.some((said) => said.elsewhere)) elsewhere = true

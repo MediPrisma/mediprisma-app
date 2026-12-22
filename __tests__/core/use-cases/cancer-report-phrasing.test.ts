@@ -78,6 +78,17 @@ describe('the wording of a report', () => {
     expect(wrong).toEqual([])
   })
 
+  it.each([[LUNG, 'Lung, right upper lobe, lobectomy'], [BREAST, 'Breast, left, core needle biopsy'], [OVARY, 'Ovary, left, excision'], ['C18.9 - 大腸惡性腫瘤', 'Colon, sigmoid, resection'], ['C74.90 - 腎上腺惡性腫瘤', 'Adrenal gland, left, excision'], ['C44.90 - 皮膚惡性腫瘤', 'Skin, back, biopsy']])(
+    '%s is stated by the diagnosis of its own specimen, with or without a spread: %s', (code, specimen) => {
+      const wrong: string[] = []
+      for (const join of [': ', ':\n', '\n']) for (const rest of ['', '. Brain metastases.', ', bone metastases', '\nMultiple liver metastases']) {
+        const quote = `${specimen}${join}primary adenocarcinoma${rest}`
+        if (read(code, quote) !== 'stated') wrong.push(quote)
+        if (read(PROSTATE, quote) === 'stated') wrong.push(`prostate: ${quote}`)
+      }
+      expect(wrong).toEqual([])
+    })
+
   it('calls a row misnamed for any organ but its own code\'s', () => {
     const wrong: string[] = []
     for (const [code] of ORGAN_CANCERS) for (const [other, ...labels] of ORGAN_CANCERS) for (const label of labels) {
