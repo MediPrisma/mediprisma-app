@@ -27,7 +27,7 @@ import {
   notifyBundleChanged,
 } from '@/src/shared/utils/reset-on-bundle-change'
 import type { ClinicalSourceMetadata } from '@/src/core/entities/clinical-data.entity'
-import { prepareLocalImportFile } from '../services/local-import-file.service'
+import { prepareLocalImportFile, warmEmbeddedFile } from '../services/local-import-file.service'
 import { ZipPasswordError } from '../services/encrypted-zip'
 import { patientIdsOf } from '../services/embedded-import'
 import { detectedIssueReminders } from '../services/detected-issue-reminders'
@@ -65,6 +65,7 @@ export interface ImportBundleOptions {
 }
 
 export interface UseImportBundleReturn {
+  warmEmbeddedFile: typeof warmEmbeddedFile
   /** Parse + persist a FHIR Bundle file. Throws on validation error;
    *  errors are also captured into the `error` state for UI use. */
   importFile: (file: File, options?: ImportBundleOptions) => Promise<void>
@@ -315,5 +316,5 @@ export function useImportBundle(): UseImportBundleReturn {
     return patientIdsOf(await LocalBundleService.load())
   }, [])
 
-  return { importFile, loadDemo, clear, loading, error, hasBundle, bundleIsActive, isDemo, loadedPatientIds }
+  return { importFile, warmEmbeddedFile, loadDemo, clear, loading, error, hasBundle, bundleIsActive, isDemo, loadedPatientIds }
 }

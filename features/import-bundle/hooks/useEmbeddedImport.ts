@@ -10,6 +10,7 @@ import { useRightPanel } from '@/src/application/providers/right-panel.provider'
 import { usePatient } from '@/src/application/hooks/patient/use-patient-query.hook'
 import { useEmbedViewStore } from '@/src/application/stores/embed-view.store'
 import { useAssistantSafetyStore } from '@/src/application/stores/assistant-safety.store'
+import { handoffCache } from '../services/handoff-cache'
 import { embeddedSafetyItems } from '../services/embedded-safety-items'
 import {
   EMBED_READY,
@@ -19,6 +20,7 @@ import {
   importedReply,
   isAllowedEmbedParent,
   isEmbedImportMessage,
+  isHandoffHint,
   isEmbedLeftView,
   isEmbedLendSignInMessage,
   isEmbedNavigateMessage,
@@ -43,8 +45,19 @@ import {
  * shown whenever either changes. Does nothing when the app is not framed.
  */
 export function useEmbeddedImport() {
-  const { importFile, loadedPatientIds } = useImportBundle()
-  const { signInAsEmbeddingAccount, lendSignIn } = useAuth()
+  const { importFile, loadedPatientIds, warmEmbeddedFile, hasBundle } = useImportBundle()
+  const [cache] = useState(handoffCache)
+  const { signInAsEmbeddingAccount, lendSignIn, user } = useAuth()
+  useEffect(() => {
+    if (!hasBundle) cache.clear()
+  }, [cache, hasBundle])
+  useEffect(() => {
+    window.addEventListener('pagehide', cache.clear)
+    return () => {
+      window.removeEventListener('pagehide', cache.clear)
+      cache.clear()
+    }
+  }, [cache, user?.uid])
   const { revealTab, revealRecord, summaryView } = useRightPanel()
   const { audience, setAudience } = useAudience()
   const { enabled: betaFeaturesEnabled } = useBetaFeatures()
@@ -63,7 +76,13 @@ export function useEmbeddedImport() {
     const receive = async (event: MessageEvent) => {
       if (event.source !== window.parent || !isAllowedEmbedParent(event.origin, location.origin)) return
       const data: unknown = event.data
+      if (isHandoffHint(data)) {
+        if (data.type === 'mediprisma:forget') cache.clear()
+        else if (data.bundle) cache.warm(data.ticket, data.bundle, warmEmbeddedFile)
+        return
+      }
       if (isEmbedSignInMessage(data)) {
+        cache.clear()
         const reply = (result: Parameters<typeof signedInReply>[1]) => window.parent.postMessage(signedInReply(data.requestId, result), event.origin)
         try {
           await importRef.current.signInAsEmbeddingAccount(data.uid, data.token)
@@ -128,14 +147,15 @@ export function useEmbeddedImport() {
       const importNumber = ++latestImport
       useAssistantSafetyStore.getState().clear()
       try {
-        const file = new File([data.bundle], data.filename || 'assistant-record.json', { type: 'application/fhir+json' })
+        const file = cache.select(data.ticket, data.bundle, data.filename)
         await importRef.current.importFile(file)
         const patientIds = await importRef.current.loadedPatientIds()
         const safety = importNumber === latestImport ? embeddedSafetyItems(data.safetyItems, data.bundle, patientIds) : undefined
         if (safety) useAssistantSafetyStore.getState().set(safety.patientId, safety.items)
         setParentOrigin(event.origin)
-        answer(importedReply(data.requestId, { ok: true, patientIds }))
+        answer({ ...importedReply(data.requestId, { ok: true, patientIds }), ...(data.ticket ? { canPrepare: true } : {}) })
       } catch (error) {
+        cache.clear()
         answer(importedReply(data.requestId, { ok: false, error: error instanceof Error ? error.message : '匯入失敗' }))
       }
     }
@@ -143,7 +163,7 @@ export function useEmbeddedImport() {
     // Tells the parent the listener is in place; carries nothing of any patient.
     window.parent.postMessage({ source: EMBED_SOURCE_APP, type: EMBED_READY, version: EMBED_VERSION }, '*')
     return () => window.removeEventListener('message', receive)
-  }, [])
+  }, [cache, warmEmbeddedFile])
 
   useReportShown(parentOrigin, summaryView, loadedPatientIds)
 }
