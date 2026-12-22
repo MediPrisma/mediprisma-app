@@ -1,6 +1,8 @@
 import { SDK_IMPORT_AVAILABLE } from '@/src/shared/config/optional-capabilities'
 /// <reference lib="webworker" />
 
+import { prepareSourceDigests } from '@/src/core/services/clinical-source-digest'
+
 declare const self: DedicatedWorkerGlobalScope
 
 self.postMessage({ type: 'progress', phase: 'ready' })
@@ -17,7 +19,7 @@ self.onmessage = (event: MessageEvent<{ bytes: ArrayBuffer }>) => {
         self.postMessage({ type: 'progress', phase: 'converted' })
         const bundle = await enrichLocalFhirImport(result.bundle)
         self.postMessage({ type: 'progress', phase: 'enriched' })
-        self.postMessage({ type: 'success', result: { ...result, bundle } })
+        self.postMessage({ type: 'success', result: { ...result, bundle, digests: prepareSourceDigests(bundle) } })
       } catch (error) {
         const detail = error instanceof Error ? error.message : 'Unknown conversion error'
         self.postMessage({
