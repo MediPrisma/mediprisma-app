@@ -53,6 +53,35 @@ describe('the wording of a report', () => {
     expect(['', ' with bone metastases', ' with brain metastases', ' with suspected bone metastasis', ' s/p op, no recurrence'].filter((rest) => read(code, name + rest) !== 'stated')).toEqual([])
   })
 
+  // Reset round 1 of #836: each organ's cancer, English and Chinese, is stated under its own code and under no other.
+  const ORGAN_CANCERS: Array<[string, string, string]> = [
+    ['C22.0 - 肝細胞癌', 'Hepatocellular carcinoma', '肝細胞癌'], ['C22.1 - 肝內膽管惡性腫瘤', 'Intrahepatic cholangiocarcinoma', '肝內膽管癌'],
+    ['C23 - 膽囊惡性腫瘤', 'Gallbladder cancer', '膽囊癌'], ['C24.1 - 壺腹惡性腫瘤', 'Ampullary cancer', '壺腹癌'],
+    ['C25.9 - 胰惡性腫瘤', 'Pancreatic cancer', '胰臟癌'], ['C16.9 - 胃惡性腫瘤', 'Gastric cancer', '胃癌'], ['C17.0 - 十二指腸惡性腫瘤', 'Duodenal cancer', '十二指腸癌'],
+    ['C18.9 - 大腸惡性腫瘤', 'Colon cancer', '大腸癌'], ['C21.0 - 肛門惡性腫瘤', 'Anal cancer', '肛門癌'], ['C15.9 - 食道惡性腫瘤', 'Esophageal cancer', '食道癌'],
+    ['C53.9 - 子宮頸惡性腫瘤', 'Cervical cancer', '子宮頸癌'], ['C54.1 - 子宮內膜惡性腫瘤', 'Endometrial cancer', '子宮內膜癌'], ['C56.9 - 卵巢惡性腫瘤', 'Ovarian cancer', '卵巢癌'],
+    ['C64.9 - 腎惡性腫瘤', 'Renal cell carcinoma', '腎細胞癌'], ['C67.9 - 膀胱惡性腫瘤', 'Bladder cancer', '膀胱癌'], ['C61 - 攝護腺惡性腫瘤', 'Prostate cancer', '攝護腺癌'],
+    ['C34.90 - 肺惡性腫瘤', 'Lung cancer', '肺癌'], ['C50.919 - 乳房惡性腫瘤', 'Breast cancer', '乳癌'], ['C73 - 甲狀腺惡性腫瘤', 'Thyroid cancer', '甲狀腺癌'], ['C11.9 - 鼻咽惡性腫瘤', 'Nasopharyngeal carcinoma', '鼻咽癌'],
+  ]
+  it('states the cancer of each organ under its own code only', () => {
+    const wrong: string[] = []
+    for (const [code] of [...ORGAN_CANCERS, ['C24.0 - 肝外膽管惡性腫瘤']]) for (const [other, ...reports] of ORGAN_CANCERS) for (const quote of reports) for (const rest of ['', ' with liver metastases']) {
+      const own = code === other || (code.startsWith('C24.0') && other.startsWith('C22.1'))
+      const found = read(code, quote + rest)
+      if (found !== (own ? 'stated' : 'other-site')) wrong.push(`${code} | ${quote}${rest}: ${found}`)
+    }
+    expect(wrong).toEqual([])
+  })
+
+  it.each(['C71.9 - 腦惡性腫瘤', 'C32.9 - 喉惡性腫瘤', 'C74.90 - 腎上腺惡性腫瘤', 'C44.90 - 皮膚惡性腫瘤', 'C80.1 - 惡性腫瘤，未明示', LUNG, 'C23 - 膽囊惡性腫瘤'])(
+    '%s is not stated by a carcinoma given only with where it went', (code) => {
+      expect(['Adenocarcinoma with brain and liver metastases', 'Adenocarcinoma with metastases in the left frontal brain', 'Metastatic adenocarcinoma with skin, adrenal and laryngeal metastases', 'Adenocarcinoma with brain, liver, and bone mets', '腺癌合併腦轉移及肝轉移']
+        .filter((quote) => read(code, quote) === 'stated')).toEqual([])
+    })
+
+  it.each([['C71.9 - 腦惡性腫瘤', 'Malignant brain tumor'], ['C71.9 - 腦惡性腫瘤', '腦惡性腫瘤'], ['C74.90 - 腎上腺惡性腫瘤', 'Adrenal cortical carcinoma'], ['C09.9 - 扁桃腺惡性腫瘤', 'Tonsillar cancer'], ['C02.9 - 舌惡性腫瘤', 'Squamous cell carcinoma of the tongue'], ['C24.9 - 膽道惡性腫瘤', 'Biliary tract cancer'], ['C23 - 膽囊惡性腫瘤', 'Biliary tract cancer']])(
+    '%s is stated by "%s" and with its spread', (code, quote) => expect([read(code, quote), read(code, `${quote} with lung metastases`), read(code, `${quote} with lung, liver and bone metastases`)]).toEqual(['stated', 'stated', 'stated']))
+
   it('reads a quote copied with its full stop without the next sentence', () => {
     expect(read(UTERUS, 'Endometrial cancer s/p staging surgery.', ' No evidence of recurrence.')).toBe('stated')
   })

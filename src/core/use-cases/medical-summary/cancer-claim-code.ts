@@ -25,17 +25,24 @@ const UNCERTAIN_PASSAGE =
 // One organ or disease each, by ICD category and by its words: a passage naming another one's cancer supports none here.
 type Site = [codes: RegExp, words: RegExp]
 // Words several sites share; a clause that also names one of them is about that one.
-const SHARED_SITES: Site[] = [[/^C6[5-8]/, /urothe|尿路上皮/i], [/^C9[1-5]/, /leuk[ae]+mia|白血病/i]]
-const SITES: Site[] = [[/^C3[34]/, /lung|bronch|pulmon|\bN?SCLC\b|肺/i], [/^C22(?!\.1)/, /liver|hepat|\bHCC\b|肝/i], [/^C6[45]/, /kidney|\brenal|\bRCC\b|腎/i],
-  [/^C50/, /breast|乳/i], [/^C(1[89]|20)/, /colon|colorect|\brect|\bCRC\b|腸/i], [/^C17/, /duoden|jejun|small bowel|十二指腸|小腸/i], [/^C(22\.1|23|24)/, /cholangio|gall\s?bl|bile duct|膽[管囊道]/i], [/^C21/, /\banus|\banal\b|肛/i], [/^C16/, /gastr|stomac|胃/i], [/^C25/, /pancre|胰/i], [/^C61/, /prosta|攝護腺|前列腺/i],
-  [/^C66/, /\bureter|\bUTUC\b|輸尿管/i], [/^C67/, /(?<!gall\s?)bladde|膀胱/i], [/^C56/, /ovar|卵巢/i], [/^C5[345]/, /cervi|uter|endometri(?!o)|子宮(?!內膜異位)/i], [/^C73/, /thyroi|甲狀腺/i], [/^C15/, /esopha|oesoph|食道/i],
+const SHARED_SITES: Site[] = [[/^C6[5-8]/, /urothe|尿路上皮/i], [/^C9[1-5]/, /leuk[ae]+mia|白血病/i],
+  [/^C(22\.1|23|24)/, /biliary (?:tract )?(?:cancer|carcinoma|adenoca)|膽道(?:癌|惡性)/i]]
+const SITES: Site[] = [[/^C3[34]/, /lung|bronch|pulmon|\bN?SCLC\b|肺/i], [/^C22(?!\.1)/, /liver|hepat(?!ic\s+(?:cholangio|bile))|\bHCC\b|肝(?![內外門]?部?膽)/i], [/^C6[45]/, /kidney|\brenal|\bRCC\b|腎(?!上腺)/i],
+  [/^C50/, /breast|乳/i], [/^C(1[89]|20)/, /colon|colorect|\brect|\bCRC\b|(?<![小指])腸/i], [/^C17/, /duoden|jejun|small bowel|十二指腸|小腸/i], [/^C(22\.1|24(?!\.1))/, /cholangio|bile duct|膽管/i], [/^C23/, /gall\s?bl|膽囊/i], [/^C24\.1/, /ampull|壺腹/i], [/^C21/, /\banus|\banal\b|肛/i], [/^C16/, /gastr|stomac|胃/i], [/^C25/, /pancre|胰/i], [/^C61/, /prosta|攝護腺|前列腺/i],
+  [/^C66/, /\bureter|\bUTUC\b|輸尿管/i], [/^C67/, /(?<!gall\s?)bladde|膀胱/i], [/^C56/, /ovar|卵巢/i], [/^C53/, /cervi|子宮頸/i], [/^C5[45]/, /uter(?:us|ine)(?!\s+cervi)|endometri(?!o)|子宮(?!頸|內膜異位)/i], [/^C73/, /thyroi|甲狀腺/i], [/^C15/, /esopha|oesoph|食道/i],
   [/^C11/, /nasophar|\bNPC\b|鼻咽/i], [/^C8[1-8]/, /lymphoma|\b(?:DLBCL|NHL)\b|淋巴瘤/i], [/^C90/, /myeloma|骨髓瘤/i], [/^C92\.[0456A]/, /acute myelo|\bAML\b|急性骨髓/i],
   [/^C92\.[12]/, /chronic myelo|\bCML\b|慢性骨髓/i], [/^C91\.0/, /acute lympho|急性淋巴/i], [/^C91\.1/, /chronic lympho|\bCLL\b|慢性淋巴/i], ...SHARED_SITES]
+// Organs the table above leaves out, read only to tell the cancer's own organ from the ones it spread to.
+const OTHER_PRIMARIES: Site[] = [[/^C0[0-6]/, /\boral|mouth|tongue|\blips?\b|gingiv|\bgums?\b|bucca|palat|口腔|舌|唇|齦|頰|顎/i], [/^C0[78]/, /parotid|salivary|唾液|腮腺/i], [/^C(09|10)/, /tonsil|orophar|扁桃|口咽/i], [/^C1[23]/, /hypophar|pyriform|piriform|下咽|梨狀/i],
+  [/^C3[01]/, /nasal|sinus|鼻/i], [/^C32/, /laryn|glotti|vocal|喉/i], [/^C37/, /thym(?!r)|胸腺/i], [/^C38/, /mediastin|pleura|縱膈|縱隔|胸膜/i], [/^C4[34]/, /\bskin|cutaneous|basal cell|皮膚/i], [/^C48/, /peritone|腹膜/i], [/^C51/, /vulv|外陰/i], [/^C52/, /vagin|陰道/i], [/^C57/, /fallopian|\btubal|輸卵管/i],
+  [/^C60/, /peni[sl]|陰莖/i], [/^C62/, /testi|germ cell|睪丸|生殖細胞/i], [/^C68\.0/, /urethr|(?<!輸)尿道/i], [/^C69/, /\beye|ocular|orbit|眼/i], [/^C71/, /brain|cerebr|cerebell|腦/i], [/^C74/, /adrenal|腎上腺/i], [/^C75/, /pituit|parathyr|腦下垂體|副甲狀腺/i]]
 // C77–C79 are the spread of another cancer, never the primary.
 const isSpread = (cancer: CodedCancer) => /^C7[789]/.test(cancer.code)
 const DOUBT = String.raw`(?:\br\/o|\brule[sd]? out|\bsuspect\w*|\bsuspicious|\bpossibl[ey]|\bprobabl[ey]|\bcannot exclude|\bto exclude|\bno|\bnot|\bwithout|\bfree of|\bnegative for)\b`
 const NOT_ORGAN = String.raw`(?!(?:cancer|carcinoma|tumou?r|HCC|RCC|NPC|ca|with|from|and|or|no|the|of)\b)`
-const ORGANS = String.raw`(?:the\s+)?(?:(?:left|right|both|bilateral)\s+)?${NOT_ORGAN}[a-z]+(?:\s*(?:and|&|\/)\s*${NOT_ORGAN}[a-z]+)?`
+const ORGANS = String.raw`(?:the\s+)?(?:(?:left|right|both|bilateral)\s+)?${NOT_ORGAN}[a-z]+(?:\s*(?:and|&|\/)\s*${NOT_ORGAN}[a-z]+)*`
+// "with brain, liver and bone metastases" is one list, not three clauses.
+const SPREAD_LIST = new RegExp(String.raw`\bwith\s+(?:${NOT_ORGAN}[a-z]+\s*,\s*)+(?:and\s+)?${NOT_ORGAN}[a-z]+(?:\s+and\s+${NOT_ORGAN}[a-z]+)?\s+(?:metasta|mets?\b)`, 'gi')
 // The organ a cancer went to, not the one it started in: "metastasis to the lung", "lung mets", "ovarian involvement", 肺轉移.
 const NOT_CANCER_NEXT = String.raw`\b(?!\s+(?:(?!and\b)[\w-]+\s+){0,2}?(?:cancer|carcinoma|adenoca\w*|tumou?r|ca)\b)`
 const SPREAD_ORGAN = new RegExp(String.raw`\b(?:(?:metasta\w*|mets?|invasion|extension)\s+(?:to|in|into|of)|invading|involving|involvement\s+of)\s+${ORGANS}${NOT_CANCER_NEXT}|\bmetastatic\s+${ORGANS}\s+(?:nodules?|lesions?|disease)\b|\b${ORGANS}\s+(?:metasta(?:sis|ses)|mets?|involvement|invasion|extension)\b|(?:肺|肝|骨|腦|卵巢|淋巴結?|腹膜)(?:部)?(?:轉移|侵犯)`, 'gi')
@@ -83,18 +90,23 @@ export function codedCancers(catalog: readonly SummarySourceCatalogEntry[]): Cod
   })
 }
 
-const sitesOf = (cancer: CodedCancer) => SITES.filter(([codes, words]) => codes.test(cancer.code) || words.test(cancer.terms.join(' ')))
+/** By its code; by its display's words only for a code no organ of the table has ("肝外膽管" is no liver). */
+const sitesOf = (cancer: CodedCancer) => {
+  const byCode = SITES.filter(([codes]) => codes.test(cancer.code))
+  return byCode.some((site) => !SHARED_SITES.includes(site)) ? byCode : SITES.filter((site) => byCode.includes(site) || site[1].test(cancer.terms.join(' ')))
+}
 /** The clause as it bears on a primary cancer: without the organs it spread to, nor a kidney's AML (angiomyolipoma). */
 const aboutPrimary = (text: string) => (/angiomyolip|kidney|\brenal\b|腎/i.test(text) ? text.replace(/\bAML\b|angiomyolipomas?/gi, ' ') : text).replace(SPREAD_ORGAN, ' ')
+function besideMalignancy(words: RegExp, text: string): boolean {
+  const own = words.source
+  const malignancy = NAMED_MALIGNANCY.source
+  return new RegExp(String.raw`(?:${own})[\w-]*(?:\s*(?:and|&|\/)\s*[\w-]+)?(?:\s+(?!(?:with|and|or|from|post|after)\b|s\/p)[\w-]+){0,3}?\s+(?:${malignancy})|(?:${own})[一-鿿]{0,4}(?:癌|惡性|瘤)|(?:${malignancy})\w*\s+(?:of|in)\s+(?:[\w-]+\s+){0,2}?(?:${own})`, 'i').test(text) ||
+    (text.match(new RegExp(own, 'gi')) ?? []).some((word) => NAMED_MALIGNANCY.test(word))
+}
 /** The sites whose cancer a clause names. Of several, those beside the malignancy: "breast cancer s/p RT with lung fibrosis" is breast. */
 function sitesNamed(text: string): Site[] {
   const found = SITES.filter(([, words]) => words.test(text))
-  const beside = found.length < 2 ? found : found.filter(([, words]) => {
-    const own = words.source
-    const malignancy = NAMED_MALIGNANCY.source
-    return new RegExp(String.raw`(?:${own})[\w-]*(?:\s*(?:and|&|\/)\s*[\w-]+)?(?:\s+(?!(?:with|and|or|from|post|after)\b|s\/p)[\w-]+){0,3}?\s+(?:${malignancy})|(?:${own})[一-鿿]{0,4}(?:癌|惡性|瘤)|(?:${malignancy})\w*\s+(?:of|in)\s+(?:[\w-]+\s+){0,2}?(?:${own})`, 'i').test(text) ||
-      (text.match(new RegExp(own, 'gi')) ?? []).some((word) => NAMED_MALIGNANCY.test(word))
-  })
+  const beside = found.length < 2 ? found : found.filter(([, words]) => besideMalignancy(words, text))
   const sites = beside.length > 0 ? beside : found
   const specific = sites.filter((site) => !SHARED_SITES.includes(site))
   return specific.length > 0 ? specific : sites
@@ -105,9 +117,10 @@ const cancerSites = (label: string) => {
   return NAMED_MALIGNANCY.test(text) ? sitesNamed(text) : []
 }
 /** A malignancy named with no organ says nothing of the coded one when its primary is unknown, when only the organ
- *  it spread to is given (for a coded organ of SITES: "laryngeal" is not known here to be the primary), or when its cell type belongs to the ovary and the uterus. */
+ *  it spread to is given and not its own ("Laryngeal cancer with bone metastases" for C32), or when its cell type belongs to the ovary and the uterus. */
 const otherOrigin = (clause: string, cancer?: CodedCancer) => /unknown (?:primary|origin)|\bCUP\b|原發(?:部位)?不明/i.test(clause) ||
-  (clause.search(SPREAD_ORGAN) >= 0 && cancer !== undefined && sitesOf(cancer).length > 0) || (/endometrio/i.test(clause) && !/^C5[3-7]/.test(cancer?.code ?? ''))
+  (cancer !== undefined && clause.search(SPREAD_ORGAN) >= 0 &&
+    ![...OTHER_PRIMARIES, ...SHARED_SITES].some(([codes, words]) => codes.test(cancer.code) && besideMalignancy(words, aboutPrimary(clause)))) || (/endometrio/i.test(clause) && !/^C5[3-7]/.test(cancer?.code ?? ''))
 function names(raw: string, cancer: CodedCancer): boolean {
   if (BENIGN_WORD.test(raw)) return false
   const own = sitesOf(cancer)
@@ -170,7 +183,7 @@ export function quotedCancer(
     verified = true
     for (const sentence of sentenceAround(source?.text ?? entry.quote, entry.quote).split(/[\n。]|\.\s/)) {
       let before = ''
-      for (const clause of sentence.split(/[,，;；]/).flatMap((part) => part.split(LATER_DOUBT))) {
+      for (const clause of sentence.replace(SPREAD_LIST, (list) => list.replace(/\s*,\s*(?:and\s+)?/g, ' and ')).split(/[,，;；]/).flatMap((part) => part.split(LATER_DOUBT))) {
         const context = before
         before += ` ${clause}`
         const text = aboutPrimary(RECURRENCE_DOUBTS.reduce((rest, doubt) => rest.replace(doubt, ' '), clause))
