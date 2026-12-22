@@ -51,3 +51,24 @@ export function releaseRetiredImports(client: QueryClient) {
     window.removeEventListener(BUNDLE_CHANGE_SETTLED_EVENT, sweep)
   }
 }
+
+// An old local key belongs to a retired snapshot: do not run its queryFn
+// against the newly committed patient. Still refresh the patient, current
+// scope, live/legacy keys and all non-clinical queries as before.
+export function refreshAfterImport(client: QueryClient) {
+  const current = localImportScopeSegment()
+  return client.invalidateQueries({
+    predicate: ({ queryKey }) => {
+      const scope = queryKey[3]
+      return queryKey[0] !== CLINICAL_DATA_QUERY_ROOT
+        || typeof scope !== 'string' || !scope.startsWith('import-') || scope === current
+    },
+  })
+}
+
+// Patient identity can be structurally identical after a re-import. Notify
+// clinical observers even if the patient query itself did not cause a render.
+export function subscribeToSettledImport(listener: () => void) {
+  window.addEventListener(BUNDLE_CHANGE_SETTLED_EVENT, listener)
+  return () => window.removeEventListener(BUNDLE_CHANGE_SETTLED_EVENT, listener)
+}

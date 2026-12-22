@@ -1,3 +1,4 @@
+import { localImportScopeSegment } from '@/src/infrastructure/fhir/services/local-bundle-scope'
 import { projectClinicalAggregate } from '@/src/infrastructure/fhir/mappers/clinical-aggregate-projection'
 import { isMedicationContentOnlyIncomplete } from '@/src/core/utils/clinical-query-status'
 import type { ClinicalReconciliationResult } from '@/src/core/services/clinical-reconciliation'
@@ -45,6 +46,7 @@ import {
 } from './clinical-data-fetch-plan'
 import { usePatientQuery } from '../patient/use-patient-query.hook'
 import {
+  subscribeToSettledImport,
   CLINICAL_SESSION_GC_TIME,
   CLINICAL_SESSION_STALE_TIME,
 } from './clinical-session-cache'
@@ -221,6 +223,7 @@ function useClinicalResourceAggregate() {
   const queryClient = useQueryClient()
   const patientId = patient?.id
   const captureEpoch = useSyncExternalStore(subscribeClinicalSourceCaptures, getClinicalSourceCaptureEpoch, getClinicalSourceCaptureEpoch)
+  useSyncExternalStore(subscribeToSettledImport, localImportScopeSegment, localImportScopeSegment)
   const sourceEpoch = useSyncExternalStore(subscribeClinicalSourceLifecycle, getClinicalSourceLifecycleEpoch, getClinicalSourceLifecycleEpoch)
 
   // One shared, session-stable data source per load generation. fetchQuery both collapses the

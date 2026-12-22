@@ -1,5 +1,5 @@
 import { QueryClient, QueryObserver } from '@tanstack/react-query'
-import { releaseRetiredImports } from '@/src/application/hooks/clinical-data/clinical-session-cache'
+import { releaseRetiredImports, refreshAfterImport } from '@/src/application/hooks/clinical-data/clinical-session-cache'
 import { LOCAL_BUNDLE_STORAGE_KEY, localBundleMarker } from '@/src/infrastructure/fhir/services/local-bundle-scope'
 import { notifyBundleChanged, notifyBundleChangeSettled } from '@/src/shared/utils/reset-on-bundle-change'
 
@@ -28,6 +28,25 @@ it('retires only unused old local sources and rows, retaining active observers u
   } finally {
     detach()
     stop()
+    client.clear()
+    sessionStorage.removeItem(LOCAL_BUNDLE_STORAGE_KEY)
+  }
+})
+
+it('does not refetch a retired patient query against a replacement with the same patient ID', async () => {
+  const client = new QueryClient()
+  const calls: string[] = []
+  sessionStorage.setItem(LOCAL_BUNDLE_STORAGE_KEY, localBundleMarker('new'))
+  const detach = [['patient'], ['clinical-data', 'same', 'observations', 'import-old'],
+    ['clinical-data', 'same', 'observations', 'import-new'], ['clinical-data', 'same', 'observations', 'non-local']]
+    .map(queryKey => new QueryObserver(client, { queryKey, staleTime: Infinity, initialData: 'original',
+      queryFn: async () => { calls.push(queryKey[3] ?? queryKey[0]); return 'updated' },
+    }).subscribe(() => {}))
+  try {
+    await refreshAfterImport(client)
+    expect(calls.sort()).toEqual(['import-new', 'non-local', 'patient'])
+  } finally {
+    detach.forEach(stop => stop())
     client.clear()
     sessionStorage.removeItem(LOCAL_BUNDLE_STORAGE_KEY)
   }
