@@ -10,6 +10,7 @@
 // subscribes to.
 "use client"
 
+import { refreshAfterImport } from '@/src/application/hooks/clinical-data/clinical-session-cache'
 import { forgetOwnDoctor } from '@/src/infrastructure/fhir/services/local-bundle-capture'
 import { useCallback, useEffect, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
@@ -197,7 +198,7 @@ export function useImportBundle(): UseImportBundleReturn {
     // namespace before query refresh can wait on a slow clinical-data fetch.
     if (preserveMedicalSummary) await persistSummaryVersions()
     try {
-      await queryClient.invalidateQueries()
+      await refreshAfterImport(queryClient)
     } finally {
       notifyBundleChangeSettled()
     }
@@ -305,7 +306,7 @@ export function useImportBundle(): UseImportBundleReturn {
       setError(null)
       notifyBundleChanged()
       try {
-        await queryClient.invalidateQueries()
+        await refreshAfterImport(queryClient)
       } finally {
         notifyBundleChangeSettled()
       }
