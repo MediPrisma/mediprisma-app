@@ -123,13 +123,17 @@ const cancerSites = (label: string) => {
 }
 const UNKNOWN_PRIMARY = /unknown (?:primary|origin)|\bCUP\b|原發(?:部位)?不明/i
 // "Liver core needle biopsy showed": the organ a sample came from, never "lung cancer s/p resection".
-const SAMPLED_ORGAN = new RegExp(String.raw`(?:(?!(?:${NAMED_MALIGNANCY.source})|metasta|showed)\b[a-z][\w-]*\s+){0,4}\b\w*(?:biops|excis|resect|ectom)\w*|(?:(?![癌瘤])[一-鿿]){1,6}(?:切片|切除)`, 'gi')
+const SAMPLED = String.raw`\b\w*(?:biops|excis|resect|ectom|aspirat|cytolog)\w*|\bFNAC?\b`
+const SAMPLED_ORGAN = new RegExp(String.raw`(?:(?!(?!tumou?rs?\b|neoplasms?\b)(?:${NAMED_MALIGNANCY.source})|metasta|showed)\b[a-z][\w-]*\s+){0,4}(?:${SAMPLED})(?:\s+(?:of|from)\s+(?:the\s+)?${ORGANS})?|(?:(?![癌瘤])[一-鿿]){1,6}(?:切片|切除)`, 'gi')
 /** A specimen's diagnosis is of a cancer that began there: one called metastatic nowhere, or named ahead of "with metastatic carcinoma in 2 nodes". */
 const beganInSpecimen = (text: string) => {
-  const diagnosis = METASTASIS_WORD.test(text) ? text.split(/\b(?:with|and|plus)\b|合併|併/i)[0] : text
+  const diagnosis = METASTASIS_WORD.test(text) ? text.split(/(?<!compatible |consistent )\bwith\b|\b(?:and|plus)\b|合併|併/i)[0] : text
   return NAMED_MALIGNANCY.test(diagnosis) && !METASTASIS_WORD.test(diagnosis)
 }
-const SPECIMEN = /biops|excis|resect|ectomy|切片|切除/i
+const SPECIMEN = /biops|excis|resect|ectomy|aspirat|cytolog|\bFNAC?\b|切片|切除/i
+/** "Liver tumor, biopsy:" heads a sample; "adenocarcinoma, metastatic": the comma parts the diagnosis from its own word. */
+const SAMPLED_TUMOUR = new RegExp(String.raw`(\b${ORGANS})\s+tumou?r(?=,\s*(?:[\w-]+\s+){0,3}(?:${SAMPLED}))`, 'gi')
+const TRAILING_METASTATIC = /,\s*(?=metasta\w* ?\w{0,3}\s*(?:[,;.)]|$)|(?:compatible|consistent) with metasta)/gi
 /** The organs the app's table leaves out whose cancer a clause names: "Laryngeal cancer", or "Skin, biopsy: carcinoma". */
 function otherPrimaries(text: string, context = ''): Site[] {
   const beside = [...OTHER_PRIMARIES, SHARED_SITES[2]].filter(([, words]) => besideMalignancy(words, text))
@@ -202,7 +206,7 @@ export function quotedCancer(
     let before = heading
     const unknown = UNKNOWN_PRIMARY.test(sentence)
     const said = { named: false, specimen: false, sampled: false, unknown, metastatic: METASTASIS_WORD.test(sentence), unnamed: false, doubt: false, elsewhere: unknown, spreadTo: (sentence.match(SPREAD_ORGAN) ?? []).join(' '), others: [] as RegExp[] }
-    for (const clause of clausesOf(sentence)) {
+    for (const clause of clausesOf(sentence.replace(SAMPLED_TUMOUR, '$1').replace(TRAILING_METASTATIC, ' '))) {
       const context = before
       before += ` ${clause}`
       const text = aboutPrimary(RECURRENCE_DOUBTS.reduce((rest, doubt) => rest.replace(doubt, ' '), clause))
