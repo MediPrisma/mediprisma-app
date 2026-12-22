@@ -134,10 +134,12 @@ describe('cancer known only from its codes', () => {
     const wrong: string[] = []
     for (let at = 0; at < sentence.length; at++) {
       // At a word's end the cut takes the place of the space.
-      const text = `${lead}${sentence.slice(0, at).trimEnd()}\n\n${sentence.slice(at).trimStart()}\nNext`
-      const found = verifyDocumentQuote(sentence, text, { hardWrap: true })
-      const established = hasEstablishingQuote([{ source: 'D1', ...found }], () => ({ resourceType: 'Composition', text }), cancer)
-      if (found.verification === 'not-found' || established !== expected) wrong.push(`${sentence.slice(0, at)}|${sentence.slice(at)}: ${found.verification} ${established}`)
+      for (const end of ['', '.', '。']) {
+        const text = `${lead}${sentence.slice(0, at).trimEnd()}\n\n${sentence.slice(at).trimStart()}${end}\nNext`
+        const found = verifyDocumentQuote(sentence, text, { hardWrap: true })
+        const established = hasEstablishingQuote([{ source: 'D1', ...found }], () => ({ resourceType: 'Composition', text }), cancer)
+        if (found.verification === 'not-found' || established !== expected) wrong.push(`${sentence.slice(0, at)}|${sentence.slice(at)}${end}: ${found.verification} ${established}`)
+      }
     }
     expect(wrong).toEqual([])
   })
