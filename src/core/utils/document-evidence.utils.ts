@@ -28,7 +28,7 @@ const WRAP = '\u0000'
 const columns = (line: string) => [...line].reduce((width, char) => width + (char.charCodeAt(0) > 0xff ? 2 : 1), 0)
 function isHardWrap(text: string, start: number, end: number): boolean {
   return text.slice(start, end).includes('\n') && /[^\s.。:：;；]/.test(text[start - 1] ?? '') &&
-    /^(?!(?:\d{1,2}|[A-Za-z]|[ivxIVX]{1,4}|[一二三四五六七八九十])(?:[)、）．:：]|\.(?!\d))[^\S\n]*\S|\p{Lu}\p{Ll})[\p{L}\p{Nd}/]/u.test(text.slice(end, end + 12)) &&
+    /^(?!(?:\d{1,2}|[A-Za-z]|[ivxIVX]{1,4}|[一二三四五六七八九十])(?:[)、）．:：]|\.(?!\d))[^\S\n]*\S|\p{Lu}\p{Ll})[\p{L}\p{Nd}/,，、;；)）]/u.test(text.slice(end, end + 12)) &&
     columns(text.slice(text.lastIndexOf('\n', start - 1) + 1, start)) >= HARD_WRAP_COLUMNS
 }
 

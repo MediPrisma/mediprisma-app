@@ -97,9 +97,10 @@ import { medicineProfile } from '@/src/core/utils/medicine-profile.utils'
 import {
   cancersOfRow,
   codedCancers,
-  hasEstablishingQuote,
+  quotedCancer,
+  namesAnotherOrgan,
   removeClaimCodeOnlyCancers,
-  withClaimCodeMarker,
+  withCancerNote,
 } from './cancer-claim-code'
 import {
   anticholinergicMedicinesLine,
@@ -2779,7 +2780,7 @@ export class GenerateMedicalSummaryUseCase {
     // cancer-claim-code.ts): marked on its row, out of the headline.
     const recordedCancers = codedCancers(catalog)
     const establishedCancerCodes = new Set<string>()
-    const claimCodeOnlyLabels: string[] = []
+    const unconfirmedLabels: string[] = []
     const groundedHeadline = strictGrounding && (
       UNSUPPORTED_ASSESSMENT_LANGUAGE.test(ai.headline) ||
       TREATMENT_CHANGE_LANGUAGE.test(ai.headline)
@@ -3058,19 +3059,30 @@ export class GenerateMedicalSummaryUseCase {
         return entry ? { resourceType: entry.resourceType, text: entry.getContentText?.() } : undefined
       }
       // Each cancer of the row needs a passage that is not about another one.
-      const establishedRowCancers = rowCancers.filter((cancer) =>
-        hasEstablishingQuote(rowEvidence, evidenceSource, cancer, recordedCancers.filter((other) => other !== cancer)))
-      const claimCodeOnly = establishedRowCancers.length < rowCancers.length
-      establishedRowCancers.forEach((cancer) => establishedCancerCodes.add(cancer.code))
-      if (claimCodeOnly) claimCodeOnlyLabels.push(p.label)
+      const quoted = rowCancers.map((cancer) => ({
+        cancer, ...quotedCancer(rowEvidence, evidenceSource, cancer, recordedCancers.filter((other) => other !== cancer)),
+      }))
+      const statedCancers = quoted.filter((entry) => entry.status === 'stated')
+      const unstated = quoted.filter((entry) => entry.status !== 'stated')
+      const siteDiffers = unstated.some((entry) => entry.status === 'other-site')
+      // The report states the cancer the row is named for, under a code of another organ.
+      const labelStated = statedCancers.length > 0 || unstated.some((entry) => entry.otherSites.some((words) => words.test(p.label)))
+      const misnamed = statedCancers.length > 0 && namesAnotherOrgan(p.label, rowCancers, quoted.flatMap((entry) => entry.otherSites))
+      const unconfirmed = misnamed || (unstated.length > 0 && !labelStated)
+      // The row says a report supports it, and no passage of one could be checked.
+      const citesReport = !quoted.some((entry) => entry.verified) && (/report|patholog|discharge|報告|病理|病摘/i.test(basis ?? '') ||
+        basisKeys.some((key) => ['DiagnosticReport', 'DocumentReference', 'Composition'].includes(byKey.get(normaliseSummarySourceKey(key))?.resourceType ?? '')))
+      const cancerNote = misnamed ? 'name-differs' : unstated.length === 0 ? undefined : siteDiffers ? 'site-differs' : citesReport ? 'check-report' : 'claim-code'
+      statedCancers.forEach(({ cancer }) => establishedCancerCodes.add(cancer.code))
+      if (unconfirmed) unconfirmedLabels.push(withCancerNote(p.label))
       const row: SummaryProblem = {
-        label: claimCodeOnly ? withClaimCodeMarker(p.label) : p.label,
+        label: rowCancers.length > 0 ? withCancerNote(p.label, cancerNote) : p.label,
         basis,
         kind,
-        ...(claimCodeOnly ? {} : metricView),
-        ...(carriedReview && !claimCodeOnly ? { metricNeedsReview: true as const } : {}),
+        ...(unconfirmed ? {} : metricView),
+        ...(carriedReview && !unconfirmed ? { metricNeedsReview: true as const } : {}),
         // A conflicting source's date must not make the retained claim look verified.
-        metricMeta: metricSourceConflict || claimCodeOnly ? undefined : metricSpan ?? (p.metricMeta?.trim() || undefined),
+        metricMeta: metricSourceConflict || unconfirmed ? undefined : metricSpan ?? (p.metricMeta?.trim() || undefined),
         managedBy,
         ...(managedByDate ? { managedByDate } : {}),
         medications: medicationNames.length > 0
@@ -3086,7 +3098,7 @@ export class GenerateMedicalSummaryUseCase {
         ...(hasColumns
           ? {
               basisSourceKeys: basisKeys.map(registerKey),
-              metricSourceKeys: claimCodeOnly ? [] : metricKeys.map(registerKey),
+              metricSourceKeys: unconfirmed ? [] : metricKeys.map(registerKey),
               medicationSourceKeys: medicationKeys.map(registerKey),
             }
           : {}),
@@ -3128,7 +3140,8 @@ export class GenerateMedicalSummaryUseCase {
       groundedHeadline,
       recordedCancers.filter((cancer) => !establishedCancerCodes.has(cancer.code)),
       headlineFallback,
-      claimCodeOnlyLabels,
+      unconfirmedLabels,
+      recordedCancers.filter((cancer) => establishedCancerCodes.has(cancer.code)),
     )
     const finalized = {
       headline,
