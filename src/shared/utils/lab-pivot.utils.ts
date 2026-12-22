@@ -915,7 +915,7 @@ export function labPivotColumnLabel(row: LabRow): string {
 
 export function buildLabPivots(
   observations: any[],
-  options: { nameMode?: AnalyteNameMode; preferInstitutionEgfr?: boolean } = {},
+  options: { nameMode?: AnalyteNameMode; preferInstitutionEgfr?: boolean; onCategorized?: (row: any) => void } = {},
 ): Record<string, LabPivot> {
   const nameMode = options.nameMode ?? 'standardized'
   const result: Record<string, LabPivot> = {}
@@ -932,6 +932,7 @@ export function buildLabPivots(
   for (const obs of observations) {
     const cat = categorizeObservation(obs)
     if (!cat) continue
+    options.onCategorized?.(obs)
     buckets[cat.id].push(obs)
   }
 
