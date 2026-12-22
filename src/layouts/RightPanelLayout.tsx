@@ -118,14 +118,14 @@ const FEATURE_COMPONENTS: Record<string, ComponentType> = {
 // PROVIDERS WRAPPER - Wrap all providers needed by right panel features
 // Contributors: Add your providers here if needed
 // ============================================================================
-function RightPanelProviders({ children }: { children: ReactNode }) {
+function RightPanelProviders({ children, hiddenInFrame }: { children: ReactNode; hiddenInFrame: boolean }) {
   return (
     <DataSelectionProvider>
       <AdaptiveDataDefaultsRunner />
       <AsrProvider>
         <ChatTemplatesProvider>
           <ClinicalInsightsConfigProvider>
-            <ClinicalInsightsRuntimeProvider>
+            <ClinicalInsightsRuntimeProvider hiddenInFrame={hiddenInFrame}>
               {children}
             </ClinicalInsightsRuntimeProvider>
           </ClinicalInsightsConfigProvider>
@@ -138,22 +138,22 @@ function RightPanelProviders({ children }: { children: ReactNode }) {
 // ============================================================================
 // MAIN EXPORT - Right Panel Feature
 // ============================================================================
-function RightPanelContent() {
+function RightPanelContent({ hiddenInFrame }: { hiddenInFrame: boolean }) {
   // RightPanelProvider lives in AppProviders now; here we only mount the
   // right-panel-specific providers (data selection, ASR, etc.). The
   // provider's defaultTab is fixed at 'medical-chat' app-wide, matching
   // what features[0]?.id resolved to previously.
   return (
-    <RightPanelProviders>
+    <RightPanelProviders hiddenInFrame={hiddenInFrame}>
       <RightPanelContentInner />
     </RightPanelProviders>
   )
 }
 
-export function RightPanelFeature() {
+export function RightPanelFeature({ hiddenInFrame = false }: { hiddenInFrame?: boolean } = {}) {
   return (
     <div className="@container flex h-full flex-col" data-tour="right-panel">
-      <RightPanelContent />
+      <RightPanelContent hiddenInFrame={hiddenInFrame} />
     </div>
   )
 }

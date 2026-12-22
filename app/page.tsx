@@ -807,7 +807,9 @@ function PageContent() {
               aria-hidden={detailVisible}
               inert={detailVisible || undefined}
             >
-              <StableRightPanelFeature />
+              <StableRightPanelFeature
+                hiddenInFrame={embedFramed && (isLargeScreen ? collapsed === 'right' : mobileView === 'left')}
+              />
             </div>
             {/* Shared by the 用藥 list and the right panel, so it lives with
                 neither: one request per medication list. */}
