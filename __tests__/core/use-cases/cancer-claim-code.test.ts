@@ -13,6 +13,7 @@ import {
   removeClaimCodeOnlyCancers,
   withClaimCodeMarker,
 } from '@/src/core/use-cases/medical-summary/cancer-claim-code'
+import { verifyDocumentQuote } from '@/src/core/utils/document-evidence.utils'
 
 const useCase = new GenerateMedicalSummaryUseCase()
 const icd = (code: string, display: string) => ({ coding: [{ system: 'http://hl7.org/fhir/sid/icd-10-cm', code, display }] })
@@ -112,6 +113,15 @@ describe('cancer known only from its codes', () => {
     expect(result.problems[0].label).toMatch(/claim code only, unconfirmed/)
     expect(result.headline).not.toMatch(/myeloma/i)
   })
+
+  it.each([['metastatic', 'rectal cancer.', 'rectal cancer'], ['metastatic rec', 'tal cancer.', 'rectal cancer'], ['', 'rectal cancer.', 'rectal cancer']])(
+    'does not take the cancer of another organ for this one at a cut: %s | %s', (before, after, quote) => {
+      const text = `${LEAD.padEnd(105)} for ${before}\n\n${after}`
+      const [prostate] = codedCancers([{ resourceType: 'Encounter', getContentText: () => 'C61 - Malignant neoplasm of prostate' }] as never)
+      const found = verifyDocumentQuote(quote, text, { hardWrap: true })
+      expect(found.verification).not.toBe('not-found')
+      expect(hasEstablishingQuote([{ source: 'L1', ...found }], () => ({ resourceType: 'DiagnosticReport', text }), prostate)).toBe(false)
+    })
 
   it('accepts the cancer whose own name was cut', () => {
     const result = finalize([report('rep-1', `${LEAD.padEnd(105)} diagnostic of multiple mye\n\nloma.`)], (key) => [{ source: key, quote: 'diagnostic of multiple myeloma' }])
