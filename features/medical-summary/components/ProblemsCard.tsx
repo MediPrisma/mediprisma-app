@@ -13,6 +13,7 @@ import { ChevronDown, Flag } from "lucide-react"
 import { cn } from "@/src/shared/utils/cn.utils"
 import type { MedicalSummaryResult } from "@/src/core/entities/medical-summary.entity"
 import type { ResourceNavTarget } from "@/src/application/stores/resource-navigation.store"
+import { CANCER_NOTE } from "@/src/core/use-cases/medical-summary/cancer-claim-code"
 import { SourceLink } from "./SourceLink"
 import { resolveClaimSources } from "../utils/resolve-claim-sources"
 import { keyMentionLanguage, keyMentionsText, resolveKeyMentions } from "@/src/core/utils/key-mentions.utils"
@@ -22,7 +23,7 @@ import { localizeDemoOrganizationDisplay } from "@/src/shared/utils/demo-display
 /** A row label and the marker it carries, apart: the card shows the marker as a
  *  note under the name, not as part of the name. */
 function splitClaimCodeMarker(label: string): { name: string; note?: string } {
-  const marker = /\s*[（(]\s*((?:claim code only|僅申報碼)[^）)]*)[）)]/i.exec(label)
+  const marker = CANCER_NOTE.exec(label)
   if (!marker) return { name: label }
   return { name: (label.slice(0, marker.index) + label.slice(marker.index + marker[0].length)).trim(), note: marker[1].trim() }
 }

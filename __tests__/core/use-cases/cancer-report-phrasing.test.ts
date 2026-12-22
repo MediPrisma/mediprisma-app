@@ -1,0 +1,126 @@
+// How reports in Taiwan really write a cancer (owner, 2026-12-22: a CT stated
+// the cancer and the row still read "claim code only"). Codes are named in
+// Chinese only, as the 雲端病歷 supplies them.
+import {
+  GenerateMedicalSummaryUseCase,
+  buildSourceCatalog,
+} from '@/src/core/use-cases/medical-summary/generate-medical-summary.use-case'
+import { codedCancers, quotedCancer, removeClaimCodeOnlyCancers, withCancerNote } from '@/src/core/use-cases/medical-summary/cancer-claim-code'
+
+const coded = (...lines: string[]) =>
+  codedCancers(lines.map((line) => ({ resourceType: 'Encounter', getContentText: () => line })) as never)
+const read = (code: string, quote: string, after = '') => quotedCancer(
+  [{ source: 'L1', quote, verification: 'exact' }], () => ({ resourceType: 'DiagnosticReport', text: quote + after }), coded(code)[0]).status
+
+const BREAST = 'C50.911 - 右側乳房惡性腫瘤', LUNG = 'C34.90 - 肺惡性腫瘤', LIVER = 'C22.0 - 肝細胞癌'
+const OVARY = 'C56.2 - 左側卵巢惡性腫瘤', UTERUS = 'C54.1 - 子宮內膜惡性腫瘤', PROSTATE = 'C61 - 攝護腺惡性腫瘤'
+
+describe('the wording of a report', () => {
+  it.each([
+    [UTERUS, 'Endometrial ca s/p op'],
+    [BREAST, 'Breast cancer s/p MRM without recurrence'],
+    [BREAST, 'Breast cancer s/p MRM with no interval change'],
+    [BREAST, 'Breast cancer with suspected lung metastasis'],
+    [BREAST, 'No evidence of breast cancer recurrence'],
+    [BREAST, 'Breast cancer s/p MRM. No evidence of recurrence or metastasis.'],
+    [LIVER, 'Suspect HCC recurrence'],
+    [LUNG, '肺癌術後無復發'],
+    ['C11.9 - 鼻咽惡性腫瘤', 'NPC s/p CCRT'],
+    ['C90.00 - 多發性骨髓瘤，未達到緩解', 'Multiple myeloma s/p chemotherapy'],
+    ['C83.30 - 瀰漫性大B細胞淋巴瘤', 'DLBCL s/p R-CHOP'],
+    ['C92.00 - 急性骨髓性白血病', 'AML in remission'],
+    ['C66.9 - 輸尿管惡性腫瘤', 'Urothelial carcinoma s/p nephroureterectomy'],
+    [OVARY, 'Ovary, left, excision: endometrioid carcinoma'],
+    ['C78.7 - 肝續發性惡性腫瘤', 'Multiple liver metastases'],
+  ])('%s is stated by "%s"', (code, quote) => expect(read(code, quote)).toBe('stated'))
+
+  it('reads a quote copied with its full stop without the next sentence', () => {
+    expect(read(UTERUS, 'Endometrial cancer s/p staging surgery.', ' No evidence of recurrence.')).toBe('stated')
+  })
+
+  it.each([
+    [LUNG, 'r/o lung cancer'],
+    [LUNG, 'No evidence of lung cancer'],
+    [LUNG, 'No metastatic lung cancer'],
+    [LUNG, 'Suspected lung cancer with liver metastasis'],
+    [LUNG, 'Suspicious for lung cancer versus recurrence of breast cancer'],
+    [LUNG, 'Lung cancer screening, no nodule'],
+    [LUNG, '疑似肺癌'],
+    [PROSTATE, 'Tumor marker follow up'],
+    [PROSTATE, 'Ca 9.2 mg/dL'],
+  ])('%s is not stated by "%s"', (code, quote) => expect(read(code, quote)).toBe('none'))
+
+  it.each([
+    [OVARY, 'Endometrial cancer s/p op'],
+    [OVARY, 'Endometrial cancer with ovarian metastasis'],
+    [OVARY, 'Uterus, endometrium, curettage: adenocarcinoma'],
+    [LUNG, 'Breast cancer with lung metastasis'],
+  ])('%s: "%s" is the cancer of another organ', (code, quote) => expect(read(code, quote)).toBe('other-site'))
+})
+
+describe('the row and the headline', () => {
+  const useCase = new GenerateMedicalSummaryUseCase()
+  const run = (o: { codes: [string, string][]; label: string; basis: string; report?: string; quote?: string; headline: string }) => {
+    const data = {
+      encounters: o.codes.map(([code, display], i) => ({
+        id: `e${i}`, period: { start: '2026-08-19T09:00:00+08:00' }, serviceProvider: { display: '示範醫院' },
+        reasonCode: [{ coding: [{ system: 'http://hl7.org/fhir/sid/icd-10-cm', code, display }], text: display }],
+      })),
+      medications: [], procedures: [], observations: [],
+      diagnosticReports: o.report ? [{ id: 'r1', code: { text: 'CT' }, effectiveDateTime: '2026-05-01', conclusion: o.report }] : [],
+    }
+    const catalog = buildSourceCatalog(data as never)
+    const key = (id: string) => catalog.find((entry) => entry.resourceId === id)!.key
+    const result = useCase.finalizeResult({
+      ...useCase.createEmptyAiResult(), headline: o.headline,
+      problems: [{
+        label: o.label, basis: o.basis, kind: 'diagnosis', basisSources: [key('e0')],
+        ...(o.quote ? { documentEvidence: [{ source: key('r1'), quote: o.quote }] } : {}),
+      }],
+    } as never, catalog, { clinicalData: data as never, locale: 'en' })
+    return [result.problems[0].label, result.headline]
+  }
+  const ovary: [string, string][] = [['C56.2', '左側卵巢惡性腫瘤'], ['C56.3', '雙側卵巢惡性腫瘤']]
+  const report = 'Endometrial cancer s/p op. No recurrence.'
+  const base = { codes: ovary, basis: '14 visits, C56.2/C56.3; CT report', headline: '62F with endometrial cancer s/p treatment, HBV, and HTN' }
+
+  it('keeps the cancer the report states and says the code names another', () => {
+    expect(run({ ...base, label: 'Endometrial cancer', report, quote: 'Endometrial cancer s/p op.' })).toEqual([
+      'Endometrial cancer (claim code and report name different cancers; check pathology)', base.headline])
+  })
+
+  it('does not assert the coded cancer when the report states another', () => {
+    expect(run({ ...base, label: 'Ovarian cancer', report, quote: 'Endometrial cancer s/p op.', headline: '62F with ovarian cancer, HBV, and HTN' })).toEqual([
+      'Ovarian cancer (claim code and report name different cancers; check pathology)', '62F with HBV, and HTN'])
+  })
+
+  it('says to check the cited report when no passage of it could be checked', () => {
+    expect(run({ ...base, label: 'Endometrial cancer', report })).toEqual([
+      'Endometrial cancer (unconfirmed; check the cited report)', '62F with HBV, and HTN'])
+  })
+
+  it('still says claim code only when there is nothing but the code', () => {
+    expect(run({ ...base, basis: '14 visits, C56.2/C56.3', label: 'Ovarian cancer', headline: '62F with ovarian cancer, and HTN' })).toEqual([
+      'Ovarian cancer (claim code only, unconfirmed)', '62F with HTN'])
+  })
+
+  it('drops a marker the model wrote itself when the report states the cancer', () => {
+    expect(run({ codes: ovary, basis: '14 visits, C56.2', label: 'Ovarian cancer (claim code only, unconfirmed)', report: 'Ovarian ca s/p debulking', quote: 'Ovarian ca s/p debulking', headline: '62F with ovarian cancer' })).toEqual([
+      'Ovarian cancer', '62F with ovarian cancer'])
+  })
+
+  it('keeps a metastatic cancer whose primary the report states', () => {
+    expect(run({
+      codes: [['C18.7', '乙狀結腸惡性腫瘤'], ['C78.7', '肝續發性惡性腫瘤']], label: 'Colon cancer with liver metastases', basis: '9 visits, C18.7, C78.7',
+      report: 'Colon cancer s/p op', quote: 'Colon cancer s/p op', headline: '62F with colon cancer with liver metastases, and HTN',
+    })).toEqual(['Colon cancer with liver metastases', '62F with colon cancer with liver metastases, and HTN'])
+  })
+
+  it('separates two cancers that share one word in the headline', () => {
+    expect(removeClaimCodeOnlyCancers('62F with endometrial and ovarian cancer, HTN', coded(OVARY), 'x')).toBe('62F with endometrial cancer, and HTN')
+  })
+
+  it('writes one note, in the language of the label', () => {
+    expect(withCancerNote('子宮內膜癌（僅申報碼，未確認）', 'site-differs')).toBe('子宮內膜癌（申報碼與報告的癌別不同，請核對病理）')
+  })
+})
