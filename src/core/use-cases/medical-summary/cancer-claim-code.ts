@@ -27,8 +27,8 @@ type Site = [codes: RegExp, words: RegExp]
 // Words several sites share; a clause that also names one of them is about that one.
 const SHARED_SITES: Site[] = [[/^C6[5-8]/, /urothe|尿路上皮/i], [/^C9[1-5]/, /leuk[ae]+mia|白血病/i]]
 const SITES: Site[] = [[/^C3[34]/, /lung|bronch|pulmon|\bN?SCLC\b|肺/i], [/^C22(?!\.1)/, /liver|hepat|\bHCC\b|肝/i], [/^C6[45]/, /kidney|\brenal|\bRCC\b|腎/i],
-  [/^C50/, /breast|乳/i], [/^C(1[89]|20)/, /colon|colorect|\brect|\bCRC\b|腸/i], [/^C21/, /\banus|\banal\b|肛/i], [/^C16/, /gastr|stomac|胃/i], [/^C25/, /pancre|胰/i], [/^C61/, /prosta|攝護腺|前列腺/i],
-  [/^C66/, /\bureter|\bUTUC\b|輸尿管/i], [/^C67/, /bladde|膀胱/i], [/^C56/, /ovar|卵巢/i], [/^C5[345]/, /cervi|uter|endometri(?!o)|子宮(?!內膜異位)/i], [/^C73/, /thyroi|甲狀腺/i], [/^C15/, /esopha|oesoph|食道/i],
+  [/^C50/, /breast|乳/i], [/^C(1[89]|20)/, /colon|colorect|\brect|\bCRC\b|腸/i], [/^C17/, /duoden|jejun|small bowel|十二指腸|小腸/i], [/^C(22\.1|23|24)/, /cholangio|gall\s?bl|bile duct|膽[管囊道]/i], [/^C21/, /\banus|\banal\b|肛/i], [/^C16/, /gastr|stomac|胃/i], [/^C25/, /pancre|胰/i], [/^C61/, /prosta|攝護腺|前列腺/i],
+  [/^C66/, /\bureter|\bUTUC\b|輸尿管/i], [/^C67/, /(?<!gall\s?)bladde|膀胱/i], [/^C56/, /ovar|卵巢/i], [/^C5[345]/, /cervi|uter|endometri(?!o)|子宮(?!內膜異位)/i], [/^C73/, /thyroi|甲狀腺/i], [/^C15/, /esopha|oesoph|食道/i],
   [/^C11/, /nasophar|\bNPC\b|鼻咽/i], [/^C8[1-8]/, /lymphoma|\b(?:DLBCL|NHL)\b|淋巴瘤/i], [/^C90/, /myeloma|骨髓瘤/i], [/^C92\.[0456A]/, /acute myelo|\bAML\b|急性骨髓/i],
   [/^C92\.[12]/, /chronic myelo|\bCML\b|慢性骨髓/i], [/^C91\.0/, /acute lympho|急性淋巴/i], [/^C91\.1/, /chronic lympho|\bCLL\b|慢性淋巴/i], ...SHARED_SITES]
 // C77–C79 are the spread of another cancer, never the primary.
@@ -105,9 +105,9 @@ const cancerSites = (label: string) => {
   return NAMED_MALIGNANCY.test(text) ? sitesNamed(text) : []
 }
 /** A malignancy named with no organ says nothing of the coded one when its primary is unknown, when only the organ
- *  it spread to is given, or when its cell type belongs to the ovary and the uterus. */
+ *  it spread to is given (for a coded organ of SITES: "laryngeal" is not known here to be the primary), or when its cell type belongs to the ovary and the uterus. */
 const otherOrigin = (clause: string, cancer?: CodedCancer) => /unknown (?:primary|origin)|\bCUP\b|原發(?:部位)?不明/i.test(clause) ||
-  clause.search(SPREAD_ORGAN) >= 0 || (/endometrio/i.test(clause) && !/^C5[3-7]/.test(cancer?.code ?? ''))
+  (clause.search(SPREAD_ORGAN) >= 0 && cancer !== undefined && sitesOf(cancer).length > 0) || (/endometrio/i.test(clause) && !/^C5[3-7]/.test(cancer?.code ?? ''))
 function names(raw: string, cancer: CodedCancer): boolean {
   if (BENIGN_WORD.test(raw)) return false
   const own = sitesOf(cancer)

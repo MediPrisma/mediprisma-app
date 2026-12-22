@@ -42,6 +42,17 @@ describe('the wording of a report', () => {
     [OVARY, '卵巢癌合併子宮內膜異位'],
   ])('%s is stated by "%s"', (code, quote) => expect(read(code, quote)).toBe('stated'))
 
+  // Round 5 of #836: organs outside the app's table, and those in it, read the same with and without a spread.
+  it.each([
+    ['C32.9 - 喉惡性腫瘤', 'Laryngeal cancer'], ['C10.9 - 口咽惡性腫瘤', 'Oropharyngeal cancer'], ['C13.9 - 下咽惡性腫瘤', 'Hypopharyngeal cancer'],
+    ['C06.9 - 口腔惡性腫瘤', 'Oral cavity cancer'], ['C02.9 - 舌惡性腫瘤', 'Tongue cancer'], ['C23 - 膽囊惡性腫瘤', 'Gallbladder cancer'],
+    ['C22.1 - 肝內膽管惡性腫瘤', 'Cholangiocarcinoma'], ['C60.9 - 陰莖惡性腫瘤', 'Penile cancer'], ['C62.90 - 睪丸惡性腫瘤', 'Testicular cancer'],
+    ['C37 - 胸腺惡性腫瘤', 'Thymic carcinoma'], ['C51.9 - 外陰惡性腫瘤', 'Vulvar cancer'], ['C17.0 - 十二指腸惡性腫瘤', 'Duodenal cancer'],
+    [BREAST, 'Breast cancer'], [LUNG, 'Lung cancer'], [LIVER, 'HCC'], [OVARY, 'Ovarian cancer'], [UTERUS, 'Endometrial cancer'], [PROSTATE, 'Prostate cancer'],
+  ])('%s is stated by "%s" with or without a spread', (code, name) => {
+    expect(['', ' with bone metastases', ' with brain metastases', ' with suspected bone metastasis', ' s/p op, no recurrence'].filter((rest) => read(code, name + rest) !== 'stated')).toEqual([])
+  })
+
   it('reads a quote copied with its full stop without the next sentence', () => {
     expect(read(UTERUS, 'Endometrial cancer s/p staging surgery.', ' No evidence of recurrence.')).toBe('stated')
   })
@@ -74,6 +85,7 @@ describe('the wording of a report', () => {
     [OVARY, 'Endometrial cancer with ovarian metastasis'],
     [OVARY, 'Uterus, endometrium, curettage: adenocarcinoma'],
     [LUNG, 'Breast cancer with lung metastasis'],
+    ['C67.9 - 膀胱惡性腫瘤', 'Gallbladder cancer s/p op'],
   ])('%s: "%s" is the cancer of another organ', (code, quote) => expect(read(code, quote)).toBe('other-site'))
 
   // Round 1 of #836: one passage, read for the cancer it states and for the organ it only mentions.
