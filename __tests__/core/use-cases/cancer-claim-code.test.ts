@@ -151,7 +151,7 @@ describe('cancer known only from its codes', () => {
       expect(hasEstablishingQuote([{ source: 'L1', ...found }], () => ({ resourceType: 'DiagnosticReport', text }), prostate)).toBe(false)
     })
 
-  it.each(['- No evidence of recurrence', '2. No known drug allergy'])('does not read the next list item into a long line: %s', (next) => {
+  it.each(['-', '*', '#', '>', '•', '●', '·', '○', '■', '※', '(2)', '（2）', '[2]', '②', '2.', '2)', '2、', 'b.', 'B)', 'ii.', 'IV)', '二、', 'B:', ''].flatMap((marker) => [`${marker} No evidence of recurrence`, `${marker}No evidence of recurrence`]))('does not read the next item or sentence into a long line: %s', (next) => {
     const text = `${LEAD.padEnd(105)} prostate cancer\n${next}`
     const [prostate] = codedCancers([{ resourceType: 'Encounter', getContentText: () => 'C61 - Malignant neoplasm of prostate' }] as never)
     expect(hasEstablishingQuote([{ source: 'L1', quote: 'prostate cancer', verification: 'exact' }], () => ({ resourceType: 'Composition', text }), prostate)).toBe(true)
