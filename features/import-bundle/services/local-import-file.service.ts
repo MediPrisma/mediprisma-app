@@ -1,3 +1,4 @@
+import { preparedHandoff } from './handoff-cache'
 import { SDK_IMPORT_AVAILABLE } from '@/src/shared/config/optional-capabilities'
 import type { PreparedLocalImport } from './sdk-import-converter'
 import { enrichLocalFhirImport } from '@/src/application/services/local-fhir-import-enrichment.service'
@@ -53,7 +54,7 @@ async function convertOnMainThread(bytes: ArrayBuffer): Promise<PreparedLocalImp
   }
 }
 
-function convertInWorker(bytes: ArrayBuffer): Promise<PreparedLocalImport> {
+function convertInWorker(bytes: ArrayBuffer, signal?: AbortSignal): Promise<PreparedLocalImport> {
   return new Promise<PreparedLocalImport>((resolve, reject) => {
     const worker = new Worker(
       new URL('../workers/sdk-import.worker.ts', import.meta.url),
@@ -61,19 +62,25 @@ function convertInWorker(bytes: ArrayBuffer): Promise<PreparedLocalImport> {
     )
     let lastPhase: WorkerProgress['phase'] | 'starting' = 'starting'
     const startupTimeout = window.setTimeout(() => {
-      worker.terminate()
+      finish()
       reject(new WorkerStartupError('Local conversion worker did not start'))
     }, 2_000)
     const conversionTimeout = window.setTimeout(() => {
-      worker.terminate()
+      finish()
       reject(new Error(`本機資料轉換逾時（停在 ${lastPhase} 階段）`))
     }, 30_000)
     const finish = () => {
+      signal?.removeEventListener('abort', abort)
       window.clearTimeout(startupTimeout)
       window.clearTimeout(conversionTimeout)
       worker.terminate()
     }
 
+    const abort = () => {
+      finish()
+      reject(signal?.reason)
+    }
+    signal?.addEventListener('abort', abort, { once: true })
     worker.onmessage = (event: MessageEvent<WorkerResponse>) => {
       if (event.data.type === 'progress') {
         lastPhase = event.data.phase
@@ -108,9 +115,18 @@ function convertInWorker(bytes: ArrayBuffer): Promise<PreparedLocalImport> {
  * only and goes no further than unlockZip.
  */
 export async function prepareLocalImportFile(file: File, zipPassword?: string): Promise<PreparedLocalImport> {
-  const prepared = await convertLocalImportFile(file, zipPassword)
+  const prepared = await preparedHandoff(file, () => convertLocalImportFile(file, zipPassword))
   prepareNextLocalFhirImport(prepared.bundle)
   return prepared
+}
+
+// Predictions are JSON only, never seed stores, never fall back to blocking
+// the foreground, and never reach validation, persistence or the UI.
+export async function warmEmbeddedFile(file: File, signal: AbortSignal): Promise<PreparedLocalImport> {
+  if (typeof Worker === 'undefined' || process.env.NODE_ENV === 'development') throw new WorkerStartupError()
+  const bytes = await file.arrayBuffer()
+  signal.throwIfAborted()
+  return convertInWorker(bytes, signal)
 }
 
 async function convertLocalImportFile(file: File, zipPassword?: string): Promise<PreparedLocalImport> {
