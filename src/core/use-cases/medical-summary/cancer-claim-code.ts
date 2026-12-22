@@ -2,6 +2,7 @@
 // ignore the prompt, so the app marks a code-only cancer itself. Evidence is a passage the model copies
 // from a report or document, naming a malignancy without doubt or negation. Treatment is no test.
 import type { DocumentEvidence, SummarySourceCatalogEntry } from '@/src/core/entities/medical-summary.entity'
+import { markHardWraps, readHardWraps } from '@/src/core/utils/document-evidence.utils'
 
 export interface CodedCancer {
   code: string
@@ -29,7 +30,7 @@ const SHARED_SITES: Site[] = [[/^C6[5-8]/, /urothe|尿路上皮/i], [/^C9[1-5]/,
   [/^C(22\.1|23|24)/, /biliary (?:tract )?(?:cancer|carcinoma|adenoca)|膽道(?:癌|惡性)/i]]
 const SITES: Site[] = [[/^C3[34]/, /lung|bronch|pulmon|\bN?SCLC\b|肺/i], [/^C22(?!\.1)/, /liver|hepat(?!ic\s+(?:cholangio|bile))|\bHCC\b|肝(?![內外門]?部?膽)/i], [/^C6[45]/, /kidney|\brenal|\bRCC\b|腎(?!上腺)/i],
   [/^C50/, /breast|乳/i], [/^C(1[89]|20)/, /colon|colorect|\brect|\bCRC\b|(?<![小指])腸/i], [/^C17/, /duoden|jejun|small bowel|十二指腸|小腸/i], [/^C(22\.1|24(?!\.1))/, /cholangio|bile duct|膽管/i], [/^C23/, /gall\s?bl|膽囊/i], [/^C24\.1/, /ampull|壺腹/i], [/^C21/, /\banus|\banal\b|肛/i], [/^C16/, /gastr|stomac|胃/i], [/^C25/, /pancre|胰/i], [/^C61/, /prosta|攝護腺|前列腺/i],
-  [/^C66/, /\bureter|\bUTUC\b|輸尿管/i], [/^C67/, /(?<!gall\s?)bladde|膀胱/i], [/^C56/, /ovar|卵巢/i], [/^C53/, /cervi|子宮頸/i], [/^C5[45]/, /uter(?:us|ine)(?!\s+cervi)|endometri(?!o)|子宮(?!頸|內膜異位)/i], [/^C73/, /thyroi|甲狀腺/i], [/^C15/, /esopha|oesoph|食道/i],
+  [/^C66/, /\bureter|\bUTUC\b|輸尿管/i], [/^C67/, /(?<!gall\s?)bladde|膀胱/i], [/^C56/, /ovar|卵巢/i], [/^C53/, /cervi|子宮頸/i], [/^C5[45]/, /uter(?:us|ine)(?!\s+cervi)|endometri(?!\s?o)|子宮(?!頸|內膜\s?異位)/i], [/^C73/, /thyroi|甲狀腺/i], [/^C15/, /esopha|oesoph|食道/i],
   [/^C11/, /nasophar|\bNPC\b|鼻咽/i], [/^C8[1-8]/, /lymphoma|\b(?:DLBCL|NHL)\b|淋巴瘤/i], [/^C90/, /myeloma|骨髓瘤/i], [/^C92\.[0456A]/, /acute myelo|\bAML\b|急性骨髓/i],
   [/^C92\.[12]/, /chronic myelo|\bCML\b|慢性骨髓/i], [/^C91\.0/, /acute lympho|急性淋巴/i], [/^C91\.1/, /chronic lympho|\bCLL\b|慢性淋巴/i], ...SHARED_SITES]
 // Organs the table above leaves out, read only to tell the cancer's own organ from the ones it spread to.
@@ -43,6 +44,8 @@ const NOT_ORGAN = String.raw`(?!(?:cancer|carcinoma|tumou?r|HCC|RCC|NPC|ca|with|
 const ORGANS = String.raw`(?:the\s+)?(?:(?:left|right|both|bilateral)\s+)?${NOT_ORGAN}[a-z]+(?:\s*(?:and|&|\/)\s*${NOT_ORGAN}[a-z]+)*`
 // "with brain, liver and bone metastases" is one list, not three clauses.
 const SPREAD_LIST = new RegExp(String.raw`\bwith\s+(?:${NOT_ORGAN}[a-z]+\s*,\s*)+(?:and\s+)?${NOT_ORGAN}[a-z]+(?:\s+and\s+${NOT_ORGAN}[a-z]+)?\s+(?:metasta|mets?\b)`, 'gi')
+const clausesOf = (sentence: string) => sentence.replace(SPREAD_LIST, (list) => list.replace(/\s*,\s*(?:and\s+)?/g, ' and '))
+  .split(/[,，;；]/).flatMap((part) => part.split(LATER_DOUBT))
 // The organ a cancer went to, not the one it started in: "metastasis to the lung", "lung mets", "ovarian involvement", 肺轉移.
 const NOT_CANCER_NEXT = String.raw`\b(?!\s+(?:(?!and\b)[\w-]+\s+){0,2}?(?:cancer|carcinoma|adenoca\w*|tumou?r|ca)\b)`
 const SPREAD_ORGAN = new RegExp(String.raw`\b(?:(?:metasta\w*|mets?|invasion|extension)\s+(?:to|in|into|of)|invading|involving|involvement\s+of)\s+${ORGANS}${NOT_CANCER_NEXT}|\bmetastatic\s+${ORGANS}\s+(?:nodules?|lesions?|disease)\b|\b${ORGANS}\s+(?:metasta(?:sis|ses)|mets?|involvement|invasion|extension)\b|(?:肺|肝|骨|腦|卵巢|淋巴結?|腹膜)(?:部)?(?:轉移|侵犯)`, 'gi')
@@ -116,11 +119,13 @@ const cancerSites = (label: string) => {
   const text = aboutPrimary(label)
   return NAMED_MALIGNANCY.test(text) ? sitesNamed(text) : []
 }
+/** "Laryngeal cancer" for C32: an organ the app's table leaves out, beside the malignancy. */
+const namesOtherPrimary = (text: string, cancer: CodedCancer) =>
+  [...OTHER_PRIMARIES, ...SHARED_SITES].some(([codes, words]) => codes.test(cancer.code) && besideMalignancy(words, text))
 /** A malignancy named with no organ says nothing of the coded one when its primary is unknown, when only the organ
- *  it spread to is given and not its own ("Laryngeal cancer with bone metastases" for C32), or when its cell type belongs to the ovary and the uterus. */
+ *  it spread to is given, or when its cell type belongs to the ovary and the uterus. */
 const otherOrigin = (clause: string, cancer?: CodedCancer) => /unknown (?:primary|origin)|\bCUP\b|原發(?:部位)?不明/i.test(clause) ||
-  (cancer !== undefined && clause.search(SPREAD_ORGAN) >= 0 &&
-    ![...OTHER_PRIMARIES, ...SHARED_SITES].some(([codes, words]) => codes.test(cancer.code) && besideMalignancy(words, aboutPrimary(clause)))) || (/endometrio/i.test(clause) && !/^C5[3-7]/.test(cancer?.code ?? ''))
+  (cancer !== undefined && clause.search(SPREAD_ORGAN) >= 0) || (/endometrio/i.test(clause) && !/^C5[3-7]/.test(cancer?.code ?? ''))
 function names(raw: string, cancer: CodedCancer): boolean {
   if (BENIGN_WORD.test(raw)) return false
   const own = sitesOf(cancer)
@@ -173,38 +178,61 @@ export function quotedCancer(
   otherCancers: readonly CodedCancer[] = [],
 ): { status: 'stated' | 'other-site' | 'none'; otherSites: RegExp[]; verified: boolean } {
   const ownSites = cancer ? sitesOf(cancer) : []
+  const spread = cancer !== undefined && isSpread(cancer)
   const otherSites: RegExp[] = []
   let stated = false
   let verified = false
+
+  /** What a sentence says, clause by clause. */
+  const readSentence = (sentence: string) => {
+    let before = ''
+    const said = { named: false, unnamed: false, doubt: false, elsewhere: false, spreadTo: (sentence.match(SPREAD_ORGAN) ?? []).join(' '), others: [] as RegExp[] }
+    for (const clause of clausesOf(sentence)) {
+      const context = before
+      before += ` ${clause}`
+      const text = aboutPrimary(RECURRENCE_DOUBTS.reduce((rest, doubt) => rest.replace(doubt, ' '), clause))
+      if (UNCERTAIN_PASSAGE.test(spread ? clause : text)) {
+        said.doubt = true
+        continue
+      }
+      if (cancer && names(spread ? clause : text, cancer)) {
+        said.named = true
+        if (!spread) said.others.push(...sitesNamed(text).filter((site) => !ownSites.includes(site)).map(([, words]) => words))
+        continue
+      }
+      if (spread || BENIGN_WORD.test(text) || !NAMED_MALIGNANCY.test(text)) continue
+      // "Ovary, left, excision: carcinoma" names its organ ahead of the diagnosis.
+      const own = sitesNamed(text)
+      const sites = own.length > 0 ? own : sitesNamed(context)
+      if (cancer && sites.length > 0 && !sites.some((site) => ownSites.includes(site))) {
+        said.others.push(...sites.map(([, words]) => words))
+      } else if (cancer && namesOtherPrimary(text, cancer)) {
+        said.named = true
+      } else if (otherOrigin(clause, cancer)) {
+        said.elsewhere = true
+      } else if (!cancer?.selfNaming && MALIGNANCY_WORD.test(text) && !otherCancers.some((other) => names(text, other))) {
+        // A malignancy of no other organ or coded cancer ("adenocarcinoma, Gleason 4+3").
+        said.unnamed = true
+      }
+    }
+    return said
+  }
+
   for (const entry of evidence ?? []) {
     if (entry.verification !== 'exact' && entry.verification !== 'whitespace-restored') continue
     const source = sourceOf(entry.source)
     if (!EVIDENCE_TYPES.has(source?.resourceType ?? '')) continue
     verified = true
-    for (const sentence of sentenceAround(source?.text ?? entry.quote, entry.quote).split(/[\n。]|\.\s/)) {
-      let before = ''
-      for (const clause of sentence.replace(SPREAD_LIST, (list) => list.replace(/\s*,\s*(?:and\s+)?/g, ' and ')).split(/[,，;；]/).flatMap((part) => part.split(LATER_DOUBT))) {
-        const context = before
-        before += ` ${clause}`
-        const text = aboutPrimary(RECURRENCE_DOUBTS.reduce((rest, doubt) => rest.replace(doubt, ' '), clause))
-        const spread = cancer !== undefined && isSpread(cancer)
-        if (UNCERTAIN_PASSAGE.test(spread ? clause : text)) continue
-        if (cancer && names(spread ? clause : text, cancer)) {
-          stated = true
-          if (!spread) otherSites.push(...sitesNamed(text).filter((site) => !ownSites.includes(site)).map(([, words]) => words))
-          continue
-        }
-        if (spread || BENIGN_WORD.test(text) || !NAMED_MALIGNANCY.test(text)) continue
-        // "Ovary, left, excision: carcinoma" names its organ ahead of the diagnosis.
-        const own = sitesNamed(text)
-        const sites = own.length > 0 ? own : sitesNamed(context)
-        if (cancer && sites.length > 0 && !sites.some((site) => ownSites.includes(site))) {
-          otherSites.push(...sites.map(([, words]) => words))
-        } else if (!cancer?.selfNaming && !otherOrigin(clause, cancer) && MALIGNANCY_WORD.test(text) && !otherCancers.some((other) => names(text, other))) {
-          // A malignancy of no other organ or coded cancer ("adenocarcinoma, Gleason 4+3").
-          stated = true
-        }
-      }
+    // A line cut at a fixed width can cut any word here, and only one reading of the cut has it whole:
+    // what either reading finds counts, for the cancer ("adenoc|arcinoma") and against it ("negat|ive", "metastatic|rectal").
+    const full = source?.text ?? entry.quote, at = full.indexOf(entry.quote), marked = markHardWraps(full)
+    for (const sentence of sentenceAround(marked, at < 0 ? entry.quote : marked.slice(at, at + entry.quote.length)).split(/[\n。]|\.\s/)) {
+      const readings = readHardWraps(sentence).map(readSentence)
+      if ((readings.some((said) => said.named) && readings.every((said) => said.named || !said.doubt)) ||
+        (readings.some((said) => said.unnamed) && readings.every((said) => said.unnamed || (!said.doubt && !said.elsewhere && said.others.length === 0)))) stated = true
+      // An organ one reading takes for the cancer's own is none when the other reads it as where the cancer went.
+      if (readings.every((said) => said.others.length > 0 || !said.doubt)) otherSites.push(...readings.flatMap((said) => said.others)
+        .filter((words) => readings.every((said) => said.others.includes(words) || !words.test(said.spreadTo))))
     }
   }
   return { status: stated ? 'stated' : otherSites.length > 0 ? 'other-site' : 'none', otherSites, verified }

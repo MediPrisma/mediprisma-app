@@ -6,6 +6,7 @@ import {
   buildSourceCatalog,
 } from '@/src/core/use-cases/medical-summary/generate-medical-summary.use-case'
 import { codedCancers, quotedCancer, removeClaimCodeOnlyCancers, withCancerNote } from '@/src/core/use-cases/medical-summary/cancer-claim-code'
+import { verifyDocumentQuote } from '@/src/core/utils/document-evidence.utils'
 
 const coded = (...lines: string[]) =>
   codedCancers(lines.map((line) => ({ resourceType: 'Encounter', getContentText: () => line })) as never)
@@ -81,6 +82,26 @@ describe('the wording of a report', () => {
 
   it.each([['C71.9 - 腦惡性腫瘤', 'Malignant brain tumor'], ['C71.9 - 腦惡性腫瘤', '腦惡性腫瘤'], ['C74.90 - 腎上腺惡性腫瘤', 'Adrenal cortical carcinoma'], ['C09.9 - 扁桃腺惡性腫瘤', 'Tonsillar cancer'], ['C02.9 - 舌惡性腫瘤', 'Squamous cell carcinoma of the tongue'], ['C24.9 - 膽道惡性腫瘤', 'Biliary tract cancer'], ['C23 - 膽囊惡性腫瘤', 'Biliary tract cancer']])(
     '%s is stated by "%s" and with its spread', (code, quote) => expect([read(code, quote), read(code, `${quote} with lung metastases`), read(code, `${quote} with lung, liver and bone metastases`)]).toEqual(['stated', 'stated', 'stated']))
+
+  it.each([
+    [OVARY, 'Ovarian endometrioid carcinoma, FIGO IA, s/p debulking'], [OVARY, 'Endometrial cancer s/p staging operation'], [OVARY, 'Ovary, left, excision, endometrioid carcinoma'],
+    [PROSTATE, 'Previously diagnosed metastatic rectal cancer'], [PROSTATE, 'Prostate cancer with bone, liver and lung metastases'], [PROSTATE, 'Adenocarcinoma, Gleason grade group 3'],
+    ['C71.9 - 腦惡性腫瘤', 'Adenocarcinoma with brain, liver and bone metastases'], ['C23 - 膽囊惡性腫瘤', 'Cholangiocarcinoma with liver metastases'], ['C32.9 - 喉惡性腫瘤', 'Laryngeal cancer with bone metastases'],
+    [BREAST, 'Breast cancer without evidence of recurrence'], [BREAST, 'Biopsy was negative for breast cancer'], [LUNG, 'Suspicious for lung cancer versus recurrence of breast cancer'], [OVARY, '卵巢癌合併子宮內膜異位'], ['C78.7 - 肝續發性惡性腫瘤', 'Multiple liver metastases'],
+  ])('%s reads "%s" the same wherever its line is cut', (code, sentence) => {
+    const lead = 'The patient was admitted to this hospital for further evaluation and management of the condition.'.padEnd(110)
+    const status = (text: string) => {
+      const found = verifyDocumentQuote(sentence, text, { hardWrap: true })
+      return found.verification === 'not-found' ? 'not-found' : quotedCancer([{ source: 'D1', ...found }], () => ({ resourceType: 'Composition', text }), coded(code)[0]).status
+    }
+    const whole = status(`${sentence}\nNext`), wrong: string[] = []
+    for (let at = 0; at < sentence.length; at++) {
+      const cut = `${sentence.slice(0, at).trimEnd()}|${sentence.slice(at).trimStart()}`
+      const found = status(`${lead}${cut.replace('|', '\n\n')}\nNext`)
+      if (found !== whole) wrong.push(`${cut}: ${found}, not ${whole}`)
+    }
+    expect(wrong).toEqual([])
+  })
 
   it('reads a quote copied with its full stop without the next sentence', () => {
     expect(read(UTERUS, 'Endometrial cancer s/p staging surgery.', ' No evidence of recurrence.')).toBe('stated')
