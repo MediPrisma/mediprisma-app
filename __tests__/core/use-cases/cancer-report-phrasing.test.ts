@@ -5,7 +5,7 @@ import {
   GenerateMedicalSummaryUseCase,
   buildSourceCatalog,
 } from '@/src/core/use-cases/medical-summary/generate-medical-summary.use-case'
-import { codedCancers, quotedCancer, removeClaimCodeOnlyCancers, withCancerNote } from '@/src/core/use-cases/medical-summary/cancer-claim-code'
+import { codedCancers, namesAnotherOrgan, quotedCancer, removeClaimCodeOnlyCancers, withCancerNote } from '@/src/core/use-cases/medical-summary/cancer-claim-code'
 import { verifyDocumentQuote } from '@/src/core/utils/document-evidence.utils'
 
 const coded = (...lines: string[]) =>
@@ -78,12 +78,23 @@ describe('the wording of a report', () => {
     expect(wrong).toEqual([])
   })
 
+  it('calls a row misnamed for any organ but its own code\'s', () => {
+    const wrong: string[] = []
+    for (const [code] of ORGAN_CANCERS) for (const [other, ...labels] of ORGAN_CANCERS) for (const label of labels) {
+      if (!label.includes(':') && namesAnotherOrgan(label, coded(code), []) !== (code !== other)) wrong.push(`${code} | ${label}`)
+    }
+    expect(wrong).toEqual([])
+  })
+
+  it.each(['Adenocarcinoma, Gleason score 4+3, bone metastases', 'Adenocarcinoma, no brain metastasis', 'Prostate cancer, bone metastases'])(
+    'prostate cancer stays stated by "%s"', (quote) => expect(read(PROSTATE, quote)).toBe('stated'))
+
   it.each(['Skin, chest wall, biopsy: metastatic carcinoma', 'Brain MRI: no metastasis; invasive ductal carcinoma s/p oral chemotherapy', 'Invasive carcinoma, on oral tamoxifen'])(
     'an organ that is not where the cancer began does not differ from breast cancer: "%s"', (quote) => expect(read(BREAST, quote)).toBe('stated'))
 
   it.each(['C71.9 - 腦惡性腫瘤', 'C32.9 - 喉惡性腫瘤', 'C74.90 - 腎上腺惡性腫瘤', 'C44.90 - 皮膚惡性腫瘤', 'C80.1 - 惡性腫瘤，未明示', LUNG, 'C23 - 膽囊惡性腫瘤'])(
     '%s is not stated by a carcinoma given only with where it went', (code) => {
-      expect(['Adenocarcinoma with brain and liver metastases', 'Adenocarcinoma with metastases in the left frontal brain', 'Metastatic adenocarcinoma with skin, adrenal and laryngeal metastases', 'Adenocarcinoma with brain, liver, and bone mets', '腺癌合併腦轉移及肝轉移']
+      expect(['Adenocarcinoma with brain and liver metastases', 'Adenocarcinoma with metastases in the left frontal brain', 'Metastatic adenocarcinoma with skin, adrenal and laryngeal metastases', 'Adenocarcinoma with brain, liver, and bone mets', 'Adenocarcinoma, brain metastases', 'Adenocarcinoma, moderately differentiated; brain and liver mets', 'Adenocarcinoma. Multiple liver metastases.', '腺癌，腦轉移', '腺癌合併腦轉移及肝轉移']
         .filter((quote) => read(code, quote) === 'stated')).toEqual([])
     })
 
@@ -245,6 +256,12 @@ describe('the row and the headline', () => {
       'Endometrial cancer, s/p treatment (claim code and report name another cancer; check pathology)', '62F with HBV, and HTN'])
     expect(run({ ...base, label: 'Ovarian cancer', report: quote, quote, headline: '62F with ovarian cancer, and HTN' })).toEqual([
       'Ovarian cancer', '62F with ovarian cancer, and HTN'])
+  })
+
+  it('does not turn the brain a lung cancer went to into a brain cancer', () => {
+    const quote = 'Lung cancer with brain metastases'
+    expect(run({ codes: [['C34.90', '肺惡性腫瘤']], basis: '9 visits, C34.90; CT report', label: 'Brain cancer', report: quote, quote, headline: '62F with brain cancer, and HTN' })).toEqual([
+      'Brain cancer (claim code and report name another cancer; check pathology)', '62F with HTN'])
   })
 
   // Round 4 of #836: a disease known by its initials.
