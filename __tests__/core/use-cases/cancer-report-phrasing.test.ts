@@ -103,11 +103,12 @@ describe('the wording of a report', () => {
     'a %s with breast cancer is not the patient', (who) => {
       const Who = who[0].toUpperCase() + who.slice(1)
       expect([`${Who}: breast cancer at age 50`, `Maternal ${who}: breast cancer`, `Breast cancer in maternal ${who}`, `Breast cancer in ${who}`, `Breast cancer in her ${who}`, `Breast cancer (${who})`, `Breast cancer (elder ${who})`, `${Who} breast cancer`,
-        `${Who} had breast cancer`, `Her ${who} has breast cancer`, `Her ${who}'s breast cancer`, `${Who} died of breast cancer`, `Lives with ${who} who has breast cancer`, `Lives with ${who} suffering from breast cancer`, `Elder ${who} diagnosed with breast cancer`]
+        `${Who} had breast cancer`, `Her ${who} has breast cancer`, `Her ${who}'s breast cancer`, `${Who} died of breast cancer`, `Lives with ${who} who has breast cancer`, `Lives with ${who} suffering from breast cancer`, `Elder ${who} diagnosed with breast cancer`, `Patient has a ${who} with breast cancer`, `${Who} of the patient has breast cancer`, `${Who} reports patient's ${who} had breast cancer`]
         .filter((quote) => read(BREAST, quote) === 'stated')).toEqual([])
     })
   it.each(['husband', 'wife', 'son', 'daughter', 'aunt', 'cousin', 'grandmother'])('a %s beside the patient leaves the cancer theirs', (who) => {
-    expect([`History provided by ${who}: patient had breast cancer s/p mastectomy`, `History obtained from ${who}: breast cancer s/p mastectomy`, `Breast cancer per ${who}, accompanied by ${who}`, `Breast cancer s/p MRM, lives with ${who}`, `Breast cancer s/p MRM, discussed with ${who}`, `Patient accompanied by ${who} has breast cancer`]
+    const Who = who[0].toUpperCase() + who.slice(1)
+    expect([`${Who}: patient had breast cancer s/p mastectomy`, `${Who} reports patient had breast cancer s/p mastectomy`, `${Who} said the patient was diagnosed with breast cancer`, `History provided by ${who}: patient had breast cancer s/p mastectomy`, `History obtained from ${who}: breast cancer s/p mastectomy`, `Breast cancer per ${who}, accompanied by ${who}`, `Breast cancer s/p MRM, lives with ${who}`, `Breast cancer s/p MRM, discussed with ${who}`, `Patient accompanied by ${who} has breast cancer`]
       .filter((quote) => read(BREAST, quote) !== 'stated')).toEqual([])
   })
 

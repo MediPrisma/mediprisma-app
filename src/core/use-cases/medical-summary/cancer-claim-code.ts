@@ -42,14 +42,16 @@ const RELATIVE = String.raw`(?:(?:elder|older|younger|eldest|youngest|maternal|p
 const TOLD_BY = String.raw`(?<!\b(?:by|with|from|per)\s+(?:(?:his|her|the|patient's)\s+)?(?:(?:elder|older|younger|eldest|youngest|maternal|paternal)\s+)?)`
 const RELATIVES_CANCER = new RegExp([
   String.raw`${RELATIVE}(?:'s|’s|\s+(?:with|who|suffer\w*|undergo\w*|receiv\w*|treated|diagnosed|died))`,
-  String.raw`${TOLD_BY}${RELATIVE}\s+(?:had|has|having)\b`,
+  String.raw`${TOLD_BY}${RELATIVE}\s+(?:of\s+(?:the\s+)?(?:patient|pt)\s+)?(?:had|has|having)\b`,
   String.raw`\b(?:in|of)\s+(?:(?:his|her|the|patient's)\s+)?${RELATIVE}`, String.raw`\(\s*${RELATIVE}\s*(?:\)|\d|at\s+(?:age|\d))`,
   // An entry of a family history: "Daughter: breast cancer", "daughter breast cancer".
   String.raw`^\W*(?:(?:his|her|patient's)\s+)?${RELATIVE}\s*(?:[:：=–-]|(?:[\w-]+\s+)?(?:cancer|carcinoma|lymphoma|leukemia|ca)\b)`,
   // These are seldom named but for their illness.
   String.raw`${TOLD_BY}\b(?:aunt|uncle|cousin|niece|nephew|grand(?:father|mother|parents?))s?\b`,
 ].join('|'), 'i')
-const isUncertain = (text: string) => UNCERTAIN_PASSAGE.test(text) || RELATIVES_CANCER.test(text)
+// "Aunt reports patient had": from there on the patient is the subject, unless it is "aunt of the patient has".
+const PATIENT_HAS = /^.*?(?<!\bof\s+(?:the\s+)?)\b(?=(?:patient|pt)\s+(?:has|had|was|is|with|diagnosed)\b)/i
+const isUncertain = (text: string) => UNCERTAIN_PASSAGE.test(text) || RELATIVES_CANCER.test(text.replace(PATIENT_HAS, ''))
 // One organ or disease each, by ICD category and by its words: a passage naming another one's cancer supports none here.
 type Site = [codes: RegExp, words: RegExp]
 // Words several sites share; a clause that also names one of them is about that one.
