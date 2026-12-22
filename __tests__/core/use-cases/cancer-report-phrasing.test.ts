@@ -25,6 +25,11 @@ describe('the wording of a report', () => {
     [BREAST, 'Breast cancer s/p MRM. No evidence of recurrence or metastasis.'],
     [LIVER, 'Suspect HCC recurrence'],
     [LUNG, '肺癌術後無復發'],
+    [LUNG, '肺癌術後無明顯復發及轉移'],
+    [LUNG, 'Lung adenocarcinoma with brain metastasis'],
+    [BREAST, 'Left breast invasive ductal carcinoma s/p BCS'],
+    [BREAST, 'Bilateral lung metastases from breast cancer'],
+    [UTERUS, 'EM ca (endometrial ca) s/p staging op, NED'],
     ['C11.9 - 鼻咽惡性腫瘤', 'NPC s/p CCRT'],
     ['C90.00 - 多發性骨髓瘤，未達到緩解', 'Multiple myeloma s/p chemotherapy'],
     ['C83.30 - 瀰漫性大B細胞淋巴瘤', 'DLBCL s/p R-CHOP'],
@@ -46,6 +51,11 @@ describe('the wording of a report', () => {
     [LUNG, 'Suspicious for lung cancer versus recurrence of breast cancer'],
     [LUNG, 'Lung cancer screening, no nodule'],
     [LUNG, '疑似肺癌'],
+    [LUNG, '肺癌可能'],
+    [LUNG, '肺癌待排除'],
+    [LUNG, 'Lung cancer is possible'],
+    [LUNG, 'Lung nodule, cannot exclude lung cancer'],
+    [LUNG, 'No evidence of lung cancer without contrast study'],
     [PROSTATE, 'Tumor marker follow up'],
     [PROSTATE, 'Ca 9.2 mg/dL'],
   ])('%s is not stated by "%s"', (code, quote) => expect(read(code, quote)).toBe('none'))
@@ -56,6 +66,39 @@ describe('the wording of a report', () => {
     [OVARY, 'Uterus, endometrium, curettage: adenocarcinoma'],
     [LUNG, 'Breast cancer with lung metastasis'],
   ])('%s: "%s" is the cancer of another organ', (code, quote) => expect(read(code, quote)).toBe('other-site'))
+
+  // Round 1 of #836: one passage, read for the cancer it states and for the organ it only mentions.
+  it.each([
+    ['Breast cancer with suspected metastasis to lung', BREAST, LUNG],
+    ['Breast cancer with metastases to the lung', BREAST, LUNG],
+    ['Breast cancer with metastasis to left lung and liver', BREAST, LIVER],
+    ['Breast ca with lung mets', BREAST, LUNG],
+    ['Breast cancer with no evidence of lung cancer', BREAST, LUNG],
+    ['Breast cancer with no lung nodules', BREAST, LUNG],
+    ['Breast cancer s/p RT with lung fibrosis', BREAST, LUNG],
+    ['乳癌併肺轉移', BREAST, LUNG],
+    ['Endometrial cancer with ovarian involvement', UTERUS, OVARY],
+    ['Endometrial cancer s/p BSO with ovarian cyst', UTERUS, OVARY],
+    ['Bladder cancer', 'C67.9 - 膀胱惡性腫瘤', 'C66.9 - 輸尿管惡性腫瘤'],
+    ['Bladder urothelial carcinoma', 'C67.9 - 膀胱惡性腫瘤', 'C66.9 - 輸尿管惡性腫瘤'],
+    ['Ureteral urothelial carcinoma', 'C66.9 - 輸尿管惡性腫瘤', 'C67.9 - 膀胱惡性腫瘤'],
+    ['CML in remission', 'C92.10 - 慢性骨髓性白血病', 'C92.00 - 急性骨髓性白血病'],
+    ['Chronic myeloid leukemia', 'C92.10 - Chronic myeloid leukemia', 'C92.00 - Acute myeloblastic leukemia'],
+    ['CLL under observation', 'C91.10 - 慢性淋巴球性白血病', 'C92.00 - 急性骨髓性白血病'],
+  ])('"%s" states %s, not %s', (quote, stated, mentioned) => {
+    expect([read(stated, quote), read(mentioned, quote)]).toEqual(['stated', 'other-site'])
+  })
+
+  it.each(['Renal angiomyolipoma (AML)', 'Right renal AML 1.2 cm'])('"%s" is no leukemia', (quote) =>
+    expect(read('C92.00 - 急性骨髓性白血病', quote)).toBe('none'))
+
+  it('states both cancers a report joins', () => {
+    expect([read(UTERUS, 'Endometrial and ovarian cancer s/p op'), read(OVARY, 'Endometrial and ovarian cancer s/p op')]).toEqual(['stated', 'stated'])
+  })
+
+  it('does not take a suspected spread as the spread', () => {
+    expect(read('C78.7 - 肝續發性惡性腫瘤', 'Colon cancer with suspected liver metastasis')).toBe('none')
+  })
 })
 
 describe('the row and the headline', () => {
