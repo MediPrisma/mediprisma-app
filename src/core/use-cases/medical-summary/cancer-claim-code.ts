@@ -121,6 +121,7 @@ const cancerSites = (label: string) => {
   const sites = sitesNamed(text)
   return sites.length > 0 ? sites : otherPrimaries(text)
 }
+const UNKNOWN_PRIMARY = /unknown (?:primary|origin)|\bCUP\b|原發(?:部位)?不明/i
 const SPECIMEN = /biops|excis|resect|ectomy|切片|切除/i
 /** The organs the app's table leaves out whose cancer a clause names: "Laryngeal cancer", or "Skin, biopsy: carcinoma". */
 function otherPrimaries(text: string, context = ''): Site[] {
@@ -129,7 +130,7 @@ function otherPrimaries(text: string, context = ''): Site[] {
 }
 /** A malignancy named with no organ says nothing of the coded one when its primary is unknown, when only the organ
  *  it spread to is given, or when its cell type belongs to the ovary and the uterus. */
-const otherOrigin = (clause: string, cancer?: CodedCancer) => /unknown (?:primary|origin)|\bCUP\b|原發(?:部位)?不明/i.test(clause) ||
+const otherOrigin = (clause: string, cancer?: CodedCancer) => UNKNOWN_PRIMARY.test(clause) ||
   (cancer !== undefined && clause.search(SPREAD_ORGAN) >= 0) || (/endometrio/i.test(clause) && !/^C5[3-7]/.test(cancer?.code ?? ''))
 function names(raw: string, cancer: CodedCancer): boolean {
   if (BENIGN_WORD.test(raw)) return false
@@ -192,7 +193,8 @@ export function quotedCancer(
   /** What a sentence says, clause by clause. */
   const readSentence = (sentence: string, heading: string) => {
     let before = heading
-    const said = { named: false, unnamed: false, doubt: false, elsewhere: false, spreadTo: (sentence.match(SPREAD_ORGAN) ?? []).join(' '), others: [] as RegExp[] }
+    const unknown = UNKNOWN_PRIMARY.test(sentence)
+    const said = { named: false, unnamed: false, doubt: false, elsewhere: unknown, spreadTo: (sentence.match(SPREAD_ORGAN) ?? []).join(' '), others: [] as RegExp[] }
     for (const clause of clausesOf(sentence)) {
       const context = before
       before += ` ${clause}`
@@ -215,9 +217,11 @@ export function quotedCancer(
       if (cancer && sites.length > 0 && !sites.some((site) => ownSites.includes(site))) {
         said.others.push(...sites.map(([, words]) => words))
       } else if (sites.length > 0 && SPECIMEN.test(`${context} ${text}`)) {
-        // "Lung, right upper lobe, lobectomy: adenocarcinoma" names the organ it began in.
-        said.named = true
-      } else if (cancer && primaries.length > 0) {
+        // "Lung, right upper lobe, lobectomy: adenocarcinoma" names the organ it began in; "Lung, biopsy: metastatic
+        // adenocarcinoma" only where it was taken from.
+        if (unknown || METASTASIS_WORD.test(text)) said.elsewhere = true
+        else said.named = true
+      } else if (cancer && primaries.length > 0 && !unknown) {
         if (primaries.some(([codes]) => codes.test(cancer.code))) said.named = true
         else said.others.push(...primaries.map(([, words]) => words))
       } else if (otherOrigin(clause, cancer)) {
