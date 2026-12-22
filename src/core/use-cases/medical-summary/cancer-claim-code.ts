@@ -28,7 +28,7 @@ type Site = [codes: RegExp, words: RegExp]
 const SHARED_SITES: Site[] = [[/^C6[5-8]/, /urothe|尿路上皮/i], [/^C9[1-5]/, /leuk[ae]+mia|白血病/i]]
 const SITES: Site[] = [[/^C3[34]/, /lung|bronch|pulmon|\bN?SCLC\b|肺/i], [/^C22(?!\.1)/, /liver|hepat|\bHCC\b|肝/i], [/^C6[45]/, /kidney|\brenal|\bRCC\b|腎/i],
   [/^C50/, /breast|乳/i], [/^C(1[89]|20)/, /colon|colorect|\brect|\bCRC\b|腸/i], [/^C21/, /\banus|\banal\b|肛/i], [/^C16/, /gastr|stomac|胃/i], [/^C25/, /pancre|胰/i], [/^C61/, /prosta|攝護腺|前列腺/i],
-  [/^C66/, /\bureter|\bUTUC\b|輸尿管/i], [/^C67/, /bladde|膀胱/i], [/^C56/, /ovar|卵巢/i], [/^C5[345]/, /cervi|uter|endometri(?!oid)|子宮/i], [/^C73/, /thyroi|甲狀腺/i], [/^C15/, /esopha|oesoph|食道/i],
+  [/^C66/, /\bureter|\bUTUC\b|輸尿管/i], [/^C67/, /bladde|膀胱/i], [/^C56/, /ovar|卵巢/i], [/^C5[345]/, /cervi|uter|endometri(?!o)|子宮(?!內膜異位)/i], [/^C73/, /thyroi|甲狀腺/i], [/^C15/, /esopha|oesoph|食道/i],
   [/^C11/, /nasophar|\bNPC\b|鼻咽/i], [/^C8[1-8]/, /lymphoma|\b(?:DLBCL|NHL)\b|淋巴瘤/i], [/^C90/, /myeloma|骨髓瘤/i], [/^C92\.[0456A]/, /acute myelo|\bAML\b|急性骨髓/i],
   [/^C92\.[12]/, /chronic myelo|\bCML\b|慢性骨髓/i], [/^C91\.0/, /acute lympho|急性淋巴/i], [/^C91\.1/, /chronic lympho|\bCLL\b|慢性淋巴/i], ...SHARED_SITES]
 // C77–C79 are the spread of another cancer, never the primary.
@@ -167,7 +167,11 @@ export function quotedCancer(
         const text = aboutPrimary(RECURRENCE_DOUBTS.reduce((rest, doubt) => rest.replace(doubt, ' '), clause))
         const spread = cancer !== undefined && isSpread(cancer)
         if (UNCERTAIN_PASSAGE.test(spread ? clause : text)) continue
-        if (cancer && names(spread ? clause : text, cancer)) { stated = true; continue }
+        if (cancer && names(spread ? clause : text, cancer)) {
+          stated = true
+          if (!spread) otherSites.push(...sitesNamed(text).filter((site) => !ownSites.includes(site)).map(([, words]) => words))
+          continue
+        }
         if (spread || BENIGN_WORD.test(text) || !NAMED_MALIGNANCY.test(text)) continue
         // "Ovary, left, excision: carcinoma" names its organ ahead of the diagnosis.
         const own = sitesNamed(text)
@@ -184,15 +188,26 @@ export function quotedCancer(
   return { status: stated ? 'stated' : otherSites.length > 0 ? 'other-site' : 'none', otherSites, verified }
 }
 
+/** The row is named for an organ that neither its codes nor its report give: a model wrote "Endometrial cancer"
+ *  over a report of an ovarian endometrioid carcinoma. */
+export function namesAnotherOrgan(label: string, cancers: readonly CodedCancer[], otherSites: readonly RegExp[]): boolean {
+  const own = cancers.flatMap(sitesOf)
+  if (own.length === 0 || cancers.some(isSpread) || own.every((site) => SHARED_SITES.includes(site))) return false
+  const text = aboutPrimary(label)
+  const named = NAMED_MALIGNANCY.test(text) ? sitesNamed(text) : []
+  return named.length > 0 && !named.some((site) => own.includes(site) || otherSites.includes(site[1]))
+}
+
 /** Whether a verified quote stands in a report or document, in a clause naming this malignancy without doubt. */
 export function hasEstablishingQuote(...args: Parameters<typeof quotedCancer>): boolean {
   return quotedCancer(...args).status === 'stated'
 }
 
-export type CancerNote = 'claim-code' | 'site-differs' | 'check-report'
+export type CancerNote = 'claim-code' | 'site-differs' | 'name-differs' | 'check-report'
 const NOTES: Record<CancerNote, [string, string]> = {
   'claim-code': ['claim code only, unconfirmed', '僅申報碼，未確認'],
   'site-differs': ['claim code and report name different cancers; check pathology', '申報碼與報告的癌別不同，請核對病理'],
+  'name-differs': ['claim code and report name another cancer; check pathology', '申報碼與報告是另一種癌，請核對病理'],
   'check-report': ['unconfirmed; check the cited report', '未確認，請核對引用的報告'],
 }
 /** The note a cancer row's label carries, whichever of the app or the model wrote it. */

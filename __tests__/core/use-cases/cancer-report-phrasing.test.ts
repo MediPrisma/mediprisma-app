@@ -37,6 +37,9 @@ describe('the wording of a report', () => {
     ['C66.9 - 輸尿管惡性腫瘤', 'Urothelial carcinoma s/p nephroureterectomy'],
     [OVARY, 'Ovary, left, excision: endometrioid carcinoma'],
     ['C78.7 - 肝續發性惡性腫瘤', 'Multiple liver metastases'],
+    [OVARY, 'Ovarian endometrioid cell cancer, FIGO IA, grade 2, s/p debulking'],
+    [OVARY, 'Endometrioid adenocarcinoma arising from endometriosis'],
+    [OVARY, '卵巢癌合併子宮內膜異位'],
   ])('%s is stated by "%s"', (code, quote) => expect(read(code, quote)).toBe('stated'))
 
   it('reads a quote copied with its full stop without the next sentence', () => {
@@ -155,6 +158,28 @@ describe('the row and the headline', () => {
   it('does not assert the coded cancer when the report states another', () => {
     expect(run({ ...base, label: 'Ovarian cancer', report, quote: 'Endometrial cancer s/p op.', headline: '62F with ovarian cancer, HBV, and HTN' })).toEqual([
       'Ovarian cancer (claim code and report name different cancers; check pathology)', '62F with HBV, and HTN'])
+  })
+
+  // An ovarian endometrioid carcinoma, as hospital notes write it, that a model named after the endometrium.
+  it.each([
+    'Ovarian endometrioid cell cancer, FIGO IA, grade 2, s/p debulking',
+    'Left ovarian ca s/p op',
+    'Endometrioid adenocarcinoma arising from endometriosis',
+  ])('does not assert an endometrial cancer over "%s"', (quote) => {
+    expect(run({ ...base, label: 'Endometrial cancer, s/p treatment', report: quote, quote })).toEqual([
+      'Endometrial cancer, s/p treatment (claim code and report name another cancer; check pathology)', '62F with HBV, and HTN'])
+    expect(run({ ...base, label: 'Ovarian cancer', report: quote, quote, headline: '62F with ovarian cancer, and HTN' })).toEqual([
+      'Ovarian cancer', '62F with ovarian cancer, and HTN'])
+  })
+
+  it.each([
+    ['Endometrial cancer', ovary, 'Synchronous endometrial and ovarian cancer s/p op'],
+    ['Urothelial carcinoma', [['C67.9', '膀胱惡性腫瘤']], 'Bladder urothelial carcinoma s/p TURBT'],
+    ['Bladder cancer', [['C68.9', '泌尿器官惡性腫瘤']], 'Urothelial carcinoma s/p TURBT'],
+    ['Breast cancer with liver metastases', [['C78.7', '肝續發性惡性腫瘤']], 'Multiple liver metastases'],
+    ['Colorectal cancer', [['C20', '直腸惡性腫瘤']], 'Rectal cancer s/p LAR'],
+  ] as [string, [string, string][], string][])('leaves the name "%s" alone', (label, codes, quote) => {
+    expect(run({ codes, basis: codes.map(([code]) => code).join(', '), label, report: quote, quote, headline: `62F with ${label}` })[0]).toBe(label)
   })
 
   it('says to check the cited report when no passage of it could be checked', () => {
