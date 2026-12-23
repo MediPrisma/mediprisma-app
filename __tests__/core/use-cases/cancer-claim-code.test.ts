@@ -90,7 +90,7 @@ describe('cancer known only from its codes', () => {
 
   // 臺北榮總 discharge summaries are cut at a fixed width, through words: the model quotes the word whole.
   it('accepts a passage whose word the hospital system cut at the end of its line', () => {
-    const line = '1. Multiple myeloma, IgG kappa type, ISS stage II, with compression fracture of the T12 vertebral body, s/p vertebropl'
+    const line = '1. Multiple myeloma IgG kappa type, ISS stage II, with compression fracture of the T12 vertebral body, s/p vertebropl'
     const result = finalize(
       [report('rep-1', `Diagnosis:\n${line}\n\nasty on 2026/04/07\n2. Hypertension`)],
       (key) => [{ source: key, quote: `${line.slice(3)}asty on 2026/04/07` }],
@@ -351,23 +351,24 @@ describe('a cited document whose passage the model did not return', () => {
 
   it.each(['r/o multiple myeloma', 'Family history: multiple myeloma', 'Hypertension', claimLines,
     'Family history:\nMultiple myeloma', 'Family history:\nMultiple myeloma s/p chemotherapy', 'Rule out:\nMultiple myeloma', 'Multiple myeloma?', 'Multiple myeloma (-)',
+    'Multiple myeloma, CKD stage 3', 'Multiple myeloma; CAD s/p PCI', 'Multiple myeloma, CAD, s/p PCI', 'Multiple myeloma and CAD s/p PCI', 'Multiple myeloma (-), s/p PCI',
     'No multiple myeloma. Adenocarcinoma s/p operation', 'C90.00\tMultiple myeloma not having achieved remission', 'C90.00   多發性骨髓瘤，未達到緩解'])('takes none from "%s"', (text) => {
     expect(label(text).label).toMatch(/unconfirmed/)
   })
 
   it('looks there when the returned passage joins two lines, and in every report when the row names none', () => {
-    const text = 'Multiple myeloma, IgG kappa, stage II\n- s/p chemotherapy in 2024'
-    expect(label(text, 'Multiple myeloma, IgG kappa, stage II, s/p chemotherapy in 2024').label).toBe('Multiple myeloma, not in remission')
+    const text = 'Multiple myeloma IgG kappa, stage II\n- s/p chemotherapy in 2024'
+    expect(label(text, 'Multiple myeloma IgG kappa, stage II, s/p chemotherapy in 2024').label).toBe('Multiple myeloma, not in remission')
     const uncited = finalize([report('rep-1', text)], undefined, false, '1 visit, C90.00; 2 reports').problems[0]
     expect(uncited.label).toBe('Multiple myeloma, not in remission')
     expect(finalize([report('rep-1', text)]).problems[0].label).toMatch(/claim code only/)
     // The passage is in rep-2, the model named rep-1.
-    const wrongKey = finalize([report('rep-1', 'Hypertension'), report('rep-2', text)], (source) => [{ source, quote: 'Multiple myeloma, IgG kappa,' }]).problems[0]
+    const wrongKey = finalize([report('rep-1', 'Hypertension'), report('rep-2', text)], (source) => [{ source, quote: 'Multiple myeloma IgG kappa,' }]).problems[0]
     expect(wrongKey.label).toBe('Multiple myeloma, not in remission')
     // The row opens the document the passage stands in.
     expect(wrongKey.basisSourceKeys).toContain(wrongKey.documentEvidence![0].source)
     expect(wrongKey.sourceKeys).toContain(wrongKey.documentEvidence![0].source)
-    expect(finalize([report('rep-1', 'Hypertension'), report('rep-2', 'r/o multiple myeloma')], (source) => [{ source, quote: 'Multiple myeloma, IgG kappa,' }]).problems[0].label).toMatch(/unconfirmed/)
+    expect(finalize([report('rep-1', 'Hypertension'), report('rep-2', 'r/o multiple myeloma')], (source) => [{ source, quote: 'Multiple myeloma IgG kappa,' }]).problems[0].label).toMatch(/unconfirmed/)
   })
 
   it('reads a printed claim line as the code again', () => {

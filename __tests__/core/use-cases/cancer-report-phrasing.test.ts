@@ -5,7 +5,7 @@ import {
   GenerateMedicalSummaryUseCase,
   buildSourceCatalog,
 } from '@/src/core/use-cases/medical-summary/generate-medical-summary.use-case'
-import { codedCancers, namesAnotherOrgan, quotedCancer, removeClaimCodeOnlyCancers, withCancerNote } from '@/src/core/use-cases/medical-summary/cancer-claim-code'
+import { citedPassage, codedCancers, namesAnotherOrgan, quotedCancer, removeClaimCodeOnlyCancers, withCancerNote } from '@/src/core/use-cases/medical-summary/cancer-claim-code'
 import { verifyDocumentQuote } from '@/src/core/utils/document-evidence.utils'
 
 const coded = (...lines: string[]) =>
@@ -413,3 +413,14 @@ describe('the row and the headline', () => {
     expect(withCancerNote('子宮內膜癌（僅申報碼，未確認）', 'site-differs')).toBe('子宮內膜癌（申報碼與報告的癌別不同，請核對病理）')
   })
 })
+
+// The app looks for the passage itself: the cancer's own stage or treatment follows its name. Synthetic.
+it.each([
+  [LUNG, 'Adenocarcinoma of lung, LLL, pT2aN0(0/20)Mx, micropapillary predominant'],
+  ['C09.9 - 扁桃腺惡性腫瘤', 'P16+ SCC of left tonsil, pT2N0M0, s/p left tumor tonsillectomy'],
+  ['C73 - 甲狀腺惡性腫瘤', 'PTC (Lt: 1.5 cm), pT1bN0'],
+  ['C64.2 - 左側腎惡性腫瘤', 'Renal cell carcinoma, status post left partial nephrectomy'],
+  ['C83.30 - 瀰漫性大B細胞淋巴瘤', 'DLBCL stage IV s/p R-CHOP'],
+  [PROSTATE, 'Prostate cancer s/p RT, CKD stage 3'],
+])('%s is found in "%s"', (code, text) =>
+  expect(citedPassage(['D1'], () => ({ resourceType: 'DocumentReference', text }), coded(code)[0])?.quote).toBe(text))

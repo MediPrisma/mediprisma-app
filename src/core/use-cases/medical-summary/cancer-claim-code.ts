@@ -324,9 +324,22 @@ export function hasEstablishingQuote(...args: Parameters<typeof quotedCancer>): 
 }
 
 // The app picks this line, not the model, so naming the cancer is not enough ("Family history:\nThyroid cancer", "Rule out:"):
-// the same sentence has its stage or its treatment.
+// its own stage or treatment follows, in the same clause or opening the next ("adenocarcinoma of lung, LLL, pT2aN0"),
+// not that of another disease ("thyroid cancer, CKD stage 3", "thyroid cancer and CAD s/p PCI").
 const STAGED_OR_TREATED = /\b[cyp]{0,2}T[0-4](?:is|mi|[a-d])?\s*,?\s*N[0-3x]|\bstage\s+(?:[0-4]|I{1,3}V?|IV)|\bs\/p\b|status post|post treatment|\bgleason\b|術後/i
 const HEADS_NO_DIAGNOSIS = /(?:family|\bFH\b|rule out|r\/o|suspect|家族|疑似|待排除)[^\n]*[:：]\s*$/i
+
+const SIDE_OR_LOBE = /^\s*(?:[LR][UML]L|left|right|lt|rt|bilateral)\b[^,]{0,12}$/i
+function stagedOrTreated(sentence: string, cancer: CodedCancer): boolean {
+  return sentence.split(/[;；]/).some((item) => {
+    const clauses = item.split(/[,，]/), at = clauses.findIndex((clause) => names(clause, cancer))
+    if (at < 0 || /[?？]|\(\s*-\s*\)/.test(clauses[at])) return false
+    const own = clauses[at].search(STAGED_OR_TREATED)
+    if (own >= 0) return !/\band\b|[&、]|合併/i.test(clauses[at].slice(0, own))
+    const next = clauses.slice(at + 1).find((clause) => !SIDE_OR_LOBE.test(clause))
+    return next !== undefined && next.trim().search(STAGED_OR_TREATED) === 0
+  })
+}
 
 /** A row can cite its documents and return no passage that is there: the first sentence of them that states this cancer with its stage or treatment. */
 export function citedPassage(
@@ -345,7 +358,7 @@ export function citedPassage(
       if (headed || CLAIM_LINE.test(line)) continue
       for (const sentence of line.split(/(?<=[a-z)]{2}\.)\s|。/)) {
         const passage: DocumentEvidence = { source, quote: sentence.trim(), verification: 'exact' }
-        if (STAGED_OR_TREATED.test(sentence) && !/[?？]/.test(sentence) && names(sentence, cancer) &&
+        if (stagedOrTreated(sentence, cancer) &&
           hasEstablishingQuote([passage], sourceOf, cancer, otherCancers)) return passage
       }
     }
