@@ -237,9 +237,11 @@ export function buildClinicalContextFitCandidate(
       },
       filters,
       // A bounded context includes one clinically meaningful document rather
-      // than silently dropping all discharge evidence.
-      documentMode: 'latestAdmission',
-      documentIds: [],
+      // than silently dropping all discharge evidence. Documents the user
+      // ticked stay exactly those; the token budget below shortens their text.
+      ...(normalizedBase.documentMode === 'custom'
+        ? { documentMode: 'custom' as const, documentIds: normalizedBase.documentIds }
+        : { documentMode: 'latestAdmission' as const, documentIds: [] }),
     },
     // Full discharge summaries can dominate a 32k window. Keep their beginning
     // and end under a shared sub-budget; shorter notes remain untouched.
@@ -317,17 +319,17 @@ function adaptationScopeDescription(
 ): string {
   if (tier === 'trimmed') {
     return zh
-      ? '最多最近 1 年的主要病歷、每項最多 8 筆檢驗，以及最近一次出院病摘'
-      : 'up to 1 year of key records, up to 8 results per lab, and the latest discharge summary'
+      ? '最多最近 1 年的主要病歷、每項最多 8 筆檢驗，以及精簡後的文件'
+      : 'up to 1 year of key records, up to 8 results per lab, and condensed documents'
   }
   if (tier === 'compact') {
     return zh
-      ? '最多最近 6 個月的主要病歷、每項最多 3 筆檢驗，以及最近一次出院病摘'
-      : 'up to 6 months of key records, up to 3 results per lab, and the latest discharge summary'
+      ? '最多最近 6 個月的主要病歷、每項最多 3 筆檢驗，以及精簡後的文件'
+      : 'up to 6 months of key records, up to 3 results per lab, and condensed documents'
   }
   return zh
-    ? '最多最近 3 個月的主要病歷、每項最新檢驗，以及精簡後的最近一次出院病摘'
-    : 'up to 3 months of key records, the latest result per lab, and a condensed latest discharge summary'
+    ? '最多最近 3 個月的主要病歷、每項最新檢驗，以及精簡後的文件'
+    : 'up to 3 months of key records, the latest result per lab, and condensed documents'
 }
 
 /**
@@ -369,8 +371,8 @@ export function formatClinicalContextAdaptationNotice(
   }
   if (adaptation.tier === 'trimmed') {
     return locale === 'zh-TW'
-      ? `已依模型 ${contextLabel} 內容視窗，暫時使用最多最近 1 年的主要病歷、每項最多 8 筆檢驗，以及最近一次出院病摘。來源索引已依實際保留內容重建；你儲存的資料範圍沒有變更。`
-      : `For this model's ${contextLabel}-token context window, this run temporarily uses up to 1 year of key records, up to 8 results per lab, and the latest discharge summary. The source index was rebuilt from retained content, and your saved data scope was not changed.`
+      ? `已依模型 ${contextLabel} 內容視窗，暫時使用最多最近 1 年的主要病歷、每項最多 8 筆檢驗，以及精簡後的文件。來源索引已依實際保留內容重建；你儲存的資料範圍沒有變更。`
+      : `For this model's ${contextLabel}-token context window, this run temporarily uses up to 1 year of key records, up to 8 results per lab, and condensed documents. The source index was rebuilt from retained content, and your saved data scope was not changed.`
   }
   const scopeDescription = adaptationScopeDescription(adaptation.tier, locale === 'zh-TW')
   return locale === 'zh-TW'

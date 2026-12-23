@@ -5,6 +5,7 @@ import { DEFAULT_DATA_SELECTION, DEFAULT_DATA_FILTERS } from '@/src/shared/const
 import { createHospitalAwareCdssPatientProfile } from '@/features/clinical-decision-support/utils/hospital-medication-profile'
 import { documentNarrative } from '@voho0000/personalized-care-fhir'
 import { LocalBundleService } from '@/src/infrastructure/fhir/services/local-bundle.service'
+import { buildClinicalContextFitCandidate } from '@/src/core/utils/adaptive-clinical-context.utils'
 import { estimateTokens } from '@/src/shared/utils/token-estimator'
 
 // Entirely synthetic: two physicians, primary/secondary diagnoses and orders
@@ -113,4 +114,14 @@ test('a note without its physician counts by department', () => {
 test('the notes the importer picked are not picked again', () => {
   const docs = listClinicalDocuments({ documentReferences: [...documents, visit('other', '2026-03-01', '丙醫師'), discharge('stay', '2026-05-01')] })
   expect(resolveSelectedDocuments(docs, 'recentAdmissions', []).map((d) => d.id)).toEqual(['stay', 'vgh-one', 'vgh-two'])
+})
+
+test.each(['full', 'trimmed', 'compact', 'tight', 'prioritized'] as const)('the %s fit tier sends no document the user left unticked', (tier) => {
+  const docs = listClinicalDocuments({ documentReferences: [visit('soap-a', '2026-06-01', '甲醫師'), visit('soap-b', '2026-05-20', '乙醫師'), discharge('stay', '2026-05-01')] })
+  for (const ticked of [['stay'], ['soap-b'], []]) {
+    const { profile } = buildClinicalContextFitCandidate({ selection: DEFAULT_DATA_SELECTION, filters: DEFAULT_DATA_FILTERS, documentMode: 'custom', documentIds: ticked }, tier, 16000)
+    expect(resolveSelectedDocuments(docs, profile.documentMode, profile.documentIds).map((d) => d.id)).toEqual(ticked)
+  }
+  const { profile } = buildClinicalContextFitCandidate({ selection: DEFAULT_DATA_SELECTION, filters: DEFAULT_DATA_FILTERS, documentMode: 'recentAdmissions', documentIds: [] }, tier, 16000)
+  expect(resolveSelectedDocuments(docs, profile.documentMode, profile.documentIds).map((d) => d.id)).toEqual(['soap-a', 'soap-b', 'stay'])
 })
