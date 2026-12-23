@@ -87,3 +87,30 @@ test('short SOAP notes donate unused token shares to a longer discharge summary'
   expect(constrained.items[1]).toContain(docs[1].text)
   expect(constrained.items[2]).toContain(docs[2].text)
 })
+
+// The outpatient assistant's record holds every visit and no importer tag. Synthetic.
+const visit = (id: string, date: string, physician?: string, department?: string) => ({
+  ...note(id, date, `<p>A: ${id}</p>`), meta: undefined, description: department, ...(physician ? { author: [{ display: physician }] } : {}),
+})
+const discharge = (id: string, date: string) => ({ ...note(id, date, '<p>Course</p>'), meta: undefined, type: { coding: [{ code: '18842-5' }] } })
+
+test.each(['latestAdmission', 'recentAdmissions'] as const)('%s adds the latest note of each physician when the record holds every visit', (mode) => {
+  const docs = listClinicalDocuments({ documentReferences: [
+    visit('onc-old', '2026-03-01', '甲醫師', '血液科'), visit('onc-new', '2026-06-01', '甲醫師', '血液科'), visit('onc-mid', '2026-04-01', '甲醫師', '腫瘤科'),
+    visit('thyroid', '2025-12-01', '乙醫師', '新陳代謝科'), discharge('stay', '2026-05-01'),
+  ] })
+  expect(resolveSelectedDocuments(docs, mode, []).map((d) => d.id)).toEqual(['onc-new', 'stay', 'thyroid'])
+  expect(resolveSelectedDocuments(docs, 'custom', ['onc-old']).map((d) => d.id)).toEqual(['onc-old'])
+})
+
+test('a note without its physician counts by department', () => {
+  const docs = listClinicalDocuments({ documentReferences: [
+    visit('a1', '2026-01-01', undefined, '胸腔科'), visit('a2', '2026-02-01', undefined, '胸腔科'), visit('b', '2026-01-15', undefined, '眼科'), discharge('stay', '2026-05-01'),
+  ] })
+  expect(resolveSelectedDocuments(docs, 'recentAdmissions', []).map((d) => d.id)).toEqual(['stay', 'a2', 'b'])
+})
+
+test('the notes the importer picked are not picked again', () => {
+  const docs = listClinicalDocuments({ documentReferences: [...documents, visit('other', '2026-03-01', '丙醫師'), discharge('stay', '2026-05-01')] })
+  expect(resolveSelectedDocuments(docs, 'recentAdmissions', []).map((d) => d.id)).toEqual(['stay', 'vgh-one', 'vgh-two'])
+})
