@@ -3068,6 +3068,8 @@ export class GenerateMedicalSummaryUseCase {
       const searched = checkable || rowCancers.length === 0 ? [] : uniqueKeys([...citedReports, ...(anyReport ? [...byKey.keys()].filter(isReport) : [])])
       const foundEvidence = rowCancers.flatMap((cancer) =>
         citedPassage(searched, evidenceSource, cancer, recordedCancers.filter((other) => other !== cancer)) ?? [])
+      // The row opens the document its passage stands in.
+      const foundKeys = foundEvidence.map((entry) => entry.source)
       const rowEvidence = foundEvidence.length > 0 ? foundEvidence : returnedEvidence
       // Each cancer of the row needs a passage that is not about another one.
       const quoted = rowCancers.map((cancer) => ({
@@ -3105,10 +3107,10 @@ export class GenerateMedicalSummaryUseCase {
         ...(medicationOnly ? { inferredFromMedication: true as const } : {}),
         ...(singleUnassessedLab ? { singleUnassessedLab: true as const } : {}),
         ...(shortSpanChronic ? { shortSpanChronic: true as const } : {}),
-        sourceKeys: rawSources.map(registerKey),
-        ...(hasColumns
+        sourceKeys: uniqueKeys([...rawSources, ...foundKeys]).map(registerKey),
+        ...(hasColumns || foundKeys.length > 0
           ? {
-              basisSourceKeys: basisKeys.map(registerKey),
+              basisSourceKeys: uniqueKeys([...basisKeys, ...foundKeys]).map(registerKey),
               metricSourceKeys: unconfirmed ? [] : metricKeys.map(registerKey),
               medicationSourceKeys: medicationKeys.map(registerKey),
             }

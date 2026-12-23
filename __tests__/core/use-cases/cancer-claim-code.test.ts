@@ -349,19 +349,24 @@ describe('a cited document whose passage the model did not return', () => {
     expect(row.documentEvidence).toEqual([expect.objectContaining({ quote: 'Multiple myeloma s/p chemotherapy in 2024', verification: 'exact' })])
   })
 
-  it.each(['r/o multiple myeloma', 'Family history: multiple myeloma', 'Hypertension', claimLines])('takes none from "%s"', (text) => {
+  it.each(['r/o multiple myeloma', 'Family history: multiple myeloma', 'Hypertension', claimLines,
+    'Family history:\nMultiple myeloma', 'Family history:\nMultiple myeloma s/p chemotherapy', 'Rule out:\nMultiple myeloma', 'Multiple myeloma?', 'Multiple myeloma (-)',
+    'No multiple myeloma. Adenocarcinoma s/p operation', 'C90.00\tMultiple myeloma not having achieved remission', 'C90.00   多發性骨髓瘤，未達到緩解'])('takes none from "%s"', (text) => {
     expect(label(text).label).toMatch(/unconfirmed/)
   })
 
   it('looks there when the returned passage joins two lines, and in every report when the row names none', () => {
-    const text = 'Multiple myeloma, IgG kappa,\nstage II\n- s/p chemotherapy in 2024'
-    expect(label(text, 'Multiple myeloma, IgG kappa, s/p chemotherapy in 2024').label).toBe('Multiple myeloma, not in remission')
+    const text = 'Multiple myeloma, IgG kappa, stage II\n- s/p chemotherapy in 2024'
+    expect(label(text, 'Multiple myeloma, IgG kappa, stage II, s/p chemotherapy in 2024').label).toBe('Multiple myeloma, not in remission')
     const uncited = finalize([report('rep-1', text)], undefined, false, '1 visit, C90.00; 2 reports').problems[0]
     expect(uncited.label).toBe('Multiple myeloma, not in remission')
     expect(finalize([report('rep-1', text)]).problems[0].label).toMatch(/claim code only/)
     // The passage is in rep-2, the model named rep-1.
     const wrongKey = finalize([report('rep-1', 'Hypertension'), report('rep-2', text)], (source) => [{ source, quote: 'Multiple myeloma, IgG kappa,' }]).problems[0]
     expect(wrongKey.label).toBe('Multiple myeloma, not in remission')
+    // The row opens the document the passage stands in.
+    expect(wrongKey.basisSourceKeys).toContain(wrongKey.documentEvidence![0].source)
+    expect(wrongKey.sourceKeys).toContain(wrongKey.documentEvidence![0].source)
     expect(finalize([report('rep-1', 'Hypertension'), report('rep-2', 'r/o multiple myeloma')], (source) => [{ source, quote: 'Multiple myeloma, IgG kappa,' }]).problems[0].label).toMatch(/unconfirmed/)
   })
 

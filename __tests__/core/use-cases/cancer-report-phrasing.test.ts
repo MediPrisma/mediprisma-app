@@ -59,6 +59,9 @@ describe('the wording of a report', () => {
   it.each([
     [BREAST, 'FH(+): sister diagnosed with breast cancer at age 62'],
     ['C09.9 - 扁桃腺惡性腫瘤', 'Tonsil enlargement, SCC Ag 1.2 ng/mL'],
+    [LUNG, 'Lung nodule workup: SCC < 1.0 ng/mL'],
+    ['C73 - 甲狀腺惡性腫瘤', 'PTC catheter in place'],
+    ['C73 - 甲狀腺惡性腫瘤', 'Percutaneous transhepatic cholangiography (PTC)'],
     [UTERUS, 'Suspected endometrial carcinoma or breast cancer patient on Tamoxifen who present with uterine bleeding'],
     ['C34.30 - 肺下葉惡性腫瘤', 'Squamous cell carcinoma of thymus'],
     ['C43.31 - 鼻惡性黑色素瘤', 'Lung cancer s/p op'],
