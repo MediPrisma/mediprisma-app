@@ -96,6 +96,7 @@ import { medicationFitsProblem, otherListedUse } from '@/src/core/utils/problem-
 import { medicineProfile } from '@/src/core/utils/medicine-profile.utils'
 import {
   cancersOfRow,
+  citedPassage,
   codedCancers,
   quotedCancer,
   namesAnotherOrgan,
@@ -3053,11 +3054,20 @@ export class GenerateMedicalSummaryUseCase {
       // No indicator for a cancer the record does not establish: a blood
       // count beside "multiple myeloma" reads as its follow-up.
       const rowCancers = cancersOfRow({ label: p.label, basis }, recordedCancers)
-      const rowEvidence = rowCancers.length > 0 ? finalizedDocumentEvidence(p.documentEvidence) : undefined
       const evidenceSource = (key: string) => {
         const entry = byKey.get(key)
         return entry ? { resourceType: entry.resourceType, text: entry.getContentText?.() } : undefined
       }
+      const returnedEvidence = finalizedDocumentEvidence(p.documentEvidence)
+      const checkable = returnedEvidence?.some((entry) => entry.verification === 'exact' || entry.verification === 'whitespace-restored')
+      const saysReport = /report|patholog|discharge|報告|病理|病摘/i.test(basis ?? '')
+      const isReport = (key: string) => ['DiagnosticReport', 'DocumentReference', 'Composition'].includes(byKey.get(key)?.resourceType ?? '')
+      const citedReports = uniqueKeys([...basisKeys, ...(returnedEvidence ?? []).map((entry) => entry.source)]).map(normaliseSummarySourceKey).filter(isReport)
+      // "2 CT reports" without a key of either: any report of the record can be meant.
+      const searched = checkable || rowCancers.length === 0 ? [] : citedReports.length > 0 || !saysReport ? citedReports : [...byKey.keys()].filter(isReport)
+      const foundEvidence = rowCancers.flatMap((cancer) =>
+        citedPassage(searched, evidenceSource, cancer, recordedCancers.filter((other) => other !== cancer)) ?? [])
+      const rowEvidence = foundEvidence.length > 0 ? foundEvidence : returnedEvidence
       // Each cancer of the row needs a passage that is not about another one.
       const quoted = rowCancers.map((cancer) => ({
         cancer, ...quotedCancer(rowEvidence, evidenceSource, cancer, recordedCancers.filter((other) => other !== cancer)),
@@ -3070,8 +3080,8 @@ export class GenerateMedicalSummaryUseCase {
       const misnamed = statedCancers.length > 0 && namesAnotherOrgan(p.label, rowCancers, quoted.flatMap((entry) => entry.otherSites))
       const unconfirmed = misnamed || (unstated.length > 0 && !labelStated)
       // The row says a report supports it, and no passage of one could be checked.
-      const citesReport = !quoted.some((entry) => entry.verified) && (/report|patholog|discharge|報告|病理|病摘/i.test(basis ?? '') ||
-        basisKeys.some((key) => ['DiagnosticReport', 'DocumentReference', 'Composition'].includes(byKey.get(normaliseSummarySourceKey(key))?.resourceType ?? '')))
+      const citesReport = !quoted.some((entry) => entry.verified) && (saysReport ||
+        basisKeys.some((key) => isReport(normaliseSummarySourceKey(key))))
       const cancerNote = misnamed ? 'name-differs' : unstated.length === 0 ? undefined : siteDiffers ? 'site-differs' : citesReport ? 'check-report' : 'claim-code'
       statedCancers.forEach(({ cancer }) => establishedCancerCodes.add(cancer.code))
       if (unconfirmed) unconfirmedLabels.push(withCancerNote(p.label))
@@ -3106,7 +3116,7 @@ export class GenerateMedicalSummaryUseCase {
         ...((managedByRecord?.scope === 'organization' || managedByRecord?.scope === 'inferred') && managedByDate
           ? { managedByScope: managedByRecord.scope }
           : {}),
-        ...withDocumentEvidence(p.documentEvidence),
+        ...(rowEvidence ? { documentEvidence: rowEvidence } : {}),
         ...(suspectSourceKeys.length > 0 ? { suspectSourceKeys } : {}),
       }
       // No visit, Condition, care plan or document names it: the medicines

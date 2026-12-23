@@ -34,7 +34,7 @@ const empty = useCase.createEmptyAiResult()
 const keyOf = (catalog: ReturnType<typeof buildSourceCatalog>, resourceId: string) =>
   catalog.find((entry) => entry.resourceId === resourceId)!.key
 
-function finalize(reports: ReturnType<typeof report>[], evidence?: (reportKey: string) => Array<{ source: string; quote: string }>) {
+function finalize(reports: ReturnType<typeof report>[], evidence?: (reportKey: string) => Array<{ source: string; quote: string }>, cites = false, basis = '1 visit, C90.00') {
   const data = input(reports)
   const catalog = buildSourceCatalog(data as never)
   const myelomaVisit = keyOf(catalog, 'enc-1')
@@ -44,8 +44,8 @@ function finalize(reports: ReturnType<typeof report>[], evidence?: (reportKey: s
     headline: '70M with multiple myeloma (not in remission), CKD stage 3b, history of prostate cancer, and BPH',
     problems: [
       {
-        label: 'Multiple myeloma, not in remission', basis: '1 visit, C90.00', kind: 'diagnosis',
-        basisSources: [myelomaVisit], metric: 'Hb 12 g/dL', metricSources: reportKey ? [reportKey] : [],
+        label: 'Multiple myeloma, not in remission', basis, kind: 'diagnosis',
+        basisSources: cites ? [myelomaVisit, reportKey] : [myelomaVisit], metric: 'Hb 12 g/dL', metricSources: reportKey ? [reportKey] : [],
         ...(evidence ? { documentEvidence: evidence(reportKey) } : {}),
       },
       { label: 'BPH', basis: '1 visit, N40.0', kind: 'diagnosis', basisSources: [keyOf(catalog, 'enc-2')] },
@@ -334,5 +334,35 @@ describe('cancer known only from its codes', () => {
       } as never)
       expect(system.content).toContain('CANCER EVIDENCE: a visit code does not establish a cancer.')
     }
+  })
+})
+
+// A visit note prints the claim's diagnoses under the assessment. Synthetic.
+describe('a cited document whose passage the model did not return', () => {
+  const claimLines = '203.0   MULTIPLE MYELOMA\nC90.00               Multiple myeloma not having achieved remission'
+  const label = (conclusion: string, quote?: string) => finalize([report('rep-1', conclusion)],
+    quote ? (source) => [{ source, quote }] : undefined, true).problems[0]
+
+  it('takes the line of that document which states the cancer', () => {
+    const row = label('Past history:\nMultiple myeloma s/p chemotherapy in 2024\nHypertension')
+    expect(row.label).toBe('Multiple myeloma, not in remission')
+    expect(row.documentEvidence).toEqual([expect.objectContaining({ quote: 'Multiple myeloma s/p chemotherapy in 2024', verification: 'exact' })])
+  })
+
+  it.each(['r/o multiple myeloma', 'Family history: multiple myeloma', 'Hypertension', claimLines])('takes none from "%s"', (text) => {
+    expect(label(text).label).toMatch(/unconfirmed/)
+  })
+
+  it('looks there when the returned passage joins two lines, and in every report when the row names none', () => {
+    const text = 'Multiple myeloma, IgG kappa,\nstage II\n- s/p chemotherapy in 2024'
+    expect(label(text, 'Multiple myeloma, IgG kappa, s/p chemotherapy in 2024').label).toBe('Multiple myeloma, not in remission')
+    const uncited = finalize([report('rep-1', text)], undefined, false, '1 visit, C90.00; 2 reports').problems[0]
+    expect(uncited.label).toBe('Multiple myeloma, not in remission')
+    expect(finalize([report('rep-1', text)]).problems[0].label).toMatch(/claim code only/)
+  })
+
+  it('reads a printed claim line as the code again', () => {
+    expect(label(claimLines, 'C90.00               Multiple myeloma not having achieved remission').label).toMatch(/unconfirmed/)
+    expect(label(claimLines, 'Multiple myeloma not having achieved remission').label).toMatch(/unconfirmed/)
   })
 })

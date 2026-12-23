@@ -45,6 +45,8 @@ describe('the wording of a report', () => {
     ['C34.30 - 肺下葉惡性腫瘤', 'Known history of LLL lung cancer and thymic cancer s/p operation'],
     ['C37 - 胸腺惡性腫瘤', 'Squamous cell carcinoma of thymus'],
     [UTERUS, 'EM CA s/p op'],
+    ['C09.9 - 扁桃腺惡性腫瘤', 'P16+ SCC of left tonsil, pT2N0M0, s/p left tumor tonsillectomy'],
+    ['C73 - 甲狀腺惡性腫瘤', 'PTC (Lt: 1.5 cm), pT1bN0\ns/p TTx with CLND'],
     ['C43.31 - 鼻惡性黑色素瘤', 'malignant melanoma s/p operation'],
     ['C83.30 - 瀰漫性大B細胞淋巴瘤', 'DLBC lymphoma s/p complete course C/T'],
     ['C43.31 - 鼻惡性黑色素瘤', 'Left nasal melanoma s/p operation'],
@@ -56,6 +58,7 @@ describe('the wording of a report', () => {
 
   it.each([
     [BREAST, 'FH(+): sister diagnosed with breast cancer at age 62'],
+    ['C09.9 - 扁桃腺惡性腫瘤', 'Tonsil enlargement, SCC Ag 1.2 ng/mL'],
     [UTERUS, 'Suspected endometrial carcinoma or breast cancer patient on Tamoxifen who present with uterine bleeding'],
     ['C34.30 - 肺下葉惡性腫瘤', 'Squamous cell carcinoma of thymus'],
     ['C43.31 - 鼻惡性黑色素瘤', 'Lung cancer s/p op'],
