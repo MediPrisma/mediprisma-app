@@ -359,6 +359,10 @@ describe('a cited document whose passage the model did not return', () => {
     const uncited = finalize([report('rep-1', text)], undefined, false, '1 visit, C90.00; 2 reports').problems[0]
     expect(uncited.label).toBe('Multiple myeloma, not in remission')
     expect(finalize([report('rep-1', text)]).problems[0].label).toMatch(/claim code only/)
+    // The passage is in rep-2, the model named rep-1.
+    const wrongKey = finalize([report('rep-1', 'Hypertension'), report('rep-2', text)], (source) => [{ source, quote: 'Multiple myeloma, IgG kappa,' }]).problems[0]
+    expect(wrongKey.label).toBe('Multiple myeloma, not in remission')
+    expect(finalize([report('rep-1', 'Hypertension'), report('rep-2', 'r/o multiple myeloma')], (source) => [{ source, quote: 'Multiple myeloma, IgG kappa,' }]).problems[0].label).toMatch(/unconfirmed/)
   })
 
   it('reads a printed claim line as the code again', () => {

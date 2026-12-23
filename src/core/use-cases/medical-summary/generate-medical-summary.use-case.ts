@@ -3063,8 +3063,9 @@ export class GenerateMedicalSummaryUseCase {
       const saysReport = /report|patholog|discharge|報告|病理|病摘/i.test(basis ?? '')
       const isReport = (key: string) => ['DiagnosticReport', 'DocumentReference', 'Composition'].includes(byKey.get(key)?.resourceType ?? '')
       const citedReports = uniqueKeys([...basisKeys, ...(returnedEvidence ?? []).map((entry) => entry.source)]).map(normaliseSummarySourceKey).filter(isReport)
-      // "2 CT reports" without a key of either: any report of the record can be meant.
-      const searched = checkable || rowCancers.length === 0 ? [] : citedReports.length > 0 || !saysReport ? citedReports : [...byKey.keys()].filter(isReport)
+      // "2 CT reports" without a key of either, or a passage that is not in the document it names: any report of the record can be meant.
+      const anyReport = saysReport || Boolean(returnedEvidence?.length)
+      const searched = checkable || rowCancers.length === 0 ? [] : uniqueKeys([...citedReports, ...(anyReport ? [...byKey.keys()].filter(isReport) : [])])
       const foundEvidence = rowCancers.flatMap((cancer) =>
         citedPassage(searched, evidenceSource, cancer, recordedCancers.filter((other) => other !== cancer)) ?? [])
       const rowEvidence = foundEvidence.length > 0 ? foundEvidence : returnedEvidence
