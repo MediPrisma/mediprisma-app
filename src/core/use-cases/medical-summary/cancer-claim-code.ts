@@ -325,10 +325,10 @@ export function hasEstablishingQuote(...args: Parameters<typeof quotedCancer>): 
 
 // The app picks this line, not the model, so naming the cancer is not enough ("Family history:\nThyroid cancer", "Rule out:"):
 // its own stage or treatment follows, in the same clause or opening the next ("adenocarcinoma of lung, LLL, pT2aN0"),
-// not that of another disease ("thyroid cancer, CKD stage 3", "thyroid cancer and CAD s/p PCI").
+// or its pathology is given ("s/p tumor excision, pathology: DLBCL"), not that of another disease ("thyroid cancer, CKD stage 3", "thyroid cancer and CAD s/p PCI").
 const STAGED_OR_TREATED = /\b[cyp]{0,2}T[0-4](?:is|mi|[a-d])?\s*,?\s*N[0-3x]|\bstage\s+(?:[0-4]|I{1,3}V?|IV)|\bs\/p\b|status post|post treatment|\bgleason\b|術後/i
-const FAMILY = /family|familial|\bF\/?Hx?\b|家族/i
-// A heading alone on its line rules out what stands below it, to the next heading or an empty line.
+const FAMILY = /family|familial|\bF\/?Hx?\b|\b(?:father|mother|parent|brother|sister|sibling|son|daughter|aunt|uncle|cousin|husband|wife|grand\w+)s?\b|家族|[父母兄弟姊姐妹]|兒子|女兒/i
+// A heading alone on its line rules out what stands below it, to the next such heading ("Mother: HTN" is none).
 const HEADING = /^[^:：]{1,40}[:：]\s*$/
 const HEADS_NO_DIAGNOSIS = new RegExp(`${FAMILY.source}|rule out|r\\/o|suspect|疑似|待排除`, 'i')
 
@@ -337,6 +337,7 @@ function stagedOrTreated(sentence: string, cancer: CodedCancer): boolean {
   return sentence.split(/[;；]/).some((item) => {
     const clauses = item.split(/[,，]/), at = clauses.findIndex((clause) => names(clause, cancer))
     if (at < 0 || /[?？]|\(\s*-\s*\)/.test(clauses[at])) return false
+    if (names(/^\s*\(?patholog\w*\s*[:：](.+)/i.exec(clauses[at])?.[1] ?? '', cancer)) return true
     const own = clauses[at].search(STAGED_OR_TREATED)
     if (own >= 0) return !/\band\b|[&、]|合併/i.test(clauses[at].slice(0, own))
     const next = clauses.slice(at + 1).find((clause) => !SIDE_OR_LOBE.test(clause))
@@ -356,7 +357,7 @@ export function citedPassage(
     if (!EVIDENCE_TYPES.has(resourceType ?? '')) continue
     let ruledOut = false
     for (const line of text.split('\n')) {
-      if (!line.trim() || /^[^:：]{1,40}[:：]/.test(line)) ruledOut = HEADING.test(line) && HEADS_NO_DIAGNOSIS.test(line)
+      if (HEADING.test(line)) ruledOut = HEADS_NO_DIAGNOSIS.test(line)
       if (ruledOut || FAMILY.test(line) || CLAIM_LINE.test(line)) continue
       for (const sentence of line.split(/(?<=[a-z)]{2}\.)\s|。/)) {
         const passage: DocumentEvidence = { source, quote: sentence.trim(), verification: 'exact' }

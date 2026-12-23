@@ -351,6 +351,8 @@ describe('a cited document whose passage the model did not return', () => {
 
   it.each(['r/o multiple myeloma', 'Family history: multiple myeloma', 'Hypertension', claimLines,
     'FHx:\nMultiple myeloma s/p chemotherapy', 'Family history: mother, multiple myeloma s/p chemotherapy', 'Family history: HTN, multiple myeloma s/p chemotherapy',
+    'Family history:\nMother: HTN, multiple myeloma s/p chemotherapy', 'Family history:\nHTN: father\n\nCancer: multiple myeloma s/p chemotherapy',
+    'Mother had multiple myeloma s/p chemotherapy', '- s/p biopsy, pathology: no multiple myeloma', '- s/p biopsy, pathology: suspect multiple myeloma',
     'Family history:\n- HTN\n- Multiple myeloma s/p chemotherapy', 'Family history:\nMultiple myeloma', 'Family history:\nMultiple myeloma s/p chemotherapy', 'Rule out:\nMultiple myeloma', 'Multiple myeloma?', 'Multiple myeloma (-)',
     'Multiple myeloma, CKD stage 3', 'Multiple myeloma; CAD s/p PCI', 'Multiple myeloma, CAD, s/p PCI', 'Multiple myeloma and CAD s/p PCI', 'Multiple myeloma (-), s/p PCI',
     'No multiple myeloma. Adenocarcinoma s/p operation', 'C90.00\tMultiple myeloma not having achieved remission', 'C90.00   多發性骨髓瘤，未達到緩解'])('takes none from "%s"', (text) => {

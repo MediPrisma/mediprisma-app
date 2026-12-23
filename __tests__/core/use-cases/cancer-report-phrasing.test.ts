@@ -421,6 +421,7 @@ it.each([
   ['C73 - 甲狀腺惡性腫瘤', 'PTC (Lt: 1.5 cm), pT1bN0'],
   ['C64.2 - 左側腎惡性腫瘤', 'Renal cell carcinoma, status post left partial nephrectomy'],
   ['C83.30 - 瀰漫性大B細胞淋巴瘤', 'DLBCL stage IV s/p R-CHOP'],
+  ['C83.30 - 瀰漫性大B細胞淋巴瘤', '- s/p T10 tumor excision on 2019/05/06, pathology: DLBCL'],
   [PROSTATE, 'Prostate cancer s/p RT, CKD stage 3'],
 ])('%s is found in "%s"', (code, text) =>
   expect(citedPassage(['D1'], () => ({ resourceType: 'DocumentReference', text }), coded(code)[0])?.quote).toBe(text))
