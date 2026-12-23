@@ -12,7 +12,7 @@ import {
 } from '@/src/shared/utils/context-budget'
 import { estimateTokens } from '@/src/shared/utils/token-estimator'
 
-export type ClinicalContextFitTier = 'full' | 'prioritized' | 'trimmed' | 'compact' | 'tight'
+export type ClinicalContextFitTier = 'full' | 'fewer-visits' | 'prioritized' | 'trimmed' | 'compact' | 'tight'
 
 /** Structural counterpart of the application-layer ConsumerProfile. Keeping
  * this core utility independent of React/provider code makes it reusable in
@@ -149,6 +149,8 @@ export function buildClinicalContextFitCandidate(
   base: ClinicalContextProfile,
   tier: ClinicalContextFitTier,
   targetTokens: number,
+  /** The documents of the 'fewer-visits' tier: see documentsWithFewerVisits. */
+  fewerVisitsDocumentIds: string[] = [],
 ): ClinicalContextFitCandidate {
   const normalizedBase: ClinicalContextProfile = {
     // Preserve immutable provider references so document-only changes do not
@@ -160,6 +162,10 @@ export function buildClinicalContextFitCandidate(
   }
   if (tier === 'full' || tier === 'prioritized') {
     return { tier, profile: normalizedBase }
+  }
+  // Older visit notes go first, before any other record is narrowed.
+  if (tier === 'fewer-visits') {
+    return { tier, profile: { ...normalizedBase, documentMode: 'custom', documentIds: fewerVisitsDocumentIds } }
   }
 
   const trimmed = tier === 'trimmed'
@@ -261,7 +267,7 @@ export function buildClinicalContextFitCandidate(
 export function nextClinicalContextFitTier(
   tier: ClinicalContextFitTier,
 ): ClinicalContextFitTier {
-  if (tier === 'full') return 'trimmed'
+  if (tier === 'full' || tier === 'fewer-visits') return 'trimmed'
   if (tier === 'trimmed') return 'compact'
   if (tier === 'compact') return 'tight'
   if (tier === 'tight') return 'prioritized'
@@ -344,6 +350,11 @@ function formatLatencyAdaptationNotice(
 ): string {
   const zh = locale === 'zh-TW'
   const adaptedLabel = formatApproxTokenCount(adaptation.adaptedTokens)
+  if (adaptation.tier === 'fewer-visits') {
+    return zh
+      ? `為了讓模型在合理時間內回覆，本次少送較舊的門診紀錄，其他資料照常送出（約 ${adaptedLabel} tokens）。你儲存的資料範圍沒有變更。`
+      : `To keep this model's reply time reasonable, this run leaves out older clinic notes and sends everything else (about ${adaptedLabel} tokens). Your saved data scope was not changed.`
+  }
   if (adaptation.tier === 'prioritized') {
     return zh
       ? `為了讓模型在合理時間內回覆，本次逐筆保留活動中問題、過敏、目前用藥、異常與最新檢驗及近期重要紀錄，再從最舊且低優先的資料開始暫時縮減（約 ${adaptedLabel} tokens）。你儲存的資料範圍沒有變更。`
@@ -363,6 +374,11 @@ export function formatClinicalContextAdaptationNotice(
     return formatLatencyAdaptationNotice(adaptation, locale)
   }
   const contextLabel = formatApproxTokenCount(adaptation.contextLimit)
+  if (adaptation.tier === 'fewer-visits') {
+    return locale === 'zh-TW'
+      ? `已依模型 ${contextLabel} 內容視窗，本次少送較舊的門診紀錄，其他資料照常送出。你儲存的資料範圍沒有變更。`
+      : `For this model's ${contextLabel}-token context window, this run leaves out older clinic notes and sends everything else. Your saved data scope was not changed.`
+  }
   if (adaptation.tier === 'prioritized') {
     const adaptedLabel = formatApproxTokenCount(adaptation.adaptedTokens)
     return locale === 'zh-TW'

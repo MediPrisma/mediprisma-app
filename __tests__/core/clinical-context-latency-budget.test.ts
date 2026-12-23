@@ -103,18 +103,20 @@ describe('formatClinicalContextAdaptationNotice reason', () => {
   })
 
   const ZH_SCOPE: Record<ClinicalContextAdaptation['tier'], string> = {
+    'fewer-visits': '本次少送較舊的門診紀錄',
     trimmed: '最多最近 1 年的主要病歷、每項最多 8 筆檢驗，以及精簡後的文件',
     compact: '最多最近 6 個月的主要病歷、每項最多 3 筆檢驗，以及精簡後的文件',
     tight: '最多最近 3 個月的主要病歷、每項最新檢驗，以及精簡後的文件',
     prioritized: '逐筆保留活動中問題、過敏、目前用藥、異常與最新檢驗及近期重要紀錄',
   }
   const EN_SCOPE: Record<ClinicalContextAdaptation['tier'], string> = {
+    'fewer-visits': 'this run leaves out older clinic notes',
     trimmed: 'up to 1 year of key records, up to 8 results per lab, and condensed documents',
     compact: 'up to 6 months of key records, up to 3 results per lab, and condensed documents',
     tight: 'up to 3 months of key records, the latest result per lab, and condensed documents',
     prioritized: 'retained active problems, allergies, current medications, abnormal/latest tests, and recent important records first',
   }
-  const tiers = ['trimmed', 'compact', 'tight', 'prioritized'] as const
+  const tiers = ['fewer-visits', 'trimmed', 'compact', 'tight', 'prioritized'] as const
 
   it.each(tiers)('zh-TW %s: explains the latency budget instead of the window', (tier) => {
     const notice = formatClinicalContextAdaptationNotice(adaptation(tier, 'local-latency'), 'zh-TW')

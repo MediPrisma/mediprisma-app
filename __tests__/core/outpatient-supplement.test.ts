@@ -1,5 +1,5 @@
 import { FhirMapper } from '@/src/infrastructure/fhir/mappers/fhir.mapper'
-import { listClinicalDocuments, resolveSelectedDocuments, formatDocumentsSection } from '@/src/core/utils/clinical-documents.utils'
+import { documentsWithFewerVisits, listClinicalDocuments, resolveSelectedDocuments, formatDocumentsSection } from '@/src/core/utils/clinical-documents.utils'
 import { scopeClinicalDataForAi } from '@/src/core/utils/ai-clinical-scope.utils'
 import { DEFAULT_DATA_SELECTION, DEFAULT_DATA_FILTERS } from '@/src/shared/constants/data-selection.constants'
 import { createHospitalAwareCdssPatientProfile } from '@/features/clinical-decision-support/utils/hospital-medication-profile'
@@ -95,7 +95,8 @@ const visit = (id: string, date: string, physician?: string, department?: string
 })
 const discharge = (id: string, date: string) => ({ ...note(id, date, '<p>Course</p>'), meta: undefined, type: { coding: [{ code: '18842-5' }] } })
 
-test.each(['latestAdmission', 'recentAdmissions'] as const)('%s adds the latest note of each physician when the record holds every visit', (mode) => {
+test('adds the latest note of each physician when the record holds every visit', () => {
+  const mode = 'recentAdmissions'
   const docs = listClinicalDocuments({ documentReferences: [
     visit('onc-old', '2026-03-01', '甲醫師', '血液科'), visit('onc-new', '2026-06-01', '甲醫師', '血液科'), visit('onc-mid', '2026-04-01', '甲醫師', '腫瘤科'),
     visit('thyroid', '2025-12-01', '乙醫師', '新陳代謝科'), discharge('stay', '2026-05-01'),
@@ -116,6 +117,22 @@ test('the notes the importer picked are not picked again', () => {
   expect(resolveSelectedDocuments(docs, 'recentAdmissions', []).map((d) => d.id)).toEqual(['stay', 'vgh-one', 'vgh-two'])
 })
 
+test('a chart over its budget leaves out the oldest visit notes and nothing else', () => {
+  const docs = listClinicalDocuments({ documentReferences: [
+    visit('new', '2026-06-01', '甲醫師'), visit('mid', '2026-03-01', '乙醫師'), visit('old', '2026-01-01', '丙醫師'), discharge('stay', '2025-05-01'),
+  ] })
+  const note = estimateTokens(docs.find((d) => d.id === 'old')!.text)
+  expect(documentsWithFewerVisits(docs, 'recentAdmissions', 1)).toEqual(['new', 'mid', 'stay'])
+  expect(documentsWithFewerVisits(docs, 'recentAdmissions', note + 1)).toEqual(['new', 'stay'])
+  // All of them would not be enough: the later tiers narrow the chart as they did before these notes were sent.
+  expect(documentsWithFewerVisits(docs, 'recentAdmissions', 10_000)).toBeUndefined()
+  expect(documentsWithFewerVisits(docs, 'custom', 1)).toBeUndefined()
+  expect(resolveSelectedDocuments(docs, 'latestAdmission', []).map((d) => d.id)).toEqual(['stay'])
+  // The importer picked these: they stay in every tier, as before.
+  const picked = listClinicalDocuments({ documentReferences: [...documents, discharge('stay', '2025-05-01')] })
+  expect(documentsWithFewerVisits(picked, 'recentAdmissions', 1)).toBeUndefined()
+})
+
 test.each(['full', 'trimmed', 'compact', 'tight', 'prioritized'] as const)('the %s fit tier sends no document the user left unticked', (tier) => {
   const docs = listClinicalDocuments({ documentReferences: [visit('soap-a', '2026-06-01', '甲醫師'), visit('soap-b', '2026-05-20', '乙醫師'), discharge('stay', '2026-05-01')] })
   for (const ticked of [['stay'], ['soap-b'], []]) {
@@ -123,5 +140,6 @@ test.each(['full', 'trimmed', 'compact', 'tight', 'prioritized'] as const)('the 
     expect(resolveSelectedDocuments(docs, profile.documentMode, profile.documentIds).map((d) => d.id)).toEqual(ticked)
   }
   const { profile } = buildClinicalContextFitCandidate({ selection: DEFAULT_DATA_SELECTION, filters: DEFAULT_DATA_FILTERS, documentMode: 'recentAdmissions', documentIds: [] }, tier, 16000)
-  expect(resolveSelectedDocuments(docs, profile.documentMode, profile.documentIds).map((d) => d.id)).toEqual(['soap-a', 'soap-b', 'stay'])
+  expect(resolveSelectedDocuments(docs, profile.documentMode, profile.documentIds).map((d) => d.id))
+    .toEqual(tier === 'full' || tier === 'prioritized' ? ['soap-a', 'soap-b', 'stay'] : ['stay'])
 })
