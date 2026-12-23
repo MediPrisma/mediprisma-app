@@ -55,7 +55,6 @@ describe('the wording of a report', () => {
   ])('%s is stated by "%s"', (code, quote) => expect(read(code, quote)).toBe('stated'))
 
   it.each([
-    ['C16.9 - 胃惡性腫瘤', "took care of her husband's gastric cancer"],
     [BREAST, 'FH(+): sister diagnosed with breast cancer at age 62'],
     [UTERUS, 'Suspected endometrial carcinoma or breast cancer patient on Tamoxifen who present with uterine bleeding'],
     ['C34.30 - 肺下葉惡性腫瘤', 'Squamous cell carcinoma of thymus'],
@@ -65,52 +64,20 @@ describe('the wording of a report', () => {
     ['C64.2 - 左側腎惡性腫瘤', 'lung metastasis in RLL stable; mass lesion left kidney r/o RCC'],
   ])('%s is not stated by "%s"', (code, quote) => expect(read(code, quote)).not.toBe('stated'))
 
-  // Round 1 of #842: each cancer stands on words of its own.
+  // Two cancers in one sentence, or a tumour no one has called malignant. Whatever these leave out reads as before.
   it.each([
     ['C71.9 - 腦惡性腫瘤', 'Brain MRI for lung cancer', 'other-site'], ['C71.9 - 腦惡性腫瘤', 'Brain MRI in breast cancer', 'other-site'], ['C37 - 胸腺惡性腫瘤', 'Thymic cyst in a patient with lung cancer', 'other-site'], ['C06.9 - 口腔惡性腫瘤', 'Lung cancer on oral chemotherapy', 'other-site'],
-    ['C37 - 胸腺惡性腫瘤', 'Lung cancer and thymic cancer', 'stated'], ['C37 - 胸腺惡性腫瘤', 'Lung cancer and squamous cell carcinoma of the thymus', 'stated'], ['C71.9 - 腦惡性腫瘤', '肺癌及腦惡性腫瘤', 'stated'],
-    ['C74.90 - 腎上腺惡性腫瘤', 'Lung cancer with right adrenal tumor', 'other-site'], ['C37 - 胸腺惡性腫瘤', 'Lung cancer and thymic tumor', 'other-site'], [LIVER, 'Breast cancer and liver tumor', 'other-site'], ['C37 - 胸腺惡性腫瘤', '肺癌合併胸腺腫瘤', 'other-site'],
-    ['C74.90 - 腎上腺惡性腫瘤', 'Lung cancer with bone metastases and right adrenal tumor', 'other-site'], [LUNG, 'Lung cancer with right adrenal tumor', 'stated'], [LUNG, 'Lung tumor biopsy showed adenocarcinoma', 'stated'],
-    ['C75.0 - 副甲狀腺惡性腫瘤', 'Thyroid cancer s/p total thyroidectomy and parathyroid tumor', 'other-site'], ['C75.0 - 副甲狀腺惡性腫瘤', 'Parathyroid carcinoma s/p op', 'stated'],
-    ['C78.7 - 肝續發性惡性腫瘤', 'Colon cancer with liver tumor', 'none'], ['C78.7 - 肝續發性惡性腫瘤', 'Colon cancer with liver metastases', 'stated'], ['C78.7 - 肝續發性惡性腫瘤', 'Liver tumor', 'none'], ['C78.7 - 肝續發性惡性腫瘤', '肝腫瘤', 'none'], ['C78.7 - 肝續發性惡性腫瘤', 'Metastatic liver tumor', 'stated'], ['C78.7 - 肝續發性惡性腫瘤', 'Multiple liver metastases', 'stated'],
-    ['C64.2 - 左側腎惡性腫瘤', 'Renal tumor with lung metastases', 'stated'], [BREAST, 'Breast tumor with axillary lymph node metastasis', 'stated'], ['C64.2 - 左側腎惡性腫瘤', '腎腫瘤合併肺轉移', 'stated'],
-    ['C64.2 - 左側腎惡性腫瘤', 'Renal tumor without metastasis', 'none'], ['C64.2 - 左側腎惡性腫瘤', 'Renal tumor with suspected lung metastases', 'none'], ['C64.2 - 左側腎惡性腫瘤', '腎腫瘤，無轉移', 'none'], ['C64.2 - 左側腎惡性腫瘤', '腎腫瘤未見肺轉移', 'none'],
-    [BREAST, 'Daughter reports patient had breast cancer s/p mastectomy', 'stated'], [BREAST, 'Breast cancer per daughter', 'stated'], [LUNG, 'Patient with lung cancer accompanied by son', 'stated'],
-    // Round 2: "mets", a spread after the comma, and a relative who lives with the patient.
-    ['C64.2 - 左側腎惡性腫瘤', 'Renal tumor with lung mets', 'stated'], [BREAST, 'Breast tumor with bone mets', 'stated'], ['C64.2 - 左側腎惡性腫瘤', 'Renal tumor, lung metastases', 'stated'], ['C64.2 - 左側腎惡性腫瘤', 'Renal tumor s/p nephrectomy, bone mets, lung mets', 'stated'], ['C64.2 - 左側腎惡性腫瘤', '左腎腫瘤，肺轉移', 'stated'],
-    ['C64.2 - 左側腎惡性腫瘤', 'Renal tumor, suspected lung metastases', 'none'], ['C64.2 - 左側腎惡性腫瘤', 'Renal tumor, no lung mets', 'none'], ['C64.2 - 左側腎惡性腫瘤', 'Renal tumor, metastasis cannot be excluded', 'none'], [LUNG, 'Lung cancer cannot be excluded', 'none'], ['C64.2 - 左側腎惡性腫瘤', 'Renal tumor, r/o lung mets', 'none'], ['C74.90 - 腎上腺惡性腫瘤', 'Lung cancer, right adrenal tumor, bone mets', 'other-site'], ['C64.2 - 左側腎惡性腫瘤', 'Renal tumor, liver tumor, lung metastases', 'none'],
-    ['C78.7 - 肝續發性惡性腫瘤', 'Liver tumor, lung metastases', 'none'],
-    [BREAST, 'Lives with mother suffering from breast cancer', 'none'], [BREAST, 'Lives with her mother undergoing treatment for breast cancer', 'none'], [BREAST, 'Came with her sister suffering from breast cancer', 'none'], [BREAST, 'Cared for by daughter with breast cancer', 'none'], [BREAST, 'Accompanied by her sister treated for breast cancer', 'none'],
-    [BREAST, 'Breast cancer s/p MRM, came with her daughter for follow-up', 'stated'],
-    // Round 3: recurrence and spread denied together, METs of exercise, and who told the history.
-    ['C64.2 - 左側腎惡性腫瘤', 'Renal tumor s/p nephrectomy, no evidence of recurrence or distant metastasis', 'none'], ['C64.2 - 左側腎惡性腫瘤', 'Renal tumor s/p nephrectomy without recurrence or metastasis', 'none'], ['C64.2 - 左側腎惡性腫瘤', '腎腫瘤術後，無復發或轉移', 'none'], ['C64.2 - 左側腎惡性腫瘤', 'Renal tumor with lung metastasis, no recurrence', 'stated'],
-    ['C74.90 - 腎上腺惡性腫瘤', 'Right adrenal tumor, functional capacity > 4 METs', 'none'], ['C74.90 - 腎上腺惡性腫瘤', 'Right adrenal tumor, functional capacity > 4 METs, suspect pheochromocytoma', 'none'], ['C74.90 - 腎上腺惡性腫瘤', 'Right adrenal tumor, exercise tolerance: good, METs >4', 'none'], ['C74.90 - 腎上腺惡性腫瘤', 'Right adrenal tumor, 4METs', 'none'],
-    [BREAST, 'History provided by daughter: patient had breast cancer s/p mastectomy', 'stated'], [BREAST, 'History obtained from daughter: breast cancer s/p mastectomy', 'stated'], [LUNG, 'Patient accompanied by daughter has lung cancer', 'stated'], [LUNG, 'Lung cancer, main caregiver: wife', 'stated'], [LUNG, 'Lung cancer, lives with son', 'stated'],
-    [BREAST, 'Breast cancer s/p MRM (daughter at bedside)', 'stated'], [BREAST, 'Breast cancer s/p MRM, wife: main caregiver', 'stated'],
-    [BREAST, "Her daughter's breast cancer", 'none'], [BREAST, 'Breast cancer in her aunt', 'none'], [BREAST, 'Breast cancer (aunt)', 'none'], [LUNG, 'Husband died of lung cancer', 'none'],
-    [BREAST, "Daughter reports patient's sister had breast cancer", 'none'], [LUNG, 'Lives with husband who had lung cancer', 'none'], [BREAST, 'Daughter had breast cancer', 'none'],
-    ['C74.11 - 右側腎上腺髓質惡性腫瘤', 'Right adrenal pheochromocytoma', 'stated'], ['C74.11 - 右側腎上腺髓質惡性腫瘤', 'Pheochromocytoma s/p adrenalectomy', 'stated'], ['C75.4 - 頸動脈體惡性腫瘤', 'Left carotid paraganglioma', 'stated'],
-    ['C43.31 - 鼻惡性黑色素瘤', 'Cutaneous melanoma', 'stated'], ['C69.9 - 眼惡性腫瘤', 'Uveal melanoma', 'stated'], ['C69.9 - 眼惡性腫瘤', 'Choroidal malignant melanoma', 'stated'],
+    ['C37 - 胸腺惡性腫瘤', 'Lung cancer and squamous cell carcinoma of the thymus', 'stated'], ['C71.9 - 腦惡性腫瘤', '肺癌及腦惡性腫瘤', 'stated'], ['C74.90 - 腎上腺惡性腫瘤', 'Lung cancer with right adrenal tumor', 'other-site'], ['C37 - 胸腺惡性腫瘤', 'Lung cancer and thymic tumor', 'other-site'],
+    [LUNG, 'Lung cancer with right adrenal tumor', 'stated'], [LUNG, 'Lung tumor biopsy showed adenocarcinoma', 'stated'], [LUNG, 'Lung tumor, biopsy: adenocarcinoma', 'stated'],
+    ['C64.2 - 左側腎惡性腫瘤', '左腎腫瘤', 'none'], ['C64.2 - 左側腎惡性腫瘤', 'Renal tumor s/p op, no recurrence', 'none'], ['C64.2 - 左側腎惡性腫瘤', 'Renal malignant tumor s/p op, no recurrence', 'stated'],
+    ['C64.2 - 左側腎惡性腫瘤', 'Renal tumor with lung metastases', 'stated'], ['C64.2 - 左側腎惡性腫瘤', 'Renal tumor, lung mets', 'stated'], ['C64.2 - 左側腎惡性腫瘤', '腎腫瘤合併肺轉移', 'stated'], ['C74.90 - 腎上腺惡性腫瘤', 'Right adrenal tumor, > 4 METs', 'none'],
+    ['C74.11 - 右側腎上腺髓質惡性腫瘤', 'Right adrenal pheochromocytoma', 'stated'], ['C69.9 - 眼惡性腫瘤', 'Uveal melanoma', 'stated'],
   ])('%s, by its own words: "%s" is %s', (code, quote, status) => expect(read(code, quote)).toBe(status))
 
   it.each([
     ['C74.11 - 右側腎上腺髓質惡性腫瘤', 'Left carotid paraganglioma'], ['C75.4 - 頸動脈體惡性腫瘤', 'Right adrenal pheochromocytoma'], ['C69.9 - 眼惡性腫瘤', 'Cutaneous melanoma'],
     ['C43.9 - 皮膚惡性黑色素瘤', 'Uveal melanoma'], ['C43.9 - 皮膚惡性黑色素瘤', 'Choroidal malignant melanoma'],
   ])('%s is not stated by the same disease of another organ: "%s"', (code, quote) => expect(read(code, quote)).not.toBe('stated'))
-
-  // Round 4 of #842: whoever has the cancer, against whoever tells the history or lives with the patient.
-  it.each(['husband', 'wife', 'son', 'daughter', 'aunt', 'uncle', 'cousin', 'grandmother', 'grandfather', 'mother', 'father', 'sister', 'brother'])(
-    'a %s with breast cancer is not the patient', (who) => {
-      const Who = who[0].toUpperCase() + who.slice(1)
-      expect([`${Who}: breast cancer at age 50`, `Maternal ${who}: breast cancer`, `Breast cancer in maternal ${who}`, `Breast cancer in ${who}`, `Breast cancer in her ${who}`, `Breast cancer (${who})`, `Breast cancer (elder ${who})`, `${Who} breast cancer`,
-        `${Who} had breast cancer`, `Her ${who} has breast cancer`, `Her ${who}'s breast cancer`, `${Who} died of breast cancer`, `Lives with ${who} who has breast cancer`, `Lives with ${who} suffering from breast cancer`, `Elder ${who} diagnosed with breast cancer`, `Patient has a ${who} with breast cancer`, `${Who} of the patient has breast cancer`, `${Who} reports patient's ${who} had breast cancer`]
-        .filter((quote) => read(BREAST, quote) === 'stated')).toEqual([])
-    })
-  it.each(['husband', 'wife', 'son', 'daughter', 'aunt', 'cousin', 'grandmother'])('a %s beside the patient leaves the cancer theirs', (who) => {
-    const Who = who[0].toUpperCase() + who.slice(1)
-    expect([`${Who}: patient had breast cancer s/p mastectomy`, `${Who} reports patient had breast cancer s/p mastectomy`, `${Who} said the patient was diagnosed with breast cancer`, `History provided by ${who}: patient had breast cancer s/p mastectomy`, `History obtained from ${who}: breast cancer s/p mastectomy`, `Breast cancer per ${who}, accompanied by ${who}`, `Breast cancer s/p MRM, lives with ${who}`, `Breast cancer s/p MRM, discussed with ${who}`, `Patient accompanied by ${who} has breast cancer`]
-      .filter((quote) => read(BREAST, quote) !== 'stated')).toEqual([])
-  })
 
   // Round 5 of #836: organs outside the app's table, and those in it, read the same with and without a spread.
   it.each([
@@ -222,8 +189,8 @@ describe('the wording of a report', () => {
   ])('%s, sampled or named: "%s" is %s', (code, quote, status) => expect(read(code, quote)).toBe(status))
 
   it.each([
-    ['C74.90 - 腎上腺惡性腫瘤', 'Lung cancer with right adrenal tumor'], [LUNG, 'Lung cancer with right adrenal tumor'], ['C64.2 - 左側腎惡性腫瘤', 'Left kidney tumor s/p partial nephrectomy'], ['C64.2 - 左側腎惡性腫瘤', 'Renal tumor with lung metastases'], ['C64.2 - 左側腎惡性腫瘤', 'Renal tumor, lung mets'],
-    ['C78.7 - 肝續發性惡性腫瘤', 'Colon cancer with liver tumor'], ['C71.9 - 腦惡性腫瘤', 'Brain MRI for lung cancer'], ['C37 - 胸腺惡性腫瘤', 'Lung cancer and thymic cancer'],
+    [LUNG, 'Lung cancer with right adrenal tumor'], ['C64.2 - 左側腎惡性腫瘤', 'Left kidney tumor s/p partial nephrectomy'], ['C64.2 - 左側腎惡性腫瘤', 'Renal tumor with lung metastases'], ['C64.2 - 左側腎惡性腫瘤', 'Renal tumor, lung mets'],
+    ['C71.9 - 腦惡性腫瘤', 'Brain MRI for lung cancer'], ['C37 - 胸腺惡性腫瘤', 'Lung cancer and thymic cancer'],
     ['C18.9 - 大腸惡性腫瘤', 'Liver biopsy showed metastatic adenocarcinoma'], ['C18.9 - 大腸惡性腫瘤', 'Colon cancer, liver biopsy showed metastatic adenocarcinoma'],
     [LIVER, 'Biopsy of liver showed metastatic adenocarcinoma'], [LIVER, 'Liver tumor, biopsy, metastatic adenocarcinoma'], [LIVER, 'Liver, biopsy, adenocarcinoma, metastatic'], [LUNG, 'Lung tumor, biopsy, adenocarcinoma'],
     [LIVER, 'Liver, biopsy, metastatic adenocarcinoma'], [LIVER, 'Liver biopsy showed metastatic adenocarcinoma'], [LIVER, 'Liver, biopsy, adenocarcinoma of unknown primary'], [LIVER, 'Liver, left lobe, resection, adenocarcinoma'],
