@@ -219,6 +219,8 @@ export function resolveSelectedDocuments(
   docs: ClinicalDocumentRef[],
   mode: DocumentMode,
   ids: string[],
+  /** The chart is over its budget and being narrowed: visit notes that were added where there was room stay out. */
+  narrowed = false,
 ): ClinicalDocumentRef[] {
   if (mode === 'all') return docs
   if (mode === 'custom') {
@@ -228,7 +230,7 @@ export function resolveSelectedDocuments(
   // Each physician's latest outpatient note goes along with the admissions;
   // explicit custom selections still win.
   const includeSupplement = (selected: ClinicalDocumentRef[]) => docs.filter((doc) =>
-    doc.isOutpatientSupplement || selected.includes(doc))
+    (doc.isOutpatientSupplement && !(narrowed && doc.ifRoom)) || selected.includes(doc))
   if (mode === 'recentAdmissions') {
     const discharges = docs.filter((d) => d.isDischargeSummary)
     const pool = discharges.length ? discharges : docs
@@ -237,7 +239,7 @@ export function resolveSelectedDocuments(
   // latestAdmission
   const discharge = docs.find((d) => d.isDischargeSummary)
   const latest = discharge ?? docs[0]
-  return docs.filter((doc) => (doc.isOutpatientSupplement && !doc.ifRoom) || doc === latest)
+  return includeSupplement(latest ? [latest] : [])
 }
 
 export const DOCUMENT_CONTEXT_OMISSION_MARKER =
@@ -658,16 +660,16 @@ export function documentsWithFewerVisits(
   mode: DocumentMode,
   tokensOver: number,
 ): string[] | undefined {
-  if (mode !== 'recentAdmissions') return undefined
+  if (mode === 'all' || mode === 'custom') return undefined
   const selected = resolveSelectedDocuments(docs, mode, [])
-  const withoutVisits = new Set(resolveSelectedDocuments(docs.map((doc) => (doc.ifRoom ? { ...doc, isOutpatientSupplement: false } : doc)), mode, []).map((doc) => doc.id))
+  const withoutVisits = new Set(resolveSelectedDocuments(docs, mode, [], true).map((doc) => doc.id))
   const dropped = new Set<string>()
   let freed = 0
   for (const doc of [...selected].reverse()) {
     if (freed >= tokensOver) break
     if (withoutVisits.has(doc.id)) continue
     dropped.add(doc.id)
-    freed += estimateTokens(doc.text)
+    freed += estimateTokens(formatDocumentsSection([doc])?.items.join('\n') ?? '')
   }
   return freed >= tokensOver ? selected.filter((doc) => !dropped.has(doc.id)).map((doc) => doc.id) : undefined
 }

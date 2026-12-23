@@ -22,6 +22,8 @@ export interface ClinicalContextProfile {
   filters: DataFilters
   documentMode: DocumentMode
   documentIds: string[]
+  /** Set by the tiers that narrow the chart: see resolveSelectedDocuments. */
+  narrowed?: true
 }
 
 export interface ClinicalContextFitCandidate {
@@ -247,7 +249,7 @@ export function buildClinicalContextFitCandidate(
       // ticked stay exactly those; the token budget below shortens their text.
       ...(normalizedBase.documentMode === 'custom'
         ? { documentMode: 'custom' as const, documentIds: normalizedBase.documentIds }
-        : { documentMode: 'latestAdmission' as const, documentIds: [] }),
+        : { documentMode: 'latestAdmission' as const, documentIds: [], narrowed: true as const }),
     },
     // Full discharge summaries can dominate a 32k window. Keep their beginning
     // and end under a shared sub-budget; shorter notes remain untouched.
