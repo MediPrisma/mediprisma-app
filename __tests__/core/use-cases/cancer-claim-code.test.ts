@@ -288,6 +288,27 @@ describe('cancer known only from its codes', () => {
       .toBe('70M with colon cancer, and CKD')
   })
 
+  // Written after a clinic record: one lung cancer under two codes, a second cancer in the same sentence.
+  it.each([['quotes both cancers', 'LLL lung cancer and thymic cancer s/p operation', 'LLL lung cancer and thymic cancer s/p operation'], ['quotes each its own passage', 'Lung adenocarcinoma, on targeted therapy', 'thymic cancer s/p operation']])(
+    'keeps a lung cancer with two codes and a thymic cancer in the headline when the model %s', (_, lungQuote, thymicQuote) => {
+      const data = {
+        encounters: [visit('enc-1', '2026-06-01', icd('C34.30', '肺下葉惡性腫瘤'), icd('C37', '胸腺惡性腫瘤')), visit('enc-2', '2026-07-01', icd('C34.31', '右側肺下葉惡性腫瘤'))],
+        medications: [], procedures: [], observations: [],
+        diagnosticReports: [report('rep-1', 'Known history of LLL lung cancer and thymic cancer s/p operation. Lung adenocarcinoma, on targeted therapy.')],
+      }
+      const catalog = buildSourceCatalog(data as never), source = keyOf(catalog, 'rep-1')
+      const result = useCase.finalizeResult({
+        ...empty,
+        headline: '77M with lung adenocarcinoma on targeted therapy, thymic cancer s/p operation, and hypertension',
+        problems: [
+          { label: 'Lung adenocarcinoma', basis: '46 visits, C34.30', kind: 'diagnosis', basisSources: [keyOf(catalog, 'enc-1')], documentEvidence: [{ source, quote: lungQuote }] },
+          { label: 'Thymic cancer', basis: '1 visit, C37', kind: 'diagnosis', basisSources: [keyOf(catalog, 'enc-1')], documentEvidence: [{ source, quote: thymicQuote }] },
+        ],
+      } as never, catalog, { clinicalData: data as never, locale: 'en' })
+      expect(result.problems.map((row) => row.label)).toEqual(['Lung adenocarcinoma', 'Thymic cancer'])
+      expect(result.headline).toBe('77M with lung adenocarcinoma on targeted therapy, thymic cancer s/p operation, and hypertension')
+    })
+
   it('keeps the cancer as a diagnosis when the model quotes the report that states it', () => {
     const result = finalize(
       [report('rep-1', 'Bone marrow: plasma cell myeloma, kappa type, 40% plasma cells.')],
