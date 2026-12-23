@@ -350,10 +350,15 @@ describe('a cited document whose passage the model did not return', () => {
   })
 
   it.each(['r/o multiple myeloma', 'Family history: multiple myeloma', 'Hypertension', claimLines,
-    'Family history:\nMultiple myeloma', 'Family history:\nMultiple myeloma s/p chemotherapy', 'Rule out:\nMultiple myeloma', 'Multiple myeloma?', 'Multiple myeloma (-)',
+    'FHx:\nMultiple myeloma s/p chemotherapy', 'Family history: mother, multiple myeloma s/p chemotherapy', 'Family history: HTN, multiple myeloma s/p chemotherapy',
+    'Family history:\n- HTN\n- Multiple myeloma s/p chemotherapy', 'Family history:\nMultiple myeloma', 'Family history:\nMultiple myeloma s/p chemotherapy', 'Rule out:\nMultiple myeloma', 'Multiple myeloma?', 'Multiple myeloma (-)',
     'Multiple myeloma, CKD stage 3', 'Multiple myeloma; CAD s/p PCI', 'Multiple myeloma, CAD, s/p PCI', 'Multiple myeloma and CAD s/p PCI', 'Multiple myeloma (-), s/p PCI',
     'No multiple myeloma. Adenocarcinoma s/p operation', 'C90.00\tMultiple myeloma not having achieved remission', 'C90.00   多發性骨髓瘤，未達到緩解'])('takes none from "%s"', (text) => {
     expect(label(text).label).toMatch(/unconfirmed/)
+  })
+
+  it('reads the patient\'s own history below the family\'s', () => {
+    expect(label('Family history:\n- HTN\nPast history:\nMultiple myeloma s/p chemotherapy').label).toBe('Multiple myeloma, not in remission')
   })
 
   it('looks there when the returned passage joins two lines, and in every report when the row names none', () => {
