@@ -28,7 +28,7 @@ const METASTASIS_WORD = /metasta|轉移/i
 const BENIGN_WORD = /benign|良性/i
 const SELF_NAMING_TERM = /oma$|[ae]mia$|癌|瘤|白血病/
 const UNCERTAIN_PASSAGE =
-  /\br\/o\b|rule[sd]? out|suspect|suspicious|possib|probabl|favou?r|cannot exclude|can't exclude|to exclude|differential|\bddx\b|\bno\b|\bnot\b|\bwithout\b|free of|negative for|benign|疑|排除|待查|(?:未|無|沒有|否認)[^，,]*(?:癌|瘤|惡性)|可能|良性|screening|篩檢|risk of|markers?\b|腫瘤(?:標記|指標)|family history|\b(?:FHx?|father|mother|brother|sister)\b|家族|父|母(?!細胞)|兄|弟|哥|姊|姐|妹/i
+  /\br\/o\b|rule[sd]? out|suspect|suspicious|possib|probabl|favou?r|(?:can ?not|can['’]t|could not|unable to) (?:be )?(?:\w+ly )?(?:be )?(?:excluded?|ruled? out)|to exclude|differential|\bddx\b|\bno\b|\bnot\b|\bwithout\b|free of|negative for|benign|疑|排除|待查|(?:未|無|沒有|否認)[^，,]*(?:癌|瘤|惡性)|可能|良性|screening|篩檢|risk of|markers?\b|腫瘤(?:標記|指標)|family history|\b(?:FHx?|father|mother|brother|sister)\b|家族|父|母(?!細胞)|兄|弟|哥|姊|姐|妹/i
 // One organ or disease each, by ICD category and by its words: a passage naming another one's cancer supports none here.
 type Site = [codes: RegExp, words: RegExp]
 // Words several sites share; a clause that also names one of them is about that one.
