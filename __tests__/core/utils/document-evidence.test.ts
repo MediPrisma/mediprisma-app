@@ -52,6 +52,7 @@ describe('a line the hospital system cut at a fixed width', () => {
   test.each([
     ['a word', 'Ovarian endometrioid type cancer FIGO IIIB, wide spreading, s/p optimal debulk', '  ing surgery', 'type cancer FIGO IIIB, wide spreading, s/p optimal debulking surgery'],
     ['a date', 's/p subtotal glossectomy and free flap reconstruction on 20', '23/06/16', 'free flap reconstruction on 2023/06/16'],
+    ['a percentage', 'invasive ductal carcinoma pT1bN0, stage IA, ER 95%, HER2 negative. AR 95', '%, MIB-1 12%,', 'stage IA, ER 95%, HER2 negative. AR 95%, MIB-1 12%'],
     ['between two words', 's/p subtotal glossectomy and free flap', 'reconstruction', 'glossectomy and free flap reconstruction'],
   ])('is still found when it cuts %s, and shown as the source wrote it', (_, line, rest, quote) => {
     const raw = cut(line, rest)

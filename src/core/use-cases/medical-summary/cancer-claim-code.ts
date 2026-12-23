@@ -17,7 +17,11 @@ const CANCER_CODE_IN_TEXT = /\bC\d{2}(?:\.[0-9A-Z]{1,4})?\b/g
 // Words for a malignancy of any site; "myeloma" or "lymphoma" name their own disease.
 const MALIGNANCY_WORD = /cancer|carcinoma|malignan|adenoca|neoplasm|tumou?r|\b(?:HCC|RCC|NSCLC|SCLC)\b|癌|惡性|腫瘤/i
 // Beside its organ or disease also "breast ca" (never "Ca 9.2", "CA 125") and a disease's own name.
-const NAMED_MALIGNANCY = new RegExp(`${MALIGNANCY_WORD.source}|\\bca\\b(?!\\s*[-:=]?\\s*\\d)|\\b(?:NPC|DLBCL|NHL|AML|CML|CLL)\\b|gleason|lymphoma|myeloma|leuk[ae]+mia|淋巴瘤|骨髓瘤|白血病`, 'i')
+const NAMED_MALIGNANCY = new RegExp(`${MALIGNANCY_WORD.source}|\\bca\\b(?!\\s*[-:=]?\\s*\\d)|\\b(?:NPC|DLBCL|NHL|AML|CML|CLL)\\b|gleason|lymphoma|myeloma|melanoma|paraganglioma|pheochromocytoma|leuk[ae]+mia|黑色素瘤|嗜鉻細胞瘤|淋巴瘤|骨髓瘤|白血病`, 'i')
+// A tumour alone is no cancer yet: "Right adrenal tumor, suspect pheochromocytoma". One with a spread or a malignant kind is.
+const TUMOUR_WORD = /(?:tumou?rs?|neoplasms?)\b|腫瘤/gi
+const MALIGNANT_KIND = /malignan|惡性|(?:germ cell|neuroendocrine|stromal|carcinoid|wilms)\s+tumou?r/i
+const SPREAD_WORD = /[Mm]etasta|METASTA|轉移|\b[Mm]ets\b/
 const METASTASIS_WORD = /metasta|轉移/i
 const BENIGN_WORD = /benign|良性/i
 const SELF_NAMING_TERM = /oma$|[ae]mia$|癌|瘤|白血病/
@@ -30,13 +34,13 @@ const SHARED_SITES: Site[] = [[/^C6[5-8]/, /urothe|尿路上皮/i], [/^C9[1-5]/,
   [/^C(22\.1|23|24)/, /biliary (?:tract )?(?:cancer|carcinoma|adenoca)|膽道(?:癌|惡性)/i]]
 const SITES: Site[] = [[/^C3[34]/, /lung|bronch|pulmon|\bN?SCLC\b|肺/i], [/^C22(?!\.1)/, /liver|hepat(?!ic\s+(?:cholangio|bile))|\bHCC\b|肝(?![內外門]?部?膽)/i], [/^C6[45]/, /kidney|\brenal|\bRCC\b|腎(?!上腺)/i],
   [/^C50/, /breast|乳/i], [/^C(1[89]|20)/, /colon|colorect|\brect|\bCRC\b|(?<![小指])腸/i], [/^C17/, /duoden|jejun|small bowel|十二指腸|小腸/i], [/^C(22\.1|24(?!\.1))/, /cholangio|bile duct|膽管/i], [/^C23/, /gall\s?bl|膽囊/i], [/^C24\.1/, /ampull|壺腹/i], [/^C21/, /\banus|\banal\b|肛/i], [/^C16/, /gastr|stomac|胃/i], [/^C25/, /pancre|胰/i], [/^C61/, /prosta|gleason|攝護腺|前列腺/i],
-  [/^C66/, /\bureter|\bUTUC\b|輸尿管/i], [/^C67/, /(?<!gall\s?)bladde|膀胱/i], [/^C56/, /ovar|卵巢/i], [/^C53/, /cervi|子宮頸/i], [/^C5[45]/, /uter(?:us|ine)(?!\s+cervi)|endometri(?!\s?o)|子宮(?!頸|內膜\s?異位)/i], [/^C73/, /thyroi|甲狀腺/i], [/^C15/, /esopha|oesoph|食道/i],
-  [/^C11/, /nasophar|\bNPC\b|鼻咽/i], [/^C8[1-8]/, /lymphoma|\b(?:DLBCL|NHL)\b|淋巴瘤/i], [/^C90/, /myeloma|骨髓瘤/i], [/^C92\.[0456A]/, /acute myelo|\bAML\b|急性骨髓/i],
+  [/^C66/, /\bureter|\bUTUC\b|輸尿管/i], [/^C67/, /(?<!gall\s?)bladde|膀胱/i], [/^C56/, /ovar|卵巢/i], [/^C53/, /cervi|子宮頸/i], [/^C5[45]/, /uter(?:us|ine)(?!\s+cervi)|endometri(?!\s?o)|\bEM\s+ca\b|子宮(?!頸|內膜\s?異位)/i], [/^C73/, /thyroi|甲狀腺/i], [/^C15/, /esopha|oesoph|食道/i],
+  [/^C11/, /nasophar|\bNPC\b|鼻咽/i], [/^C8[1-8]/, /lymphoma|\b(?:DLBCL|NHL)\b|淋巴瘤/i], [/^C90/, /myeloma|骨髓瘤/i], [/^C43/, /(?<!\b(?:eye|ocular|uveal|choroidal|conjunctival)\s(?:malignant\s)?)melanoma|(?<![眼膜][部]?)黑色素瘤/i], [/^C92\.[0456A]/, /acute myelo|\bAML\b|急性骨髓/i],
   [/^C92\.[12]/, /chronic myelo|\bCML\b|慢性骨髓/i], [/^C91\.0/, /acute lympho|急性淋巴/i], [/^C91\.1/, /chronic lympho|\bCLL\b|慢性淋巴/i], ...SHARED_SITES]
 // Organs the table above leaves out, read only beside the malignancy ("brain MRI", "oral chemotherapy" name no cancer).
 const OTHER_PRIMARIES: Site[] = [[/^C0[0-6]/, /\boral|mouth|tongue|\blips?\b|gingiv|\bgums?\b|bucca|palat|口腔|舌|唇|齦|頰|顎/i], [/^C0[78]/, /parotid|salivary|唾液|腮腺/i], [/^C(01|02\.4|05\.[12]|09|10)/, /tonsil|orophar|扁桃|口咽/i], [/^C1[23]/, /hypophar|pyriform|piriform|下咽|梨狀/i],
   [/^C3[01]/, /nasal|sinus|鼻/i], [/^C32/, /laryn|glotti|vocal|喉/i], [/^C37/, /thym(?!r)|胸腺/i], [/^C3[78]/, /mediastin|縱膈|縱隔/i], [/^C(38|45)/, /pleura|胸膜/i], [/^C4[346]/, /\bskin|cutaneous|basal cell|皮膚/i], [/^C4[58]/, /peritone|腹膜/i], [/^C51/, /vulv|外陰/i], [/^C52/, /vagin|陰道/i], [/^C57/, /fallopian|\btubal|輸卵管/i],
-  [/^C60/, /peni[sl]|陰莖/i], [/^C62/, /testi|睪丸/i], [/^C(37|38|48|56|62|71|75)/, /germ cell|生殖細胞/i], [/^C68\.0/, /urethr|(?<!輸)尿道/i], [/^C69/, /\beye(?!lid)|ocular|orbit|眼(?!瞼|皮)/i], [/^C7[0125]/, /brain|cerebr|cerebell|腦/i], [/^C74/, /adrenal|腎上腺/i], [/^C75/, /pituit|parathyr|腦下垂體|副甲狀腺/i]]
+  [/^C60/, /peni[sl]|陰莖/i], [/^C62/, /testi|睪丸/i], [/^C(37|38|48|56|62|71|75)/, /germ cell|生殖細胞/i], [/^C68\.0/, /urethr|(?<!輸)尿道/i], [/^C69/, /\beye(?!lid)|ocular|orbit|uvea|choroidal|conjunctiv|眼(?!瞼|皮)|脈絡膜|葡萄膜/i], [/^C7[0125]/, /brain|cerebr|cerebell|腦/i], [/^C74/, /adrenal|pheochromocytoma|腎上腺|嗜鉻細胞瘤/i], [/^C75\.4/, /carotid|頸動脈體/i], [/^C75/, /pituit|parathyr|腦下垂體|副甲狀腺/i]]
 // C77–C79 are the spread of another cancer, never the primary.
 const isSpread = (cancer: CodedCancer) => /^C7[789]/.test(cancer.code)
 const DOUBT = String.raw`(?:\br\/o|\brule[sd]? out|\bsuspect\w*|\bsuspicious|\bpossibl[ey]|\bprobabl[ey]|\bcannot exclude|\bto exclude|\bno|\bnot|\bwithout|\bfree of|\bnegative for)\b`
@@ -106,6 +110,8 @@ function besideMalignancy(words: RegExp, text: string): boolean {
   return new RegExp(String.raw`(?:${own})[\w-]*(?:\s*(?:and|&|\/)\s*[\w-]+)?(?:\s+(?!(?:with|and|or|from|post|after)\b|s\/p)[\w-]+){0,3}?\s+(?:${malignancy})|(?:${own})[一-鿿]{0,4}(?:癌|惡性|瘤)|(?:${malignancy})\w*\s+(?:of|in)\s+(?:[\w-]+\s+){0,2}?(?:${own})`, 'i').test(text) ||
     (text.match(new RegExp(own, 'gi')) ?? []).some((word) => NAMED_MALIGNANCY.test(word))
 }
+/** Joined to its own malignancy, beside the cancer of another organ: "lung cancer and thymic cancer", never "brain MRI for lung cancer" or "lung cancer and thymic tumor". */
+const namesItsOwn = (words: RegExp, text: string) => new RegExp(String.raw`(?:${words.source})[\w-]*\s+(?:(?:malignant|invasive|squamous|basal|epithelial|cell)\s+){0,3}(?:${NAMED_MALIGNANCY.source})|(?:${words.source})[一-鿿]{0,2}(?:癌|惡性|瘤)|(?:${NAMED_MALIGNANCY.source})\w*\s+of\s+(?:(?:the|left|right|soft|hard)\s+){0,2}(?:${words.source})`, 'i').test(text.replace(TUMOUR_WORD, ' '))
 /** The sites whose cancer a clause names. Of several, those beside the malignancy: "breast cancer s/p RT with lung fibrosis" is breast. */
 function sitesNamed(text: string): Site[] {
   const found = SITES.filter(([, words]) => words.test(text))
@@ -154,7 +160,7 @@ function names(raw: string, cancer: CodedCancer): boolean {
   const malignant = NAMED_MALIGNANCY.test(text)
   const sites = malignant ? sitesNamed(text) : []
   if (sites.length > 0 && own.length > 0) return sites.some((site) => own.includes(site))
-  if (malignant && sites.length === 0 && otherPrimaries(text).some(([codes]) => codes.test(cancer.code))) return true
+  if (malignant && otherPrimaries(text).some(([codes, words]) => codes.test(cancer.code) && (sites.length === 0 || namesItsOwn(words, text)))) return true
   const naming = cancer.terms.filter((term) => text.toLowerCase().includes(term))
   return naming.some((term) => SELF_NAMING_TERM.test(term)) || (naming.length > 0 && !cancer.selfNaming && malignant)
 }
@@ -206,10 +212,18 @@ export function quotedCancer(
     let before = heading
     const unknown = UNKNOWN_PRIMARY.test(sentence)
     const said = { named: false, specimen: false, sampled: false, unknown, metastatic: METASTASIS_WORD.test(sentence), unnamed: false, doubt: false, elsewhere: unknown, spreadTo: (sentence.match(SPREAD_ORGAN) ?? []).join(' '), others: [] as RegExp[] }
-    for (const clause of clausesOf(sentence.replace(SAMPLED_TUMOUR, '$1').replace(TRAILING_METASTATIC, ' '))) {
+    const clauses = clausesOf(sentence.replace(SAMPLED_TUMOUR, '$1').replace(TRAILING_METASTATIC, ' '))
+    const withoutRecurrence = (clause: string) => RECURRENCE_DOUBTS.reduce((rest, doubt) => rest.replace(doubt, ' '), clause)
+    const certain = clauses.map(withoutRecurrence).filter((clause) => !UNCERTAIN_PASSAGE.test(clause)).join(', ')
+    if (sentence.search(TUMOUR_WORD) >= 0 && !MALIGNANT_KIND.test(certain) && !NAMED_MALIGNANCY.test(certain.replace(TUMOUR_WORD, ' ')) &&
+      !clauses.some((clause) => SPREAD_WORD.test(clause) && !UNCERTAIN_PASSAGE.test(clause))) {
+      said.doubt = clauses.some((clause) => UNCERTAIN_PASSAGE.test(withoutRecurrence(clause)))
+      return said
+    }
+    for (const clause of clauses) {
       const context = before
       before += ` ${clause}`
-      const text = aboutPrimary(RECURRENCE_DOUBTS.reduce((rest, doubt) => rest.replace(doubt, ' '), clause))
+      const text = aboutPrimary(withoutRecurrence(clause))
       if (UNCERTAIN_PASSAGE.test(spread ? clause : text)) {
         said.doubt = true
         continue
