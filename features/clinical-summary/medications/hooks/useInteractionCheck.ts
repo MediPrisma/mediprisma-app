@@ -42,6 +42,12 @@ type Outcome =
   | { kind: 'blocked' }
   | { kind: 'unreachable'; reason: 'timeout' | 'network' | 'http' }
 
+/** The rows as the interaction check reads them: it adds a 慢箋's later fills to
+ *  `endDateIso` itself, so it takes the end of the one fill dispensed, as
+ *  medicationCheckRowsFromBundle (@mediprisma/clinical-data) sends it. */
+export const interactionCheckRows = (rows: MedicationRow[]): MedicationRow[] =>
+  rows.map(row => row.fillEndDateIso ? { ...row, endDateIso: row.fillEndDateIso } : row)
+
 /**
  * Checks the current medication rows against the hospital interaction
  * service. Only ingredient names leave the browser — no patient identifier,
@@ -51,7 +57,7 @@ type Outcome =
 export function useRunInteractionCheck(rows: MedicationRow[], options: { enabled: boolean; ready: boolean }) {
   const { enabled, ready } = options
   const origin = ddiServiceOrigin()
-  const plan = useMemo(() => planInteractionCheck(rows), [rows])
+  const plan = useMemo(() => planInteractionCheck(interactionCheckRows(rows)), [rows])
   // Re-ask whenever the plan changes, not on every re-render of the same
   // list. The answer is indexed by request position and read back against row
   // ids, so a reordered or regrouped plan must never reuse an older answer.

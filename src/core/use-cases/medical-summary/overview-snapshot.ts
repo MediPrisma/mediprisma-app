@@ -35,6 +35,8 @@ import {
   durationToDays,
   isLapsedDispensing,
   isMedicationCurrentlyInUse,
+  medicationExpectedEnd,
+  medicationFillEnd,
   procedureDate,
 } from '@/src/core/utils/clinical-context-selection.utils'
 import {
@@ -336,6 +338,8 @@ function collectMedications(
     display: string
     organization?: string
     days?: number
+    /** `days` is one fill's of a 慢箋 that allows more. */
+    perFill?: boolean
     date?: string
     key?: string
     lapsed?: boolean
@@ -364,6 +368,7 @@ function collectMedications(
       display,
       organization: entry?.organization?.trim() || medication.requester?.display?.trim() || undefined,
       days,
+      perFill: medicationExpectedEnd(medication) !== medicationFillEnd(medication),
       date,
       key: entry?.key,
     })
@@ -396,7 +401,7 @@ function collectMedications(
   const render = (group: MedGroup): SnapshotItem => ({
     line: `- ${group.display}` +
       `${group.organization ? ` — ${compact(group.organization)}` : ''}` +
-      `${group.days ? `, ${group.days}d supply` : ''}` +
+      `${group.days ? `, ${group.days}d supply${group.perFill ? ' per fill' : ''}` : ''}` +
       `${group.date ? `, ${group.lapsed ? `last dispensed ${group.date} (supply ended)` : group.date}` : ''}` +
       `${group.key ? ` [${group.key}]` : ''}`,
     keys: group.key ? [group.key] : [],
