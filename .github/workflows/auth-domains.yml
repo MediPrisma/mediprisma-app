@@ -18,6 +18,9 @@ on:
       - "outputs/**"
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 concurrency:
   group: auth-domains-${{ github.ref }}
   cancel-in-progress: true

@@ -18,6 +18,9 @@ on:
       - "outputs/**"
   workflow_dispatch: {}
 
+permissions:
+  contents: read
+
 # Cancel in-flight runs when a newer commit is pushed to the same branch —
 # saves CI minutes when iterating quickly.
 concurrency:
