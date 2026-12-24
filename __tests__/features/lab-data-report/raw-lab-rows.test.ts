@@ -45,7 +45,7 @@ function capture(rows: unknown[], history?: unknown, extraEndpoints: Record<stri
   const body: Record<string, unknown> = { log2time: '2026-03-05 10:00:00', robject: rows }
   if (history !== undefined) body._cloudWildcatchLabHistory = { status: 200, body: JSON.stringify(history) }
   return JSON.stringify({
-    patient: 'F203XXX511',
+    patient: 'A123XXX789',
     capturedAt: '2026-03-05T10:00:00+08:00',
     endpoints: {
       '/imu/api/imue0060/imue0060s02/get-data': { status: 200, body: JSON.stringify(body) },
@@ -121,7 +121,7 @@ describe('extractRawLabRows + assembleRawLabSource', () => {
   it('never carries the masked ID, diagnoses, hosp_id, fee_ym, log2time or other endpoints', () => {
     const extract = extractRawLabRows(capture([s02Row()]))!
     const json = JSON.stringify(assembleRawLabSource(extract, { dayZero, includeValues: true }))
-    for (const secret of ['F203XXX511', 'Z00.0', '合成診斷名稱', '合成病理診斷', '0601160016', '202603', '2026-03-05', 'drug_code', '2026']) {
+    for (const secret of ['A123XXX789', 'Z00.0', '合成診斷名稱', '合成病理診斷', '0601160016', '202603', '2026-03-05', 'drug_code', '2026']) {
       expect(json).not.toContain(secret)
     }
   })

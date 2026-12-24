@@ -1,7 +1,7 @@
 // Build the bundled demo ("試用資料 / 示範病人") from a REAL NHI 健保存摺 export.
 //
-//   node scripts/build-demo-bundle.mjs [path-to-real-bundle.json]
-//   node scripts/build-demo-bundle.mjs --latest-only [path-to-real-bundle.json]
+//   node scripts/build-demo-bundle.mjs <path-to-real-bundle.json>
+//   node scripts/build-demo-bundle.mjs --latest-only <path-to-real-bundle.json>
 //
 // The real source NEVER enters git. This script reads it from outside the repo,
 // (1) trims it to a representative subset, (2) recompresses embedded images,
@@ -34,12 +34,10 @@ const { addDemoEchoFixture } = demoEchoFixture
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const REPO = path.resolve(__dirname, '..')
 
-const DEFAULT_SRC =
-  '/Users/kuoyihsin/Downloads/nhi-P10109XXXX-20230613-20260613-v0.18.12-img.json'
 const OUT = path.join(REPO, 'public/demo/demo-bundle.json')
 const args = process.argv.slice(2)
 const LATEST_ONLY = args.includes('--latest-only')
-const SRC = args.find((arg) => arg !== '--latest-only') || DEFAULT_SRC
+const SRC = args.find((arg) => arg !== '--latest-only') || process.env.DEMO_SOURCE_BUNDLE || ''
 const baseBundle = LATEST_ONLY
   ? JSON.parse(execFileSync('git', ['show', 'HEAD:public/demo/demo-bundle.json'], {
       cwd: REPO,
@@ -109,7 +107,7 @@ function die(msg) {
   console.error('\n❌ ' + msg)
   process.exit(1)
 }
-if (!fs.existsSync(SRC)) die(`source not found: ${SRC}\nPass the real bundle path as the first argument.`)
+if (!fs.existsSync(SRC)) die(`source not found: ${SRC || '(none given)'}\nPass the real bundle path as the first argument or in DEMO_SOURCE_BUNDLE.`)
 if (LATEST_ONLY && (baseBundle?.resourceType !== 'Bundle' || !Array.isArray(baseBundle.entry))) {
   die('--latest-only requires a valid public/demo/demo-bundle.json in HEAD')
 }
