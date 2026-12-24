@@ -1,4 +1,5 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { ObservationLongitudinalAction } from '@/features/clinical-summary/reports/components/ObservationLongitudinalAction'
 import { ReportRow } from '@/features/clinical-summary/reports/components/ReportRow'
 import { CumulativeLabReport } from '@/features/clinical-summary/reports/components/CumulativeLabReport'
 import type { Row } from '@/features/clinical-summary/reports/types'
@@ -80,3 +81,76 @@ it.each(['single', 'cumulative'])('selects only the requested analyte when switc
     })
   }
 })
+
+it('keeps only the selected analyte highlighted and drops a different trend on search or fullscreen selection', async () => {
+  Object.defineProperty(HTMLElement.prototype, 'scrollTo', { configurable: true, value: jest.fn() })
+  const obs = mockObservations[4]
+  const row: Row = {
+    id: 'fasting', title: obs.code.text, group: 'lab',
+    effectiveDate: obs.effectiveDateTime, meta: 'Laboratory', obs: [obs],
+  }
+  const report = (fullHeight: boolean) => (
+    <LanguageProvider><AudienceProvider><RightDetailProvider>
+      <div data-testid="single-fasting"><ReportRow row={row} defaultOpen={[]} /></div>
+      <CumulativeLabReport observations={mockObservations} activeCategoryId="glucose" fullHeight={fullHeight} />
+      <Pane />
+    </RightDetailProvider></AudienceProvider></LanguageProvider>
+  )
+  const { container, rerender } = render(report(false))
+  const pane = screen.getByTestId('glucose-detail')
+  const header = (key: string) => container.querySelector('th[data-lab-test-key="' + key + '"]')!
+  const open = (key: string) => fireEvent.click(header(key).querySelector('button')!)
+  const searchA1c = async () => {
+    fireEvent.change(screen.getByRole('combobox', { name: '搜尋檢驗項目' }), { target: { value: 'HbA1c' } })
+    const option = await screen.findByRole('option', { name: /HbA1c/i })
+    fireEvent.click(within(option).getByRole('button'))
+  }
+  await searchA1c()
+  expect(pane.textContent).toBe('')
+  fireEvent.click(within(screen.getByTestId('single-fasting')).getByRole('button', { name: '查看趨勢' }))
+  await within(pane).findAllByText('103 mg/dL')
+  await searchA1c()
+  expect(pane.textContent).toBe('')
+  open('GLUCOSE-AC')
+  await within(pane).findAllByText('103 mg/dL')
+  expect(header('HBA1C').classList.contains('border-b-primary')).toBe(false)
+  await searchA1c()
+  expect(pane.textContent).toBe('')
+  expect(header('HBA1C').classList.contains('border-b-primary')).toBe(true)
+  open('HBA1C')
+  await searchA1c()
+  await within(pane).findAllByText('7.1 %')
+  open('GLUCOSE-AC')
+  await within(pane).findAllByText('103 mg/dL')
+  rerender(report(true))
+  open('HBA1C')
+  expect(pane.textContent).toBe('')
+  expect(await screen.findByRole('dialog')).toBeTruthy()
+})
+
+it.each(['report-longitudinal:culture:text', 'observation-longitudinal:text', 'report-source-history-1'])(
+  'preserves text history %s across search and fullscreen trends',
+  async sourceId => {
+    Object.defineProperty(HTMLElement.prototype, 'scrollTo', { configurable: true, value: jest.fn() })
+    const { container } = render(
+      <LanguageProvider><AudienceProvider><RightDetailProvider>
+        <ObservationLongitudinalAction
+          observation={{ resourceType: 'Observation', status: 'final', id: 'text', code: { text: 'Culture' }, valueString: 'No growth' }}
+          title="Culture" sourceId={sourceId}
+        />
+        <CumulativeLabReport observations={mockObservations} activeCategoryId="glucose" fullHeight />
+        <Pane />
+      </RightDetailProvider></AudienceProvider></LanguageProvider>,
+    )
+    fireEvent.click(screen.getByRole('button', { name: '查看歷史紀錄' }))
+    const pane = screen.getByTestId('glucose-detail')
+    expect(pane.textContent).toContain('Culture')
+    fireEvent.change(screen.getByRole('combobox', { name: '搜尋檢驗項目' }), { target: { value: 'HbA1c' } })
+    const option = await screen.findByRole('option', { name: /HbA1c/i })
+    fireEvent.click(within(option).getByRole('button'))
+    expect(pane.textContent).toContain('Culture')
+    fireEvent.click(container.querySelector('th[data-lab-test-key="HBA1C"] button')!)
+    expect(await screen.findByRole('dialog')).toBeTruthy()
+    expect(pane.textContent).toContain('Culture')
+  },
+)

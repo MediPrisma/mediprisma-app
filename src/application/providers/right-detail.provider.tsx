@@ -17,6 +17,7 @@ export interface RightDetail {
   /** Stable id of what's shown, so a card can mark its row as "active" and a
    *  second click on the same row can toggle it closed. */
   sourceId: string
+  labMode?: 'trend' | 'history'
 }
 
 interface RightDetailContextValue {
