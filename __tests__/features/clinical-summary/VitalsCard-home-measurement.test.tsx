@@ -1,8 +1,18 @@
 import { createHash, webcrypto } from 'node:crypto'
-import { render, screen, waitFor } from '@testing-library/react'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { render as renderBare, screen, waitFor } from '@testing-library/react'
+import type { ReactElement } from 'react'
 import { VitalsCard } from '@/features/clinical-summary/vitals/VitalsCard'
 import { homeMeasurementLink } from '@/features/clinical-summary/vitals/utils/home-measurement-link'
 import { fetchHomeReadings } from '@/features/clinical-summary/vitals/utils/home-measurement-readings'
+
+// A fresh cache per test: each test asks the service again.
+const render = (ui: ReactElement) => renderBare(ui, {
+  wrapper: ({ children }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>,
+})
+let client: QueryClient
+beforeEach(() => { client = new QueryClient() })
+afterEach(() => client.clear())
 
 let mockPatient: any
 let mockUser: any
@@ -206,6 +216,7 @@ describe('VitalsCard home readings button', () => {
     await waitFor(() => expect(global.fetch).toHaveBeenCalled())
     expect(link).not.toHaveClass('opacity-50')
     unmount()
+    client = new QueryClient() // the first answer is kept for minutes
     global.fetch = jest.fn(async () => { throw new TypeError('Failed to fetch') }) as unknown as typeof fetch
     render(<VitalsCard />)
     link = await screen.findByRole('link', { name: /居家量測/ })
@@ -220,6 +231,7 @@ describe('VitalsCard home readings button', () => {
     const { unmount } = render(<VitalsCard />)
     await waitFor(() => expect(mockGridProps.homeBp).toMatchObject({ systolic: 128, diastolic: 78, end: '2026-10-30' }))
     unmount()
+    client = new QueryClient() // the first answer is kept for minutes
     global.fetch = jest.fn(async () => { throw new TypeError('Failed to fetch') }) as unknown as typeof fetch
     render(<VitalsCard />)
     await waitFor(() => expect(global.fetch).toHaveBeenCalled())

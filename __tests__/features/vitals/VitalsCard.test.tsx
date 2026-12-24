@@ -1,4 +1,6 @@
-import { render, screen, within } from '@testing-library/react'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { render as renderBare, screen, within } from '@testing-library/react'
+import type { ReactElement } from 'react'
 import { VitalsCard } from '@/features/clinical-summary/vitals/VitalsCard'
 import { useClinicalData } from '@/src/application/hooks/clinical-data/use-clinical-data-query.hook'
 import { useLanguage } from '@/src/application/providers/language.provider'
@@ -13,6 +15,8 @@ jest.mock('@/src/application/hooks/patient/use-patient-query.hook', () => ({
 jest.mock('@/src/application/providers/auth.provider', () => ({
   useAuth: () => ({ user: null }),
 }))
+
+const render = (ui: ReactElement) => renderBare(<QueryClientProvider client={new QueryClient()}>{ui}</QueryClientProvider>)
 
 const vitalCategory = [{ coding: [{ code: 'vital-signs' }] }]
 const adultPreventive = { meta: { tag: [{ system: 'http://nhi-fhir-bridge/source-program', code: 'adult-preventive' }] } }

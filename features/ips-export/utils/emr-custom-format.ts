@@ -308,6 +308,14 @@ export function renderEmrCustomFormat(format: EmrCustomFormat, inputs: EmrFormat
       }
     }
 
+    // "Included anyway" is untrue of a line an exam has just held back.
+    if (!included) {
+      for (let i = notes.length - 1; i >= 0; i -= 1) {
+        const note = notes[i]
+        if (note.line === lineNo && (note.type === 'homeBpShort' || note.type === 'homeBpIncomplete')) notes.splice(i, 1)
+      }
+    }
+
     // ── Spell the line out ───────────────────────────────────────────────
     // 最近 N 次: the N collection days ending at the day this line picked,
     // oldest first. Fewer on record prints what there is and says so.
@@ -468,12 +476,13 @@ export function unitsToTokens(units: EmrEditUnit[]): EmrFormatToken[] {
 // Starting points. Every one is fully editable once loaded.
 // ---------------------------------------------------------------------------
 
-export type EmrStarterId = 'lipid' | 'pinnedPerLine' | 'exams' | 'blank'
+export type EmrStarterId = 'lipid' | 'pinnedPerLine' | 'exams' | 'homeBp' | 'blank'
 
 const t = (text: string): EmrFormatToken => ({ kind: 'text', text })
 const nl: EmrFormatToken = { kind: 'newline' }
 const lab = (id: string, field: Extract<EmrFormatToken, { kind: 'lab' }>['field']): EmrFormatToken => ({ kind: 'lab', lab: id, field })
 const exam = (id: EmrExamKind, field: Extract<EmrFormatToken, { kind: 'exam' }>['field']): EmrFormatToken => ({ kind: 'exam', exam: id, field })
+const home = (field: EmrHomeBpField): EmrFormatToken => ({ kind: 'homeBp', field })
 
 export function starterTokens(starter: EmrStarterId, pinnedLabIds: string[]): EmrFormatToken[] {
   switch (starter) {
@@ -498,9 +507,18 @@ export function starterTokens(starter: EmrStarterId, pinnedLabIds: string[]): Em
         t('Echo ('), exam('echo', 'date'), t('): '), exam('echo', 'conclusion'), nl,
         t('EKG ('), exam('ecg', 'date'), t('): '), exam('ecg', 'text'),
       ]
+    case 'homeBp':
+      return [
+        t('Mean Home BP '), home('systolic'), t('/'), home('diastolic'), t('mmHg,'), home('heartRate'), t('/min ('), home('date'), t(')'),
+      ]
     default:
       return []
   }
+}
+
+/** Whether a format prints 居家血壓. */
+export function usesHomeBp(format: EmrCustomFormat): boolean {
+  return format.tokens.some((token) => token.kind === 'homeBp')
 }
 
 export function newEmrFormatId(): string {

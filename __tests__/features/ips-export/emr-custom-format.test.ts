@@ -426,6 +426,12 @@ describe('renderEmrCustomFormat — 居家血壓 722', () => {
     }
   })
 
+  it('does not say a short week was included when an exam holds the line back', () => {
+    const result = draw([h('systolic'), { kind: 'exam', exam: 'echo', field: 'text' }], { state: 'ready', bp: { ...BP, sufficient: false, dataComplete: false } })
+    expect(result.text).toBe('')
+    expect(result.notes.map((note) => note.type)).toEqual(['examMissing'])
+  })
+
   it('survives editing', () => {
     expect(unitsToTokens(tokensToUnits(LINE))).toEqual(LINE)
   })
