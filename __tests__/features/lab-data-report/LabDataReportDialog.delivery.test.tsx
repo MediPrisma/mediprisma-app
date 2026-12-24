@@ -10,6 +10,9 @@ import {
 import { toast } from 'sonner'
 
 let mockSite = 'vghtpe'
+jest.mock('@/src/application/hooks/patient/use-patient-query.hook', () => ({
+  usePatient: () => ({ patient: { id: 'demo' } }),
+}))
 jest.mock('@/src/application/providers/language.provider', () => ({
   useLanguage: () => ({
     locale: 'zh-TW',

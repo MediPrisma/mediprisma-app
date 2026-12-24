@@ -5,6 +5,9 @@ import { submitLabDataReport } from '@/features/lab-data-report/utils/submit-lab
 import { readRawLabRows } from '@/features/lab-data-report/utils/read-raw-lab-rows'
 import { extractRawLabRows } from '@/features/lab-data-report/utils/raw-lab-rows'
 
+jest.mock('@/src/application/hooks/patient/use-patient-query.hook', () => ({
+  usePatient: () => ({ patient: { id: 'demo' } }),
+}))
 jest.mock('@/src/application/providers/language.provider', () => ({
   useLanguage: () => ({
     locale: 'zh-TW',
