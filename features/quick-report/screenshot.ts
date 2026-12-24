@@ -133,6 +133,12 @@ export async function captureReportScreenshot(secrets: readonly string[]): Promi
       ignoreElements: (element) => element.matches(EXCLUDED),
       onclone: (copy) => {
         dropFoldedContent(copy)
+        // The clone may use the 220px placeholder for every stacked panel,
+        // pushing the visible lab table out of the screenshot. Measure the
+        // rendered rows before computing masks, without touching the live DOM.
+        copy.querySelectorAll<HTMLElement>('[data-cumulative-section]').forEach((section) => {
+          section.style.contentVisibility = 'visible'
+        })
         // The marked fields' text is dropped from the copy as well.
         copy.querySelectorAll<HTMLElement>("[data-report-mask]").forEach((element) => {
           element.style.setProperty("color", "transparent", "important")

@@ -69,6 +69,17 @@ describe('captureReportScreenshot', () => {
   })
   beforeEach(() => context.fillRect.mockClear())
 
+  it('renders stacked lab panels at their actual height before masking the screenshot', async () => {
+    const panel = document.createElement('section')
+    panel.dataset.cumulativeSection = 'glucose'
+    panel.style.contentVisibility = 'auto'
+    document.body.append(panel)
+    renders(true)
+    expect(await captureReportScreenshot([NAME])).toMatchObject({ status: 'ready', masked: true })
+    expect(panel.style.contentVisibility).toBe('visible')
+    expect(context.fillRect).toHaveBeenCalled()
+  })
+
   // Guard: an image that did not go through the masking step must come out
   // marked `masked: false` (it then goes to the hospital's own Gateway only).
   // If this fails, masking was moved out of html2canvas' `onclone`, or the
