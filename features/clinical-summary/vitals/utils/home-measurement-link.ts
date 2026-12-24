@@ -48,7 +48,8 @@ export function homeLookupQuery(patient: PatientEntity | null, pageUrl: string):
   const mrn = hospitalChart(patient)
   const names = (patient.name ?? []).map((name) => name.text?.trim()).filter((text): text is string => Boolean(text))
   const name = names.length === 1 && !MASKED_NAME.test(names[0]) ? names[0] : null
-  if (mrn) return name ? { chart: mrn, patientName: name } : { chart: mrn }
+  // A second name without `text` still makes it unclear which one is current.
+  if (mrn) return name && patient.name?.length === 1 ? { chart: mrn, patientName: name } : { chart: mrn }
   if (!name || !isVghtpeLaunchUrl(pageUrl)) return null
   const birth = patient.birthDate?.trim() ?? ''
   return BIRTH_DATE.test(birth) ? { name, birthDate: birth } : { name }

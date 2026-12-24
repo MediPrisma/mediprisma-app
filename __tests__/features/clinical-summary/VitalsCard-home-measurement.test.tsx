@@ -101,7 +101,8 @@ describe('homeMeasurementLink', () => {
 
   it('sends the name beside the 病歷號, wherever the app was launched, unless it is masked or not one name', () => {
     expect(homeLookupQuery(hospitalPatient as any, APP)).toEqual({ chart: '1000001', patientName: '示範甲' })
-    for (const name of [undefined, [], [{ text: '示○甲' }], [{ text: '示範甲' }, { text: '示範乙' }]]) {
+    for (const name of [undefined, [], [{ text: '示○甲' }], [{ text: '示範甲' }, { text: '示範乙' }],
+      [{ use: 'official', family: '示', given: ['範甲'] }, { use: 'old', text: '示範乙' }]]) {
       expect(homeLookupQuery({ ...hospitalPatient, name } as any, APP)).toEqual({ chart: '1000001' })
     }
   })
