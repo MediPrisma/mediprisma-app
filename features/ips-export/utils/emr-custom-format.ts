@@ -21,17 +21,28 @@
 //  * A line where NO lab has any result (a test this patient never had) is
 //    left out by default — "NT-proBNP — (—)" is noise in a chart — and
 //    reported; the format can choose to print it with the missing text.
+//  * 居家血壓 722 comes from the home-measurement service, not the chart. While
+//    it is being asked, or cannot answer, the line is left out and says so:
+//    "could not ask" must never read as "no readings".
 
 import type {
   EmrCustomFormat,
   EmrDateStyle,
   EmrExamKind,
   EmrFormatToken,
+  EmrHomeBpField,
 } from '@/src/application/stores/outpatient-prefs.store'
 import type { PinnedLabPoint, ResolvedPinnedLab } from '@/src/shared/utils/pinned-labs'
+import type { HomeBp } from '@/features/clinical-summary/vitals/utils/home-measurement-readings'
 import type { EmrExamResolution } from './emr-exam-kinds'
 
 export type EmrExamDecision = 'useOlder' | 'skip'
+
+/** What the home-measurement service said about this patient. `none`: it
+ *  answered, and has no usable 722 week. */
+export type EmrHomeBpInput =
+  | { state: 'loading' | 'unavailable' | 'none' }
+  | { state: 'ready'; bp: HomeBp }
 
 export interface EmrFormatInputs {
   resolveLab: (id: string) => ResolvedPinnedLab
@@ -40,6 +51,8 @@ export interface EmrFormatInputs {
   labLabel: (id: string) => string | null
   exams: Record<EmrExamKind, EmrExamResolution>
   examDecisions?: Partial<Record<EmrExamKind, EmrExamDecision>>
+  /** Absent = the service was not asked, the same as `unavailable`. */
+  homeBp?: EmrHomeBpInput
   now?: Date
   /** Printed after a value whose source gave no unit, inside a series that
    *  mixes units — in the UI language. */
@@ -64,6 +77,12 @@ export type EmrFormatNote =
   | { type: 'examUnfinished'; line: number; exam: EmrExamKind; status: string }
   | { type: 'lineEmpty'; line: number; labs: string[] }
   | { type: 'examNoConclusion'; line: number; exam: EmrExamKind }
+  | { type: 'homeBpLoading'; line: number }
+  | { type: 'homeBpUnavailable'; line: number }
+  | { type: 'homeBpNone'; line: number; omitted: boolean }
+  | { type: 'homeBpShort'; line: number; days: number; sessions: number }
+  | { type: 'homeBpIncomplete'; line: number }
+  | { type: 'homeBpNoHeartRate'; line: number }
 
 export interface EmrRenderedLine {
   /** 1-based line number in the format (newline tokens split lines). */
@@ -137,6 +156,16 @@ export function extractReportConclusion(body: string): string | null {
   return section || null
 }
 
+function homeBpText(field: EmrHomeBpField, bp: HomeBp | null, format: EmrCustomFormat, now: Date): string {
+  if (!bp) return format.missingText
+  if (field === 'date') return formatEmrDate(bp.end, format.dateStyle, now)
+  if (field === 'range') {
+    const [start, end] = [bp.start, bp.end].map((day) => formatEmrDate(day, format.dateStyle, now))
+    return start === end ? end : `${start}–${end}`
+  }
+  return bp[field] === null ? format.missingText : String(bp[field])
+}
+
 function splitLines(tokens: EmrFormatToken[]): EmrFormatToken[][] {
   const lines: EmrFormatToken[][] = [[]]
   for (const token of tokens) {
@@ -202,10 +231,16 @@ export function renderEmrCustomFormat(format: EmrCustomFormat, inputs: EmrFormat
         })
       }
     }
+    // ── 居家血壓 on this line ─────────────────────────────────────────────
+    const homeFields = tokens.flatMap((token) => (token.kind === 'homeBp' ? [token.field] : []))
+    const home: EmrHomeBpInput | null = homeFields.length ? inputs.homeBp ?? { state: 'unavailable' } : null
+    const homeBp = home?.state === 'ready' ? home.bp : null
+
     // Nothing on this line has ever been resulted for this patient.
     const knownLabs = [...resolved.keys()]
     // An unsupported id is a format error to fix, never a quiet omission.
-    const lineEmpty = knownLabs.length > 0
+    const lineEmpty = (knownLabs.length > 0 || home?.state === 'none')
+      && (!home || home.state === 'none')
       && knownLabs.length === labIds.length
       && knownLabs.every((id) => !resolved.get(id)?.latest)
       && !tokens.some((token) => token.kind === 'exam')
@@ -214,7 +249,7 @@ export function renderEmrCustomFormat(format: EmrCustomFormat, inputs: EmrFormat
         const note = notes[i]
         if (note.line === lineNo && note.type === 'labNoResult') notes.splice(i, 1)
       }
-      notes.push({ type: 'lineEmpty', line: lineNo, labs: knownLabs })
+      if (knownLabs.length > 0) notes.push({ type: 'lineEmpty', line: lineNo, labs: knownLabs })
     }
 
     for (const [id, point] of picked) {
@@ -225,6 +260,17 @@ export function renderEmrCustomFormat(format: EmrCustomFormat, inputs: EmrFormat
 
     // ── Exams on this line ───────────────────────────────────────────────
     let included = !(lineEmpty && format.emptyLines === 'omit')
+    if (home?.state === 'loading' || home?.state === 'unavailable') {
+      included = false
+      notes.push({ type: home.state === 'loading' ? 'homeBpLoading' : 'homeBpUnavailable', line: lineNo })
+    } else if (home?.state === 'none') {
+      notes.push({ type: 'homeBpNone', line: lineNo, omitted: !included })
+    } else if (homeBp) {
+      // A short or incomplete week is still copied, as decision support does.
+      if (!homeBp.sufficient) notes.push({ type: 'homeBpShort', line: lineNo, days: homeBp.days, sessions: homeBp.sessions })
+      if (!homeBp.dataComplete) notes.push({ type: 'homeBpIncomplete', line: lineNo })
+      if (homeBp.heartRate === null && homeFields.includes('heartRate')) notes.push({ type: 'homeBpNoHeartRate', line: lineNo })
+    }
     const examItems = new Map<EmrExamKind, EmrExamResolution['latest']>()
     const examKinds: EmrExamKind[] = []
     for (const token of tokens) {
@@ -340,6 +386,10 @@ export function renderEmrCustomFormat(format: EmrCustomFormat, inputs: EmrFormat
         }
         continue
       }
+      if (token.kind === 'homeBp') {
+        text += homeBpText(token.field, homeBp, format, now)
+        continue
+      }
       if (token.kind === 'exam') {
         const items = examItems.get(token.exam)
         if (!items || !items.length) continue
@@ -376,6 +426,7 @@ export type EmrEditUnit =
   | { kind: 'newline' }
   | Extract<EmrFormatToken, { kind: 'lab' }>
   | Extract<EmrFormatToken, { kind: 'exam' }>
+  | Extract<EmrFormatToken, { kind: 'homeBp' }>
 
 export function textToUnits(text: string): EmrEditUnit[] {
   const units: EmrEditUnit[] = []
