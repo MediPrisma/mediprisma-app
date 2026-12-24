@@ -150,6 +150,26 @@ describe('previous lab values', () => {
     expect(prior.get('urine2')).toEqual({ value: '30', date: '2026-05-01' })
   })
 
+  it('does not let a glucose column fallback combine blood ketones with glucose', () => {
+    const rows = ['ketone', 'glucose', 'ketone', 'glucose'].map((name, i) => ({
+      id: String(i),
+      effectiveDateTime: '2026-05-0' + (i + 1),
+      code: {
+        text: name === 'ketone' ? 'Ketone body' : 'Glucose',
+        coding: [{ system: 'http://loinc.org', code: name === 'ketone' ? '53061-8' : '2345-7' }],
+      },
+      valueQuantity: { value: [0.6, 107, 0.4, 110][i], unit: name === 'ketone' ? 'mmol/L' : 'mg/dL' },
+    }))
+    const prior = buildPriorLabValues(rows, [])
+    expect(prior.has('1')).toBe(false)
+    expect(prior.get('2')).toEqual({ value: '0.6', date: '2026-05-01' })
+    expect(prior.get('3')).toEqual({ value: '107', date: '2026-05-02' })
+    const merged = mergeVisitDetails(rows.map(row => ({
+      tests: [row], testGroups: [{ categoryId: 'glucose', tests: [row] }], reports: [],
+    })), new Map(rows.map(row => [row.id, row])))
+    expect(merged.tests.map(row => row.id)).toEqual(['2', '3'])
+  })
+
   it('uses the latest result from an earlier day, never a same-day copy', () => {
     const prior = buildPriorLabValues([
       creatinine('old', 0.94, '2026-04-02T08:00:00+08:00'),

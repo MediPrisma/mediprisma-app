@@ -9,6 +9,7 @@
 // `_encounterInferred`; that convenience link only says "same day", not
 // "ordered here", so it never places a result in this tab.
 
+import { getAnalyteLabel, getAnalyteCanonicalKey } from "@voho0000/clinical-lab-normalization/canonical"
 import { categorizeObservation } from "@/src/shared/utils/lab-categories"
 import { getLabPivotTestIdentity } from "@/src/shared/utils/lab-pivot.utils"
 import { vghtpeCkdEpiRows } from "@/src/shared/utils/vghtpe-cloud-egfr"
@@ -130,13 +131,15 @@ export type PriorLabValue = {
   unit?: string
 }
 
-// Match the cumulative trend's category AND column. A shared name such as
-// GLUCOSE or CREA alone would let a urine result replace a blood result.
+// Refine the original identity, never broaden it. A name alone can mix
+// urine and blood. A pivot fallback alone can mix ketones and glucose.
 export function analyteKey(observation: any, ckdEpiRows?: ReadonlySet<unknown>): string | null {
   if (!observation?.code) return null
+  const analyte = getAnalyteCanonicalKey(observation) ?? getAnalyteLabel(observation)
+  if (!analyte) return null
   const categoryId = categorizeObservation(observation)?.id
   const { mapKey } = getLabPivotTestIdentity(observation, categoryId, 'standardized', ckdEpiRows)
-  return mapKey && mapKey !== 'UNKNOWN' ? `${categoryId ?? 'other'}:${mapKey}` : null
+  return JSON.stringify([analyte, categoryId, mapKey])
 }
 
 function observationWhen(observation: any): string {
