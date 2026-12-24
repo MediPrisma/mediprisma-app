@@ -30,6 +30,7 @@ const REPORTS = 'labDataReports'
 const ROWS = 'labDataReportRows'
 
 export interface StoredLabDataReport {
+  screenshot?: { contentType: 'image/jpeg' | 'image/webp'; bytes: number; parts: number }
   id: string
   problemType: LabDataReportProblemType
   description: string
@@ -76,6 +77,7 @@ const numberOr = (value: unknown, fallback = 0) => (typeof value === 'number' ? 
 function toReport(id: string, data: DocumentData): StoredLabDataReport {
   return {
     id,
+    screenshot: data.screenshot ?? undefined,
     problemType: (data.problemType ?? 'unspecified') as LabDataReportProblemType,
     description: typeof data.description === 'string' ? data.description : '',
     includesValues: data.includesValues === true,
@@ -118,6 +120,22 @@ export async function getLabDataReportRows(id: string): Promise<StoredLabDataRep
     rows: snapshot.docs.filter((chunk) => chunk.get('kind') !== 'raw').flatMap(rowsOf),
     rawRows: snapshot.docs.filter((chunk) => chunk.get('kind') === 'raw').flatMap(rowsOf),
   }
+}
+
+// Screenshot documents have no 'chunk' field. Fetch only when opened.
+export async function getReportScreenshot(id: string, meta: NonNullable<StoredLabDataReport['screenshot']>): Promise<Blob> {
+  const { contentType, parts, bytes } = meta
+  if (!['image/jpeg', 'image/webp'].includes(contentType) || ![1, 2].includes(parts)) throw new Error('Invalid screenshot')
+  const pieces = await Promise.all(Array.from({ length: parts }, async (_, index) => {
+    const part = (await getDoc(doc(requireDb(), REPORTS, id, ROWS, 'screenshot-' + index))).data()
+    if (part?.kind !== 'screenshot' || part.part !== index || part.parts !== parts || part.contentType !== contentType) {
+      throw new Error('Incomplete screenshot')
+    }
+    return new Uint8Array(part.data.toUint8Array())
+  }))
+  const image = new Blob(pieces, { type: contentType })
+  if (image.size !== bytes) throw new Error('Truncated screenshot')
+  return image
 }
 
 /** The problem is handled: delete the report and every row chunk, at once. */
