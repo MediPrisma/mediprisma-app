@@ -285,9 +285,9 @@ export const LAB_CATEGORIES: LabCategory[] = [
   },
   {
     id: 'lipid',
-    preferredOrder: ['CHOL', 'TG', 'HDL', 'LDL', 'LDL(計算值)', 'RISKF', 'TC/HDL', 'VLDL', 'NON-HDL', 'APO-A1', 'APO-B', 'LP(A)'],
-    codes: ['CHOL', 'CHOL.', 'CHOLESTEROL', 'TG', 'TRIG', 'TRIGLYCERIDE', 'HDLC', 'HDL', 'HDL-C', 'HDLC.', 'LDLC', 'LDL', 'LDL-C', 'LDLC.', 'LDL(計算值)', 'RISKF', 'VLDL', 'VLDLC', 'VLDL-C', 'NON-HDLC', 'NON-HDL', 'NON-HDL-C', 'APO-A', 'APO-A1', 'APOA1', 'APO-B', 'APOB', 'LP(A)'],
-    loincCodes: ['2093-3', '14647-2', '14646-4', '2571-8', '3043-7', '2085-9', '2086-7', '14646-4', '2089-1', '13457-7', '2090-9', '13457-7', '43396-1', '13458-5', '11054-4', '2089-1', '13457-7', '18261-8', '18262-6', '10835-7',
+    preferredOrder: ['CHOL', 'TG', 'HDL', 'LDL', 'LDL(計算值)', 'RISKF', 'TC/HDL', 'VLDL', 'NON-HDL', 'APO-A1', 'APO-B', 'LP(A)', 'LP(A)-MOLAR'],
+    codes: ['CHOL', 'CHOL.', 'CHOLESTEROL', 'TG', 'TRIG', 'TRIGLYCERIDE', 'HDLC', 'HDL', 'HDL-C', 'HDLC.', 'LDLC', 'LDL', 'LDL-C', 'LDLC.', 'LDL(計算值)', 'RISKF', 'VLDL', 'VLDLC', 'VLDL-C', 'NON-HDLC', 'NON-HDL', 'NON-HDL-C', 'APO-A', 'APO-A1', 'APOA1', 'APO-B', 'APOB', 'LP(A)', 'LIPOPROTEIN A', 'LIPOPROTEIN(A)'],
+    loincCodes: ['2093-3', '14647-2', '14646-4', '2571-8', '3043-7', '2085-9', '2086-7', '14646-4', '2089-1', '13457-7', '2090-9', '13457-7', '43396-1', '13458-5', '11054-4', '2089-1', '13457-7', '18261-8', '18262-6', '10835-7', '43583-4',
       // 9830-1 = Cholesterol.total/Cholesterol in HDL [Mass Ratio] in Serum or
       // Plasma (NLM Clinical Table Search, 2026-09-27) — fell to 其他 before.
       '9830-1'],
@@ -441,6 +441,8 @@ export const LAB_CATEGORIES: LabCategory[] = [
     // via the qualitative-result text heuristic). 8247-9 is the corrected code
     // the bridge now emits for the mucus row (was panel code 24356-8).
     loincCodes: ['5778-6', '5803-2', '5774-5', '5767-9', '5797-6', '5804-0', '5802-4', '5794-3', '5811-5', '5799-2', '20454-5', '5821-4', '5808-1', '5792-7', '5818-0', '5770-3', '14957-5', '14959-1', '2161-8', '5787-7', '25145-4', '5783-6', '8247-9',
+      // loinc.org, 2026-12-24: strip creatinine, microalbumin, ACR and sediment RBC/HPF.
+      '30004-6', '11218-5', '20621-9', '13945-1',
       // 2026-09-27 (verified, NLM Clinical Table Search): test-strip glucose /
       // ketones / urobilinogen, quantitative urine protein and sediment casts
       // — real bundles carry these codes and they must categorise into 尿液
@@ -455,7 +457,7 @@ export const LAB_CATEGORIES: LabCategory[] = [
       { id: 'chemical',  members: ['PROT', 'PROTEIN', 'GLUCOSE', 'SUGAR', 'KETONE', 'KETON', 'BILI', 'BILIRUBIN', 'UROBI', 'UROBILINOGEN', 'NITRITE', 'NITRIT', 'LE', 'OCCULT', 'BLOOD'] },
       { id: 'strip',     members: ['ALB-STRIP', 'MALB-STRIP', 'CREA-STRIP', 'ACR-STRIP', 'UPCR-STRIP'] },
       { id: 'micro',     members: ['WBC', 'WBCPUS', 'WBC/HPF', 'RBC', 'RBC/HPF', 'EPITH', 'EPITH CELL', 'SQUAMOUS EPI', 'UROTHELIUM EPI', 'RTE-RENAL TUBE', 'CAST1', 'CAST2', 'CAST3', 'CASTS', 'CRYS1', 'CRYS2', 'CRYS3', 'CRYSTAL', 'BACTERIA', 'MUCUS'] },
-      { id: 'ratio',     members: ['MALB', 'MALB(U)', 'CREA', 'PROT(SPOT)', 'CALB(SPOT)', 'CR(SPOT)', 'PROT/CR RATIO', 'ALB/CR RATIO', 'ACR', 'UACR'] },
+      { id: 'ratio',     members: ['MALB', 'MALB(U)', 'CREA', 'PROT(SPOT)', 'CALB(SPOT)', 'CR(SPOT)', 'PROT/CR RATIO', 'ALB/CR RATIO', 'ACR', 'UACR', 'ACR-UNITLESS'] },
     ],
     // The strip ratios get a table of their own: beside the dipstick pads the
     // first table needed a horizontal scroll on a half-width panel.
