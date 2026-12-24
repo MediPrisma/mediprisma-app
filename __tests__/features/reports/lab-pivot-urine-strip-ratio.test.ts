@@ -1,3 +1,4 @@
+import { labReportsCategory } from '@/src/core/categories/lab-reports.category'
 import { buildLabPivots, type LabPivot } from '@/src/shared/utils/lab-pivot.utils'
 import { getLabRowDisplayParts } from '@/src/shared/utils/lab-analyte-display.utils'
 
@@ -132,5 +133,41 @@ it('keeps mass and molar Lp(a) on separate lipid rows even on the same day', () 
     expect(cell(pivot, 'LP(A)-MOLAR')).toBe('61')
     expect(row(pivot, 'LP(A)')?.unit).toBe('mg/dL')
     expect(row(pivot, 'LP(A)-MOLAR')?.unit).toBe('nmol/L')
+  }
+})
+
+it.each([false, true])('keeps same-day units attached in the table and AI report (reverse=%s)', reverse => {
+  const observations = [
+    urine('Malb/Ucre, URINE', 5, 'mg/mmol', [loinc('14957-5'), { system: NHI, code: '12111C' }]),
+    urine('ACR', 44, 'mg/g', [loinc('14959-1')]),
+    urine('Albumin', 30, 'mg/L', [loinc('11218-5')]),
+    strip('Albumin', 15, 'mg/dL'),
+    urine('Creatinine', 70, 'mg/L', [loinc('30004-6')]),
+    strip('Creatinine', 90, 'mg/dL'),
+    urine('ACRatio', 11, 'mg/mmol', [loinc('20621-9')]),
+    strip('ACRatio', 100, 'mg/g'),
+    urine('Microalbumin, spot urine', 6, 'mg/dL', []),
+    urine('Microalbumin', 10, 'mg/L', [loinc('14957-5')]),
+  ]
+  if (reverse) observations.reverse()
+  const pivot = buildLabPivots(observations).urine
+  const section = labReportsCategory.getContextSection(
+    observations as any, { labDepth: '8', labReportTimeRange: 'all' } as any, { observations: [] },
+  )
+  const items = Array.isArray(section) ? [] : section?.items ?? []
+  const table = items.find(item => item.startsWith('[urine]')) ?? ''
+  const [header, , values] = table.split('\n').slice(1).map(line => line.split('|').map(s => s.trim()))
+  for (const [key, unit, value] of [
+    ['ACR', 'mg/mmol', '5'], ['ACR', 'mg/g', '44'],
+    ['ALB-STRIP', 'mg/L', '30'], ['ALB-STRIP', 'mg/dL', '15'],
+    // The existing concentration conversion turns 10 mg/L into 1 mg/dL.
+    ['MALB', 'mg/dL', reverse ? '1 / 6' : '6 / 1'],
+    ['ACR-STRIP', 'mg/mmol', '11'], ['ACR-STRIP', 'mg/g', '100'],
+    ['CREA-STRIP', 'mg/L', '70'], ['CREA-STRIP', 'mg/dL', '90'],
+  ] as const) {
+    const result = pivot.rows.find(r => r.testKey === key && r.unit === unit)
+    expect(result?.values.get('2026-04-04')?.value).toBe(value)
+    const index = header!.indexOf(`${result!.displayName} (${unit})`)
+    expect(values![index]).toBe(value)
   }
 })

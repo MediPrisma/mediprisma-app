@@ -517,6 +517,8 @@ const URINE_SPELLINGS: Readonly<Record<string, string>> = {
  * 80 / 150 / 300 …); beside a quantitative ACR or UPCR on one trend line a
  * category step read as a measured change (owner decision 2026-11-03).
  */
+const URINE_UNIT_COLUMNS = new Set(['ACR', 'MALB', 'ALB-STRIP', 'CREA-STRIP', 'ACR-STRIP'])
+
 const URINE_STRIP_KEYS: Readonly<Record<string, string>> = {
   ACR: 'ACR-STRIP',
   'PROT/CR RATIO': 'UPCR-STRIP',
@@ -861,7 +863,19 @@ export function getLabPivotTestIdentity(
   // label: their NHI display is usually the panel name (「細菌培養鑑定檢查」
   // for "Anaerobic #2"), which would make a misleading column header.
   const nhiCoding = obs.code?.coding?.find((c: any) => c?.system === LEGACY_NHI_LAB_OID_SYSTEM)
-  const canonicalMapKey = (nhiCode && KEEP_SEPARATE_BY_NHI.has(testKey)) ? `${nhiCode}:${testKey}` : testKey
+  let canonicalMapKey = (nhiCode && KEEP_SEPARATE_BY_NHI.has(testKey)) ? `${nhiCode}:${testKey}` : testKey
+
+  // One merged cell has only one unit. Keep incompatible measurements
+  // separate in both the cumulative table and the AI context.
+  if (categoryId === 'urine' && URINE_UNIT_COLUMNS.has(testKey)) {
+    const q = obs.valueQuantity
+    const unit = q?.unit || q?.code || obs.valueRange?.low?.unit
+    const conversionUnit = q?.system === FHIR_SYSTEMS.UCUM ? q.code || unit : unit
+    const normalized = typeof q?.value === 'number'
+      ? normalizeAnalyteUnit(testKey, q.value, conversionUnit, { loincCode: loinc })
+      : undefined
+    if (unit) canonicalMapKey += `|${normalized?.unit ?? unit}`
+  }
 
   // The audit view must not collapse different source labels merely because
   // they share one (possibly wrong) LOINC. NFKC/case/whitespace folding avoids
