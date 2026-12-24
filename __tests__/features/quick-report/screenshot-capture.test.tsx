@@ -114,4 +114,16 @@ describe('captureReportScreenshot', () => {
     expect(ignoreElements(element('<div data-slot="dialog-overlay"></div>'))).toBe(true)
     expect(ignoreElements(element('<p>LDL 98</p>'))).toBe(false)
   })
+
+  // html2canvas draws what a closed <details> folds away, and the browser
+  // calls it hidden, so masking alone would leave an ID there readable.
+  it('leaves folded content out of the copy, and keeps the summary and open sections', async () => {
+    document.body.innerHTML = `
+      <details id="closed"><summary>查看 3 筆紀錄</summary>A123456789<ul><li>${NAME} 臺北榮總</li></ul></details>
+      <details id="open" open><summary>查看 2 筆紀錄</summary><p>LDL 98</p></details>`
+    renders(true)
+    expect(await captureReportScreenshot([NAME])).toEqual(expect.objectContaining({ status: 'ready', masked: true }))
+    expect(document.getElementById('closed')!.textContent).toBe('查看 3 筆紀錄')
+    expect(document.getElementById('open')!.textContent).toBe('查看 2 筆紀錄LDL 98')
+  })
 })

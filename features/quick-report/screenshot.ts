@@ -107,6 +107,16 @@ export const preloadScreenshot = () => { void import("html2canvas-pro").catch(()
 // The 回報 panel (`data-report-exclude`) and the dialog backdrop are not copied.
 const EXCLUDED = '[data-report-exclude], [data-slot="dialog-overlay"]'
 
+/** A closed <details> shows its summary only, but html2canvas draws the folded
+ *  content too, over the rows below it. The browser reports that content as
+ *  hidden, so `maskRects` would skip an ID in it: take it out of the copy. */
+function dropFoldedContent(copy: Document) {
+  copy.querySelectorAll("details:not([open])").forEach((details) => {
+    const summary = Array.from(details.children).find((child) => child.tagName === "SUMMARY")
+    Array.from(details.childNodes).forEach((node) => { if (node !== summary) node.remove() })
+  })
+}
+
 /** Takes the screenshot of the page behind the open 回報 panel (the panel and
  *  its backdrop are not copied). What to black out is found in the copy
  *  itself, so the boxes match what is drawn; if that step did not finish, the
@@ -122,6 +132,7 @@ export async function captureReportScreenshot(secrets: readonly string[]): Promi
       x, y, width: window.innerWidth, height: window.innerHeight, scale, logging: false,
       ignoreElements: (element) => element.matches(EXCLUDED),
       onclone: (copy) => {
+        dropFoldedContent(copy)
         // The marked fields' text is dropped from the copy as well.
         copy.querySelectorAll<HTMLElement>("[data-report-mask]").forEach((element) => {
           element.style.setProperty("color", "transparent", "important")
