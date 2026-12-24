@@ -480,9 +480,12 @@ function LabReportForm({ secrets, ...props }: LabDataReportDialogProps & { secre
     delivery, setDelivery, connection, runConnectionTest, deliveryOffered, institutionReady,
     mode, testingConnection, destinations, institutionBlocked, rawOffered, wantsRaw,
     built, payload, rowCount, descriptionIssues, canSend, summary, confirmDestination,
-    handleOpenChange, requestSend, send,
+    handleOpenChange, requestSend: requestDraftSend, send,
     t,
   } = useLabDataReportDraft({ ...props, screenshot: shot.status === 'ready' ? shot.image : undefined })
+  const requestSend = () => {
+    if (!capturing) requestDraftSend()
+  }
   const quick = (t as any).quickReport as Strings
 
   const identifierKinds = strings.identifierKinds ?? {}

@@ -126,14 +126,19 @@ describe('LabDataReportDialog', () => {
   const sendButton = () => screen.getByRole('button', { name: '送出 3 筆' })
 
   it('excludes the dialog and confirms the previewed screenshot before handing it off', async () => {
-    jest.mocked(captureReportScreenshot).mockResolvedValueOnce(shot)
+    let finish!: (value: typeof shot) => void
+    jest.mocked(captureReportScreenshot).mockReturnValueOnce(new Promise(resolve => { finish = resolve }))
     await renderDialog()
     expect(screen.getByRole('dialog')).toHaveAttribute('data-report-exclude')
     expect(screenshot()).not.toBeChecked()
     fireEvent.click(screenshot())
     expect(sendButton()).toBeDisabled()
+    const note = screen.getByRole('textbox')
+    fireEvent.keyDown(note, { key: 'Enter' })
+    expect(screen.queryByRole('alertdialog')).toBeNull()
+    await act(async () => finish(shot))
     expect(await screen.findByRole('img')).toHaveAttribute('src', shot.url)
-    fireEvent.click(sendButton())
+    fireEvent.keyDown(note, { key: 'Enter' })
     expect(within(await screen.findByRole('alertdialog')).getByText(/另附一張截圖/)).toBeVisible()
     expect(submitLabDataReport).not.toHaveBeenCalled()
     fireEvent.click(screen.getByRole('button', { name: '確定送出' }))
