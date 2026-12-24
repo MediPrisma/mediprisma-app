@@ -12,7 +12,7 @@ import {
 } from '@/src/shared/utils/context-budget'
 import { estimateTokens } from '@/src/shared/utils/token-estimator'
 
-export type ClinicalContextFitTier = 'full' | 'prioritized' | 'trimmed' | 'compact' | 'tight'
+export type ClinicalContextFitTier = 'full' | 'fewer-visits' | 'prioritized' | 'trimmed' | 'compact' | 'tight'
 
 /** Structural counterpart of the application-layer ConsumerProfile. Keeping
  * this core utility independent of React/provider code makes it reusable in
@@ -22,6 +22,8 @@ export interface ClinicalContextProfile {
   filters: DataFilters
   documentMode: DocumentMode
   documentIds: string[]
+  /** Set by the tiers that narrow the chart: see resolveSelectedDocuments. */
+  narrowed?: true
 }
 
 export interface ClinicalContextFitCandidate {
@@ -149,6 +151,8 @@ export function buildClinicalContextFitCandidate(
   base: ClinicalContextProfile,
   tier: ClinicalContextFitTier,
   targetTokens: number,
+  /** The documents of the 'fewer-visits' tier: see documentsWithFewerVisits. */
+  fewerVisitsDocumentIds: string[] = [],
 ): ClinicalContextFitCandidate {
   const normalizedBase: ClinicalContextProfile = {
     // Preserve immutable provider references so document-only changes do not
@@ -160,6 +164,10 @@ export function buildClinicalContextFitCandidate(
   }
   if (tier === 'full' || tier === 'prioritized') {
     return { tier, profile: normalizedBase }
+  }
+  // Older visit notes go first, before any other record is narrowed.
+  if (tier === 'fewer-visits') {
+    return { tier, profile: { ...normalizedBase, documentMode: 'custom', documentIds: fewerVisitsDocumentIds } }
   }
 
   const trimmed = tier === 'trimmed'
@@ -237,9 +245,11 @@ export function buildClinicalContextFitCandidate(
       },
       filters,
       // A bounded context includes one clinically meaningful document rather
-      // than silently dropping all discharge evidence.
-      documentMode: 'latestAdmission',
-      documentIds: [],
+      // than silently dropping all discharge evidence. Documents the user
+      // ticked stay exactly those; the token budget below shortens their text.
+      ...(normalizedBase.documentMode === 'custom'
+        ? { documentMode: 'custom' as const, documentIds: normalizedBase.documentIds }
+        : { documentMode: 'latestAdmission' as const, documentIds: [], narrowed: true as const }),
     },
     // Full discharge summaries can dominate a 32k window. Keep their beginning
     // and end under a shared sub-budget; shorter notes remain untouched.
@@ -259,7 +269,7 @@ export function buildClinicalContextFitCandidate(
 export function nextClinicalContextFitTier(
   tier: ClinicalContextFitTier,
 ): ClinicalContextFitTier {
-  if (tier === 'full') return 'trimmed'
+  if (tier === 'full' || tier === 'fewer-visits') return 'trimmed'
   if (tier === 'trimmed') return 'compact'
   if (tier === 'compact') return 'tight'
   if (tier === 'tight') return 'prioritized'
@@ -317,17 +327,17 @@ function adaptationScopeDescription(
 ): string {
   if (tier === 'trimmed') {
     return zh
-      ? '最多最近 1 年的主要病歷、每項最多 8 筆檢驗，以及最近一次出院病摘'
-      : 'up to 1 year of key records, up to 8 results per lab, and the latest discharge summary'
+      ? '最多最近 1 年的主要病歷、每項最多 8 筆檢驗，以及精簡後的文件'
+      : 'up to 1 year of key records, up to 8 results per lab, and condensed documents'
   }
   if (tier === 'compact') {
     return zh
-      ? '最多最近 6 個月的主要病歷、每項最多 3 筆檢驗，以及最近一次出院病摘'
-      : 'up to 6 months of key records, up to 3 results per lab, and the latest discharge summary'
+      ? '最多最近 6 個月的主要病歷、每項最多 3 筆檢驗，以及精簡後的文件'
+      : 'up to 6 months of key records, up to 3 results per lab, and condensed documents'
   }
   return zh
-    ? '最多最近 3 個月的主要病歷、每項最新檢驗，以及精簡後的最近一次出院病摘'
-    : 'up to 3 months of key records, the latest result per lab, and a condensed latest discharge summary'
+    ? '最多最近 3 個月的主要病歷、每項最新檢驗，以及精簡後的文件'
+    : 'up to 3 months of key records, the latest result per lab, and condensed documents'
 }
 
 /**
@@ -342,6 +352,11 @@ function formatLatencyAdaptationNotice(
 ): string {
   const zh = locale === 'zh-TW'
   const adaptedLabel = formatApproxTokenCount(adaptation.adaptedTokens)
+  if (adaptation.tier === 'fewer-visits') {
+    return zh
+      ? `為了讓模型在合理時間內回覆，本次少送較舊的門診紀錄，其他資料照常送出（約 ${adaptedLabel} tokens）。你儲存的資料範圍沒有變更。`
+      : `To keep this model's reply time reasonable, this run leaves out older clinic notes and sends everything else (about ${adaptedLabel} tokens). Your saved data scope was not changed.`
+  }
   if (adaptation.tier === 'prioritized') {
     return zh
       ? `為了讓模型在合理時間內回覆，本次逐筆保留活動中問題、過敏、目前用藥、異常與最新檢驗及近期重要紀錄，再從最舊且低優先的資料開始暫時縮減（約 ${adaptedLabel} tokens）。你儲存的資料範圍沒有變更。`
@@ -361,6 +376,11 @@ export function formatClinicalContextAdaptationNotice(
     return formatLatencyAdaptationNotice(adaptation, locale)
   }
   const contextLabel = formatApproxTokenCount(adaptation.contextLimit)
+  if (adaptation.tier === 'fewer-visits') {
+    return locale === 'zh-TW'
+      ? `已依模型 ${contextLabel} 內容視窗，本次少送較舊的門診紀錄，其他資料照常送出。你儲存的資料範圍沒有變更。`
+      : `For this model's ${contextLabel}-token context window, this run leaves out older clinic notes and sends everything else. Your saved data scope was not changed.`
+  }
   if (adaptation.tier === 'prioritized') {
     const adaptedLabel = formatApproxTokenCount(adaptation.adaptedTokens)
     return locale === 'zh-TW'
@@ -369,8 +389,8 @@ export function formatClinicalContextAdaptationNotice(
   }
   if (adaptation.tier === 'trimmed') {
     return locale === 'zh-TW'
-      ? `已依模型 ${contextLabel} 內容視窗，暫時使用最多最近 1 年的主要病歷、每項最多 8 筆檢驗，以及最近一次出院病摘。來源索引已依實際保留內容重建；你儲存的資料範圍沒有變更。`
-      : `For this model's ${contextLabel}-token context window, this run temporarily uses up to 1 year of key records, up to 8 results per lab, and the latest discharge summary. The source index was rebuilt from retained content, and your saved data scope was not changed.`
+      ? `已依模型 ${contextLabel} 內容視窗，暫時使用最多最近 1 年的主要病歷、每項最多 8 筆檢驗，以及精簡後的文件。來源索引已依實際保留內容重建；你儲存的資料範圍沒有變更。`
+      : `For this model's ${contextLabel}-token context window, this run temporarily uses up to 1 year of key records, up to 8 results per lab, and condensed documents. The source index was rebuilt from retained content, and your saved data scope was not changed.`
   }
   const scopeDescription = adaptationScopeDescription(adaptation.tier, locale === 'zh-TW')
   return locale === 'zh-TW'

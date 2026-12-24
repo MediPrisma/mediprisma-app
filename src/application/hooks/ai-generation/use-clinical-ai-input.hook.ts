@@ -23,6 +23,7 @@ import {
   type ClinicalContextFitTier,
 } from '@/src/core/utils/adaptive-clinical-context.utils'
 import {
+  documentsWithFewerVisits,
   listClinicalDocuments,
   resolveSelectedDocuments,
 } from '@/src/core/utils/clinical-documents.utils'
@@ -122,6 +123,8 @@ interface FitState {
   key: string | object
   tier: ClinicalContextFitTier
   originalTokens: number
+  /** Set for the 'fewer-visits' tier. */
+  documentIds?: string[]
 }
 
 /**
@@ -199,17 +202,18 @@ export function useClinicalAiInput(
   // Resolve the saved document selection without building a second formatted
   // context. This keeps the cache/scope identity model-independent while the
   // actual outbound request below may use a smaller transient profile.
-  const baseDocumentIds = useMemo(() => {
-    if (!rawDataReady || !activeClinicalData || !activeProfile.selection.documents) return []
-    const documents = listClinicalDocuments(
+  const baseDocuments = useMemo(() => (
+    !rawDataReady || !activeClinicalData || !activeProfile.selection.documents ? [] : listClinicalDocuments(
       activeClinicalData as unknown as Parameters<typeof listClinicalDocuments>[0],
     )
+  ), [rawDataReady, activeClinicalData, activeProfile.selection.documents])
+  const baseDocumentIds = useMemo(() => {
     return resolveSelectedDocuments(
-      documents,
+      baseDocuments,
       activeProfile.documentMode ?? DEFAULT_DOCUMENT_MODE,
       activeProfile.documentIds ?? [],
     ).map((document) => document.id)
-  }, [rawDataReady, activeClinicalData, activeProfile])
+  }, [baseDocuments, activeProfile])
 
   // The demo chart is judged against its own as-of date, not the wall clock —
   // otherwise its medications age out of scope and the pre-generated citations
@@ -318,8 +322,8 @@ export function useClinicalAiInput(
   const activeTier: ClinicalContextFitTier =
     fitKey && fitState.key === fitKey ? fitState.tier : 'full'
   const fitCandidate = useMemo(
-    () => buildClinicalContextFitCandidate(activeProfile, activeTier, targetTokens),
-    [activeProfile, activeTier, targetTokens],
+    () => buildClinicalContextFitCandidate(activeProfile, activeTier, targetTokens, fitState.documentIds),
+    [activeProfile, activeTier, targetTokens, fitState.documentIds],
   )
   const prioritizedResult = useMemo(
     () => (
@@ -366,7 +370,7 @@ export function useClinicalAiInput(
   useEffect(() => {
     if (inputPending || !fitKey || !rawDataReady) return
     // Measure each transient view before advancing. The reduction order is
-    // full → 1 year / 8 labs → 6 months / 3 labs → 3 months / latest labs →
+    // full → fewer visit notes → 1 year / 8 labs → 6 months / 3 labs → 3 months / latest labs →
     // record-level clinical prioritization. Only the final prioritized view
     // may use bounded text fitting as a last resort.
     // Tier advancement is background work too, so another control change can
@@ -374,10 +378,16 @@ export function useClinicalAiInput(
     startTransition(() => setFitState((current) => {
       if (current.key !== fitKey) {
         if (candidateTokens <= targetTokens) return current
+        const documentIds = documentsWithFewerVisits(
+          baseDocuments,
+          activeProfile.documentMode ?? DEFAULT_DOCUMENT_MODE,
+          candidateTokens - targetTokens,
+        )
         return {
           key: fitKey,
-          tier: nextClinicalContextFitTier('full'),
+          tier: documentIds ? 'fewer-visits' : nextClinicalContextFitTier('full'),
           originalTokens: candidateTokens,
+          documentIds,
         }
       }
       if (candidateTokens > targetTokens && current.tier !== 'prioritized') {
@@ -388,7 +398,7 @@ export function useClinicalAiInput(
       }
       return current
     }))
-  }, [activeTier, candidateTokens, fitKey, inputPending, rawDataReady, targetTokens])
+  }, [activeProfile.documentMode, activeTier, baseDocuments, candidateTokens, fitKey, inputPending, rawDataReady, targetTokens])
 
   const clinicalContext = useMemo(
     () => (

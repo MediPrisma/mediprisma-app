@@ -79,6 +79,7 @@ export function useClinicalContext(
   const selectedData = profile.selection
   const firstVisitSummary = options.contextVariant === 'first-visit-summary'
   const filters = profile.filters
+  const narrowed = 'narrowed' in profile && profile.narrowed === true
   const { patient } = usePatient()
   const dayNowMs = useNow()
   const nowMs = options.nowMs ?? dayNowMs
@@ -186,8 +187,8 @@ export function useClinicalContext(
 
   const selectedDocuments = useMemo(() => {
     if (!selectedData.documents || !clinicalData) return null
-    return resolveSelectedDocuments(allDocuments, profile.documentMode, profile.documentIds)
-  }, [selectedData.documents, clinicalData, allDocuments, profile.documentMode, profile.documentIds])
+    return resolveSelectedDocuments(allDocuments, profile.documentMode, profile.documentIds, narrowed)
+  }, [selectedData.documents, clinicalData, allDocuments, profile.documentMode, profile.documentIds, narrowed])
   const documentsSection = useMemo(
     () => formatDocumentsSection(selectedDocuments ?? [], options.documentTokenBudget),
     [selectedDocuments, options.documentTokenBudget],
