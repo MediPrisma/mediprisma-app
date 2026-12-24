@@ -22,6 +22,7 @@ import {
   MILESTONE_ENCOUNTER_FLOOR_DAYS,
   normalizeClinicalStatus,
   medicationExpectedEnd,
+  medicationFillEnd,
   medicationSupplyStart,
   selectMedicationRecords,
 } from "@/src/core/utils/clinical-context-selection.utils"
@@ -43,6 +44,8 @@ interface MedSummary {
   daysRemaining?: number
   /** Days supply the source recorded, when it recorded one. */
   supplyDays?: number
+  /** `supplyDays` is one fill's, while `endDate` covers the whole 慢箋. */
+  supplyPerFill?: boolean
   state: 'current' | 'ended' | 'other'
   status: string
   isChronic: boolean
@@ -107,6 +110,7 @@ function summarize(
     endDate,
     daysRemaining,
     supplyDays: days,
+    supplyPerFill: endDate !== medicationFillEnd(med),
     state,
     status,
     isChronic: isChronicMedicationRecord(med),
@@ -182,9 +186,10 @@ function formatLine(m: MedSummary, mode: 'active' | 'recent' | 'other' | 'lapsed
   } else if (mode === 'lapsed') {
     if (m.startedOn) parts.push(`— last dispensed ${m.startedOn}`)
     if (m.supplyDays) {
+      const supply = `${m.supplyDays}d supply${m.supplyPerFill ? ' per fill' : ''}`
       parts.push(neutral
-        ? `(${m.supplyDays}d supply${m.endDate ? `, estimated to ${m.endDate}` : ''})`
-        : `(${m.supplyDays}d supply${m.endDate ? `, ended ${m.endDate}` : ''})`)
+        ? `(${supply}${m.endDate ? `, estimated to ${m.endDate}` : ''})`
+        : `(${supply}${m.endDate ? `, ended ${m.endDate}` : ''})`)
     }
   } else {
     if (m.startedOn) parts.push(`— recorded ${m.startedOn}`)

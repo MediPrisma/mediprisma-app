@@ -283,6 +283,21 @@ describe('useMedicationsContext full export', () => {
     expect(text).toContain('Terminology note:')
   })
 
+  it('says the days of a 慢箋 are one fill\'s when its supply end covers every fill', () => {
+    const { result } = renderHook(
+      () => useMedicationsContext(true, { medications: [{
+        id: 'slip', resourceType: 'MedicationRequest', status: 'unknown', intent: 'order', authoredOn: '2026-01-12',
+        medicationCodeableConcept: { text: 'Metformin 500mg Tablets' },
+        courseOfTherapyType: { coding: [{ code: 'continuous' }] },
+        dispenseRequest: { expectedSupplyDuration: { value: 28, code: 'd' }, numberOfRepeatsAllowed: 2 },
+      }] } as any, { medicationTimeRange: 'all', medicationChronic: 'all', medicationStatus: 'active' } as any,
+      false, new Date('2026-07-10T00:00:00Z').getTime()),
+      { wrapper: Wrapper },
+    )
+    expect(result.current?.items.join('\n'))
+      .toContain('last dispensed 2026-01-12 (28d supply per fill, ended 2026-04-05)')
+  })
+
   it('words a passed supply as an estimate, not a stop, for the first-visit summary', () => {
     const clinicalData = {
       medications: [{
