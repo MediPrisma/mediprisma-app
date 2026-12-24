@@ -34,7 +34,7 @@ const empty = useCase.createEmptyAiResult()
 const keyOf = (catalog: ReturnType<typeof buildSourceCatalog>, resourceId: string) =>
   catalog.find((entry) => entry.resourceId === resourceId)!.key
 
-function finalize(reports: ReturnType<typeof report>[], evidence?: (reportKey: string) => Array<{ source: string; quote: string }>) {
+function finalize(reports: ReturnType<typeof report>[], evidence?: (reportKey: string) => Array<{ source: string; quote: string }>, cites = false, basis = '1 visit, C90.00') {
   const data = input(reports)
   const catalog = buildSourceCatalog(data as never)
   const myelomaVisit = keyOf(catalog, 'enc-1')
@@ -44,8 +44,8 @@ function finalize(reports: ReturnType<typeof report>[], evidence?: (reportKey: s
     headline: '70M with multiple myeloma (not in remission), CKD stage 3b, history of prostate cancer, and BPH',
     problems: [
       {
-        label: 'Multiple myeloma, not in remission', basis: '1 visit, C90.00', kind: 'diagnosis',
-        basisSources: [myelomaVisit], metric: 'Hb 12 g/dL', metricSources: reportKey ? [reportKey] : [],
+        label: 'Multiple myeloma, not in remission', basis, kind: 'diagnosis',
+        basisSources: cites ? [myelomaVisit, reportKey] : [myelomaVisit], metric: 'Hb 12 g/dL', metricSources: reportKey ? [reportKey] : [],
         ...(evidence ? { documentEvidence: evidence(reportKey) } : {}),
       },
       { label: 'BPH', basis: '1 visit, N40.0', kind: 'diagnosis', basisSources: [keyOf(catalog, 'enc-2')] },
@@ -90,7 +90,7 @@ describe('cancer known only from its codes', () => {
 
   // 臺北榮總 discharge summaries are cut at a fixed width, through words: the model quotes the word whole.
   it('accepts a passage whose word the hospital system cut at the end of its line', () => {
-    const line = '1. Multiple myeloma, IgG kappa type, ISS stage II, with compression fracture of the T12 vertebral body, s/p vertebropl'
+    const line = '1. Multiple myeloma IgG kappa type, ISS stage II, with compression fracture of the T12 vertebral body, s/p vertebropl'
     const result = finalize(
       [report('rep-1', `Diagnosis:\n${line}\n\nasty on 2026/04/07\n2. Hypertension`)],
       (key) => [{ source: key, quote: `${line.slice(3)}asty on 2026/04/07` }],
@@ -334,5 +334,53 @@ describe('cancer known only from its codes', () => {
       } as never)
       expect(system.content).toContain('CANCER EVIDENCE: a visit code does not establish a cancer.')
     }
+  })
+})
+
+// A visit note prints the claim's diagnoses under the assessment. Synthetic.
+describe('a cited document whose passage the model did not return', () => {
+  const claimLines = '203.0   MULTIPLE MYELOMA\nC90.00               Multiple myeloma not having achieved remission'
+  const label = (conclusion: string, quote?: string) => finalize([report('rep-1', conclusion)],
+    quote ? (source) => [{ source, quote }] : undefined, true).problems[0]
+
+  it('takes the line of that document which states the cancer', () => {
+    const row = label('Past history:\nMultiple myeloma s/p chemotherapy in 2024\nHypertension')
+    expect(row.label).toBe('Multiple myeloma, not in remission')
+    expect(row.documentEvidence).toEqual([expect.objectContaining({ quote: 'Multiple myeloma s/p chemotherapy in 2024', verification: 'exact' })])
+  })
+
+  it.each(['r/o multiple myeloma', 'Family history: multiple myeloma', 'Hypertension', claimLines,
+    'FHx:\nMultiple myeloma s/p chemotherapy', 'Family history: mother, multiple myeloma s/p chemotherapy', 'Family history: HTN, multiple myeloma s/p chemotherapy',
+    'Family history:\nMother: HTN, multiple myeloma s/p chemotherapy', 'Family history:\nHTN: father\n\nCancer: multiple myeloma s/p chemotherapy',
+    'Mother had multiple myeloma s/p chemotherapy', '- s/p biopsy, pathology: no multiple myeloma', '- s/p biopsy, pathology: suspect multiple myeloma', '- s/p biopsy, pathology: multiple myeloma cannot be excluded',
+    '- s/p biopsy, pathology: multiple myeloma can\'t be completely excluded', 'Multiple myeloma cannot exclude, s/p biopsy',
+    'Family history:\n- HTN\n- Multiple myeloma s/p chemotherapy', 'Family history:\nMultiple myeloma', 'Family history:\nMultiple myeloma s/p chemotherapy', 'Rule out:\nMultiple myeloma', 'Multiple myeloma?', 'Multiple myeloma (-)',
+    'Multiple myeloma, CKD stage 3', 'Multiple myeloma; CAD s/p PCI', 'Multiple myeloma, CAD, s/p PCI', 'Multiple myeloma and CAD s/p PCI', 'Multiple myeloma (-), s/p PCI',
+    'No multiple myeloma. Adenocarcinoma s/p operation', 'C90.00\tMultiple myeloma not having achieved remission', 'C90.00   多發性骨髓瘤，未達到緩解'])('takes none from "%s"', (text) => {
+    expect(label(text).label).toMatch(/unconfirmed/)
+  })
+
+  it('reads the patient\'s own history below the family\'s', () => {
+    expect(label('Family history:\n- HTN\nPast history:\nMultiple myeloma s/p chemotherapy').label).toBe('Multiple myeloma, not in remission')
+  })
+
+  it('looks there when the returned passage joins two lines, and in every report when the row names none', () => {
+    const text = 'Multiple myeloma IgG kappa, stage II\n- s/p chemotherapy in 2024'
+    expect(label(text, 'Multiple myeloma IgG kappa, stage II, s/p chemotherapy in 2024').label).toBe('Multiple myeloma, not in remission')
+    const uncited = finalize([report('rep-1', text)], undefined, false, '1 visit, C90.00; 2 reports').problems[0]
+    expect(uncited.label).toBe('Multiple myeloma, not in remission')
+    expect(finalize([report('rep-1', text)]).problems[0].label).toMatch(/claim code only/)
+    // The passage is in rep-2, the model named rep-1.
+    const wrongKey = finalize([report('rep-1', 'Hypertension'), report('rep-2', text)], (source) => [{ source, quote: 'Multiple myeloma IgG kappa,' }]).problems[0]
+    expect(wrongKey.label).toBe('Multiple myeloma, not in remission')
+    // The row opens the document the passage stands in.
+    expect(wrongKey.basisSourceKeys).toContain(wrongKey.documentEvidence![0].source)
+    expect(wrongKey.sourceKeys).toContain(wrongKey.documentEvidence![0].source)
+    expect(finalize([report('rep-1', 'Hypertension'), report('rep-2', 'r/o multiple myeloma')], (source) => [{ source, quote: 'Multiple myeloma IgG kappa,' }]).problems[0].label).toMatch(/unconfirmed/)
+  })
+
+  it('reads a printed claim line as the code again', () => {
+    expect(label(claimLines, 'C90.00               Multiple myeloma not having achieved remission').label).toMatch(/unconfirmed/)
+    expect(label(claimLines, 'Multiple myeloma not having achieved remission').label).toMatch(/unconfirmed/)
   })
 })
