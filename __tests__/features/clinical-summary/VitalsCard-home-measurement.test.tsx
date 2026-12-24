@@ -3,7 +3,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { render as renderBare, screen, waitFor } from '@testing-library/react'
 import type { ReactElement } from 'react'
 import { VitalsCard } from '@/features/clinical-summary/vitals/VitalsCard'
-import { homeMeasurementLink } from '@/features/clinical-summary/vitals/utils/home-measurement-link'
+import { homeLookupQuery, homeMeasurementLink } from '@/features/clinical-summary/vitals/utils/home-measurement-link'
 import { fetchHomeReadings } from '@/features/clinical-summary/vitals/utils/home-measurement-readings'
 
 // A fresh cache per test: each test asks the service again.
@@ -73,12 +73,13 @@ const cloudPatient = {
   id: 'cloud-1', resourceType: 'Patient', name: [{ text: '示範乙' }], birthDate: '1960-02-02',
   identifier: [{ system: 'https://cloud-wildcatch.invalid/fhir/IdentifierSystem/masked-tw-national-id', value: 'A1234*****' }],
 }
+const HOSPITAL_LINK = `https://health-app.mediprisma.tw/open#${new URLSearchParams({ chart: '1000001', name: '示範甲' })}`
 const hashOf = (link: string | null) => Object.fromEntries(new URLSearchParams(new URL(link!).hash.slice(1)))
 
 describe('homeMeasurementLink', () => {
   it('opens a patient with hospital data by 病歷號, wherever the app was launched', () => {
     const link = homeMeasurementLink(hospitalPatient as any, APP)
-    expect(link).toBe('https://health-app.mediprisma.tw/open#chart=1000001')
+    expect(link).toBe(HOSPITAL_LINK)
   })
 
   it('without a 病歷號, in the hospital launch, passes name and birth date for the service to offer as candidates', () => {
@@ -98,12 +99,20 @@ describe('homeMeasurementLink', () => {
     expect(homeMeasurementLink(cloudPatient as any, 'https://mediprisma.tw/app-hmc/')).toBeNull()
   })
 
+  it('sends the name beside the 病歷號, wherever the app was launched, unless it is masked or not one name', () => {
+    expect(homeLookupQuery(hospitalPatient as any, APP)).toEqual({ chart: '1000001', patientName: '示範甲' })
+    for (const name of [undefined, [], [{ text: '示○甲' }], [{ text: '示範甲' }, { text: '示範乙' }],
+      [{ use: 'official', family: '示', given: ['範甲'] }, { use: 'old', text: '示範乙' }]]) {
+      expect(homeLookupQuery({ ...hospitalPatient, name } as any, APP)).toEqual({ chart: '1000001' })
+    }
+  })
+
   it('gives no link without a patient', () => {
     expect(homeMeasurementLink(null, HOSPITAL_LAUNCH)).toBeNull()
   })
 
   it('does not look at de-identification: the doctor sees the hospital records, so the 病歷號 is used as it is', () => {
-    expect(homeMeasurementLink({ ...hospitalPatient, deidentified: true } as any, APP)).toBe('https://health-app.mediprisma.tw/open#chart=1000001')
+    expect(homeMeasurementLink({ ...hospitalPatient, deidentified: true } as any, APP)).toBe(HOSPITAL_LINK)
     expect(homeMeasurementLink({ ...cloudPatient, name: [{ use: 'anonymous', text: '示範乙' }] } as any, HOSPITAL_LAUNCH))
       .toBe(`https://health-app.mediprisma.tw/open#${new URLSearchParams({ name: '示範乙', birth: '1960-02-02' })}`)
   })
@@ -206,7 +215,7 @@ describe('VitalsCard home readings button', () => {
     const link = await screen.findByRole('link', { name: /居家量測/ })
     await waitFor(() => expect(link).toHaveClass('opacity-50'))
     expect(link).toHaveAttribute('title', '沒有血壓')
-    expect(link).toHaveAttribute('href', 'https://health-app.mediprisma.tw/open#chart=1000001')
+    expect(link).toHaveAttribute('href', HOSPITAL_LINK)
   })
 
   it('stays lit when there are readings, or when the service cannot be reached', async () => {
@@ -291,7 +300,7 @@ describe('VitalsCard home readings button', () => {
     mockPatient = hospitalPatient
     render(<VitalsCard />)
     const link = await screen.findByRole('link', { name: /居家量測/ })
-    expect(link).toHaveAttribute('href', 'https://health-app.mediprisma.tw/open#chart=1000001')
+    expect(link).toHaveAttribute('href', HOSPITAL_LINK)
     expect(link).toHaveAttribute('target', '_blank')
     expect(link).toHaveAttribute('rel', 'noopener noreferrer')
   })
