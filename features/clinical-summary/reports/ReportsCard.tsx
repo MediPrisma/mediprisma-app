@@ -29,6 +29,7 @@ import type { Row } from './types'
 import { rowInnerMatch, rowMatchesSearch } from './utils/report-search'
 import { categorizeObservation, LAB_CATEGORIES } from '@/src/shared/utils/lab-categories'
 import { getLabPivotTestIdentity } from '@/src/shared/utils/lab-pivot.utils'
+import { vghtpeCkdEpiRows } from '@/src/shared/utils/vghtpe-cloud-egfr'
 import { cn } from '@/src/shared/utils/cn.utils'
 import { ReportNameModeProvider } from './context/report-name-mode.context'
 import { ReportNameModeSwitch } from './components/ReportNameModeSwitch'
@@ -85,7 +86,9 @@ export function resolveCumulativeSourceFocus(
   if (!observation) return null
   const category = categorizeObservation(observation)
   if (!category || !CUMULATIVE_CATEGORY_IDS.has(category.id)) return null
-  const identity = getLabPivotTestIdentity(observation, category.id, 'standardized')
+  const identity = getLabPivotTestIdentity(
+    observation, category.id, 'standardized', vghtpeCkdEpiRows(observations),
+  )
   return {
     categoryId: category.id,
     analyteKey: identity.testKey,

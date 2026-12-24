@@ -60,6 +60,7 @@ import {
   labPivotColumnLabel,
   type LabRow,
 } from '@/src/shared/utils/lab-pivot.utils'
+import { vghtpeCkdEpiRows } from '@/src/shared/utils/vghtpe-cloud-egfr'
 import { utcDay } from '@/src/core/utils/calendar-day'
 
 /** Default evidence budget. On-prem prefill is the whole constraint: the
@@ -685,14 +686,18 @@ function collectLabs(
   /** `categoryId|mapKey` → the newest value's date and catalog key. */
   const latestByAnalyte = new Map<string, { date: string; key?: string }>()
 
-  for (const parent of input.clinicalData.observations ?? []) {
+  const expanded = (input.clinicalData.observations ?? [])
+    .map((parent) => ({ parent, values: expandObservationValues(parent) }))
+  const ckdEpiRows = vghtpeCkdEpiRows(expanded.flatMap(({ values }) => values))
+
+  for (const { parent, values } of expanded) {
     const parentKey = parent.id ? keyByResourceId.get(parent.id) : undefined
-    for (const value of expandObservationValues(parent)) {
+    for (const value of values) {
       const category = categorizeObservation(value)
       const date = isoDay(value.effectiveDateTime)
       if (category && date) {
         pivotable.push(value)
-        const { mapKey } = getLabPivotTestIdentity(value, category.id)
+        const { mapKey } = getLabPivotTestIdentity(value, category.id, 'standardized', ckdEpiRows)
         const identity = `${category.id}|${mapKey}`
         const seen = latestByAnalyte.get(identity)
         if (!seen || date > seen.date) latestByAnalyte.set(identity, { date, key: parentKey })
