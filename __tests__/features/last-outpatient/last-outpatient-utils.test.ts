@@ -127,6 +127,29 @@ describe('result attribution', () => {
 })
 
 describe('previous lab values', () => {
+  it.each([
+    ['Creatinine', '2160-0', '2161-8', 'mg/dL', 'mg/dL'],
+    ['RBC', '789-8', '13945-1', '10*6/uL', '/HPF'],
+    ['Albumin', '1751-7', '14957-5', 'g/dL', 'mg/L'],
+    ['Glucose', '2345-7', '5792-7', 'mg/dL', 'mg/dL'],
+  ])('never takes %s from the other specimen, even without a prior match', (name, blood, urine, bloodUnit, urineUnit) => {
+    const result = (id: string, code: string, day: string, value: number) => ({
+      id, effectiveDateTime: day,
+      code: { text: name, coding: [{ system: 'http://loinc.org', code }] },
+      valueQuantity: { value, unit: code === urine ? urineUnit : bloodUnit },
+      specimen: { display: code === urine ? 'Urine' : 'Blood' },
+    })
+    const prior = buildPriorLabValues([
+      result('blood', blood, '2026-04-01', 1),
+      result('urine', urine, '2026-05-01', 30),
+      result('blood2', blood, '2026-06-01', 2),
+      result('urine2', urine, '2026-07-01', 45),
+    ], [])
+    expect(prior.has('urine')).toBe(false)
+    expect(prior.get('blood2')).toEqual({ value: '1', date: '2026-04-01' })
+    expect(prior.get('urine2')).toEqual({ value: '30', date: '2026-05-01' })
+  })
+
   it('uses the latest result from an earlier day, never a same-day copy', () => {
     const prior = buildPriorLabValues([
       creatinine('old', 0.94, '2026-04-02T08:00:00+08:00'),

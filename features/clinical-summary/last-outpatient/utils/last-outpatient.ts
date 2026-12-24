@@ -9,7 +9,9 @@
 // `_encounterInferred`; that convenience link only says "same day", not
 // "ordered here", so it never places a result in this tab.
 
-import { getAnalyteLabel, getAnalyteCanonicalKey } from "@voho0000/clinical-lab-normalization/canonical"
+import { categorizeObservation } from "@/src/shared/utils/lab-categories"
+import { getLabPivotTestIdentity } from "@/src/shared/utils/lab-pivot.utils"
+import { vghtpeCkdEpiRows } from "@/src/shared/utils/vghtpe-cloud-egfr"
 import { getInterpretationTag, getReferenceRangeComparison } from "@voho0000/clinical-lab-normalization/interpretation"
 import { isVghtpeSource } from "@/src/shared/utils/clinical-source-identity"
 import { getReferenceId } from "@/features/clinical-summary/visit-history/utils/formatters"
@@ -128,8 +130,13 @@ export type PriorLabValue = {
   unit?: string
 }
 
-export function analyteKey(observation: any): string | null {
-  return getAnalyteCanonicalKey(observation) ?? (getAnalyteLabel(observation) || null)
+// Match the cumulative trend's category AND column. A shared name such as
+// GLUCOSE or CREA alone would let a urine result replace a blood result.
+export function analyteKey(observation: any, ckdEpiRows?: ReadonlySet<unknown>): string | null {
+  if (!observation?.code) return null
+  const categoryId = categorizeObservation(observation)?.id
+  const { mapKey } = getLabPivotTestIdentity(observation, categoryId, 'standardized', ckdEpiRows)
+  return mapKey && mapKey !== 'UNKNOWN' ? `${categoryId ?? 'other'}:${mapKey}` : null
 }
 
 function observationWhen(observation: any): string {
@@ -182,10 +189,11 @@ export function buildPriorLabValues(
   reports: readonly any[] | undefined,
 ): Map<string, PriorLabValue> {
   const all = allObservations(observations ?? [], reports ?? [])
+  const ckdEpiRows = vghtpeCkdEpiRows(all)
   const byAnalyte = new Map<string, Array<{ day: string; time: number; observation: any }>>()
   for (const observation of all) {
     if (observation?.status === 'entered-in-error' || observation?.status === 'cancelled') continue
-    const key = analyteKey(observation)
+    const key = analyteKey(observation, ckdEpiRows)
     const day = observationDay(observation)
     if (!key || !day || !compactValue(observation)) continue
     const series = byAnalyte.get(key) ?? []
@@ -277,11 +285,12 @@ export function mergeVisitDetails<T extends MergeableTest, R extends { id: strin
   details: ReadonlyArray<MergeableDetails<T, R>>,
   sourceObservations: ReadonlyMap<string, any>,
 ): MergeableDetails<T, R> {
+  const ckdEpiRows = vghtpeCkdEpiRows([...sourceObservations.values()])
   const latest = new Map<string, T>()
   for (const entry of details) {
     for (const test of entry.tests) {
       const source = sourceObservations.get(test.id)
-      const key = (source && analyteKey(source)) || `id:${test.id}`
+      const key = (source && analyteKey(source, ckdEpiRows)) || `id:${test.id}`
       const kept = latest.get(key)
       if (!kept || (test.effectiveDateTime ?? '') > (kept.effectiveDateTime ?? '')) latest.set(key, test)
     }
