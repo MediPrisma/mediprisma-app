@@ -390,6 +390,12 @@ const APP_LOINC_TO_CANONICAL: Readonly<Record<string, string>> = {
   '67151-1': 'HS-TROPONIN T', // Troponin T.cardiac [Mass/volume] in Serum or Plasma by High sensitivity method
   // Urine — category is decided by the urine LOINC allowlist, so CREA / PROT
   // here are the urine panel's own columns, not the serum ones.
+  // Method-specific LOINCs identify the strip even without a 06012C order.
+  '30004-6': 'CREA-STRIP',
+  '11218-5': 'ALB-STRIP',
+  '20621-9': 'ACR-STRIP',
+  '13945-1': 'RBC/HPF',
+  '43583-4': 'LP(A)-MOLAR',
   '2161-8': 'CREA',   // Creatinine [Mass/volume] in Urine
   '14957-5': 'MALB',  // Microalbumin [Mass/volume] in Urine
   '2888-6': 'PROT',   // Protein [Mass/volume] in Urine
@@ -511,6 +517,8 @@ const URINE_SPELLINGS: Readonly<Record<string, string>> = {
  * 80 / 150 / 300 …); beside a quantitative ACR or UPCR on one trend line a
  * category step read as a measured change (owner decision 2026-11-03).
  */
+const URINE_UNIT_COLUMNS = new Set(['ACR', 'MALB', 'ALB-STRIP', 'CREA-STRIP', 'ACR-STRIP'])
+
 const URINE_STRIP_KEYS: Readonly<Record<string, string>> = {
   ACR: 'ACR-STRIP',
   'PROT/CR RATIO': 'UPCR-STRIP',
@@ -603,6 +611,8 @@ const APP_CANONICAL_DISPLAY: Readonly<Record<string, string>> = {
   'HS-TROPONIN I': 'hs-TnI',
   'HS-TROPONIN T': 'hs-TnT',
   'LP(A)': 'Lp(a)',
+  'LP(A)-MOLAR': 'Lp(a)',
+  'ACR-UNITLESS': 'Malb/Ucre',
   'APO-B': 'ApoB',
   'APO-A1': 'ApoA1',
   'NON-HDL': 'Non-HDL-C',
@@ -775,7 +785,26 @@ export function getLabPivotTestIdentity(
     if (dual && (testKey === 'PROTEIN' || testKey === 'PROT')) testKey = dual
   }
 
+  const loinc = obs.code?.coding?.find((c: any) => c.system === FHIR_SYSTEMS.LOINC)?.code
+  if (categoryId === 'lipid') {
+    const unit = obs.valueQuantity?.code || obs.valueQuantity?.unit
+    // Keep the existing LP(A) pin usable for mass results from both sources.
+    if (loinc === '10835-7') testKey = 'LP(A)'
+    if (!loinc && /^(?:lipoprotein a|lipoprotein\(a\)|lp\(a\))$/i.test(getTestDisplayName(obs).trim())) {
+      testKey = /^nmol\/l$/i.test(unit) ? 'LP(A)-MOLAR' : 'LP(A)'
+    }
+  }
+
   if (categoryId === 'urine') {
+    const name = getTestDisplayName(obs).trim()
+    // Legacy 12111C exports tagged both the spot concentration and its ratio
+    // as 14957-5. Preserve the raw FHIR and never infer mg/g from a bare ratio.
+    const legacyRatio = loinc === '14957-5' && ['09016C', '12111C'].includes(nhiOrderCode(obs) ?? '')
+    if ((!loinc || legacyRatio || loinc === '14959-1') && /^malb\/ucre(?:,\s*urine)?$/i.test(name)) {
+      testKey = obs.valueQuantity?.unit || obs.valueQuantity?.code ? 'ACR' : 'ACR-UNITLESS'
+    } else if (!loinc && /^microalbumin,\s*spot urine$/i.test(name)) {
+      testKey = 'MALB'
+    }
     const stripKey = urineStripKey(obs, testKey)
     if (stripKey) {
       testKey = stripKey
@@ -834,7 +863,19 @@ export function getLabPivotTestIdentity(
   // label: their NHI display is usually the panel name (「細菌培養鑑定檢查」
   // for "Anaerobic #2"), which would make a misleading column header.
   const nhiCoding = obs.code?.coding?.find((c: any) => c?.system === LEGACY_NHI_LAB_OID_SYSTEM)
-  const canonicalMapKey = (nhiCode && KEEP_SEPARATE_BY_NHI.has(testKey)) ? `${nhiCode}:${testKey}` : testKey
+  let canonicalMapKey = (nhiCode && KEEP_SEPARATE_BY_NHI.has(testKey)) ? `${nhiCode}:${testKey}` : testKey
+
+  // One merged cell has only one unit. Keep incompatible measurements
+  // separate in both the cumulative table and the AI context.
+  if (categoryId === 'urine' && URINE_UNIT_COLUMNS.has(testKey)) {
+    const q = obs.valueQuantity
+    const unit = q?.unit || q?.code || obs.valueRange?.low?.unit
+    const conversionUnit = q?.system === FHIR_SYSTEMS.UCUM ? q.code || unit : unit
+    const normalized = typeof q?.value === 'number'
+      ? normalizeAnalyteUnit(testKey, q.value, conversionUnit, { loincCode: loinc })
+      : undefined
+    if (unit) canonicalMapKey += `|${normalized?.unit ?? unit}`
+  }
 
   // The audit view must not collapse different source labels merely because
   // they share one (possibly wrong) LOINC. NFKC/case/whitespace folding avoids
