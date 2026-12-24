@@ -234,6 +234,22 @@ describe('LastOutpatientCard', () => {
     expect(previous('ifcc')).toBeUndefined()
   })
 
+  it('preserves both result limits in the current and previous columns', () => {
+    const data = comparisonChart()
+    data.observations.push(
+      lab('limit-old', '1988-5', 'CRP', 0.1, 'mg/L', '2026-04-01', 'old',
+        { valueQuantity: { comparator: '<', value: 0.1, unit: 'mg/L' } }),
+      lab('limit', '1988-5', 'CRP', 0.2, 'mg/L', '2026-10-20', 'later',
+        { valueQuantity: { comparator: '<=', value: 0.2, unit: 'mg/L' } }),
+    )
+    mockClinicalData = data
+    render(<LastOutpatientCard />)
+    const cells = within(rowWith('0.2')!).getAllByRole('cell')
+    expect(cells[1].querySelector('.font-semibold')).toHaveTextContent('<=0.2')
+    expect(cells[1]).toHaveTextContent('mg/L')
+    expect(cells[3]).toHaveTextContent('<0.1')
+  })
+
   it('opens on the latest hospital outpatient visit, never a newer cloud visit', () => {
     render(<LastOutpatientCard />)
     const card = screen.getByTestId('last-outpatient')
