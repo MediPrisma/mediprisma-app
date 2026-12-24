@@ -130,6 +130,7 @@ export function EmrFormatEditorDialog({
   const [labRule, setLabRule] = useState<EmrLabRule>(initial.labRule)
   const [missingText, setMissingText] = useState(initial.missingText)
   const [dateStyle, setDateStyle] = useState<EmrDateStyle>(initial.dateStyle)
+  const [dateStyleChosen, setDateStyleChosen] = useState(false)
   const [emptyLines, setEmptyLines] = useState<EmrEmptyLines>(initial.emptyLines)
   const supportedPins = useMemo(() => pinnedLabIds.filter((id) => findPinnableLab(id)), [pinnedLabIds])
   const [labSel, setLabSel] = useState<string>(supportedPins[0] ?? 'lipid:LDL')
@@ -311,6 +312,9 @@ export function EmrFormatEditorDialog({
   const insertStarter = (starter: EmrStarterId) => {
     const block = tokensToUnits(starterTokens(starter, supportedPins))
     if (!block.length) return
+    // Into a new, still empty format the 居家血壓 example brings its own date
+    // style (a week's mean, "Dec'26"). One already in use is never changed.
+    if (starter === 'homeBp' && isNew && !units.length && !dateStyleChosen) setDateStyle('monYy')
     apply((state) => {
       const before = state.units[state.caret - 1]
       const after = state.units[state.caret]
@@ -636,7 +640,7 @@ export function EmrFormatEditorDialog({
                 <span className="text-[0.6875rem] font-semibold">{e.dateStyleLabel}</span>
                 <div role="group" aria-label={e.dateStyleLabel} className="flex flex-wrap gap-1.5">
                   {([['md', e.dateMd], ['ymd', e.dateYmd], ['roc', e.dateRoc], ['monYy', e.dateMonYy]] as Array<[EmrDateStyle, string]>).map(([style, label]) => (
-                    <button key={style} type="button" aria-pressed={dateStyle === style} onClick={() => setDateStyle(style)} className={cn(PILL, dateStyle === style ? PILL_ON : PILL_OFF)}>
+                    <button key={style} type="button" aria-pressed={dateStyle === style} onClick={() => { setDateStyle(style); setDateStyleChosen(true) }} className={cn(PILL, dateStyle === style ? PILL_ON : PILL_OFF)}>
                       {label}
                     </button>
                   ))}

@@ -308,6 +308,14 @@ export function renderEmrCustomFormat(format: EmrCustomFormat, inputs: EmrFormat
       }
     }
 
+    // "Included anyway" is untrue of a line an exam has just held back.
+    if (!included) {
+      for (let i = notes.length - 1; i >= 0; i -= 1) {
+        const note = notes[i]
+        if (note.line === lineNo && (note.type === 'homeBpShort' || note.type === 'homeBpIncomplete')) notes.splice(i, 1)
+      }
+    }
+
     // ── Spell the line out ───────────────────────────────────────────────
     // 最近 N 次: the N collection days ending at the day this line picked,
     // oldest first. Fewer on record prints what there is and says so.

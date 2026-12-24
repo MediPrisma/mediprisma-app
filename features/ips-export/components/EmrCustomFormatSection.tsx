@@ -72,8 +72,10 @@ export function EmrCustomFormatSection({
     () => prefs.formats.map((format) => ({ format, result: renderEmrCustomFormat(format, inputs) })),
     [prefs.formats, inputs],
   )
-  // The owner tracks one "custom" copied flag; this says which format it was.
-  const [lastCopiedId, setLastCopiedId] = useState<string | null>(null)
+  // The owner tracks one "custom" copied flag; this says which format it was,
+  // and the text it copied: once the preview changes (居家血壓 arriving a
+  // moment later), "copied" would claim a line the clipboard does not have.
+  const [lastCopied, setLastCopied] = useState<{ id: string; text: string } | null>(null)
   const labLabel = useCallback((id: string) => findPinnableLab(id)?.short ?? id, [])
   const pinned = useMemo(() => (prefs.pinnedLabs ?? []).filter((id) => findPinnableLab(id)), [prefs.pinnedLabs])
 
@@ -161,7 +163,7 @@ export function EmrCustomFormatSection({
       <ul ref={listRef} className="mt-1 divide-y divide-border">
         {rendered.map(({ format, result }) => {
           const excluded = result.lines.filter((line) => !line.included)
-          const copied = copiedKey === 'custom' && lastCopiedId === format.id
+          const copied = copiedKey === 'custom' && lastCopied?.id === format.id && lastCopied.text === result.text
           const copyLabel = copied
             ? t.ipsExport.emrHandoff.copied
             : excluded.length > 0
@@ -193,7 +195,7 @@ export function EmrCustomFormatSection({
                     aria-label={`${copyLabel} ${name}`}
                     disabled={!result.text.trim()}
                     onClick={() => {
-                      setLastCopiedId(format.id)
+                      setLastCopied({ id: format.id, text: result.text })
                       onCopy(result.text)
                     }}
                   >

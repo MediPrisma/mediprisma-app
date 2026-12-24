@@ -136,3 +136,53 @@ it('asks nothing for a pilot account whose formats do not use it', async () => {
   expect(global.fetch).not.toHaveBeenCalled()
   expect(screen.getByText(x.noData)).toBeInTheDocument()
 })
+
+it('stops saying "copied" once the reading arrives and the preview no longer matches the clipboard', async () => {
+  let answer!: () => void
+  global.fetch = jest.fn(() => new Promise((resolve) => {
+    answer = () => resolve({ ok: true, json: async () => ({ matches: [{ readingDays: 7, homeBp: WEEK }] }) })
+  })) as any
+  useOutpatientPrefsStore.getState().update('doc-1', {
+    formats: [{
+      id: 'f1', name: '門診', tokens: [{ kind: 'text', text: 'O:' }, { kind: 'newline' }, ...starterTokens('homeBp', [])],
+      labRule: 'sameDay', missingText: '—', dateStyle: 'monYy', emptyLines: 'omit',
+    }],
+    activeFormatId: 'f1', handoffMode: 'custom',
+  })
+  render(show())
+  await waitFor(() => expect(global.fetch).toHaveBeenCalled())
+  fireEvent.click(screen.getByRole('button', { name: /1 行先不放/ }))
+  await screen.findByRole('button', { name: `${x.copied} 門診` })
+  expect(mockCopy).toHaveBeenCalledWith('O:')
+  answer()
+  expect(await screen.findByRole('button', { name: `${x.custom.copy} 門診` })).toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: `${x.copied} 門診` })).toBeNull()
+})
+
+it.each([
+  ['a new empty format takes the month date', false, LINE],
+  ['a date style the clinician picked is kept', true, 'Mean Home BP 121/77mmHg,71/min (2026/12/23)'],
+])('example inside the editor: %s', async (_name, pickFirst, text) => {
+  seed()
+  render(show())
+  await waitFor(() => expect(screen.getByTestId('emr-custom-preview')).toHaveTextContent(LINE))
+  fireEvent.click(screen.getByRole('button', { name: x.custom.newFormat }))
+  const dialog = within(screen.getByRole('dialog'))
+  if (pickFirst) fireEvent.click(dialog.getByRole('button', { name: x.editor.dateYmd }))
+  fireEvent.click(dialog.getByRole('button', { name: x.custom.starterHomeBp }))
+  expect(dialog.getByText(text)).toBeInTheDocument()
+})
+
+it('the example leaves the date style of a format already in use alone', async () => {
+  seed(false)
+  useOutpatientPrefsStore.getState().update('doc-1', {
+    formats: [{ ...useOutpatientPrefsStore.getState().byUser['doc-1'].formats[0], tokens: starterTokens('homeBp', []), dateStyle: 'ymd' }],
+  })
+  render(show())
+  await waitFor(() => expect(screen.getByTestId('emr-custom-preview')).toHaveTextContent('(2026/12/23)'))
+  fireEvent.click(screen.getByRole('button', { name: `${x.custom.edit} 門診` }))
+  const dialog = within(screen.getByRole('dialog'))
+  fireEvent.click(dialog.getByRole('button', { name: x.custom.starterHomeBp }))
+  fireEvent.click(dialog.getByRole('button', { name: zhTW.common.save }))
+  expect(useOutpatientPrefsStore.getState().byUser['doc-1'].formats[0].dateStyle).toBe('ymd')
+})
