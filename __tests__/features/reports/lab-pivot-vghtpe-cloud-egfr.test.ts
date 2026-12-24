@@ -18,7 +18,7 @@ const egfr = (text: string, value: number, o: Options = {}) => ({
   code: { text, coding: [...(o.loinc ? [{ system: 'http://loinc.org', code: o.loinc }] : []), { system: NHI, code: '09015C' }] },
   extension: o.cloud === false ? [] : [
     { url: `${SD}medcloud-source-system`, valueCodeableConcept: { coding: [{ code: 'nhi-medicloud' }] } },
-    { url: `${SD}medcloud-source-report-instance-time`, valueString: `${o.date ?? '2026-04-04'}T${o.time ?? '10:31:00'}` },
+    { url: `${SD}medcloud-source-report-instance-time`, valueString: o.time === '' ? '' : `${o.date ?? '2026-04-04'}T${o.time ?? '10:31:00'}` },
   ],
   ...(o.method ? { method: { text: o.method } } : {}),
   valueQuantity: { value },
@@ -49,6 +49,18 @@ it.each<[string, any[], { m?: string; epi?: string }]>([
   ['a LOINC already names the formula', [mdrd(70), egfr('eGFR', 80, { loinc: '77147-7' })], { m: '70 / 80' }],
 ])('keeps the bare-eGFR convention: %s', (_, rows, expected) => {
   expect(cells(rows)).toEqual({ m: undefined, epi: undefined, ...expected })
+})
+
+it.each<[string, (row: any) => any]>([
+  ['missing', row => ({ ...row, extension: row.extension.slice(0, 1) })],
+  ['empty', row => row],
+])('does not pair rows whose report time is %s, nor hide the NHI-calculated value', (_, strip) => {
+  const rows = [
+    strip(mdrd(70, { time: '', hospital: '臺北榮總;門診' })),
+    strip(egfr('eGFR', 80, { time: '', hospital: '臺北榮總;住院' })),
+    egfr('腎絲球過濾率(新) ;(eGFR-CKD-EPI)', 81, { loinc: '62238-1', method: '健保署計算' }),
+  ]
+  expect(cells(rows)).toEqual({ m: '70 / 80', epi: '81' })
 })
 
 it('labels the column CKD-EPI and prefers the hospital value over the NHI-calculated one', () => {

@@ -21,7 +21,9 @@ function creatinineReportKey(observation: any): string | null {
   const institution = getNhiMedicloudOriginalInstitution(observation)?.normalize('NFKC').replace(/\s+/g, '')
   if (!institution || !VGHTPE_NAME.test(institution)) return null
   const reportTime = observation.extension
-    ?.find((extension: any) => extension?.url === REPORT_INSTANCE_TIME_URL)?.valueString ?? ''
+    ?.find((extension: any) => extension?.url === REPORT_INSTANCE_TIME_URL)?.valueString
+  // Without a report time, two reports of one day cannot be told apart.
+  if (typeof reportTime !== 'string' || Number.isNaN(Date.parse(reportTime))) return null
   return `${day}|${reportTime}`
 }
 
