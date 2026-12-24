@@ -9,10 +9,11 @@ import {
   tokensToUnits,
   unitsToTokens,
   type EmrFormatInputs,
+  type EmrHomeBpInput,
 } from '@/features/ips-export/utils/emr-custom-format'
 import { resolveLatestExams } from '@/features/ips-export/utils/emr-exam-kinds'
 import { describeEmrNote } from '@/features/ips-export/components/emr-format-notes'
-import type { EmrCustomFormat, EmrFormatToken } from '@/src/application/stores/outpatient-prefs.store'
+import type { EmrCustomFormat, EmrFormatToken, EmrHomeBpField } from '@/src/application/stores/outpatient-prefs.store'
 import { en } from '@/src/shared/i18n/locales/en'
 import { buildLabPivots } from '@/src/shared/utils/lab-pivot.utils'
 import { findPinnableLab, resolvePinnedLab } from '@/src/shared/utils/pinned-labs'
@@ -365,5 +366,67 @@ describe('renderEmrCustomFormat — 最近 N 次', () => {
     const result = renderEmrCustomFormat(format([series('chem:CREA', 'value', 5)]), inputs(CREA))
     expect(result.text).toBe('1.1→1.2→1.3→1.5')
     expect(result.notes).toEqual([{ type: 'labFewer', line: 1, lab: 'chem:CREA', wanted: 5, got: 4 }])
+  })
+})
+
+describe('renderEmrCustomFormat — 居家血壓 722', () => {
+  const BP = { start: '2026-12-17', end: '2026-12-23', systolic: 121, diastolic: 77, heartRate: 71, days: 7, sessions: 10, sufficient: true, dataComplete: true }
+  const h = (field: EmrHomeBpField): EmrFormatToken => ({ kind: 'homeBp', field })
+  const LINE = [t('Mean Home BP '), h('systolic'), t('/'), h('diastolic'), t('mmHg,'), h('heartRate'), t('/min ('), h('date'), t(')')]
+  const draw = (tokens: EmrFormatToken[], homeBp?: EmrHomeBpInput, overrides: Partial<EmrCustomFormat> = {}, labs: any[] = LIPIDS) =>
+    renderEmrCustomFormat(format(tokens, { dateStyle: 'monYy', ...overrides }), inputs(labs, [], { homeBp }))
+
+  it('spells the requested line exactly', () => {
+    const result = draw(LINE, { state: 'ready', bp: BP })
+    expect(result.text).toBe("Mean Home BP 121/77mmHg,71/min (Dec'26)")
+    expect(result.notes).toEqual([])
+  })
+
+  it('prints the week, its days and sessions; one month prints once', () => {
+    const tokens = [h('range'), t(' '), h('days'), t('d '), h('sessions'), t('/14')]
+    expect(draw(tokens, { state: 'ready', bp: BP }, { dateStyle: 'ymd' }).text).toBe('2026/12/17–2026/12/23 7d 10/14')
+    expect(draw([h('range')], { state: 'ready', bp: BP }).text).toBe("Dec'26")
+  })
+
+  it('leaves the line out while asking, and when the service cannot answer — never as "no readings"', () => {
+    const tokens = [t('A'), nl, ...LINE]
+    for (const [input, type] of [[{ state: 'loading' }, 'homeBpLoading'], [{ state: 'unavailable' }, 'homeBpUnavailable'], [undefined, 'homeBpUnavailable']] as const) {
+      const result = draw(tokens, input, { emptyLines: 'show' })
+      expect(result.text).toBe('A')
+      expect(result.notes).toEqual([{ type, line: 2 }])
+    }
+  })
+
+  it('follows the empty-line choice when the service has no 722', () => {
+    const omitted = draw(LINE, { state: 'none' })
+    expect(omitted.text).toBe('')
+    expect(omitted.notes).toEqual([{ type: 'homeBpNone', line: 1, omitted: true }])
+    const shown = draw(LINE, { state: 'none' }, { emptyLines: 'show' })
+    expect(shown.text).toBe('Mean Home BP —/—mmHg,—/min (—)')
+    expect(shown.notes).toEqual([{ type: 'homeBpNone', line: 1, omitted: false }])
+  })
+
+  it('keeps a home reading whose line also has a lab never resulted, and the reverse', () => {
+    const tokens = [lab('lipid:LDL', 'value'), t(' '), h('systolic')]
+    expect(draw(tokens, { state: 'ready', bp: BP }, {}, []).text).toBe('— 121')
+    expect(draw(tokens, { state: 'none' }).text).toBe('101 —')
+    expect(draw(tokens, { state: 'none' }, {}, []).lines[0].included).toBe(false)
+  })
+
+  it('copies a short or incomplete week and a missing heart rate, and says so', () => {
+    const result = draw(LINE, { state: 'ready', bp: { ...BP, heartRate: null, days: 3, sessions: 4, sufficient: false, dataComplete: false } })
+    expect(result.text).toBe("Mean Home BP 121/77mmHg,—/min (Dec'26)")
+    expect(result.notes).toEqual([
+      { type: 'homeBpShort', line: 1, days: 3, sessions: 4 },
+      { type: 'homeBpIncomplete', line: 1 },
+      { type: 'homeBpNoHeartRate', line: 1 },
+    ])
+    for (const note of result.notes) {
+      expect(describeEmrNote(note, en.ipsExport.emrHandoff.custom, (id) => id, 'monYy', '—')).toMatch(/^Line 1: [^{}]+$/)
+    }
+  })
+
+  it('survives editing', () => {
+    expect(unitsToTokens(tokensToUnits(LINE))).toEqual(LINE)
   })
 })
