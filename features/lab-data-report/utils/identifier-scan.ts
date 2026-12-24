@@ -33,7 +33,7 @@ const ROW_PATTERNS: ReadonlyArray<readonly [IdentifierKind, RegExp]> = [
   ['national-id', /(?:^|[^A-Za-z0-9])[A-Za-z][1289]\d{8}(?!\d)/],
   // 舊式居留證: two letters + 8 digits.
   ['national-id', /(?:^|[^A-Za-z0-9])[A-Za-z][A-Da-d]\d{8}(?!\d)/],
-  // Masked forms the bridges print, e.g. F203XXX511, A10040XXXX, A123****89.
+  // Masked forms the bridges print, e.g. A123XXX789, A12345XXXX, A123****89.
   ['masked-id', /(?:^|[^A-Za-z0-9])[A-Za-z]\d{2,6}[Xx*]{3,6}\d{0,4}(?!\d)/],
   ['email', /[\w.+-]+@[\w-]+\.[\w.-]+/],
   // Taiwan mobile: 0912-345-678, 0912345678, +886 912 345 678.

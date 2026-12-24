@@ -385,7 +385,7 @@ const RANGE_COLUMN = 'hidden @[36rem]/labs:block'
 
 // "12.6 g/dL" → number and unit, so the unit can recede beside the figure.
 function splitValue(value: string): { figure: string; unit: string } {
-  const match = value.match(/^([<>≤≥]?\s*[-+]?[\d.,]+)\s*(.*)$/)
+  const match = value.match(/^((?:[<>]=?|[≤≥])?\s*[-+]?[\d.,]+)\s*(.*)$/)
   return match ? { figure: match[1].replace(/\s+/g, ''), unit: match[2] } : { figure: value, unit: '' }
 }
 

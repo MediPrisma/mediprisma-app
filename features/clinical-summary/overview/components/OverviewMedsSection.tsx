@@ -124,7 +124,7 @@ function MedicationRowTooltip({
     ...entry(strings.meds.detailQuantity, row.totalQuantity),
     ...entry(strings.meds.detailDurationDays, row.durationDays === undefined
       ? undefined
-      : strings.meds.detailDaysValue.replace('{days}', String(row.durationDays))),
+      : (row.fillEndDateIso ? strings.meds.detailDaysPerFillValue : strings.meds.detailDaysValue).replace('{days}', String(row.durationDays))),
     ...entry(strings.meds.detailInstitution, item.institution),
     ...entry(strings.meds.detailPrescribed, item.day ? formatDate(item.day, locale) : undefined),
     ...entry(strings.meds.detailEnds, row.endDate ? formatDate(row.endDate, locale) : undefined),
@@ -302,7 +302,7 @@ export function OverviewMedsSection({
             )}
             {(!fit.bounded || expanded) && item.row.durationDays !== undefined && (
               <span className="shrink-0 whitespace-nowrap text-[0.6875rem] tabular-nums text-muted-foreground">
-                {strings.meds.prescribedDays.replace('{days}', String(item.row.durationDays))}
+                {(item.row.fillEndDateIso ? strings.meds.prescribedDaysPerFill : strings.meds.prescribedDays).replace('{days}', String(item.row.durationDays))}
               </span>
             )}
             {item.day && (

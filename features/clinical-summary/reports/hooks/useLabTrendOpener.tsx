@@ -57,6 +57,7 @@ export function useLabTrendOpener({
   onTrendWindowChange?: (window: TrendWindow) => void
 }): {
   openTrend: (target: OpenTrendTarget) => void
+  clearPaneTrend: (keepId?: string) => void
   activeTrendSourceId?: string
   trendDialog: ReactNode
 } {
@@ -69,6 +70,13 @@ export function useLabTrendOpener({
     ?? (rightDetail?.detail?.sourceId.startsWith('cumulative-trend:')
       ? rightDetail.detail.sourceId
       : undefined)
+
+  const clearPaneTrend = useCallback((keepId?: string) => {
+    const detail = rightDetail?.detail
+    if (detail?.labMode === 'trend' && detail.sourceId !== keepId) {
+      rightDetail?.clearDetail(detail.sourceId)
+    }
+  }, [rightDetail])
 
   const openTrend = useCallback((target: OpenTrendTarget) => {
     const series = buildLabTrendSeries(observations, {
@@ -96,6 +104,7 @@ export function useLabTrendOpener({
         ?? CumulativeLabTrendDetail
       rightDetail.showDetail({
         sourceId: request.sourceId,
+        labMode: 'trend',
         title: (
           <span className="inline-flex items-center gap-1.5">
             <TrendingUp className="h-4 w-4 text-primary" aria-hidden="true" />
@@ -114,8 +123,11 @@ export function useLabTrendOpener({
       return
     }
 
+    // A fullscreen dialog hides the workspace. Don't resurrect another
+    // analyte's chart on minimize.
+    clearPaneTrend(request.sourceId)
     setDialogTrend(request)
-  }, [observations, onTrendWindowChange, preferDialog, rightDetail, trendTitle, trendWindow])
+  }, [clearPaneTrend, observations, onTrendWindowChange, preferDialog, rightDetail, trendTitle, trendWindow])
 
   const TrendDialog = getResolvedCumulativeLabTrendModule()?.CumulativeLabTrendDialog
     ?? CumulativeLabTrendDialog
@@ -133,5 +145,5 @@ export function useLabTrendOpener({
     />
   ) : null
 
-  return { openTrend, activeTrendSourceId, trendDialog }
+  return { openTrend, clearPaneTrend, activeTrendSourceId, trendDialog }
 }

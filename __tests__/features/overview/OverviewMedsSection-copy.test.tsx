@@ -297,3 +297,12 @@ describe('OverviewMedsSection — 複製現在用藥', () => {
     expect(card().queryByRole('button', { name: '複製' })).toBeNull()
   })
 })
+
+it('labels the days of a 慢箋 as one fill\'s, since its end day covers every fill', () => {
+  render(<OverviewMedsSection fit={{ bounded: false }} data={{ count: 2, changeCount: 0, items: [
+    item('slip', 'Amlodipine', { isChronic: true, daysRemaining: 40, row: { endDateIso: '2026-11-12', fillEndDateIso: '2026-10-15' } }),
+    item('plain', 'Letrozole', { daysRemaining: 14 }),
+  ] }} />)
+  expect(card().getByText('每次 28 天')).toBeInTheDocument()
+  expect(card().getByText('開立 28 天')).toBeInTheDocument()
+})

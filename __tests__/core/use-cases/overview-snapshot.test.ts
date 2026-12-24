@@ -89,6 +89,7 @@ describe('buildOverviewSnapshot', () => {
     const snapshot = build(input)
     expect(snapshot.clinicalContext).toContain('Metformin 500mg')
     expect(snapshot.clinicalContext).toContain('28d supply')
+    expect(snapshot.clinicalContext).not.toContain('per fill')
     // Lapsed medicines are still listed when fewer than five are current — but marked.
     expect(snapshot.clinicalContext).toContain('Old drug')
     expect(snapshot.clinicalContext).toMatch(/Old drug.*supply ended/)

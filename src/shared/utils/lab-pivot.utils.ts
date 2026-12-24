@@ -34,6 +34,7 @@ import {
   getOriginalAnalyteDisplayForObs,
   type AnalyteNameMode,
 } from '@voho0000/clinical-lab-normalization/display'
+import { vghtpeCkdEpiRows } from '@/src/shared/utils/vghtpe-cloud-egfr'
 import { normalizeAnalyteUnit } from '@/src/shared/utils/unit-scale'
 import { labTrendGroupKey } from '@/src/shared/utils/lab-trend-group.utils'
 import { isObservationAbnormal } from '@voho0000/clinical-lab-normalization/interpretation'
@@ -784,6 +785,9 @@ export function getLabPivotTestIdentity(
   obs: any,
   categoryId?: string,
   nameMode: AnalyteNameMode = 'standardized',
+  /** From vghtpeCkdEpiRows over the same list; which formula a bare eGFR is
+   *  depends on the other rows of its report, not on the row alone. */
+  ckdEpiRows?: ReadonlySet<unknown>,
 ): { mapKey: string; testKey: string; displayName: string; unit?: string } {
   const raw = nameMode === 'original'
     ? getOriginalAnalyteDisplayForObs(obs)
@@ -792,6 +796,7 @@ export function getLabPivotTestIdentity(
 
   let testKey = labKeyInCategory(canonicalTestKey(obs), categoryId)
   let displayOverride: string | undefined
+  if (testKey === 'EGFR(M)' && ckdEpiRows?.has(obs)) testKey = 'EGFR(EPI)'
 
   // 免疫 電泳／輕鏈: the paraprotein column comes first and alone — an IgG lane
   // under an IEP / IFE order never reaches the IgG column.
@@ -1032,11 +1037,12 @@ export function buildLabPivots(
   // even when the patient has no data for any test in that category.
   for (const cat of LAB_CATEGORIES) {
     const obsList = buckets[cat.id]
+    const ckdEpiRows = cat.id === 'chem' ? vghtpeCkdEpiRows(obsList) : undefined
     const institutionEgfrKeys = new Set<string>()
     const calculatedEgfrKeys = new Set<string>()
     const egfrKey = (obs: any): string | undefined => {
       const date = dateKey(obs.effectiveDateTime)
-      const identity = getLabPivotTestIdentity(obs, cat.id, nameMode)
+      const identity = getLabPivotTestIdentity(obs, cat.id, nameMode, ckdEpiRows)
       return date && /^EGFR(?:\(|$)/.test(identity.testKey)
         ? `${date}|${identity.mapKey}` : undefined
     }
@@ -1071,7 +1077,7 @@ export function buildLabPivots(
       if (!date) continue
       dateSet.add(date)
 
-      const { mapKey, testKey, displayName } = getLabPivotTestIdentity(obs, cat.id, nameMode)
+      const { mapKey, testKey, displayName } = getLabPivotTestIdentity(obs, cat.id, nameMode, ckdEpiRows)
       const fv = formatValue(obs)
       const { value, numericValue, interpretationCode, status, unitInferred } = fv
       const sediment = isUrineSediment(obs, cat.id, testKey)

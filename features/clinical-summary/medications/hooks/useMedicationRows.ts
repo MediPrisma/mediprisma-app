@@ -16,7 +16,7 @@ import { computeDurationDays } from '../utils/duration-helpers'
 import { dateSearchTokens } from '@/src/shared/utils/date.utils'
 import { useNow } from '@/src/shared/hooks/use-now.hook'
 import { medicationSupplyDaysRemaining, medicationClinicalDay } from '@/src/shared/utils/medication-calendar'
-import { assessMedicationCurrentness, medicationRecordedTreatmentEnd, medicationExpectedEnd, medicationExpectedEndTimestamp, durationToDays, medicationRefillDispenseDay } from '@/src/core/utils/clinical-context-selection.utils'
+import { assessMedicationCurrentness, medicationRecordedTreatmentEnd, medicationExpectedEnd, medicationExpectedEndTimestamp, medicationFillEnd, durationToDays, medicationRefillDispenseDay } from '@/src/core/utils/clinical-context-selection.utils'
 import { sourceSelfPurchase, hasExplicitChronicNote, hasCloudCoverageDerivedStatus, chronicSlipFills } from '@/src/shared/utils/medication-source-markers'
 import { isNhiDrugCodeSystem } from '@/src/shared/utils/nhi-drug-code-system'
 import { isVghtpeSource, isMedcloudSource } from '@/src/shared/utils/clinical-source-identity'
@@ -275,6 +275,7 @@ export function useMedicationRows(
         !!dosage?.timing?.repeat?.boundsDuration
       let endDate: string | undefined
       let endDateIso: string | undefined
+      let fillEndDateIso: string | undefined
       let daysRemaining: number | undefined
       if (explicitEndDateRaw) {
         const end = new Date(explicitEndDateRaw)
@@ -288,6 +289,7 @@ export function useMedicationRows(
         if (!Number.isNaN(start.getTime())) {
           endDate = medicationExpectedEnd(med)
           endDateIso = endDate
+          fillEndDateIso = medicationFillEnd(med)
           const endTimestamp = medicationExpectedEndTimestamp(med)
           daysRemaining = endTimestamp === undefined ? undefined : medicationSupplyDaysRemaining(new Date(endTimestamp).toISOString(), nowMs)
         }
@@ -428,6 +430,7 @@ export function useMedicationRows(
         endDate: endDate ? sourceCalendarDate(endDate) : undefined,
         startedOnIso: isoCalendarDay(startDateRaw),
         endDateIso,
+        ...(fillEndDateIso && fillEndDateIso !== endDateIso ? { fillEndDateIso } : {}),
         endDateSource: explicitEndDateRaw ? 'reported' : endDate ? 'estimated' : undefined,
         daysRemaining,
         displayRemainingDays: remainingDisplay.displayDays,

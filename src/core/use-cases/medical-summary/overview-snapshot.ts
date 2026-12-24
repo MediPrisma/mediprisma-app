@@ -35,6 +35,8 @@ import {
   durationToDays,
   isLapsedDispensing,
   isMedicationCurrentlyInUse,
+  medicationExpectedEnd,
+  medicationFillEnd,
   procedureDate,
 } from '@/src/core/utils/clinical-context-selection.utils'
 import {
@@ -60,6 +62,7 @@ import {
   labPivotColumnLabel,
   type LabRow,
 } from '@/src/shared/utils/lab-pivot.utils'
+import { vghtpeCkdEpiRows } from '@/src/shared/utils/vghtpe-cloud-egfr'
 import { utcDay } from '@/src/core/utils/calendar-day'
 
 /** Default evidence budget. On-prem prefill is the whole constraint: the
@@ -335,6 +338,8 @@ function collectMedications(
     display: string
     organization?: string
     days?: number
+    /** `days` is one fill's of a 慢箋 that allows more. */
+    perFill?: boolean
     date?: string
     key?: string
     lapsed?: boolean
@@ -363,6 +368,7 @@ function collectMedications(
       display,
       organization: entry?.organization?.trim() || medication.requester?.display?.trim() || undefined,
       days,
+      perFill: medicationExpectedEnd(medication) !== medicationFillEnd(medication),
       date,
       key: entry?.key,
     })
@@ -395,7 +401,7 @@ function collectMedications(
   const render = (group: MedGroup): SnapshotItem => ({
     line: `- ${group.display}` +
       `${group.organization ? ` — ${compact(group.organization)}` : ''}` +
-      `${group.days ? `, ${group.days}d supply` : ''}` +
+      `${group.days ? `, ${group.days}d supply${group.perFill ? ' per fill' : ''}` : ''}` +
       `${group.date ? `, ${group.lapsed ? `last dispensed ${group.date} (supply ended)` : group.date}` : ''}` +
       `${group.key ? ` [${group.key}]` : ''}`,
     keys: group.key ? [group.key] : [],
@@ -685,14 +691,18 @@ function collectLabs(
   /** `categoryId|mapKey` → the newest value's date and catalog key. */
   const latestByAnalyte = new Map<string, { date: string; key?: string }>()
 
-  for (const parent of input.clinicalData.observations ?? []) {
+  const expanded = (input.clinicalData.observations ?? [])
+    .map((parent) => ({ parent, values: expandObservationValues(parent) }))
+  const ckdEpiRows = vghtpeCkdEpiRows(expanded.flatMap(({ values }) => values))
+
+  for (const { parent, values } of expanded) {
     const parentKey = parent.id ? keyByResourceId.get(parent.id) : undefined
-    for (const value of expandObservationValues(parent)) {
+    for (const value of values) {
       const category = categorizeObservation(value)
       const date = isoDay(value.effectiveDateTime)
       if (category && date) {
         pivotable.push(value)
-        const { mapKey } = getLabPivotTestIdentity(value, category.id)
+        const { mapKey } = getLabPivotTestIdentity(value, category.id, 'standardized', ckdEpiRows)
         const identity = `${category.id}|${mapKey}`
         const seen = latestByAnalyte.get(identity)
         if (!seen || date > seen.date) latestByAnalyte.set(identity, { date, key: parentKey })

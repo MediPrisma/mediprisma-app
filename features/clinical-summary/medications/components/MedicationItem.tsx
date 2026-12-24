@@ -199,7 +199,7 @@ export function MedicationItem({
     new Intl.NumberFormat(locale, { maximumFractionDigits: 3 }).format(value)
 
   const durationLabel = medication.durationDays !== undefined
-    ? (mt.durationCompact ?? (locale.startsWith('zh') ? '{n} 天' : '{n}d'))
+    ? ((medication.fillEndDateIso ? mt.durationPerFillCompact : mt.durationCompact) ?? (locale.startsWith('zh') ? '{n} 天' : '{n}d'))
       .replace('{n}', formatCompactNumber(medication.durationDays))
     : ''
   const durationSuffix = durationLabel

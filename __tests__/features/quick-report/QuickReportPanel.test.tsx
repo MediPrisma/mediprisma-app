@@ -5,6 +5,9 @@ import { useLabDataReportSourceStore } from '@/features/lab-data-report/report-s
 import { submitLabDataReport } from '@/features/lab-data-report/utils/submit-lab-data-report'
 import { toast } from 'sonner'
 
+jest.mock('@/src/application/hooks/patient/use-patient-query.hook', () => ({
+  usePatient: () => ({ patient: { id: 'demo' } }),
+}))
 jest.mock('@/src/application/providers/language.provider', () => ({
   useLanguage: () => ({
     locale: 'zh-TW',

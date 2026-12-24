@@ -8,7 +8,7 @@
 import { stripLeadingIcdCode } from '@/src/shared/utils/icd-lookup'
 import { useMemo, useState } from 'react'
 import { sourceComparisonNarrative } from '@/src/shared/utils/source-record-comparison'
-import { assessMedicationCurrentness, medicationExpectedStartTimestamp, medicationExpectedEnd, medicationExpectedEndTimestamp, durationToDays } from '@/src/core/utils/clinical-context-selection.utils'
+import { assessMedicationCurrentness, medicationExpectedStartTimestamp, medicationExpectedEnd, medicationFillEnd, medicationExpectedEndTimestamp, durationToDays } from '@/src/core/utils/clinical-context-selection.utils'
 import { complementComparisonRecord, projectMedicationComparisons } from '@/src/shared/utils/medication-comparison-projection'
 import { hospitalMedicationDisplayRecord } from '@/src/shared/utils/medication-hospital-display'
 import { isVghtpeSource, isMedcloudSource } from '@/src/shared/utils/clinical-source-identity'
@@ -48,6 +48,8 @@ export interface RefillBar {
   startMs: number
   endMs: number
   supplyDays: number
+  /** `supplyDays` is one fill's, while the bar runs through the slip's last fill. */
+  supplyDaysPerFill?: boolean
   authoredOnIso: string
   sourceMedicationCode?: string
   frequency?: string
@@ -534,6 +536,7 @@ export function useMedicationTimeline(
         startMs,
         endMs,
         supplyDays,
+        supplyDaysPerFill: supplyEndDay !== medicationFillEnd(periodSource),
         authoredOnIso: startIso,
         sourceMedicationCode: medicationSourceCode(periodSource) || undefined,
         frequency: frequency || undefined,

@@ -178,7 +178,7 @@ describe('lab-data report builder', () => {
 
   it('drops source strings that look like identifiers and counts them', () => {
     const masked = hbUnderUrine('2026-03-01', 13.2)
-    masked.performer = [{ display: '病人 F203XXX511' }]
+    masked.performer = [{ display: '病人 A123XXX789' }]
     masked.referenceRange = [{ text: '採檢 2026/03/01' }]
     const { payload } = build([masked])
     expect(payload.rows[0].performer).toEqual([])

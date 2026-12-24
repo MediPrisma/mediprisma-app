@@ -16,7 +16,7 @@ import { useMedicationTimeline } from '@/features/clinical-summary/medications/t
 
 jest.mock('@/src/shared/hooks/use-now.hook', () => ({ useNow: () => Date.parse('2026-10-20T04:00:00+08:00') }))
 jest.mock('@/src/application/providers/audience.provider', () => ({ useAudience: () => ({ audience: 'medical' }) }))
-jest.mock('@/src/application/providers/language.provider', () => ({ useLanguage: () => ({ locale: 'zh-TW', t: { medications: {} } }) }))
+jest.mock('@/src/application/providers/language.provider', () => ({ useLanguage: () => ({ locale: 'zh-TW', t: { medications: { durationCompact: '{n} 天', durationPerFillCompact: '每次 {n} 天' } } }) }))
 jest.mock('@/src/application/hooks/use-resource-anchor.hook', () => ({ useResourceAnchor: () => null }))
 jest.mock('@/src/shared/components/TapTooltip', () => ({ TapTooltip: ({ children, content }: any) => <>{children}<div>{content}</div></> }))
 
@@ -28,7 +28,7 @@ it('projects one hospital and two cloud copies as one comparison while preservin
   expect(result.current).toHaveLength(1)
   const row = result.current[0]
   expect(row).toMatchObject({ id: 'synthetic-order-a', dataOrigin: 'hospital', isInactive: true,
-    totalQuantity: undefined, durationDays: 28, endDateIso: '2026-06-03' })
+    totalQuantity: undefined, durationDays: 28, endDateIso: '2026-07-29', fillEndDateIso: '2026-06-03' }) // 28 天 × 3
   expect(row.sourceComparison?.status).toBe('ambiguous')
   expect(row.sourceComparison?.records).toHaveLength(3)
   expect(row.reconciledOrderIds).toHaveLength(3)
@@ -44,6 +44,8 @@ it('projects one hospital and two cloud copies as one comparison while preservin
   expect(exportedGroup[0].resource.activity).toMatchObject({ coding: [{ code: 'ambiguous' }] })
   const { container } = render(<MedicationItem medication={row} />)
   expect(container.querySelector('details')).toBeNull()
+  // The range covers every fill of the slip, so the days beside it say they are one fill's.
+  expect(container).toHaveTextContent('（每次 28 天）')
   fireEvent.click(screen.getByRole('button', { name: '院內：查看來源紀錄' }))
   const details = within(screen.getByRole('dialog', { name: '來源紀錄' }))
   expect(details.queryByText(/核對|尚未確認|請勿/)).not.toBeInTheDocument()
@@ -58,6 +60,7 @@ it('uses the same one-group projection for the medication timeline', () => {
   expect(result.current.drugs).toHaveLength(1)
   expect(result.current.drugs[0].bars).toHaveLength(1)
   expect(result.current.drugs[0].bars[0].sourceComparisonUnconfirmed).toBe(true)
+  expect(result.current.drugs[0].bars[0]).toMatchObject({ supplyDays: 28, supplyDaysPerFill: true })
 })
 
 it('uses the hospital interval when its cloud copies have a supply duration the hospital did not record', () => {
@@ -112,9 +115,9 @@ it('uses one calendar supply basis when an invalid recorded end is ignored', () 
   const collection = LocalBundleService.parse(input)!.collection
   const { result } = renderHook(() => useMedicationTimeline(collection.medications, 'medical', 'all', '其他', 'zh-TW'))
   expect(result.current.drugs[0].bars).toHaveLength(1)
-  expect(result.current.drugs[0].bars[0].supplyEndDay).toBe('2026-06-03')
+  expect(result.current.drugs[0].bars[0].supplyEndDay).toBe('2026-07-29')
   const rows = renderHook(() => useMedicationRows(collection.medications))
-  expect(rows.result.current[0].endDateIso).toBe('2026-06-03')
+  expect(rows.result.current[0].endDateIso).toBe('2026-07-29')
   expect(rows.result.current[0].endDateSource).toBe('estimated')
 })
 
@@ -140,7 +143,7 @@ it('compares possible source copies without deleting either, retaining two real 
   expect(integrated.sourceComparison).toMatchObject({ status: 'candidate', records: [
     { dataOrigin: 'hospital' }, { dataOrigin: 'medcloud', nhiDrugCode: 'BC23097100' },
   ] })
-  expect(integrated.endDateIso).toBe('2026-11-15')
+  expect(integrated).toMatchObject({ endDateIso: '2027-01-10', fillEndDateIso: '2026-11-15' })
   expect(integrated.reconciledOrderIds).toContain('synthetic-cloud-order-a')
   expect(rows.filter(row => row.id.startsWith('synthetic-distinct-order'))).toHaveLength(2)
   expect(rows.find(row => row.id === 'synthetic-self-pay')).toMatchObject({ selfPurchased: true, dataOrigin: 'hospital', nhiDrugCode: undefined })
