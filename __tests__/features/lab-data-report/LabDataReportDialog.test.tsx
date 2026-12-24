@@ -1,8 +1,16 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { LabDataReportDialog } from '@/features/lab-data-report/components/LabDataReportDialog'
 import { submitLabDataReport } from '@/features/lab-data-report/utils/submit-lab-data-report'
+import { captureReportScreenshot } from '@/features/quick-report/screenshot'
 import { toast } from 'sonner'
 
+jest.mock('@/features/quick-report/screenshot', () => ({
+  ...jest.requireActual('@/features/quick-report/screenshot'),
+  captureReportScreenshot: jest.fn(),
+}))
+jest.mock('@/src/application/hooks/patient/use-patient-query.hook', () => ({
+  usePatient: () => ({ patient: { id: 'demo' } }),
+}))
 jest.mock('@/src/application/providers/language.provider', () => ({
   useLanguage: () => ({
     locale: 'zh-TW',
@@ -65,12 +73,17 @@ async function renderDialog() {
 }
 
 describe('LabDataReportDialog', () => {
+  const originalRevoke = URL.revokeObjectURL
+  beforeAll(() => { URL.revokeObjectURL = jest.fn() })
+  afterAll(() => { URL.revokeObjectURL = originalRevoke })
   beforeEach(() => {
     (submitLabDataReport as jest.Mock).mockReset()
     ;(toast.loading as jest.Mock).mockClear()
     ;(toast.success as jest.Mock).mockClear()
     ;(toast.error as jest.Mock).mockClear()
     onOpenChange.mockClear()
+    jest.mocked(captureReportScreenshot).mockReset()
+    jest.mocked(submitLabDataReport).mockResolvedValue({ ok: true, reportId: 'LDR-20260927-ABCDEF12' })
   })
 
   it('sends in two presses with nothing filled in: 送出 → 確定送出', async () => {
@@ -101,9 +114,56 @@ describe('LabDataReportDialog', () => {
       description: '',
       includesValues: true,
     }))
+    expect(captureReportScreenshot).not.toHaveBeenCalled()
+    expect(payload.screenshot).toBeUndefined()
     expect(payload.context).toEqual(expect.objectContaining({ appVersion: '9.9.9', dataSource: 'import' }))
     expect(payload.rows).toHaveLength(3)
     expect(JSON.stringify(payload)).not.toContain('SECRET')
+  })
+
+  const shot = { status: 'ready' as const, masked: true, url: 'blob:demo', image: { contentType: 'image/jpeg' as const, data: 'ZGVtbw==' } }
+  const screenshot = () => screen.getByRole('checkbox', { name: /附上目前畫面截圖/ })
+  const sendButton = () => screen.getByRole('button', { name: '送出 3 筆' })
+
+  it('excludes the dialog and confirms the previewed screenshot before handing it off', async () => {
+    jest.mocked(captureReportScreenshot).mockResolvedValueOnce(shot)
+    await renderDialog()
+    expect(screen.getByRole('dialog')).toHaveAttribute('data-report-exclude')
+    expect(screenshot()).not.toBeChecked()
+    fireEvent.click(screenshot())
+    expect(sendButton()).toBeDisabled()
+    expect(await screen.findByRole('img')).toHaveAttribute('src', shot.url)
+    fireEvent.click(sendButton())
+    expect(within(await screen.findByRole('alertdialog')).getByText(/另附一張截圖/)).toBeVisible()
+    expect(submitLabDataReport).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: '確定送出' }))
+    await waitFor(() => expect(submitLabDataReport).toHaveBeenCalled())
+    expect(jest.mocked(submitLabDataReport).mock.calls[0][0].screenshot).toEqual(shot.image)
+  })
+
+  it('drops an unmasked image, a removed preview and a late capture after opting out of values', async () => {
+    let finish!: (value: typeof shot) => void
+    jest.mocked(captureReportScreenshot)
+      .mockResolvedValueOnce({ ...shot, masked: false })
+      .mockResolvedValueOnce(shot)
+      .mockReturnValueOnce(new Promise(resolve => { finish = resolve }))
+    await renderDialog()
+    fireEvent.click(screenshot())
+    expect(await screen.findByRole('alert')).toHaveTextContent('未附截圖')
+    expect(screen.queryByRole('img')).toBeNull()
+    fireEvent.click(screenshot())
+    await screen.findByRole('img')
+    fireEvent.click(screenshot())
+    expect(screen.queryByRole('img')).toBeNull()
+    fireEvent.click(screenshot())
+    fireEvent.click(screen.getByRole('checkbox', { name: '附上檢驗數值' }))
+    await act(async () => finish(shot))
+    expect(screen.getByRole('checkbox', { name: /需先勾選/ })).toBeDisabled()
+    expect(screen.queryByRole('img')).toBeNull()
+    fireEvent.click(sendButton())
+    fireEvent.click(await screen.findByRole('button', { name: '確定送出' }))
+    await waitFor(() => expect(submitLabDataReport).toHaveBeenCalled())
+    expect(jest.mocked(submitLabDataReport).mock.calls[0][0].screenshot).toBeUndefined()
   })
 
   it('carries the optional type and note, and blocks a note with an identifier', async () => {
