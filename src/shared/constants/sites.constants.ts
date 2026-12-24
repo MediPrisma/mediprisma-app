@@ -38,7 +38,7 @@ export const SITES = [
   {
     code: 'savh',
     name: '臺北榮民總醫院蘇澳分院',
-    enabled: false,
+    enabled: true,
     intranetAiLabel: '北榮院內 AI',
     intranetUnreachableNotice: '無法連線至北榮院內 AI，可能是北榮 VPN 未連線。',
     intranetOfflineReason: '北榮 VPN 未連線',
@@ -46,7 +46,7 @@ export const SITES = [
   {
     code: 'ysvh',
     name: '臺北榮民總醫院員山分院',
-    enabled: false,
+    enabled: true,
     intranetAiLabel: '北榮院內 AI',
     intranetUnreachableNotice: '無法連線至北榮院內 AI，可能是北榮 VPN 未連線。',
     intranetOfflineReason: '北榮 VPN 未連線',
