@@ -159,11 +159,95 @@ function chart() {
   }
 }
 
+function comparisonChart() {
+  return {
+    ...chart(),
+    encounters: [
+      encounter('mine', HOSPITAL_META, '2026-10-09', '內科', '陳怡君'),
+      encounter('later', HOSPITAL_META, '2026-10-20', '腎臟內科', '李建國'),
+    ],
+    diagnosticReports: [],
+    observations: [
+      lab('cr-blood-old', '2160-0', 'Creatinine', 0.84, 'mg/dL', '2026-03-01', 'old'),
+      lab('cr-urine-old', '2161-8', 'Creatinine', 83, 'mg/dL', '2026-09-02', 'old'),
+      lab('cr-blood', '2160-0', 'Creatinine', 0.92, 'mg/dL', '2026-10-09', 'mine'),
+      lab('urine-old', '5792-7', 'Glucose', 50, 'mg/dL', '2026-04-01', 'old'),
+      lab('serum-old', '2345-7', 'Glucose', 107, 'mg/dL', '2026-05-02', 'old'),
+      lab('fast-old', '1558-6', 'Glu-AC', 98, 'mg/dL', '2026-06-03', 'old'),
+      lab('a1c-old', '4548-4', 'HbA1c', 6.1, '%', '2026-07-04', 'old'),
+      lab('serum', '2345-7', 'Glucose', 115, 'mg/dL', '2026-10-09', 'mine'),
+      lab('fast', '1558-6', 'Glu-AC', 103, 'mg/dL', '2026-10-09', 'mine'),
+      lab('a1c', '4548-4', 'HbA1c', 7.2, '%', '2026-10-09', 'mine'),
+      lab('urine', '5792-7', 'Glucose', 100, 'mg/dL', '2026-10-20', 'later'),
+    ],
+  }
+}
+
 describe('LastOutpatientCard', () => {
   beforeEach(() => {
     mockOwnDoctorId = null
     mockClinicalData = chart()
     mockShowDetail.mockClear()
+  })
+
+  it('keeps blood and urine tests, fasting glucose and HbA1c separate in both visit scopes', () => {
+    mockClinicalData = comparisonChart()
+    mockOwnDoctorId = 'DOC1234A'
+    render(<LastOutpatientCard />)
+    const check = (id: string, current: string, previous: string) => {
+      const row = document.querySelector('[data-detail-source-id="last-outpatient:observation-longitudinal:' + id + '"]')?.closest('[role="row"]')
+      expect(row).toBeTruthy()
+      const cells = within(row as HTMLElement).getAllByRole('cell')
+      expect(cells[1]).toHaveTextContent(current)
+      expect(cells[3].firstElementChild?.textContent).toBe(previous)
+    }
+    check('urine', '100', '50')
+    check('cr-blood', '0.92', '0.84')
+    check('serum', '115', '107')
+    check('fast', '103', '98')
+    check('a1c', '7.2', '6.1')
+    fireEvent.click(screen.getByRole('button', { name: zhTW.lastOutpatient.scopeSingle }))
+    check('cr-blood', '0.92', '0.84')
+    check('serum', '115', '107')
+    check('fast', '103', '98')
+    check('a1c', '7.2', '6.1')
+    openVisit('10/20')
+    check('urine', '100', '50')
+  })
+
+  it('skips an incompatible HbA1c result and keeps both scales in the visit summary', () => {
+    mockOwnDoctorId = 'DOC1234A'
+    const data = comparisonChart()
+    data.observations.push(
+      lab('ifcc', '59261-8', 'HbA1c', 52, 'mmol/mol', '2026-09-04', 'mine'),
+    )
+    mockClinicalData = data
+    render(<LastOutpatientCard />)
+    const previous = (id: string) => {
+      const row = document.querySelector('[data-detail-source-id="last-outpatient:observation-longitudinal:' + id + '"]')!.closest('[role="row"]')!
+      return row.querySelectorAll('[role="cell"]')[3].firstElementChild?.textContent
+    }
+    expect(previous('a1c')).toBe('6.1')
+    expect(previous('ifcc')).toBeUndefined()
+    fireEvent.click(screen.getByRole('button', { name: zhTW.lastOutpatient.scopeSingle }))
+    expect(previous('a1c')).toBe('6.1')
+    expect(previous('ifcc')).toBeUndefined()
+  })
+
+  it('preserves both result limits in the current and previous columns', () => {
+    const data = comparisonChart()
+    data.observations.push(
+      lab('limit-old', '1988-5', 'CRP', 0.1, 'mg/L', '2026-04-01', 'old',
+        { valueQuantity: { comparator: '<', value: 0.1, unit: 'mg/L' } }),
+      lab('limit', '1988-5', 'CRP', 0.2, 'mg/L', '2026-10-20', 'later',
+        { valueQuantity: { comparator: '<=', value: 0.2, unit: 'mg/L' } }),
+    )
+    mockClinicalData = data
+    render(<LastOutpatientCard />)
+    const cells = within(rowWith('0.2')!).getAllByRole('cell')
+    expect(cells[1].querySelector('.font-semibold')).toHaveTextContent('<=0.2')
+    expect(cells[1]).toHaveTextContent('mg/L')
+    expect(cells[3]).toHaveTextContent('<0.1')
   })
 
   it('opens on the latest hospital outpatient visit, never a newer cloud visit', () => {
