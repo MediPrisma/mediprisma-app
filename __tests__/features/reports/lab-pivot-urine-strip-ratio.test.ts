@@ -71,3 +71,66 @@ it('names the strip columns in each language', () => {
   expect(getLabRowDisplayParts(acr, 'medical', 'zh-TW').name).toBe('ACR (試紙)')
   expect(getLabRowDisplayParts(acr, 'medical', 'en').name).toBe('ACR (strip)')
 })
+
+const loinc = (code: string) => ({ system: 'http://loinc.org', code })
+
+it.each([
+  ['Albumin', '11218-5', 'ALB-STRIP', 'mg/dL'],
+  ['Creatinine', '30004-6', 'CREA-STRIP', 'mg/dL'],
+  ['ACRatio', '20621-9', 'ACR-STRIP', 'mg/g'],
+])('places %s from both strip sources together, outside quantitative trends', (name, code, key, unit) => {
+  const pivot = buildLabPivots([
+    urine(name, 30, unit, [loinc(code)]),
+    strip(name, 80, unit, '2026-03-03'),
+  ]).urine
+  expect(cell(pivot, key)).toBe('30')
+  expect(cell(pivot, key, '2026-03-03')).toBe('80')
+  expect(row(pivot, key)?.subgroupId).toBe('strip')
+})
+
+it('keeps urine sediment RBC in the per-HPF column across sources', () => {
+  const pivot = buildLabPivots([
+    urine('RBC', 2, '/HPF', [loinc('13945-1')]),
+    urine('RBC', 4, '/HPF', [loinc('5808-1')], '2026-03-03'),
+  ]).urine
+  expect(cell(pivot, 'RBC/HPF')).toBe('2')
+  expect(cell(pivot, 'RBC/HPF', '2026-03-03')).toBe('4')
+})
+
+it.each([[], [loinc('14959-1')], [loinc('14957-5'), { system: NHI, code: '12111C' }]].map(coding => ({ coding })))(
+  'preserves both spot albumin and unitless Malb/Ucre ($coding)', ({ coding }) => {
+    const pivot = buildLabPivots([
+      urine('Microalbumin, spot urine', 4, 'mg/dL', coding.length ? [loinc('14957-5')] : []),
+      urine(coding.length ? 'Malb/Ucre, URINE' : 'Malb/Ucre', 0.05, '', coding),
+      urine('ACR', 50, 'mg/g', [loinc('14959-1')], '2026-03-03'),
+    ]).urine
+    expect(cell(pivot, 'MALB')).toBe('4')
+    expect(cell(pivot, 'ACR')).toBeUndefined()
+    expect(cell(pivot, 'ACR', '2026-03-03')).toBe('50')
+    expect(cell(pivot, 'ACR-UNITLESS')).toBe('0.05')
+    const ratio = row(pivot, 'ACR-UNITLESS')!
+    expect(ratio.unit).toBeFalsy()
+    expect(getLabRowDisplayParts(ratio, 'medical', 'zh-TW').name).toBe('ACR (未附單位)')
+  },
+)
+
+it('keeps mass and molar Lp(a) on separate lipid rows even on the same day', () => {
+  const lipid = (text: string, value: number, unit: string, code?: string) => ({
+    ...urine(text, value, unit, code ? [loinc(code)] : [{ system: NHI, code: '12164B' }]),
+    specimen: { display: 'Serum' },
+  })
+  for (const [mass, molar, coded] of [
+    ['Lipoprotein(a)', 'Lipoprotein a', false],
+    ['Lipoprotein a', 'Lipoprotein(a)', false],
+    ['Lipoprotein(a)', 'Lipoprotein a', true],
+  ] as const) {
+    const pivot = buildLabPivots([
+      lipid(mass, 18, 'mg/dL', coded ? '10835-7' : undefined),
+      lipid(molar, 61, 'nmol/L', coded ? '43583-4' : undefined),
+    ]).lipid
+    expect(cell(pivot, 'LP(A)')).toBe('18')
+    expect(cell(pivot, 'LP(A)-MOLAR')).toBe('61')
+    expect(row(pivot, 'LP(A)')?.unit).toBe('mg/dL')
+    expect(row(pivot, 'LP(A)-MOLAR')?.unit).toBe('nmol/L')
+  }
+})
