@@ -14,7 +14,7 @@ const MASKED_NAME = /[Xx*＊○〇●Ｏ◯]/u
 const BIRTH_DATE = /^\d{4}-\d{2}-\d{2}$/
 
 /**
- * Hospital data (a 病歷號): open that patient. Cloud data only, in the
+ * Hospital data (a 病歷號, with the record's name): open that patient. Cloud data only, in the
  * hospital's own launch (`site=vghtpe`): name and birth date, which the
  * service only offers as candidates to confirm; without a usable name and
  * birth date, the service's home page. Another site without a 病歷號 gets no
@@ -24,14 +24,17 @@ const BIRTH_DATE = /^\d{4}-\d{2}-\d{2}$/
 export function homeMeasurementLink(patient: PatientEntity | null, pageUrl: string): string | null {
   if (!patient) return null
   const query = homeLookupQuery(patient, pageUrl)
-  if (query && 'chart' in query) return `${HEALTH_APP_ORIGIN}/open#${new URLSearchParams({ chart: query.chart })}`
+  if (query && 'chart' in query) return `${HEALTH_APP_ORIGIN}/open#${new URLSearchParams({ chart: query.chart, ...(query.patientName && { name: query.patientName }) })}`
   // The service's page offers name matches only with a birth date to check them by.
   if (query?.birthDate) return `${HEALTH_APP_ORIGIN}/open#${new URLSearchParams({ name: query.name, birth: query.birthDate })}`
   return isVghtpeLaunchUrl(pageUrl) ? `${HEALTH_APP_ORIGIN}/` : null
 }
 
-/** Who to ask the service about: the 病歷號, or the name with the birth date when there is one. */
-export type HomeLookupQuery = { chart: string; birthDate?: undefined } | { name: string; birthDate?: string }
+/**
+ * Who to ask the service about: the 病歷號 with the name beside it, or the name with the birth date when there is one.
+ * Either the 病歷號 or the name is enough for the service (user, 2026-12-24); an older service ignores `patientName`.
+ */
+export type HomeLookupQuery = { chart: string; patientName?: string; birthDate?: undefined } | { name: string; birthDate?: string }
 
 /**
  * The 病歷號 when the hospital's records are in. Before they are (they arrive
@@ -43,12 +46,12 @@ export type HomeLookupQuery = { chart: string; birthDate?: undefined } | { name:
 export function homeLookupQuery(patient: PatientEntity | null, pageUrl: string): HomeLookupQuery | null {
   if (!patient) return null
   const mrn = hospitalChart(patient)
-  if (mrn) return { chart: mrn }
-  if (!isVghtpeLaunchUrl(pageUrl)) return null
   const names = (patient.name ?? []).map((name) => name.text?.trim()).filter((text): text is string => Boolean(text))
+  const name = names.length === 1 && !MASKED_NAME.test(names[0]) ? names[0] : null
+  if (mrn) return name ? { chart: mrn, patientName: name } : { chart: mrn }
+  if (!name || !isVghtpeLaunchUrl(pageUrl)) return null
   const birth = patient.birthDate?.trim() ?? ''
-  if (names.length !== 1 || MASKED_NAME.test(names[0])) return null
-  return BIRTH_DATE.test(birth) ? { name: names[0], birthDate: birth } : { name: names[0] }
+  return BIRTH_DATE.test(birth) ? { name, birthDate: birth } : { name }
 }
 
 /** The hospital 病歷號, when the patient came from the hospital's own records. */
