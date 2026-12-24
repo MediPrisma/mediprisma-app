@@ -1,7 +1,7 @@
 import type { AnalyteNameMode } from '@voho0000/clinical-lab-normalization/display'
 import { isParaproteinTextKey } from '@/src/shared/utils/paraprotein-analytes'
 import { categorizeObservation } from '@/src/shared/utils/lab-categories'
-import { getLabPivotTestIdentity, urineSedimentUnit } from '@/src/shared/utils/lab-pivot.utils'
+import { fieldUnit, getLabPivotTestIdentity, isUrineSediment, urineSedimentUnit } from '@/src/shared/utils/lab-pivot.utils'
 import { normalizeAnalyteUnit } from '@/src/shared/utils/unit-scale'
 import { compactLabTrendUnit as compactUnit, labTrendGroupKey } from '@/src/shared/utils/lab-trend-group.utils'
 import {
@@ -175,6 +175,7 @@ function normalizeRange(
   ): number | undefined => {
     if (value === undefined) return undefined
     const sourceUnit = boundUnit || rawPointUnit
+    if (pointUnit === '/HPF') return fieldUnit(sourceUnit) === pointUnit ? value : undefined
     const normalized = normalizeAnalyteUnit(testKey, value, sourceUnit, context)
     if (pointWasNormalized) {
       return normalized && rangeUnitKey(normalized.unit) === rangeUnitKey(pointUnit)
@@ -184,8 +185,9 @@ function normalizeRange(
     return rangeUnitKey(sourceUnit) === rangeUnitKey(pointUnit) ? value : undefined
   }
 
-  const low = normalizeBound(bounds?.low, range?.low?.unit)
-  const high = normalizeBound(bounds?.high, range?.high?.unit)
+  const boundUnit = (bound: any) => pointUnit === '/HPF' ? bound?.code || bound?.unit : bound?.unit
+  const low = normalizeBound(bounds?.low, boundUnit(range?.low))
+  const high = normalizeBound(bounds?.high, boundUnit(range?.high))
   if (low === undefined && high === undefined && !range?.text) return undefined
 
   return {
@@ -308,9 +310,9 @@ export function buildLabTrendSeries(
     }
 
     // WBC and RBC blood-count scaling must never rescale urine results.
-    const sedimentUnit = urineSedimentUnit(observation, selection.categoryId, selection.testKey)
-    const rawUnit = sedimentUnit || conversionUnit(observation)
-    const normalized = sedimentUnit ? undefined : normalizeAnalyteUnit(
+    const sediment = isUrineSediment(observation, selection.categoryId, selection.testKey)
+    const rawUnit = sediment ? urineSedimentUnit(observation) : conversionUnit(observation)
+    const normalized = sediment ? undefined : normalizeAnalyteUnit(
       selection.testKey,
       rawValue,
       rawUnit,

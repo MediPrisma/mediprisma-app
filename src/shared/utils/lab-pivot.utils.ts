@@ -518,12 +518,20 @@ const SEDIMENT_KEYS = new Set(['RBC', 'WBC', 'WBCPUS', 'RBC/HPF', 'WBC/HPF', 'RB
 
 // loinc.org 2026-12-24: 13945-1 and 5821-4 (Naric), 5808-1 (NCnc).
 // Normalise explicit HPF spellings, never convert a volume into a field count.
-export function urineSedimentUnit(obs: any, categoryId: string, testKey: string): string | undefined {
-  if (categoryId !== 'urine' || !SEDIMENT_KEYS.has(testKey)) return undefined
+export function fieldUnit(code?: string): string | undefined {
+  return code && /(?:^|\/|\bper\s+)\[?HPF\]?$/i.test(code.trim()) ? '/HPF' : code
+}
+
+export function isUrineSediment(obs: any, categoryId: string, testKey: string): boolean {
+  if (categoryId !== 'urine' || !SEDIMENT_KEYS.has(testKey)) return false
+  const loinc = obs.code?.coding?.find((c: any) => c.system === FHIR_SYSTEMS.LOINC)?.code
+  return !loinc || !LAB_CATEGORIES.find(cat => cat.id === 'cbc')?.loincCodes?.includes(loinc)
+}
+
+export function urineSedimentUnit(obs: any): string | undefined {
   const quantity = [obs.valueQuantity, obs.valueRange?.low, obs.valueRange?.high]
     .find(q => q?.system === FHIR_SYSTEMS.UCUM && q.code)
-  const code = quantity?.code || labResultUnit(obs)
-  return code && /(?:^|\/|\bper\s+)\[?HPF\]?$/i.test(code.trim()) ? '/HPF' : code
+  return fieldUnit(quantity?.code || labResultUnit(obs))
 }
 
 const URINE_UNIT_COLUMNS = new Set(['ACR', 'MALB', 'CREA', ...SEDIMENT_KEYS, 'ALB-STRIP', 'CREA-STRIP', 'ACR-STRIP'])
@@ -837,7 +845,7 @@ export function getLabPivotTestIdentity(
     // Generic WBC/RBC pins keep their keys. Only a field-specific header
     // needs replacing when the source explicitly reports a different unit.
     if ((testKey === 'RBC/HPF' || testKey === 'WBC/HPF') && (!loinc || ['13945-1', '5808-1', '5821-4'].includes(loinc))) {
-      const unit = urineSedimentUnit(obs, categoryId, testKey)
+      const unit = urineSedimentUnit(obs)
       const cell = testKey.startsWith('WBC') ? 'WBC' : 'RBC'
       if (unit !== '/HPF' && (unit || loinc === '5808-1')) testKey = cell + '-SED'
     }
@@ -901,9 +909,10 @@ export function getLabPivotTestIdentity(
   if ((categoryId === 'urine' && URINE_UNIT_COLUMNS.has(testKey))
     || (categoryId === 'lipid' && ['LP(A)', 'LP(A)-MOLAR', 'LP(A)-UNKNOWN'].includes(testKey))) {
     const q = obs.valueQuantity
-    const unit = urineSedimentUnit(obs, categoryId, testKey) || labResultUnit(obs)
-    const conversionUnit = !SEDIMENT_KEYS.has(testKey) && q?.system === FHIR_SYSTEMS.UCUM ? q.code || unit : unit
-    const normalized = !SEDIMENT_KEYS.has(testKey) && typeof q?.value === 'number'
+    const sediment = isUrineSediment(obs, categoryId, testKey)
+    const unit = sediment ? urineSedimentUnit(obs) : labResultUnit(obs)
+    const conversionUnit = !sediment && q?.system === FHIR_SYSTEMS.UCUM ? q.code || unit : unit
+    const normalized = !sediment && typeof q?.value === 'number'
       ? normalizeAnalyteUnit(testKey, q.value, conversionUnit, { loincCode: loinc })
       : undefined
     if (unit) canonicalMapKey += `|${normalized?.unit ?? unit}`
@@ -943,7 +952,10 @@ export function getLabPivotTestIdentity(
     ? raw
     : displayOverride || (isCanonical ? canonicalDisplay : candidateDisplay)
 
-  return { mapKey, testKey, displayName, unit: labResultUnit(obs) }
+  if (testKey === 'LP(A)-MOLAR' || testKey === 'LP(A)-UNKNOWN') {
+    return { mapKey, testKey, displayName, unit: labResultUnit(obs) }
+  }
+  return { mapKey, testKey, displayName }
 }
 
 // ── Shared markdown-cell rendering ──────────────────────────────────────────
@@ -1056,7 +1068,8 @@ export function buildLabPivots(
       const { mapKey, testKey, displayName } = getLabPivotTestIdentity(obs, cat.id, nameMode)
       const fv = formatValue(obs)
       const { value, numericValue, interpretationCode, status, unitInferred } = fv
-      const unit = urineSedimentUnit(obs, cat.id, testKey) || fv.unit
+      const sediment = isUrineSediment(obs, cat.id, testKey)
+      const unit = sediment ? urineSedimentUnit(obs) : fv.unit
       const { isAbnormal } = fv
 
       if (!testMap.has(mapKey)) {
@@ -1089,7 +1102,7 @@ export function buildLabPivots(
         : value
       let cellUnit = isParaproteinTextKey(testKey) ? undefined : unit
       let trendUnit = unit
-      if (numericValue !== undefined && !isParaproteinTextKey(testKey) && !(cat.id === 'urine' && SEDIMENT_KEYS.has(testKey))) {
+      if (numericValue !== undefined && !isParaproteinTextKey(testKey) && !sediment) {
         // Quantity.unit is human-readable and may use a local spelling such as
         // "/cumm", while Quantity.code is the machine-processable UCUM form
         // (for example "/uL"). Keep `unit` for raw display, but when the source

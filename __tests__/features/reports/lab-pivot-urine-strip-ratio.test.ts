@@ -283,3 +283,21 @@ it.each(['WBC', 'RBC'])('keeps existing generic urine %s pins across unit bounda
     expect(pivots.urine.rows.find(r => r.values.size)?.testKey).toBe(name)
   }
 })
+
+it.each([undefined, '/[HPF]', '/uL'])('keeps only compatible HPF reference bounds (%s)', unit => {
+  const obs = {
+    ...urine('RBC', 3, '/HPF', [loinc('13945-1')]),
+    valueQuantity: { value: 3, system: 'http://unitsofmeasure.org', code: '/[HPF]', unit: '/HPF' },
+    referenceRange: [{ low: { value: 0, code: unit }, high: { value: 5, code: unit } }],
+  }
+  const identity = getLabPivotTestIdentity(obs, 'urine')
+  const series = buildLabTrendSeries([obs], { ...identity, categoryId: 'urine', nameMode: 'standardized' })
+  expect(series.points[0]?.referenceRange).toEqual(unit === '/uL' ? undefined : { low: 0, high: 5 })
+})
+
+it('keeps a misfiled CBC result separate from a urine count with the same name', () => {
+  const data = [urine('WBC', 6200, '/uL', [loinc('6690-2')]), urine('WBC', 13, '/uL', [])]
+  const pivot = buildLabPivots(data).urine
+  const values = pivot.rows.filter(r => r.values.size).map(r => r.values.get('2026-04-04')?.value)
+  expect(values.sort()).toEqual(['13', '6.2'])
+})
