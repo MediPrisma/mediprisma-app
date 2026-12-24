@@ -28,7 +28,7 @@ it('projects one hospital and two cloud copies as one comparison while preservin
   expect(result.current).toHaveLength(1)
   const row = result.current[0]
   expect(row).toMatchObject({ id: 'synthetic-order-a', dataOrigin: 'hospital', isInactive: true,
-    totalQuantity: undefined, durationDays: 28, endDateIso: '2026-06-03' })
+    totalQuantity: undefined, durationDays: 28, endDateIso: '2026-07-29', fillEndDateIso: '2026-06-03' }) // 28 天 × 3
   expect(row.sourceComparison?.status).toBe('ambiguous')
   expect(row.sourceComparison?.records).toHaveLength(3)
   expect(row.reconciledOrderIds).toHaveLength(3)
@@ -112,9 +112,9 @@ it('uses one calendar supply basis when an invalid recorded end is ignored', () 
   const collection = LocalBundleService.parse(input)!.collection
   const { result } = renderHook(() => useMedicationTimeline(collection.medications, 'medical', 'all', '其他', 'zh-TW'))
   expect(result.current.drugs[0].bars).toHaveLength(1)
-  expect(result.current.drugs[0].bars[0].supplyEndDay).toBe('2026-06-03')
+  expect(result.current.drugs[0].bars[0].supplyEndDay).toBe('2026-07-29')
   const rows = renderHook(() => useMedicationRows(collection.medications))
-  expect(rows.result.current[0].endDateIso).toBe('2026-06-03')
+  expect(rows.result.current[0].endDateIso).toBe('2026-07-29')
   expect(rows.result.current[0].endDateSource).toBe('estimated')
 })
 
@@ -140,7 +140,7 @@ it('compares possible source copies without deleting either, retaining two real 
   expect(integrated.sourceComparison).toMatchObject({ status: 'candidate', records: [
     { dataOrigin: 'hospital' }, { dataOrigin: 'medcloud', nhiDrugCode: 'BC23097100' },
   ] })
-  expect(integrated.endDateIso).toBe('2026-11-15')
+  expect(integrated).toMatchObject({ endDateIso: '2027-01-10', fillEndDateIso: '2026-11-15' })
   expect(integrated.reconciledOrderIds).toContain('synthetic-cloud-order-a')
   expect(rows.filter(row => row.id.startsWith('synthetic-distinct-order'))).toHaveLength(2)
   expect(rows.find(row => row.id === 'synthetic-self-pay')).toMatchObject({ selfPurchased: true, dataOrigin: 'hospital', nhiDrugCode: undefined })

@@ -5,6 +5,7 @@ import { enrichBundleWithNhiDrugTerminology as enrichInPackage } from '@medipris
 import { enrichBundleWithNhiDrugTerminology } from '@/src/infrastructure/fhir/services/nhi-drug-terminology-enrichment.service'
 import { LocalBundleService } from '@/src/infrastructure/fhir/services/local-bundle.service'
 import { useMedicationRows } from '@/features/clinical-summary/medications/hooks/useMedicationRows'
+import { interactionCheckRows } from '@/features/clinical-summary/medications/hooks/useInteractionCheck'
 import interaction from '@/e2e/fixtures/interaction-bundle.json'
 import hospitalMedications from '@/e2e/fixtures/hospital-medications-bundle.json'
 import crossSource from '@/e2e/fixtures/cross-source-prescriptions.json'
@@ -44,7 +45,7 @@ describe.each(Object.entries(FIXTURES))('%s', (_name, fixture) => {
     const { bundle: inApp } = await enrichBundleWithNhiDrugTerminology(JSON.parse(JSON.stringify(source)), { recordedAt: '2026-11-13T04:00:00Z' })
     const medications = LocalBundleService.parse(inApp)!.collection.medications
     const { result } = renderHook(() => useMedicationRows(partitionMedicationRecords(medications).prescriptions, 'medical', 'zh-TW'))
-    const appRows = result.current
+    const appRows = interactionCheckRows(result.current)
 
     const { bundle: inPackage } = await enrichInPackage(JSON.parse(JSON.stringify(source)), { recordedAt: '2026-11-13T04:00:00Z' })
     const packageRows = medicationCheckRowsFromBundle(inPackage, { nowMs: NOW, audience: 'medical', locale: 'zh-TW' })

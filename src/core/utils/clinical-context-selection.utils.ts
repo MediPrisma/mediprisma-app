@@ -20,6 +20,7 @@ export {
   medicationExpectedStartTimestamp,
   medicationExpectedEndTimestamp,
   medicationExpectedEnd,
+  medicationFillEnd,
 } from '@mediprisma/clinical-data'
 
 // Whether a record is still in use moved to @mediprisma/clinical-data too.
