@@ -80,3 +80,49 @@ it.each(['single', 'cumulative'])('selects only the requested analyte when switc
     })
   }
 })
+
+it('keeps only the selected analyte highlighted and drops a different trend on search or fullscreen selection', async () => {
+  Object.defineProperty(HTMLElement.prototype, 'scrollTo', { configurable: true, value: jest.fn() })
+  const obs = mockObservations[4]
+  const row: Row = {
+    id: 'fasting', title: obs.code.text, group: 'lab',
+    effectiveDate: obs.effectiveDateTime, meta: 'Laboratory', obs: [obs],
+  }
+  const report = (fullHeight: boolean) => (
+    <LanguageProvider><AudienceProvider><RightDetailProvider>
+      <div data-testid="single-fasting"><ReportRow row={row} defaultOpen={[]} /></div>
+      <CumulativeLabReport observations={mockObservations} activeCategoryId="glucose" fullHeight={fullHeight} />
+      <Pane />
+    </RightDetailProvider></AudienceProvider></LanguageProvider>
+  )
+  const { container, rerender } = render(report(false))
+  const pane = screen.getByTestId('glucose-detail')
+  const header = (key: string) => container.querySelector('th[data-lab-test-key="' + key + '"]')!
+  const open = (key: string) => fireEvent.click(header(key).querySelector('button')!)
+  const searchA1c = async () => {
+    fireEvent.change(screen.getByRole('combobox', { name: '搜尋檢驗項目' }), { target: { value: 'HbA1c' } })
+    const option = await screen.findByRole('option', { name: /HbA1c/i })
+    fireEvent.click(within(option).getByRole('button'))
+  }
+  await searchA1c()
+  expect(pane.textContent).toBe('')
+  fireEvent.click(within(screen.getByTestId('single-fasting')).getByRole('button', { name: '查看趨勢' }))
+  await within(pane).findAllByText('103 mg/dL')
+  await searchA1c()
+  expect(pane.textContent).toBe('')
+  open('GLUCOSE-AC')
+  await within(pane).findAllByText('103 mg/dL')
+  expect(header('HBA1C').classList.contains('border-b-primary')).toBe(false)
+  await searchA1c()
+  expect(pane.textContent).toBe('')
+  expect(header('HBA1C').classList.contains('border-b-primary')).toBe(true)
+  open('HBA1C')
+  await searchA1c()
+  await within(pane).findAllByText('7.1 %')
+  open('GLUCOSE-AC')
+  await within(pane).findAllByText('103 mg/dL')
+  rerender(report(true))
+  open('HBA1C')
+  expect(pane.textContent).toBe('')
+  expect(await screen.findByRole('dialog')).toBeTruthy()
+})
