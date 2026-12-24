@@ -29,9 +29,10 @@ import { buildLabPivots, type LabPivot, type LabRow } from '@/features/clinical-
 import { estimateTokens } from '@/src/shared/utils/token-estimator'
 
 // ── config ──────────────────────────────────────────────────────────────────
-const FIXTURE_DIR = process.env.LAB_EVAL_FIXTURES ?? ''
-// 病人代碼(fixture 檔名前綴)只留在本機:用 --patients 或 LAB_EVAL_PATIENTS(逗號分隔)傳入,不寫進 repo。
-const DEFAULT_PATIENTS = (process.env.LAB_EVAL_PATIENTS ?? '').split(',').map((s) => s.trim()).filter(Boolean)
+// 來源目錄與病人代碼(fixture 檔名前綴)只留在本機,不寫進 repo:LAB_EVAL_FIXTURES,以及 --patients 或
+// LAB_EVAL_PATIENTS(逗號分隔);可放 .env.local,所以在 loadEnvLocal() 之後才讀。
+const fixtureDir = () => process.env.LAB_EVAL_FIXTURES ?? ''
+const defaultPatients = () => (process.env.LAB_EVAL_PATIENTS ?? '').split(',').map((s) => s.trim()).filter(Boolean)
 const OUT_DIR = path.join(__dirname, 'results')
 
 interface ModelSpec { id: string; provider: 'openai' | 'gemini' | 'anthropic' }
@@ -59,7 +60,7 @@ interface Loaded {
 }
 
 function loadPatient(pid: string): Loaded {
-  const file = path.join(FIXTURE_DIR, `${pid}.bundle.digest.json`)
+  const file = path.join(fixtureDir(), `${pid}.bundle.digest.json`)
   const bundle = JSON.parse(fs.readFileSync(file, 'utf8'))
   const byType = new Map<string, any[]>()
   for (const e of bundle.entry ?? []) {
@@ -473,8 +474,9 @@ async function main(): Promise<void> {
     const i = args.indexOf(flag)
     return i >= 0 && args[i + 1] ? args[i + 1].split(',') : null
   }
-  const patients = pick('--patients') ?? DEFAULT_PATIENTS
-  if (patients.length === 0) throw new Error('請用 --patients 或 LAB_EVAL_PATIENTS 指定 LAB_EVAL_FIXTURES 內的病人代碼')
+  const patients = pick('--patients') ?? defaultPatients()
+  if (!fixtureDir()) throw new Error('請用 LAB_EVAL_FIXTURES 指定 fixture 目錄')
+  if (patients.length === 0) throw new Error('請用 --patients 或 LAB_EVAL_PATIENTS 指定病人代碼')
   const modelFilter = pick('--models')
   const models = MODELS.filter(
     (m) => !modelFilter || modelFilter.some((f) => m.id.includes(f) || m.provider.includes(f)),

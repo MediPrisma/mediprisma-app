@@ -20,6 +20,11 @@ function hasValidChecksum(id: string): boolean {
 
 /** A made-up masked ID counts up or repeats one digit after the sex / resident
  *  type digit: A12345XXXX, A123***789, B823***789, F800***001. */
+function maskLooksMadeUp(digits: string, tail = ''): boolean {
+  const tailMadeUp = '0123456789'.includes(tail) || /^(\d)\1*\d$/.test(tail)
+  return tailMadeUp && prefixLooksMadeUp(digits)
+}
+
 function prefixLooksMadeUp(digits: string): boolean {
   return '123456789'.startsWith(digits) || (/^[89]/.test(digits) && '23456789'.startsWith(digits.slice(1)))
     || /^\d(\d)\1+$/.test(digits)
@@ -34,16 +39,18 @@ function idLooksMadeUp(digits: string): boolean {
   return breaks <= 2
 }
 
-const MASKED_ID = /(?<![A-Za-z0-9])[A-Z]([1289]\d{2,7})[Xx*○●]{2,}/g
-const FULL_ID = /(?<![A-Za-z0-9])[A-Z][1289]\d{8}(?![A-Za-z0-9])/g
+const MASKED_ID = /(?<![A-Z0-9])[A-Z]([1289]\d{2,7})[X*○●]{2,}(\d*)/g
+const FULL_ID = /(?<![A-Z0-9])[A-Z][1289]\d{8}(?![A-Z0-9])/g
 // A bare prefix is only an ID when the line is about patients; elsewhere the
 // same shape is an order code.
-const BARE_PREFIX = /(?<![A-Za-z0-9])[A-Z]([12]\d{4,7})(?![A-Za-z0-9])/g
+const BARE_PREFIX = /(?<![A-Z0-9])[A-Z]([1289]\d{4,7})(?![A-Z0-9])/g
 const ABOUT_REAL_PATIENTS = /真實病[人患]|真病人|real patient|golden fixture/i
 
-function patientIdentifierKinds(line: string): string[] {
+/** Full-width and lower-case forms count too, as in the lab report's identifier scan. */
+function patientIdentifierKinds(raw: string): string[] {
+  const line = raw.normalize('NFKC').toUpperCase()
   const kinds: string[] = []
-  for (const [, digits] of line.matchAll(MASKED_ID)) if (!prefixLooksMadeUp(digits)) kinds.push('masked national ID')
+  for (const [, digits, tail] of line.matchAll(MASKED_ID)) if (!maskLooksMadeUp(digits, tail)) kinds.push('masked national ID')
   for (const [id] of line.matchAll(FULL_ID)) if (hasValidChecksum(id) && !idLooksMadeUp(id.slice(1))) kinds.push('national ID')
   if (ABOUT_REAL_PATIENTS.test(line)) {
     for (const [, digits] of line.matchAll(BARE_PREFIX)) if (!prefixLooksMadeUp(digits)) kinds.push('patient code')
@@ -58,6 +65,9 @@ describe('no patient identifiers in the repository', () => {
   it.each([
     [`fixtures/${prefix}XXXX.json`, 'masked national ID'],
     [`nhi-${['K1', '0108'].join('')}XXXX.json`, 'masked national ID'],
+    [`${prefix.toLowerCase()}xxxx.bundle.json`, 'masked national ID'],
+    ['K123' + 'XXX204', 'masked national ID'],
+    [`真實病人 ${prefix.replace('K1', 'K8')}`, 'patient code'],
     [`identifier: ${prefix.slice(0, 4)}***204`, 'masked national ID'],
     [`4 位真實病人(${prefix} 稀疏)`, 'patient code'],
   ])('recognises %s', (line, kind) => {
@@ -65,8 +75,11 @@ describe('no patient identifiers in the repository', () => {
   })
 
   it('recognises a full national ID by its check digit', () => {
-    const hits = Array.from({ length: 10 }, (_, last) => patientIdentifierKinds(`id ${prefix}204${last}`))
-    expect(hits.filter((kinds) => kinds.includes('national ID'))).toHaveLength(1)
+    const ids = Array.from({ length: 10 }, (_, last) => `${prefix}204${last}`)
+    const fullWidth = (id: string) => id.replace(/./g, (c) => String.fromCharCode(c.charCodeAt(0) + 0xfee0))
+    for (const form of [(id: string) => id, (id: string) => id.toLowerCase(), fullWidth]) {
+      expect(ids.filter((id) => patientIdentifierKinds(`id ${form(id)}`).includes('national ID'))).toHaveLength(1)
+    }
   })
 
   it.each(['A123456789', 'A12345XXXX', 'A123***789', `order ${prefix}`])('accepts %s', (line) => {
@@ -77,8 +90,9 @@ describe('no patient identifiers in the repository', () => {
     const root = join(__dirname, '..', '..')
     const files = execFileSync('git', ['ls-files', '-z'], { cwd: root, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 })
       .split('\0')
-      .filter((file) => /\.(cjs|css|csv|html|js|json|jsx|md|mjs|sh|toml|ts|tsx|txt|xml|ya?ml)$/.test(file))
+      .filter(Boolean)
     const found: string[] = []
+    const scanned = new Set<string>()
     for (const file of files) {
       let text: string
       try {
@@ -86,10 +100,14 @@ describe('no patient identifiers in the repository', () => {
       } catch {
         continue // deleted in the working tree
       }
+      if (text.includes('\0')) continue // binary
+      scanned.add(file)
       text.split('\n').forEach((line, index) => {
         for (const kind of patientIdentifierKinds(line)) found.push(`${file}:${index + 1} (${kind})`)
       })
     }
+    // Whatever the name: settings examples and scripts without an extension too.
+    for (const file of ['.env.example', '.githooks/pre-commit', 'package.json']) expect(scanned).toContain(file)
     if (found.length > 0) {
       throw new Error(
         `Possible patient identifiers in a public repository (values not printed):\n  ${found.join('\n  ')}\n` +
