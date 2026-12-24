@@ -226,7 +226,11 @@ it('uses the ratio code regardless of label and reads units from either range en
 })
 
 it.each([false, true])('preserves urine microscopy units in both table and AI context (reverse=%s)', reverse => {
-  for (const [name, code] of [['WBC', '5821-4'], ['WBC', ''], ['RBC', ''], ['WBCPUS', '']] as const) {
+  for (const [name, code] of [
+    ['WBC', '5821-4'], ['WBC', ''], ['RBC', ''], ['WBCPUS', ''],
+    ['EPITH', '5787-7'], ['EPITH CELL', ''], ['SQUAMOUS EPI', ''],
+    ['UROTHELIUM EPI', ''], ['RTE-RENAL TUBE', ''],
+  ] as const) {
     const coding = code ? [loinc(code)] : []
     const data = [urine(name, 4, '/HPF', coding), urine(name, 70, '/uL', coding), urine(name, 15, '', coding)]
     if (reverse) data.reverse()

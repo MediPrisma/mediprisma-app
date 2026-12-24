@@ -514,7 +514,11 @@ function labResultUnit(obs: any): string | undefined {
     .find(unit => typeof unit === 'string' && unit.trim())?.trim()
 }
 
-const SEDIMENT_KEYS = new Set(['RBC', 'WBC', 'WBCPUS', 'RBC/HPF', 'WBC/HPF', 'RBC-SED', 'WBC-SED'])
+// Keep the unit boundary aligned with the whole urine microscopy panel,
+// including epithelial counts (5787-7, Naric, loinc.org 2026-12-24).
+const SEDIMENT_KEYS = new Set(
+  LAB_CATEGORIES.find(category => category.id === 'urine')?.subgroups?.find(group => group.id === 'micro')?.members,
+)
 
 // loinc.org 2026-12-24: 13945-1 and 5821-4 (Naric), 5808-1 (NCnc).
 // Normalise explicit HPF spellings, never convert a volume into a field count.
