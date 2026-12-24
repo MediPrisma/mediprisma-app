@@ -108,6 +108,7 @@ export function useObservationLongitudinal({
       if (!observation || !rightDetail) return
       rightDetail.showDetail({
         sourceId,
+        labMode: mode,
         title: (
           <span className="inline-flex min-w-0 items-center gap-1.5">
             {isHistory

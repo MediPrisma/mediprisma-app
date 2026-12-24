@@ -1,4 +1,5 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { ObservationLongitudinalAction } from '@/features/clinical-summary/reports/components/ObservationLongitudinalAction'
 import { ReportRow } from '@/features/clinical-summary/reports/components/ReportRow'
 import { CumulativeLabReport } from '@/features/clinical-summary/reports/components/CumulativeLabReport'
 import type { Row } from '@/features/clinical-summary/reports/types'
@@ -126,3 +127,30 @@ it('keeps only the selected analyte highlighted and drops a different trend on s
   expect(pane.textContent).toBe('')
   expect(await screen.findByRole('dialog')).toBeTruthy()
 })
+
+it.each(['report-longitudinal:culture:text', 'observation-longitudinal:text', 'report-source-history-1'])(
+  'preserves text history %s across search and fullscreen trends',
+  async sourceId => {
+    Object.defineProperty(HTMLElement.prototype, 'scrollTo', { configurable: true, value: jest.fn() })
+    const { container } = render(
+      <LanguageProvider><AudienceProvider><RightDetailProvider>
+        <ObservationLongitudinalAction
+          observation={{ resourceType: 'Observation', status: 'final', id: 'text', code: { text: 'Culture' }, valueString: 'No growth' }}
+          title="Culture" sourceId={sourceId}
+        />
+        <CumulativeLabReport observations={mockObservations} activeCategoryId="glucose" fullHeight />
+        <Pane />
+      </RightDetailProvider></AudienceProvider></LanguageProvider>,
+    )
+    fireEvent.click(screen.getByRole('button', { name: '查看歷史紀錄' }))
+    const pane = screen.getByTestId('glucose-detail')
+    expect(pane.textContent).toContain('Culture')
+    fireEvent.change(screen.getByRole('combobox', { name: '搜尋檢驗項目' }), { target: { value: 'HbA1c' } })
+    const option = await screen.findByRole('option', { name: /HbA1c/i })
+    fireEvent.click(within(option).getByRole('button'))
+    expect(pane.textContent).toContain('Culture')
+    fireEvent.click(container.querySelector('th[data-lab-test-key="HBA1C"] button')!)
+    expect(await screen.findByRole('dialog')).toBeTruthy()
+    expect(pane.textContent).toContain('Culture')
+  },
+)

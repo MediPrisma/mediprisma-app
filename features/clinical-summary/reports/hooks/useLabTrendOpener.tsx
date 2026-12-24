@@ -72,12 +72,9 @@ export function useLabTrendOpener({
       : undefined)
 
   const clearPaneTrend = useCallback((keepId?: string) => {
-    const id = rightDetail?.detail?.sourceId
-    if (!id || id === keepId) return
-    // The report tabs share the same pane, including single-result histories.
-    if (id.startsWith('cumulative-trend:') || id.startsWith('report-longitudinal:')
-      || id.startsWith('observation-longitudinal:') || id.startsWith('report-source-history-')) {
-      rightDetail?.clearDetail(id)
+    const detail = rightDetail?.detail
+    if (detail?.labMode === 'trend' && detail.sourceId !== keepId) {
+      rightDetail?.clearDetail(detail.sourceId)
     }
   }, [rightDetail])
 
@@ -107,6 +104,7 @@ export function useLabTrendOpener({
         ?? CumulativeLabTrendDetail
       rightDetail.showDetail({
         sourceId: request.sourceId,
+        labMode: 'trend',
         title: (
           <span className="inline-flex items-center gap-1.5">
             <TrendingUp className="h-4 w-4 text-primary" aria-hidden="true" />
