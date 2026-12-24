@@ -257,10 +257,7 @@ export function formatValue(obs: any): { value: string; unit?: string; numericVa
     const low = obs.valueRange.low?.value
     const high = obs.valueRange.high?.value
     value = `${low === undefined ? '?' : formatNumberSmart(low)}–${high === undefined ? '?' : formatNumberSmart(high)}`
-    unit = obs.valueRange.low?.unit
-      || obs.valueRange.low?.code
-      || obs.valueRange.high?.unit
-      || obs.valueRange.high?.code
+    unit = labResultUnit(obs)
   } else if (obs.valueString) {
     value = obs.valueString
   } else if (obs.valueCodeableConcept?.text) {
@@ -511,14 +508,19 @@ const URINE_SPELLINGS: Readonly<Record<string, string>> = {
   '微白蛋白/肌酐酸比值(半定量)': 'ACR',
 }
 
+function labResultUnit(obs: any): string | undefined {
+  const { valueQuantity: q, valueRange: range } = obs
+  return q?.unit || q?.code || range?.low?.unit || range?.low?.code || range?.high?.unit || range?.high?.code
+}
+
+const URINE_UNIT_COLUMNS = new Set(['ACR', 'MALB', 'CREA', 'RBC/HPF', 'RBC-SED', 'ALB-STRIP', 'CREA-STRIP', 'ACR-STRIP'])
+
 /**
  * Urine-strip results keep their own columns. A urinalysis strip (06012C)
  * grades albumin, creatinine and their ratios into categories (ACR 10 / 30 /
  * 80 / 150 / 300 …); beside a quantitative ACR or UPCR on one trend line a
  * category step read as a measured change (owner decision 2026-11-03).
  */
-const URINE_UNIT_COLUMNS = new Set(['ACR', 'MALB', 'ALB-STRIP', 'CREA-STRIP', 'ACR-STRIP'])
-
 const URINE_STRIP_KEYS: Readonly<Record<string, string>> = {
   ACR: 'ACR-STRIP',
   'PROT/CR RATIO': 'UPCR-STRIP',
@@ -612,6 +614,8 @@ const APP_CANONICAL_DISPLAY: Readonly<Record<string, string>> = {
   'HS-TROPONIN T': 'hs-TnT',
   'LP(A)': 'Lp(a)',
   'LP(A)-MOLAR': 'Lp(a)',
+  'LP(A)-UNKNOWN': 'Lp(a)',
+  'RBC-SED': 'RBC (sediment)',
   'ACR-UNITLESS': 'Malb/Ucre',
   'APO-B': 'ApoB',
   'APO-A1': 'ApoA1',
@@ -787,11 +791,12 @@ export function getLabPivotTestIdentity(
 
   const loinc = obs.code?.coding?.find((c: any) => c.system === FHIR_SYSTEMS.LOINC)?.code
   if (categoryId === 'lipid') {
-    const unit = obs.valueQuantity?.code || obs.valueQuantity?.unit
+    const unit = (obs.valueQuantity?.code || labResultUnit(obs) || '').trim()
     // Keep the existing LP(A) pin usable for mass results from both sources.
     if (loinc === '10835-7') testKey = 'LP(A)'
     if (!loinc && /^(?:lipoprotein a|lipoprotein\(a\)|lp\(a\))$/i.test(getTestDisplayName(obs).trim())) {
-      testKey = /^nmol\/l$/i.test(unit) ? 'LP(A)-MOLAR' : 'LP(A)'
+      testKey = /^(?:n|u|µ|μ|m)mol\/l$/i.test(unit) ? 'LP(A)-MOLAR'
+        : /^(?:mg|g)\/d?l$/i.test(unit) ? 'LP(A)' : 'LP(A)-UNKNOWN'
     }
   }
 
@@ -800,8 +805,9 @@ export function getLabPivotTestIdentity(
     // Legacy 12111C exports tagged both the spot concentration and its ratio
     // as 14957-5. Preserve the raw FHIR and never infer mg/g from a bare ratio.
     const legacyRatio = loinc === '14957-5' && ['09016C', '12111C'].includes(nhiOrderCode(obs) ?? '')
-    if ((!loinc || legacyRatio || loinc === '14959-1') && /^malb\/ucre(?:,\s*urine)?$/i.test(name)) {
-      testKey = obs.valueQuantity?.unit || obs.valueQuantity?.code ? 'ACR' : 'ACR-UNITLESS'
+    const ratioName = /^(?:sf\.)?malb\/ucre(?:,\s*urine|\(stat\)| value)?$/i.test(name.normalize('NFKC'))
+    if (loinc === '14959-1' || ((!loinc || legacyRatio) && ratioName)) {
+      testKey = 'ACR'
     } else if (!loinc && /^microalbumin,\s*spot urine$/i.test(name)) {
       testKey = 'MALB'
     }
@@ -809,6 +815,15 @@ export function getLabPivotTestIdentity(
     if (stripKey) {
       testKey = stripKey
       displayOverride = urineStripDisplay(stripKey, 'en')
+    } else if (testKey === 'ACR' && !labResultUnit(obs) && (loinc === '14959-1' || ratioName)) {
+      testKey = 'ACR-UNITLESS'
+    }
+    // loinc.org, 2026-12-24: 5808-1 is NCnc, 13945-1 Naric. Only
+    // explicit per-field results from 5808-1 belong in the HPF column.
+    const unit = labResultUnit(obs)
+    if (loinc === '5808-1' || loinc === '13945-1') {
+      const perField = unit ? /^\/?\[?HPF\]?$/i.test(unit.trim()) : loinc === '13945-1'
+      testKey = perField ? 'RBC/HPF' : 'RBC-SED'
     }
   }
 
@@ -867,9 +882,10 @@ export function getLabPivotTestIdentity(
 
   // One merged cell has only one unit. Keep incompatible measurements
   // separate in both the cumulative table and the AI context.
-  if (categoryId === 'urine' && URINE_UNIT_COLUMNS.has(testKey)) {
+  if ((categoryId === 'urine' && URINE_UNIT_COLUMNS.has(testKey))
+    || (categoryId === 'lipid' && ['LP(A)', 'LP(A)-MOLAR', 'LP(A)-UNKNOWN'].includes(testKey))) {
     const q = obs.valueQuantity
-    const unit = q?.unit || q?.code || obs.valueRange?.low?.unit
+    const unit = labResultUnit(obs)
     const conversionUnit = q?.system === FHIR_SYSTEMS.UCUM ? q.code || unit : unit
     const normalized = typeof q?.value === 'number'
       ? normalizeAnalyteUnit(testKey, q.value, conversionUnit, { loincCode: loinc })

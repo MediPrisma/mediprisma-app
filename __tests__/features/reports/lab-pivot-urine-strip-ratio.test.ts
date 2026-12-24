@@ -171,3 +171,54 @@ it.each([false, true])('keeps same-day units attached in the table and AI report
     expect(values![index]).toBe(value)
   }
 })
+
+it.each([false, true])('keeps sediment counts and lipid concentrations tied to their units (reverse=%s)', reverse => {
+  const lipid = (value: number, unit: string, code?: string) => ({
+    ...urine('Lipoprotein a', value, unit, code ? [loinc(code)] : [{ system: NHI, code: '12164B' }]),
+    specimen: { display: 'Serum' },
+  })
+  const observations = [
+    lipid(18, 'mg/dL', '10835-7'), lipid(61, ''), lipid(2, 'mg/L', '10835-7'),
+    lipid(31, 'nmol/L', '43583-4'), lipid(28, '', '43583-4'),
+    urine('RBC', 2, '/HPF', [loinc('13945-1')]),
+    urine('RBC', 40, '/uL', [loinc('5808-1')]),
+    urine('Creatinine', 80, 'mg/dL', [loinc('2161-8')]),
+    urine('Creatinine', 11, '', [loinc('2161-8')]),
+  ]
+  if (reverse) observations.reverse()
+  const pivots = buildLabPivots(observations)
+  for (const [category, key, unit, value] of [
+    ['lipid', 'LP(A)', 'mg/dL', '18'], ['lipid', 'LP(A)', 'mg/L', '2'],
+    ['lipid', 'LP(A)-UNKNOWN', undefined, '61'], ['lipid', 'LP(A)-MOLAR', undefined, '28'],
+    ['lipid', 'LP(A)-MOLAR', 'nmol/L', '31'],
+    ['urine', 'RBC/HPF', '/HPF', '2'], ['urine', 'RBC-SED', '/uL', '40'],
+    ['urine', 'CREA', 'mg/dL', '80'], ['urine', 'CREA', undefined, '11'],
+  ] as const) {
+    const result = pivots[category].rows.find(r => r.testKey === key && r.unit === unit)
+    expect(result?.values.get('2026-04-04')?.value).toBe(value)
+  }
+})
+
+it.each(['SF.Malb/Ucre', 'Malb/Ucre(STAT)', 'Ｍａｌｂ／Ｕｃｒｅ', 'Malb/Ucre value'])(
+  'recognizes legacy ratio alias %s without relabeling spot concentrations', name => {
+    const pivot = buildLabPivots([
+      urine(name, 0.05, '', [loinc('14957-5'), { system: NHI, code: '12111C' }]),
+      urine('Microalbumin', 4, 'mg/dL', [loinc('14957-5')]),
+    ]).urine
+    expect(cell(pivot, 'ACR-UNITLESS')).toBe('0.05')
+    expect(cell(pivot, 'MALB')).toBe('4')
+  },
+)
+
+it('uses the ratio code regardless of label and reads units from either range endpoint', () => {
+  const range = (code: string) => ({
+    ...urine('Albumin', 0, '', [loinc('11218-5')]), valueQuantity: undefined,
+    valueRange: { high: { value: 20, code } },
+  })
+  const pivot = buildLabPivots([
+    urine('Albumin/Creatinine', 0.05, '', [loinc('14959-1')]),
+    range('mg/L'), range('mg/dL'),
+  ]).urine
+  expect(cell(pivot, 'ACR-UNITLESS')).toBe('0.05')
+  expect(pivot.rows.filter(r => r.testKey === 'ALB-STRIP').map(r => r.unit).sort()).toEqual(['mg/L', 'mg/dL'])
+})

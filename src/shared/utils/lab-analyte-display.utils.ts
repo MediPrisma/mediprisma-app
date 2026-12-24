@@ -73,6 +73,15 @@ export function getLabRowDisplayParts(
   // A neutral κ/λ column is named after its source; a urine or CSF one says so.
   const neutral = neutralParaproteinDisplay(row.testKey, row.displayName, language === 'zh-TW' ? 'zh-TW' : 'en')
   if (neutral) return { name: neutral, abbr: null }
+  if (row.testKey === 'RBC-SED') {
+    return { name: language === 'zh-TW' ? '尿沉渣 RBC' : 'RBC (sediment)', abbr: null }
+  }
+  if (row.testKey === 'LP(A)-MOLAR' && !row.unit) {
+    return { name: language === 'zh-TW' ? 'Lp(a) (莫耳濃度，未附單位)' : 'Lp(a) (molar, unit missing)', abbr: null }
+  }
+  if (row.testKey === 'LP(A)-UNKNOWN' && !row.unit) {
+    return { name: language === 'zh-TW' ? 'Lp(a) (未附單位)' : 'Lp(a) (unit missing)', abbr: null }
+  }
   if (row.testKey === 'ACR-UNITLESS') {
     return { name: language === 'zh-TW' ? 'ACR (未附單位)' : 'ACR (unit missing)', abbr: null }
   }
