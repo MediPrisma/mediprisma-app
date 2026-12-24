@@ -510,10 +510,22 @@ const URINE_SPELLINGS: Readonly<Record<string, string>> = {
 
 function labResultUnit(obs: any): string | undefined {
   const { valueQuantity: q, valueRange: range } = obs
-  return q?.unit || q?.code || range?.low?.unit || range?.low?.code || range?.high?.unit || range?.high?.code
+  return [q?.unit, q?.code, range?.low?.unit, range?.low?.code, range?.high?.unit, range?.high?.code]
+    .find(unit => typeof unit === 'string' && unit.trim())?.trim()
 }
 
-const URINE_UNIT_COLUMNS = new Set(['ACR', 'MALB', 'CREA', 'RBC/HPF', 'RBC-SED', 'ALB-STRIP', 'CREA-STRIP', 'ACR-STRIP'])
+const SEDIMENT_KEYS = new Set(['RBC', 'WBC', 'WBCPUS', 'RBC/HPF', 'WBC/HPF', 'RBC-SED', 'WBC-SED'])
+
+// loinc.org 2026-12-24: 13945-1 and 5821-4 (Naric), 5808-1 (NCnc).
+// Normalise explicit HPF spellings, never convert a volume into a field count.
+function sedimentUnit(obs: any): string | undefined {
+  const quantity = [obs.valueQuantity, obs.valueRange?.low, obs.valueRange?.high]
+    .find(q => q?.system === FHIR_SYSTEMS.UCUM && q.code)
+  const code = quantity?.code || labResultUnit(obs)
+  return code && /(?:^|\/|\bper\s+)\[?HPF\]?$/i.test(code.trim()) ? '/HPF' : code
+}
+
+const URINE_UNIT_COLUMNS = new Set(['ACR', 'MALB', 'CREA', ...SEDIMENT_KEYS, 'ALB-STRIP', 'CREA-STRIP', 'ACR-STRIP'])
 
 /**
  * Urine-strip results keep their own columns. A urinalysis strip (06012C)
@@ -616,6 +628,7 @@ const APP_CANONICAL_DISPLAY: Readonly<Record<string, string>> = {
   'LP(A)-MOLAR': 'Lp(a)',
   'LP(A)-UNKNOWN': 'Lp(a)',
   'RBC-SED': 'RBC (sediment)',
+  'WBC-SED': 'WBC (sediment)',
   'ACR-UNITLESS': 'Malb/Ucre',
   'APO-B': 'ApoB',
   'APO-A1': 'ApoA1',
@@ -757,7 +770,7 @@ export function getLabPivotTestIdentity(
   obs: any,
   categoryId?: string,
   nameMode: AnalyteNameMode = 'standardized',
-): { mapKey: string; testKey: string; displayName: string } {
+): { mapKey: string; testKey: string; displayName: string; unit?: string } {
   const raw = nameMode === 'original'
     ? getOriginalAnalyteDisplayForObs(obs)
     : getTestDisplayName(obs)
@@ -818,12 +831,11 @@ export function getLabPivotTestIdentity(
     } else if (testKey === 'ACR' && !labResultUnit(obs) && (loinc === '14959-1' || ratioName)) {
       testKey = 'ACR-UNITLESS'
     }
-    // loinc.org, 2026-12-24: 5808-1 is NCnc, 13945-1 Naric. Only
-    // explicit per-field results from 5808-1 belong in the HPF column.
-    const unit = labResultUnit(obs)
-    if (loinc === '5808-1' || loinc === '13945-1') {
-      const perField = unit ? /^\/?\[?HPF\]?$/i.test(unit.trim()) : loinc === '13945-1'
-      testKey = perField ? 'RBC/HPF' : 'RBC-SED'
+    if (SEDIMENT_KEYS.has(testKey)) {
+      const unit = sedimentUnit(obs)
+      const cell = testKey.startsWith('WBC') ? 'WBC' : 'RBC'
+      if (unit === '/HPF') testKey = cell + '/HPF'
+      else if (unit || loinc === '5808-1') testKey = cell + '-SED'
     }
   }
 
@@ -885,8 +897,8 @@ export function getLabPivotTestIdentity(
   if ((categoryId === 'urine' && URINE_UNIT_COLUMNS.has(testKey))
     || (categoryId === 'lipid' && ['LP(A)', 'LP(A)-MOLAR', 'LP(A)-UNKNOWN'].includes(testKey))) {
     const q = obs.valueQuantity
-    const unit = labResultUnit(obs)
-    const conversionUnit = q?.system === FHIR_SYSTEMS.UCUM ? q.code || unit : unit
+    const unit = SEDIMENT_KEYS.has(testKey) ? sedimentUnit(obs) : labResultUnit(obs)
+    const conversionUnit = !SEDIMENT_KEYS.has(testKey) && q?.system === FHIR_SYSTEMS.UCUM ? q.code || unit : unit
     const normalized = typeof q?.value === 'number'
       ? normalizeAnalyteUnit(testKey, q.value, conversionUnit, { loincCode: loinc })
       : undefined
@@ -927,7 +939,7 @@ export function getLabPivotTestIdentity(
     ? raw
     : displayOverride || (isCanonical ? canonicalDisplay : candidateDisplay)
 
-  return { mapKey, testKey, displayName }
+  return { mapKey, testKey, displayName, unit: labResultUnit(obs) }
 }
 
 // ── Shared markdown-cell rendering ──────────────────────────────────────────
@@ -1039,7 +1051,8 @@ export function buildLabPivots(
 
       const { mapKey, testKey, displayName } = getLabPivotTestIdentity(obs, cat.id, nameMode)
       const fv = formatValue(obs)
-      const { value, unit, numericValue, interpretationCode, status, unitInferred } = fv
+      const { value, numericValue, interpretationCode, status, unitInferred } = fv
+      const unit = cat.id === 'urine' && SEDIMENT_KEYS.has(testKey) ? sedimentUnit(obs) : fv.unit
       const { isAbnormal } = fv
 
       if (!testMap.has(mapKey)) {
@@ -1077,7 +1090,7 @@ export function buildLabPivots(
         // "/cumm", while Quantity.code is the machine-processable UCUM form
         // (for example "/uL"). Keep `unit` for raw display, but when the source
         // explicitly declares UCUM, prefer its code for numeric conversion.
-        const conversionUnit = obs.valueQuantity?.system === FHIR_SYSTEMS.UCUM
+        const conversionUnit = !(cat.id === 'urine' && SEDIMENT_KEYS.has(testKey)) && obs.valueQuantity?.system === FHIR_SYSTEMS.UCUM
           ? obs.valueQuantity.code || unit
           : unit
         const loincCode = obs.code?.coding?.find(

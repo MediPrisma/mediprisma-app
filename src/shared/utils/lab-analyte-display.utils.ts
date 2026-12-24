@@ -46,7 +46,7 @@ function originalHint(row: DisplayRow, audience: AudienceMode, language: Display
       return hint && (zh ? hint.zh : hint.en)
     }
     case 'standard':
-      return getLabRowDisplayParts({ testKey: row.testKey, displayName: row.displayName, displaySource: row.displaySource }, audience, language, 'standardized').name
+      return getLabRowDisplayParts(row, audience, language, 'standardized').name
     default:
       return undefined
   }
@@ -73,13 +73,16 @@ export function getLabRowDisplayParts(
   // A neutral κ/λ column is named after its source; a urine or CSF one says so.
   const neutral = neutralParaproteinDisplay(row.testKey, row.displayName, language === 'zh-TW' ? 'zh-TW' : 'en')
   if (neutral) return { name: neutral, abbr: null }
+  if (row.testKey === 'WBC-SED') {
+    return { name: language === 'zh-TW' ? '尿沉渣 WBC' : 'WBC (sediment)', abbr: null }
+  }
   if (row.testKey === 'RBC-SED') {
     return { name: language === 'zh-TW' ? '尿沉渣 RBC' : 'RBC (sediment)', abbr: null }
   }
-  if (row.testKey === 'LP(A)-MOLAR' && !row.unit) {
+  if (row.testKey === 'LP(A)-MOLAR' && 'unit' in row && !row.unit) {
     return { name: language === 'zh-TW' ? 'Lp(a) (莫耳濃度，未附單位)' : 'Lp(a) (molar, unit missing)', abbr: null }
   }
-  if (row.testKey === 'LP(A)-UNKNOWN' && !row.unit) {
+  if (row.testKey === 'LP(A)-UNKNOWN' && 'unit' in row && !row.unit) {
     return { name: language === 'zh-TW' ? 'Lp(a) (未附單位)' : 'Lp(a) (unit missing)', abbr: null }
   }
   if (row.testKey === 'ACR-UNITLESS') {

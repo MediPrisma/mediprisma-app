@@ -1,6 +1,6 @@
 import { labReportsCategory } from '@/src/core/categories/lab-reports.category'
-import { buildLabPivots, type LabPivot } from '@/src/shared/utils/lab-pivot.utils'
-import { getLabRowDisplayParts } from '@/src/shared/utils/lab-analyte-display.utils'
+import { buildLabPivots, getLabPivotTestIdentity, type LabPivot } from '@/src/shared/utils/lab-pivot.utils'
+import { getAnalyteDisplayForMode, getLabRowDisplayParts } from '@/src/shared/utils/lab-analyte-display.utils'
 
 // A urinalysis (06012C) strip reports albumin, creatinine and their ratios as
 // graded categories (ACR 10 / 30 / 80 / 150 / 300 …). In the ACR / UPCR / CREA
@@ -221,4 +221,49 @@ it('uses the ratio code regardless of label and reads units from either range en
   ]).urine
   expect(cell(pivot, 'ACR-UNITLESS')).toBe('0.05')
   expect(pivot.rows.filter(r => r.testKey === 'ALB-STRIP').map(r => r.unit).sort()).toEqual(['mg/L', 'mg/dL'])
+})
+
+it.each([false, true])('preserves urine microscopy units in both table and AI context (reverse=%s)', reverse => {
+  for (const [name, code] of [['WBC', '5821-4'], ['WBC', ''], ['RBC', ''], ['WBCPUS', '']] as const) {
+    const coding = code ? [loinc(code)] : []
+    const data = [urine(name, 4, '/HPF', coding), urine(name, 70, '/uL', coding), urine(name, 15, '', coding)]
+    if (reverse) data.reverse()
+    const pivot = buildLabPivots(data).urine
+    const section = labReportsCategory.getContextSection(
+      data as any, { labDepth: '8', labReportTimeRange: 'all' } as any, { observations: [] },
+    )
+    const items = Array.isArray(section) ? [] : section?.items ?? []
+    const table = items.find(item => item.startsWith('[urine]')) ?? ''
+    const [header, , values] = table.split('\n').slice(1).map(line => line.split('|').map(s => s.trim()))
+    for (const [unit, value] of [['/HPF', '4'], ['/uL', '70'], [undefined, '15']] as const) {
+      const result = pivot.rows.find(r => r.unit === unit && r.values.size)
+      expect(result?.values.get('2026-04-04')?.value).toBe(value)
+      if (unit === '/uL') expect(result?.displayName).not.toContain('HPF')
+      const index = values!.indexOf(value)
+      expect(index).toBeGreaterThan(0)
+      if (unit) expect(header![index]).toContain(unit)
+    }
+  }
+})
+
+it('keeps explicit UCUM high power fields with the same field counts', () => {
+  const data = urine('RBC', 4, 'cells/HPF', [loinc('13945-1')])
+  const pivot = buildLabPivots([
+    { ...data, valueQuantity: { ...data.valueQuantity, system: 'http://unitsofmeasure.org', code: '/[HPF]' } },
+    urine('RBC', 3, '/HPF', [loinc('5808-1')]),
+  ]).urine
+  expect(cell(pivot, 'RBC/HPF')).toBe('4 / 3')
+  expect(row(pivot, 'RBC/HPF')?.unit).toBe('/HPF')
+})
+
+it.each(['nmol/L', ''])('single and AI Lp(a) labels reflect the actual unit "%s"', unit => {
+  const obs = { ...urine('Lipoprotein a', 31, unit, [loinc('43583-4')]), specimen: { display: 'Serum' } }
+  const identity = getLabPivotTestIdentity(obs, 'lipid')
+  for (const label of [
+    getAnalyteDisplayForMode(obs, 'medical', 'en'),
+    getLabRowDisplayParts(identity, 'medical', 'en').name,
+    getLabRowDisplayParts({ ...identity, originalHintKind: 'standard' }, 'medical', 'en', 'original').name,
+  ]) expect(label.includes('unit missing')).toBe(!unit)
+  expect(getLabRowDisplayParts({ testKey: identity.testKey, displayName: 'Lp(a)' }, 'medical', 'en').name)
+    .not.toContain('unit missing')
 })
