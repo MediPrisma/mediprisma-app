@@ -11,7 +11,7 @@
 ## 方法
 
 - **腳本**:`scripts/experiments/lab-format-eval/main.ts`(`npx tsx … --dry-run` 可零 API 重現資料面)。
-- **資料**:4 位 NHI-FHIR-Bridge golden fixtures 真實病人(P12074 稀疏 31 點 / F22154 單點型 68 點 / M20047 密集 580 點 / H12113 ICU 型 1156 點),經 app 同一套 `FhirMapper` 映射。
+- **資料**:4 位 NHI-FHIR-Bridge golden fixtures 真實病人(病人 A 稀疏 31 點 / 病人 B 單點型 68 點 / 病人 C 密集 580 點 / 病人 D ICU 型 1156 點),經 app 同一套 `FhirMapper` 映射。
 - **兩臂唯一差異=檢驗段格式**(instruction/題目全同,強制要求「日期+數值」引用):
   - `trend`=production 現行 `lab-reports.category`(version=all、window=all、16 點/項)。
   - `pivot`=`buildLabPivots`(累積報告/IPS markdown 同源)渲染成分類樞紐表,異常旗標走 `isObservationAbnormal`。
@@ -36,10 +36,10 @@
 
 | 病人 | 輪廓 | trend 全對 | pivot 全對 | trend 引用 | pivot 引用 |
 |---|---|---|---|---|---|
-| P12074 | 稀疏 | 75% | **100%** | 75% | 83% |
-| F22154 | 單點型 | 56% | 56% | 50% | 61% |
-| M20047 | 密集 | 46% | **62%** | 71% | **88%** |
-| H12113 | ICU 型 | **8%** | **50%** | 21% | **67%** |
+| 病人 A | 稀疏 | 75% | **100%** | 75% | 83% |
+| 病人 B | 單點型 | 56% | 56% | 50% | 61% |
+| 病人 C | 密集 | 46% | **62%** | 71% | **88%** |
+| 病人 D | ICU 型 | **8%** | **50%** | 21% | **67%** |
 
 → **資料越密,trend 崩得越厲害**;pivot 的優勢正好出現在最需要它的病人身上。
 
@@ -73,7 +73,7 @@ pivot/trend = 0.83×(稀疏)→ **0.53×**(密集)。日期一天只寫一次,�
 2. ✅ **重點趨勢附錄**:表格後附「Key trends」——有異常值的分析物(≤8 條,深度=labTrendPoints),補 T3/T4。未分類分析物退回原趨勢行(「Other results」),資料零流失;'latest' 模式不變;視窗/保底/panel 子選取全部照舊。
 3. 未做 layout filter(直接切換,靠 git 回退)。
 
-**實測 token(全時間+16 點,vs 舊 trend 渲染)**:M20047 密集 2212 vs 3038(**−27%**)、P12074 稀疏持平、H12113 極端 ICU 4796 vs 4576(+5%,但換得全史+重點趨勢;舊格式每項截 16 點)。瀏覽器驗證:demo 病人預覽 tab 正確顯示 cbc/coag/chem 樞紐與 Key trends,異常旗標 H/L 正常。單元測試 2052 全綠(新增 pivot 渲染 3 例)。
+**實測 token(全時間+16 點,vs 舊 trend 渲染)**:病人 C 密集 2212 vs 3038(**−27%**)、病人 A 稀疏持平、病人 D 極端 ICU 4796 vs 4576(+5%,但換得全史+重點趨勢;舊格式每項截 16 點)。瀏覽器驗證:demo 病人預覽 tab 正確顯示 cbc/coag/chem 樞紐與 Key trends,異常旗標 H/L 正常。單元測試 2052 全綠(新增 pivot 渲染 3 例)。
 
 ## Artifacts
 
