@@ -220,6 +220,7 @@ export const en = {
     },
     meds: {
       prescribedDays: '{days}-day supply',
+      prescribedDaysPerFill: '{days} days per fill',
       current: 'Current',
       all: 'All',
       changed: 'Changed',
@@ -240,6 +241,7 @@ export const en = {
       detailQuantity: 'Quantity',
       detailDurationDays: 'Days supplied',
       detailDaysValue: '{days} d',
+      detailDaysPerFillValue: '{days} d per fill',
       detailEnds: 'Runs out',
       detailRemaining: 'Remaining',
       detailCategory: 'Category',

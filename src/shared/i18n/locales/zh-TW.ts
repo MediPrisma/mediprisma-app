@@ -221,6 +221,7 @@ export const zhTW = {
     },
     meds: {
       prescribedDays: '開立 {days} 天',
+      prescribedDaysPerFill: '每次 {days} 天',
       current: '使用中',
       all: '全部',
       changed: '異動',
@@ -241,6 +242,7 @@ export const zhTW = {
       detailQuantity: '總量',
       detailDurationDays: '給藥日數',
       detailDaysValue: '{days} 天',
+      detailDaysPerFillValue: '每次 {days} 天',
       detailEnds: '預計用完',
       detailRemaining: '剩餘',
       detailCategory: '類別',
