@@ -215,6 +215,25 @@ describe('LastOutpatientCard', () => {
     check('urine', '100', '50')
   })
 
+  it('skips an incompatible HbA1c result and keeps both scales in the visit summary', () => {
+    mockOwnDoctorId = 'DOC1234A'
+    const data = comparisonChart()
+    data.observations.push(
+      lab('ifcc', '59261-8', 'HbA1c', 52, 'mmol/mol', '2026-09-04', 'mine'),
+    )
+    mockClinicalData = data
+    render(<LastOutpatientCard />)
+    const previous = (id: string) => {
+      const row = document.querySelector('[data-detail-source-id="last-outpatient:observation-longitudinal:' + id + '"]')!.closest('[role="row"]')!
+      return row.querySelectorAll('[role="cell"]')[3].firstElementChild?.textContent
+    }
+    expect(previous('a1c')).toBe('6.1')
+    expect(previous('ifcc')).toBeUndefined()
+    fireEvent.click(screen.getByRole('button', { name: zhTW.lastOutpatient.scopeSingle }))
+    expect(previous('a1c')).toBe('6.1')
+    expect(previous('ifcc')).toBeUndefined()
+  })
+
   it('opens on the latest hospital outpatient visit, never a newer cloud visit', () => {
     render(<LastOutpatientCard />)
     const card = screen.getByTestId('last-outpatient')

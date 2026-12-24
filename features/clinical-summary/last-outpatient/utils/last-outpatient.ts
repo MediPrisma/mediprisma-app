@@ -166,6 +166,56 @@ function quantityUnit(observation: any): string {
   return typeof unit === 'string' ? unit.trim() : ''
 }
 
+// Method-specific measured HbA1c fractions may share the percent history.
+// Calculated values, IFCC and mass concentrations keep their own codes.
+const MEASURED_A1C = new Set(['4548-4', '17856-6', '4549-2'])
+
+function comparisonKeys(observations: any[]): Map<string, string> {
+  const ckdEpiRows = vghtpeCkdEpiRows(observations)
+  const keys = new Map<string, string>()
+  const candidates = new Map<string, Set<string>>()
+  const uncoded = new Map<string, string>()
+  for (const observation of observations) {
+    const id = observation?.id
+    if (!id || observation.status === 'entered-in-error' || observation.status === 'cancelled') continue
+    const identity = analyteKey(observation, ckdEpiRows)
+    if (!identity) continue
+
+    const unit = quantityUnit(observation).normalize('NFKC')
+    const codes = new Set<string>()
+    const codings = observation.code?.coding
+    for (const coding of Array.isArray(codings) ? codings : []) {
+      if (!/^https?:\/\/loinc\.org\/?$/i.test(coding?.system) || typeof coding.code !== 'string') continue
+      const code = coding.code.trim()
+      if (code) codes.add(unit === '%' && MEASURED_A1C.has(code) ? '4548-4' : code)
+    }
+    // Conflicting codings cannot establish an identity. Leave the individual
+    // result visible without using it as another result's previous value.
+    if (codes.size > 1) continue
+    const [code] = codes
+    const isA1c = getAnalyteCanonicalKey(observation) === 'HBA1C'
+    if (isA1c && !unit) continue
+    const fallback = JSON.stringify([identity, unit])
+    if (!code) {
+      uncoded.set(id, fallback)
+      continue
+    }
+    const key = JSON.stringify([identity, code, isA1c ? unit : null])
+    keys.set(id, key)
+    const matches = candidates.get(fallback) ?? new Set<string>()
+    matches.add(key)
+    candidates.set(fallback, matches)
+  }
+  // Decide after seeing every explicit code. An uncoded middle row must
+  // never connect two different coded histories, regardless of input order.
+  for (const [id, fallback] of uncoded) {
+    const matches = candidates.get(fallback)
+    if (!matches) keys.set(id, fallback)
+    else if (matches.size === 1) keys.set(id, [...matches][0])
+  }
+  return keys
+}
+
 function allObservations(observations: readonly any[], reports: readonly any[]): any[] {
   const byId = new Map<string, any>()
   const unnamed: any[] = []
@@ -192,11 +242,11 @@ export function buildPriorLabValues(
   reports: readonly any[] | undefined,
 ): Map<string, PriorLabValue> {
   const all = allObservations(observations ?? [], reports ?? [])
-  const ckdEpiRows = vghtpeCkdEpiRows(all)
+  const keys = comparisonKeys(all)
   const byAnalyte = new Map<string, Array<{ day: string; time: number; observation: any }>>()
   for (const observation of all) {
     if (observation?.status === 'entered-in-error' || observation?.status === 'cancelled') continue
-    const key = analyteKey(observation, ckdEpiRows)
+    const key = keys.get(observation.id)
     const day = observationDay(observation)
     if (!key || !day || !compactValue(observation)) continue
     const series = byAnalyte.get(key) ?? []
@@ -288,12 +338,11 @@ export function mergeVisitDetails<T extends MergeableTest, R extends { id: strin
   details: ReadonlyArray<MergeableDetails<T, R>>,
   sourceObservations: ReadonlyMap<string, any>,
 ): MergeableDetails<T, R> {
-  const ckdEpiRows = vghtpeCkdEpiRows([...sourceObservations.values()])
+  const keys = comparisonKeys([...sourceObservations.values()])
   const latest = new Map<string, T>()
   for (const entry of details) {
     for (const test of entry.tests) {
-      const source = sourceObservations.get(test.id)
-      const key = (source && analyteKey(source, ckdEpiRows)) || `id:${test.id}`
+      const key = keys.get(test.id) ?? `id:${test.id}`
       const kept = latest.get(key)
       if (!kept || (test.effectiveDateTime ?? '') > (kept.effectiveDateTime ?? '')) latest.set(key, test)
     }

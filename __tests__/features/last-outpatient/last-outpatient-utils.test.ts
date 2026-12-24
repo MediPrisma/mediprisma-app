@@ -170,6 +170,51 @@ describe('previous lab values', () => {
     expect(merged.tests.map(row => row.id)).toEqual(['2', '3'])
   })
 
+  const a1c = (id: string, code: string, unit = '%', value = 6.2) => ({
+    id, effectiveDateTime: '2026-03-0' + id,
+    code: { text: 'HbA1c', coding: code ? [{ system: 'http://loinc.org', code }] : [] },
+    valueQuantity: { value, unit },
+  })
+
+  it('allows verified percent methods, without crossing scales, calculations or mass concentrations', () => {
+    const prior = buildPriorLabValues([
+      a1c('1', '4548-4'), a1c('2', '17856-6', '％'), a1c('3', '4549-2'),
+      a1c('4', '59261-8', 'mmol/mol', 52), a1c('5', '41995-2', 'g/dL'),
+      a1c('6', '4548-4', 'mmol/mol', 53), a1c('7', '17855-8'), a1c('8', '4548-4'),
+    ], [])
+    expect([...prior.keys()].sort()).toEqual(['2', '3', '8'])
+    expect(prior.get('8')?.date).toBe('2026-03-03')
+  })
+
+  it('keeps conflicting and unitless HbA1c observations visible without assigning them a prior value', () => {
+    const conflict = a1c('2', '4548-4')
+    conflict.code.coding.push({ system: 'http://loinc.org', code: '59261-8' })
+    const rows = [a1c('1', '4548-4'), conflict, a1c('3', '4548-4', ''), a1c('4', '4548-4')]
+    const prior = buildPriorLabValues(rows, [])
+    expect([...prior.keys()]).toEqual(['4'])
+    expect(prior.get('4')?.date).toBe('2026-03-01')
+    const merged = mergeVisitDetails(rows.map(row => ({
+      tests: [row], testGroups: [{ categoryId: 'glucose', tests: [row] }], reports: [],
+    })), new Map(rows.map(row => [row.id, row])))
+    expect(merged.tests.map(row => row.id)).toEqual(['2', '3', '4'])
+  })
+
+  it('uses a missing code only for an unambiguous match and never bridges conflicting codes', () => {
+    const start = a1c('1', '4548-4')
+    const missing = a1c('2', '')
+    const end = a1c('3', '17855-8')
+    expect(buildPriorLabValues([start, missing], []).get('2')?.date).toBe('2026-03-01')
+    expect(buildPriorLabValues([missing, end], []).get('3')?.date).toBe('2026-03-02')
+    expect(buildPriorLabValues([end, missing, start], []).size).toBe(0)
+    const ambiguous = a1c('4', '17855-8')
+    ambiguous.code.coding.push(...start.code.coding)
+    const duplicate = a1c('5', '4548-4')
+    duplicate.code.coding.push(...start.code.coding, { system: 'urn:hospital', code: 'local' })
+    const prior = buildPriorLabValues([start, ambiguous, duplicate], [])
+    expect(prior.has('4')).toBe(false)
+    expect(prior.get('5')?.date).toBe('2026-03-01')
+  })
+
   it('uses the latest result from an earlier day, never a same-day copy', () => {
     const prior = buildPriorLabValues([
       creatinine('old', 0.94, '2026-04-02T08:00:00+08:00'),
