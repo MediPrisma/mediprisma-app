@@ -284,7 +284,7 @@ it.each(['WBC', 'RBC'])('keeps existing generic urine %s pins across unit bounda
   }
 })
 
-it.each([undefined, '/[HPF]', '/uL'])('keeps only compatible HPF reference bounds (%s)', unit => {
+it.each([undefined, '/[HPF]', '/uL', '10/HPF'])('keeps only compatible HPF reference bounds (%s)', unit => {
   const obs = {
     ...urine('RBC', 3, '/HPF', [loinc('13945-1')]),
     valueQuantity: { value: 3, system: 'http://unitsofmeasure.org', code: '/[HPF]', unit: '/HPF' },
@@ -292,7 +292,7 @@ it.each([undefined, '/[HPF]', '/uL'])('keeps only compatible HPF reference bound
   }
   const identity = getLabPivotTestIdentity(obs, 'urine')
   const series = buildLabTrendSeries([obs], { ...identity, categoryId: 'urine', nameMode: 'standardized' })
-  expect(series.points[0]?.referenceRange).toEqual(unit === '/uL' ? undefined : { low: 0, high: 5 })
+  expect(series.points[0]?.referenceRange).toEqual(unit && unit !== '/[HPF]' ? undefined : { low: 0, high: 5 })
 })
 
 it('keeps a misfiled CBC result separate from a urine count with the same name', () => {
@@ -300,4 +300,32 @@ it('keeps a misfiled CBC result separate from a urine count with the same name',
   const pivot = buildLabPivots(data).urine
   const values = pivot.rows.filter(r => r.values.size).map(r => r.values.get('2026-04-04')?.value)
   expect(values.sort()).toEqual(['13', '6.2'])
+})
+
+it('does not reuse a code-only HPF bound for a volume count', () => {
+  const obs = {
+    ...urine('RBC', 13, '/uL', [loinc('5808-1')]),
+    referenceRange: [{ high: { value: 5, code: '/[HPF]' } }],
+  }
+  const identity = getLabPivotTestIdentity(obs, 'urine')
+  const series = buildLabTrendSeries([obs], { ...identity, categoryId: 'urine', nameMode: 'standardized' })
+  expect(series.points[0]?.value).toBe(13)
+  expect(series.points[0]?.referenceRange).toBeUndefined()
+})
+
+it('separates an incorrectly filed blood count even when neither result has units', () => {
+  const data = [urine('WBC', 6, '', [loinc('6690-2')]), urine('WBC', 13, '', [])]
+  const rows = buildLabPivots(data).urine.rows.filter(r => r.values.size)
+  expect(rows.map(r => r.values.get('2026-04-04')?.value).sort()).toEqual(['13', '6'])
+})
+
+it('respects a code-only CBC reference bound when scaling blood counts', () => {
+  const obs = {
+    ...urine('WBC', 6200, '/uL', [loinc('6690-2')]), specimen: { display: 'Blood' },
+    referenceRange: [{ high: { value: 10, code: 'K/uL' } }],
+  }
+  const identity = getLabPivotTestIdentity(obs, 'cbc')
+  const series = buildLabTrendSeries([obs], { ...identity, categoryId: 'cbc', nameMode: 'standardized' })
+  expect(series.points[0]?.value).toBe(6.2)
+  expect(series.points[0]?.referenceRange?.high).toBe(10)
 })

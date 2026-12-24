@@ -519,7 +519,8 @@ const SEDIMENT_KEYS = new Set(['RBC', 'WBC', 'WBCPUS', 'RBC/HPF', 'WBC/HPF', 'RB
 // loinc.org 2026-12-24: 13945-1 and 5821-4 (Naric), 5808-1 (NCnc).
 // Normalise explicit HPF spellings, never convert a volume into a field count.
 export function fieldUnit(code?: string): string | undefined {
-  return code && /(?:^|\/|\bper\s+)\[?HPF\]?$/i.test(code.trim()) ? '/HPF' : code
+  // Preserve factors such as 10/HPF instead of dropping the numerator.
+  return code && /^(?:(?:1|#|cells?|[rw]bc|\{(?:#|cells?|[rw]bc)\})?\s*(?:\/|per\s+))?\[?HPF\]?$/i.test(code.trim()) ? '/HPF' : code
 }
 
 export function isUrineSediment(obs: any, categoryId: string, testKey: string): boolean {
@@ -910,6 +911,7 @@ export function getLabPivotTestIdentity(
     || (categoryId === 'lipid' && ['LP(A)', 'LP(A)-MOLAR', 'LP(A)-UNKNOWN'].includes(testKey))) {
     const q = obs.valueQuantity
     const sediment = isUrineSediment(obs, categoryId, testKey)
+    if (categoryId === 'urine' && SEDIMENT_KEYS.has(testKey) && !sediment) canonicalMapKey += '|cbc'
     const unit = sediment ? urineSedimentUnit(obs) : labResultUnit(obs)
     const conversionUnit = !sediment && q?.system === FHIR_SYSTEMS.UCUM ? q.code || unit : unit
     const normalized = !sediment && typeof q?.value === 'number'

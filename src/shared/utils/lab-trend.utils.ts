@@ -158,6 +158,7 @@ function normalizeRange(
   testKey: string,
   pointUnit: string | undefined,
   pointWasNormalized: boolean,
+  sediment: boolean,
 ): LabTrendReferenceRange | undefined {
   const bounds = getAuditedReferenceRangeBounds(observation?.referenceRange)
   const range = observation?.referenceRange?.[0]
@@ -185,7 +186,9 @@ function normalizeRange(
     return rangeUnitKey(sourceUnit) === rangeUnitKey(pointUnit) ? value : undefined
   }
 
-  const boundUnit = (bound: any) => pointUnit === '/HPF' ? bound?.code || bound?.unit : bound?.unit
+  const boundUnit = (bound: any) => sediment || bound?.system === FHIR_SYSTEMS.UCUM
+    ? bound?.code || bound?.unit
+    : bound?.unit || bound?.code
   const low = normalizeBound(bounds?.low, boundUnit(range?.low))
   const high = normalizeBound(bounds?.high, boundUnit(range?.high))
   if (low === undefined && high === undefined && !range?.text) return undefined
@@ -353,6 +356,7 @@ export function buildLabTrendSeries(
         selection.testKey,
         unit,
         !!normalized,
+        sediment,
       ),
       performer,
       specimen,
