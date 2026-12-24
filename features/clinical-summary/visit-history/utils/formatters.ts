@@ -1,12 +1,12 @@
 import { getInterpretationTag } from "@voho0000/clinical-lab-normalization/interpretation"
 
-type Quantity = { value?: number; unit?: string }
+type Quantity = { value?: number; unit?: string; comparator?: string }
 type ReferenceRange = { low?: Quantity; high?: Quantity; text?: string }
 type CodeableConcept = { text?: string; coding?: Array<{ display?: string; code?: string; system?: string }> }
 
 export const qty = (q?: Quantity) => {
   if (!q || q.value == null) return "—"
-  return `${q.value}${q.unit ? ` ${q.unit}` : ""}`
+  return `${q.comparator ?? ''}${q.value}${q.unit ? ` ${q.unit}` : ""}`
 }
 
 export const valueWithUnit = (value?: Quantity, fallback?: string) => {

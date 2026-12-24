@@ -57,3 +57,24 @@ describe('AnalyteTrendRow fold layout', () => {
     expect(screen.queryByTestId('compact-lab-meta')).toBeNull()
   })
 })
+
+describe('AnalyteTrendRow abnormal direction', () => {
+  it.each([
+    { results: ['<0.2', '<0.3'], flag: '全部偏低' },
+    { results: ['<=0.8', '<1'], flag: '全部偏低' },
+    { results: ['>5', '>=6'], flag: '全部偏高' },
+    { results: ['>5', '>=5'], flag: '全部異常' },
+    { results: ['<=1', '<1'], flag: '全部異常' },
+    { results: ['>0.2', '<0.3'], flag: '全部異常' },
+    { results: ['0.2', '6', '0.3'], flag: '全部異常' },
+    { results: ['6', '7'], flag: '全部偏高' },
+  ])('preserves limits and shows $flag for $results', ({ results, flag }) => {
+    const data = series(results.length)
+    data.abnormalCount = results.length
+    data.values = data.values.map((v, i) => ({ ...v, value: results[i] + ' mg/L', referenceText: '[1-5]' }))
+    render(<AnalyteTrendRow series={data} />)
+    const row = screen.getByTestId('compact-lab-result-row')
+    expect(row).toHaveTextContent('⚠ ' + flag)
+    expect(row).toHaveTextContent(results[0] + ' mg/L → ' + results[results.length - 1] + ' mg/L')
+  })
+})

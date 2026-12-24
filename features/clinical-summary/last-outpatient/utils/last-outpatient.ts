@@ -10,6 +10,9 @@
 // "ordered here", so it never places a result in this tab.
 
 import { getAnalyteLabel, getAnalyteCanonicalKey } from "@voho0000/clinical-lab-normalization/canonical"
+import { categorizeObservation } from "@/src/shared/utils/lab-categories"
+import { getLabPivotTestIdentity } from "@/src/shared/utils/lab-pivot.utils"
+import { vghtpeCkdEpiRows } from "@/src/shared/utils/vghtpe-cloud-egfr"
 import { getInterpretationTag, getReferenceRangeComparison } from "@voho0000/clinical-lab-normalization/interpretation"
 import { isVghtpeSource } from "@/src/shared/utils/clinical-source-identity"
 import { getReferenceId } from "@/features/clinical-summary/visit-history/utils/formatters"
@@ -128,8 +131,15 @@ export type PriorLabValue = {
   unit?: string
 }
 
-export function analyteKey(observation: any): string | null {
-  return getAnalyteCanonicalKey(observation) ?? (getAnalyteLabel(observation) || null)
+// Refine the original identity, never broaden it. A name alone can mix
+// urine and blood. A pivot fallback alone can mix ketones and glucose.
+export function analyteKey(observation: any, ckdEpiRows?: ReadonlySet<unknown>): string | null {
+  if (!observation?.code) return null
+  const analyte = getAnalyteCanonicalKey(observation) ?? getAnalyteLabel(observation)
+  if (!analyte) return null
+  const categoryId = categorizeObservation(observation)?.id
+  const { mapKey } = getLabPivotTestIdentity(observation, categoryId, 'standardized', ckdEpiRows)
+  return JSON.stringify([analyte, categoryId, mapKey])
 }
 
 function observationWhen(observation: any): string {
@@ -154,6 +164,56 @@ function quantityUnit(observation: any): string {
   const quantity = observation?.valueQuantity
   const unit = typeof quantity?.unit === 'string' && quantity.unit.trim() ? quantity.unit : quantity?.code
   return typeof unit === 'string' ? unit.trim() : ''
+}
+
+// Method-specific measured HbA1c fractions may share the percent history.
+// Calculated values, IFCC and mass concentrations keep their own codes.
+const MEASURED_A1C = new Set(['4548-4', '17856-6', '4549-2'])
+
+function comparisonKeys(observations: any[]): Map<string, string> {
+  const ckdEpiRows = vghtpeCkdEpiRows(observations)
+  const keys = new Map<string, string>()
+  const candidates = new Map<string, Set<string>>()
+  const uncoded = new Map<string, string>()
+  for (const observation of observations) {
+    const id = observation?.id
+    if (!id || observation.status === 'entered-in-error' || observation.status === 'cancelled') continue
+    const identity = analyteKey(observation, ckdEpiRows)
+    if (!identity) continue
+
+    const unit = quantityUnit(observation).normalize('NFKC')
+    const codes = new Set<string>()
+    const codings = observation.code?.coding
+    for (const coding of Array.isArray(codings) ? codings : []) {
+      if (!/^https?:\/\/loinc\.org\/?$/i.test(coding?.system) || typeof coding.code !== 'string') continue
+      const code = coding.code.trim()
+      if (code) codes.add(unit === '%' && MEASURED_A1C.has(code) ? '4548-4' : code)
+    }
+    // Conflicting codings cannot establish an identity. Leave the individual
+    // result visible without using it as another result's previous value.
+    if (codes.size > 1) continue
+    const [code] = codes
+    const isA1c = getAnalyteCanonicalKey(observation) === 'HBA1C'
+    if (isA1c && !unit) continue
+    const fallback = JSON.stringify([identity, unit])
+    if (!code) {
+      uncoded.set(id, fallback)
+      continue
+    }
+    const key = JSON.stringify([identity, code, isA1c ? unit : null])
+    keys.set(id, key)
+    const matches = candidates.get(fallback) ?? new Set<string>()
+    matches.add(key)
+    candidates.set(fallback, matches)
+  }
+  // Decide after seeing every explicit code. An uncoded middle row must
+  // never connect two different coded histories, regardless of input order.
+  for (const [id, fallback] of uncoded) {
+    const matches = candidates.get(fallback)
+    if (!matches) keys.set(id, fallback)
+    else if (matches.size === 1) keys.set(id, [...matches][0])
+  }
+  return keys
 }
 
 function allObservations(observations: readonly any[], reports: readonly any[]): any[] {
@@ -182,10 +242,11 @@ export function buildPriorLabValues(
   reports: readonly any[] | undefined,
 ): Map<string, PriorLabValue> {
   const all = allObservations(observations ?? [], reports ?? [])
+  const keys = comparisonKeys(all)
   const byAnalyte = new Map<string, Array<{ day: string; time: number; observation: any }>>()
   for (const observation of all) {
     if (observation?.status === 'entered-in-error' || observation?.status === 'cancelled') continue
-    const key = analyteKey(observation)
+    const key = keys.get(observation.id)
     const day = observationDay(observation)
     if (!key || !day || !compactValue(observation)) continue
     const series = byAnalyte.get(key) ?? []
@@ -277,11 +338,11 @@ export function mergeVisitDetails<T extends MergeableTest, R extends { id: strin
   details: ReadonlyArray<MergeableDetails<T, R>>,
   sourceObservations: ReadonlyMap<string, any>,
 ): MergeableDetails<T, R> {
+  const keys = comparisonKeys([...sourceObservations.values()])
   const latest = new Map<string, T>()
   for (const entry of details) {
     for (const test of entry.tests) {
-      const source = sourceObservations.get(test.id)
-      const key = (source && analyteKey(source)) || `id:${test.id}`
+      const key = keys.get(test.id) ?? `id:${test.id}`
       const kept = latest.get(key)
       if (!kept || (test.effectiveDateTime ?? '') > (kept.effectiveDateTime ?? '')) latest.set(key, test)
     }
