@@ -1360,6 +1360,7 @@ export const zhTW = {
     durationLabel: '天數',
     durationDaysUnit: '天',
     durationCompact: '{n} 天',
+    durationPerFillCompact: '每次 {n} 天',
     noDetail: '無詳細資訊',
     // MedicationItem 狀態徽章
     statusEnded: '已結束',

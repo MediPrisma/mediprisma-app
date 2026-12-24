@@ -1354,6 +1354,7 @@ export const en = {
     durationLabel: 'Duration',
     durationDaysUnit: 'days',
     durationCompact: '{n}d',
+    durationPerFillCompact: '{n}d per fill',
     noDetail: 'No detailed information available',
     // MedicationItem status badges
     statusEnded: 'ended',
