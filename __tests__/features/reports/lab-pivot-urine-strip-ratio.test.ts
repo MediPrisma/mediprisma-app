@@ -1,3 +1,5 @@
+import { buildLabTrendSeries } from '@/src/shared/utils/lab-trend.utils'
+import { resolvePinnedLab } from '@/src/shared/utils/pinned-labs'
 import { labReportsCategory } from '@/src/core/categories/lab-reports.category'
 import { buildLabPivots, getLabPivotTestIdentity, type LabPivot } from '@/src/shared/utils/lab-pivot.utils'
 import { getAnalyteDisplayForMode, getLabRowDisplayParts } from '@/src/shared/utils/lab-analyte-display.utils'
@@ -266,4 +268,18 @@ it.each(['nmol/L', ''])('single and AI Lp(a) labels reflect the actual unit "%s"
   ]) expect(label.includes('unit missing')).toBe(!unit)
   expect(getLabRowDisplayParts({ testKey: identity.testKey, displayName: 'Lp(a)' }, 'medical', 'en').name)
     .not.toContain('unit missing')
+})
+
+it.each(['WBC', 'RBC'])('keeps existing generic urine %s pins across unit boundaries', name => {
+  for (const unit of ['/HPF', '/uL', '']) {
+    const data = [urine(name, 13, unit, [])]
+    const pivots = buildLabPivots(data)
+    const identity = getLabPivotTestIdentity(data[0], 'urine')
+    const trend = buildLabTrendSeries(data, { ...identity, categoryId: 'urine', nameMode: 'standardized' })
+    expect(trend.points[0]?.value).toBe(13)
+    const pin = resolvePinnedLab(pivots, 'urine:' + name)
+    expect(pin.latest?.value).toBe('13')
+    expect(pin.latest?.cell.unit || '').toBe(unit)
+    expect(pivots.urine.rows.find(r => r.values.size)?.testKey).toBe(name)
+  }
 })

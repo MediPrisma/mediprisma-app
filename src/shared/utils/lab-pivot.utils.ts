@@ -518,7 +518,8 @@ const SEDIMENT_KEYS = new Set(['RBC', 'WBC', 'WBCPUS', 'RBC/HPF', 'WBC/HPF', 'RB
 
 // loinc.org 2026-12-24: 13945-1 and 5821-4 (Naric), 5808-1 (NCnc).
 // Normalise explicit HPF spellings, never convert a volume into a field count.
-function sedimentUnit(obs: any): string | undefined {
+export function urineSedimentUnit(obs: any, categoryId: string, testKey: string): string | undefined {
+  if (categoryId !== 'urine' || !SEDIMENT_KEYS.has(testKey)) return undefined
   const quantity = [obs.valueQuantity, obs.valueRange?.low, obs.valueRange?.high]
     .find(q => q?.system === FHIR_SYSTEMS.UCUM && q.code)
   const code = quantity?.code || labResultUnit(obs)
@@ -831,11 +832,14 @@ export function getLabPivotTestIdentity(
     } else if (testKey === 'ACR' && !labResultUnit(obs) && (loinc === '14959-1' || ratioName)) {
       testKey = 'ACR-UNITLESS'
     }
-    if (SEDIMENT_KEYS.has(testKey)) {
-      const unit = sedimentUnit(obs)
+    // Audit reports can also place a blood result in the urine panel.
+    // Preserve that coded analyte so its duplicate stays linked across panels.
+    // Generic WBC/RBC pins keep their keys. Only a field-specific header
+    // needs replacing when the source explicitly reports a different unit.
+    if ((testKey === 'RBC/HPF' || testKey === 'WBC/HPF') && (!loinc || ['13945-1', '5808-1', '5821-4'].includes(loinc))) {
+      const unit = urineSedimentUnit(obs, categoryId, testKey)
       const cell = testKey.startsWith('WBC') ? 'WBC' : 'RBC'
-      if (unit === '/HPF') testKey = cell + '/HPF'
-      else if (unit || loinc === '5808-1') testKey = cell + '-SED'
+      if (unit !== '/HPF' && (unit || loinc === '5808-1')) testKey = cell + '-SED'
     }
   }
 
@@ -897,9 +901,9 @@ export function getLabPivotTestIdentity(
   if ((categoryId === 'urine' && URINE_UNIT_COLUMNS.has(testKey))
     || (categoryId === 'lipid' && ['LP(A)', 'LP(A)-MOLAR', 'LP(A)-UNKNOWN'].includes(testKey))) {
     const q = obs.valueQuantity
-    const unit = SEDIMENT_KEYS.has(testKey) ? sedimentUnit(obs) : labResultUnit(obs)
+    const unit = urineSedimentUnit(obs, categoryId, testKey) || labResultUnit(obs)
     const conversionUnit = !SEDIMENT_KEYS.has(testKey) && q?.system === FHIR_SYSTEMS.UCUM ? q.code || unit : unit
-    const normalized = typeof q?.value === 'number'
+    const normalized = !SEDIMENT_KEYS.has(testKey) && typeof q?.value === 'number'
       ? normalizeAnalyteUnit(testKey, q.value, conversionUnit, { loincCode: loinc })
       : undefined
     if (unit) canonicalMapKey += `|${normalized?.unit ?? unit}`
@@ -1052,7 +1056,7 @@ export function buildLabPivots(
       const { mapKey, testKey, displayName } = getLabPivotTestIdentity(obs, cat.id, nameMode)
       const fv = formatValue(obs)
       const { value, numericValue, interpretationCode, status, unitInferred } = fv
-      const unit = cat.id === 'urine' && SEDIMENT_KEYS.has(testKey) ? sedimentUnit(obs) : fv.unit
+      const unit = urineSedimentUnit(obs, cat.id, testKey) || fv.unit
       const { isAbnormal } = fv
 
       if (!testMap.has(mapKey)) {
@@ -1085,12 +1089,12 @@ export function buildLabPivots(
         : value
       let cellUnit = isParaproteinTextKey(testKey) ? undefined : unit
       let trendUnit = unit
-      if (numericValue !== undefined && !isParaproteinTextKey(testKey)) {
+      if (numericValue !== undefined && !isParaproteinTextKey(testKey) && !(cat.id === 'urine' && SEDIMENT_KEYS.has(testKey))) {
         // Quantity.unit is human-readable and may use a local spelling such as
         // "/cumm", while Quantity.code is the machine-processable UCUM form
         // (for example "/uL"). Keep `unit` for raw display, but when the source
         // explicitly declares UCUM, prefer its code for numeric conversion.
-        const conversionUnit = !(cat.id === 'urine' && SEDIMENT_KEYS.has(testKey)) && obs.valueQuantity?.system === FHIR_SYSTEMS.UCUM
+        const conversionUnit = obs.valueQuantity?.system === FHIR_SYSTEMS.UCUM
           ? obs.valueQuantity.code || unit
           : unit
         const loincCode = obs.code?.coding?.find(

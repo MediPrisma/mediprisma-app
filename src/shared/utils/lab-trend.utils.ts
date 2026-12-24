@@ -1,7 +1,7 @@
 import type { AnalyteNameMode } from '@voho0000/clinical-lab-normalization/display'
 import { isParaproteinTextKey } from '@/src/shared/utils/paraprotein-analytes'
 import { categorizeObservation } from '@/src/shared/utils/lab-categories'
-import { getLabPivotTestIdentity } from '@/src/shared/utils/lab-pivot.utils'
+import { getLabPivotTestIdentity, urineSedimentUnit } from '@/src/shared/utils/lab-pivot.utils'
 import { normalizeAnalyteUnit } from '@/src/shared/utils/unit-scale'
 import { compactLabTrendUnit as compactUnit, labTrendGroupKey } from '@/src/shared/utils/lab-trend-group.utils'
 import {
@@ -307,8 +307,10 @@ export function buildLabTrendSeries(
       return
     }
 
-    const rawUnit = conversionUnit(observation)
-    const normalized = normalizeAnalyteUnit(
+    // WBC and RBC blood-count scaling must never rescale urine results.
+    const sedimentUnit = urineSedimentUnit(observation, selection.categoryId, selection.testKey)
+    const rawUnit = sedimentUnit || conversionUnit(observation)
+    const normalized = sedimentUnit ? undefined : normalizeAnalyteUnit(
       selection.testKey,
       rawValue,
       rawUnit,
