@@ -5,7 +5,7 @@ import {
   GenerateMedicalSummaryUseCase,
   buildSourceCatalog,
 } from '@/src/core/use-cases/medical-summary/generate-medical-summary.use-case'
-import { codedCancers, namesAnotherOrgan, quotedCancer, removeClaimCodeOnlyCancers, withCancerNote } from '@/src/core/use-cases/medical-summary/cancer-claim-code'
+import { citedPassage, codedCancers, namesAnotherOrgan, quotedCancer, removeClaimCodeOnlyCancers, withCancerNote } from '@/src/core/use-cases/medical-summary/cancer-claim-code'
 import { verifyDocumentQuote } from '@/src/core/utils/document-evidence.utils'
 
 const coded = (...lines: string[]) =>
@@ -45,6 +45,8 @@ describe('the wording of a report', () => {
     ['C34.30 - 肺下葉惡性腫瘤', 'Known history of LLL lung cancer and thymic cancer s/p operation'],
     ['C37 - 胸腺惡性腫瘤', 'Squamous cell carcinoma of thymus'],
     [UTERUS, 'EM CA s/p op'],
+    ['C09.9 - 扁桃腺惡性腫瘤', 'P16+ SCC of left tonsil, pT2N0M0, s/p left tumor tonsillectomy'],
+    ['C73 - 甲狀腺惡性腫瘤', 'PTC (Lt: 1.5 cm), pT1bN0\ns/p TTx with CLND'],
     ['C43.31 - 鼻惡性黑色素瘤', 'malignant melanoma s/p operation'],
     ['C83.30 - 瀰漫性大B細胞淋巴瘤', 'DLBC lymphoma s/p complete course C/T'],
     ['C43.31 - 鼻惡性黑色素瘤', 'Left nasal melanoma s/p operation'],
@@ -56,6 +58,10 @@ describe('the wording of a report', () => {
 
   it.each([
     [BREAST, 'FH(+): sister diagnosed with breast cancer at age 62'],
+    ['C09.9 - 扁桃腺惡性腫瘤', 'Tonsil enlargement, SCC Ag 1.2 ng/mL'],
+    [LUNG, 'Lung nodule workup: SCC < 1.0 ng/mL'],
+    ['C73 - 甲狀腺惡性腫瘤', 'PTC catheter in place'],
+    ['C73 - 甲狀腺惡性腫瘤', 'Percutaneous transhepatic cholangiography (PTC)'],
     [UTERUS, 'Suspected endometrial carcinoma or breast cancer patient on Tamoxifen who present with uterine bleeding'],
     ['C34.30 - 肺下葉惡性腫瘤', 'Squamous cell carcinoma of thymus'],
     ['C43.31 - 鼻惡性黑色素瘤', 'Lung cancer s/p op'],
@@ -407,3 +413,15 @@ describe('the row and the headline', () => {
     expect(withCancerNote('子宮內膜癌（僅申報碼，未確認）', 'site-differs')).toBe('子宮內膜癌（申報碼與報告的癌別不同，請核對病理）')
   })
 })
+
+// The app looks for the passage itself: the cancer's own stage or treatment follows its name. Synthetic.
+it.each([
+  [LUNG, 'Adenocarcinoma of lung, LLL, pT2aN0(0/20)Mx, micropapillary predominant'],
+  ['C09.9 - 扁桃腺惡性腫瘤', 'P16+ SCC of left tonsil, pT2N0M0, s/p left tumor tonsillectomy'],
+  ['C73 - 甲狀腺惡性腫瘤', 'PTC (Lt: 1.5 cm), pT1bN0'],
+  ['C64.2 - 左側腎惡性腫瘤', 'Renal cell carcinoma, status post left partial nephrectomy'],
+  ['C83.30 - 瀰漫性大B細胞淋巴瘤', 'DLBCL stage IV s/p R-CHOP'],
+  ['C83.30 - 瀰漫性大B細胞淋巴瘤', '- s/p T10 tumor excision on 2019/05/06, pathology: DLBCL'],
+  [PROSTATE, 'Prostate cancer s/p RT, CKD stage 3'],
+])('%s is found in "%s"', (code, text) =>
+  expect(citedPassage(['D1'], () => ({ resourceType: 'DocumentReference', text }), coded(code)[0])?.quote).toBe(text))

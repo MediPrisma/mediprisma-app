@@ -16,8 +16,10 @@ const CANCER_CODE_LINE = /^(C\d{2}(?:\.[0-9A-Z]{1,4})?)(?: - (.+))?$/
 const CANCER_CODE_IN_TEXT = /\bC\d{2}(?:\.[0-9A-Z]{1,4})?\b/g
 // Words for a malignancy of any site; "myeloma" or "lymphoma" name their own disease.
 const MALIGNANCY_WORD = /cancer|carcinoma|malignan|adenoca|neoplasm|tumou?r|\b(?:HCC|RCC|NSCLC|SCLC)\b|癌|惡性|腫瘤/i
-// Beside its organ or disease also "breast ca" (never "Ca 9.2", "CA 125") and a disease's own name.
-const NAMED_MALIGNANCY = new RegExp(`${MALIGNANCY_WORD.source}|\\bca\\b(?!\\s*[-:=]?\\s*\\d)|\\b(?:NPC|DLBCL|NHL|AML|CML|CLL)\\b|gleason|lymphoma|myeloma|melanoma|paraganglioma|pheochromocytoma|leuk[ae]+mia|黑色素瘤|嗜鉻細胞瘤|淋巴瘤|骨髓瘤|白血病`, 'i')
+// Beside its organ or disease also "breast ca" (never "Ca 9.2", "CA 125"), "SCC of left tonsil" (never "SCC Ag", "SCC 1.2") and a disease's own name.
+// Papillary thyroid carcinoma, not the biliary puncture or its drain ("s/p PTC", "PTC drainage", "cholangiography (PTC)").
+const THYROID_PTC = '(?<!s\\/p\\s*|\\()\\bPTC\\b(?!\\s*(?:\\)|catheter|drain|tube|stent))'
+const NAMED_MALIGNANCY = new RegExp(`${MALIGNANCY_WORD.source}|\\bca\\b(?!\\s*[-:=]?\\s*\\d)|\\bSCC\\b(?!\\s*[-:=(]?\\s*[<>≤≥]?=?\\s*(?:\\d|ag\\b|antigen))|${THYROID_PTC}|\\b(?:NPC|DLBCL|NHL|AML|CML|CLL)\\b|gleason|lymphoma|myeloma|melanoma|paraganglioma|pheochromocytoma|leuk[ae]+mia|黑色素瘤|嗜鉻細胞瘤|淋巴瘤|骨髓瘤|白血病`, 'i')
 // A tumour alone is no cancer yet: "Right adrenal tumor, suspect pheochromocytoma". One with a spread or a malignant kind is.
 const TUMOUR_WORD = /(?:tumou?rs?|neoplasms?)\b|腫瘤/gi
 const MALIGNANT_KIND = /malignan|惡性|(?:germ cell|neuroendocrine|stromal|carcinoid|wilms)\s+tumou?r/i
@@ -26,7 +28,7 @@ const METASTASIS_WORD = /metasta|轉移/i
 const BENIGN_WORD = /benign|良性/i
 const SELF_NAMING_TERM = /oma$|[ae]mia$|癌|瘤|白血病/
 const UNCERTAIN_PASSAGE =
-  /\br\/o\b|rule[sd]? out|suspect|suspicious|possib|probabl|favou?r|cannot exclude|can't exclude|to exclude|differential|\bddx\b|\bno\b|\bnot\b|\bwithout\b|free of|negative for|benign|疑|排除|待查|(?:未|無|沒有|否認)[^，,]*(?:癌|瘤|惡性)|可能|良性|screening|篩檢|risk of|markers?\b|腫瘤(?:標記|指標)|family history|\b(?:FHx?|father|mother|brother|sister)\b|家族|父|母(?!細胞)|兄|弟|哥|姊|姐|妹/i
+  /\br\/o\b|rule[sd]? out|suspect|suspicious|possib|probabl|favou?r|(?:can ?not|can['’]t|could not|unable to) (?:be )?(?:\w+ly )?(?:be )?(?:excluded?|ruled? out)|to exclude|differential|\bddx\b|\bno\b|\bnot\b|\bwithout\b|free of|negative for|benign|疑|排除|待查|(?:未|無|沒有|否認)[^，,]*(?:癌|瘤|惡性)|可能|良性|screening|篩檢|risk of|markers?\b|腫瘤(?:標記|指標)|family history|\b(?:FHx?|father|mother|brother|sister)\b|家族|父|母(?!細胞)|兄|弟|哥|姊|姐|妹/i
 // One organ or disease each, by ICD category and by its words: a passage naming another one's cancer supports none here.
 type Site = [codes: RegExp, words: RegExp]
 // Words several sites share; a clause that also names one of them is about that one.
@@ -34,7 +36,7 @@ const SHARED_SITES: Site[] = [[/^C6[5-8]/, /urothe|尿路上皮/i], [/^C9[1-5]/,
   [/^C(22\.1|23|24)/, /biliary (?:tract )?(?:cancer|carcinoma|adenoca)|膽道(?:癌|惡性)/i]]
 const SITES: Site[] = [[/^C3[34]/, /lung|bronch|pulmon|\bN?SCLC\b|肺/i], [/^C22(?!\.1)/, /liver|hepat(?!ic\s+(?:cholangio|bile))|\bHCC\b|肝(?![內外門]?部?膽)/i], [/^C6[45]/, /kidney|\brenal|\bRCC\b|腎(?!上腺)/i],
   [/^C50/, /breast|乳/i], [/^C(1[89]|20)/, /colon|colorect|\brect|\bCRC\b|(?<![小指])腸/i], [/^C17/, /duoden|jejun|small bowel|十二指腸|小腸/i], [/^C(22\.1|24(?!\.1))/, /cholangio|bile duct|膽管/i], [/^C23/, /gall\s?bl|膽囊/i], [/^C24\.1/, /ampull|壺腹/i], [/^C21/, /\banus|\banal\b|肛/i], [/^C16/, /gastr|stomac|胃/i], [/^C25/, /pancre|胰/i], [/^C61/, /prosta|gleason|攝護腺|前列腺/i],
-  [/^C66/, /\bureter|\bUTUC\b|輸尿管/i], [/^C67/, /(?<!gall\s?)bladde|膀胱/i], [/^C56/, /ovar|卵巢/i], [/^C53/, /cervi|子宮頸/i], [/^C5[45]/, /uter(?:us|ine)(?!\s+cervi)|endometri(?!\s?o)|\bEM\s+ca\b|子宮(?!頸|內膜\s?異位)/i], [/^C73/, /thyroi|甲狀腺/i], [/^C15/, /esopha|oesoph|食道/i],
+  [/^C66/, /\bureter|\bUTUC\b|輸尿管/i], [/^C67/, /(?<!gall\s?)bladde|膀胱/i], [/^C56/, /ovar|卵巢/i], [/^C53/, /cervi|子宮頸/i], [/^C5[45]/, /uter(?:us|ine)(?!\s+cervi)|endometri(?!\s?o)|\bEM\s+ca\b|子宮(?!頸|內膜\s?異位)/i], [/^C73/, new RegExp(`thyroi|${THYROID_PTC}|甲狀腺`, 'i')], [/^C15/, /esopha|oesoph|食道/i],
   [/^C11/, /nasophar|\bNPC\b|鼻咽/i], [/^C8[1-8]/, /lymphoma|\b(?:DLBCL|NHL)\b|淋巴瘤/i], [/^C90/, /myeloma|骨髓瘤/i], [/^C43/, /(?<!\b(?:eye|ocular|uveal|choroidal|conjunctival)\s(?:malignant\s)?)melanoma|(?<![眼膜][部]?)黑色素瘤/i], [/^C92\.[0456A]/, /acute myelo|\bAML\b|急性骨髓/i],
   [/^C92\.[12]/, /chronic myelo|\bCML\b|慢性骨髓/i], [/^C91\.0/, /acute lympho|急性淋巴/i], [/^C91\.1/, /chronic lympho|\bCLL\b|慢性淋巴/i], ...SHARED_SITES]
 // Organs the table above leaves out, read only beside the malignancy ("brain MRI", "oral chemotherapy" name no cancer).
@@ -66,6 +68,8 @@ const ENGLISH_STOP_WORDS = new Set([
   'without', 'specified', 'female', 'male', 'organ', 'organs', 'upper', 'lower', 'lobe', 'quadrant', 'cell', 'type', 'body', 'main', 'area', 'wall', 'cancer', 'cancers', 'tumor', 'tumour', 'metastatic', 'metastasis', 'stage', 'history', 'status', 'post',
 ])
 const CHINESE_NOISE = /惡性腫瘤|未明示|未達到緩解|已達到緩解|復發|其他|部位|特定|左側|右側|雙側|[，,。（）()\s]/g
+// A visit note prints the claim's own diagnoses, "C73   Malignant neoplasm of thyroid gland" and "193   CA OF THYROID": the code again, no evidence.
+const CLAIM_LINE = /^\s*(?:C\d[\dA-Z](?:\.[\dA-Z]{1,4})?[ \t]+|(?:[A-TV-Z]\d[\dA-Z](?:\.[\dA-Z]{1,4})?|\d{3}(?:\.\d{1,2})?)(?:\s{2,}|\t))[A-Z\u4e00-\u9fff]/
 const EVIDENCE_TYPES = new Set(['DiagnosticReport', 'DocumentReference', 'Composition'])
 
 function termsOf(display: string): string[] {
@@ -283,6 +287,7 @@ export function quotedCancer(
     // what either reading finds counts, for the cancer ("adenoc|arcinoma") and against it ("negat|ive", "metastatic|rectal").
     const full = source?.text ?? entry.quote, at = full.indexOf(entry.quote), marked = markHardWraps(full)
     for (const sentence of sentenceAround(marked, at < 0 ? entry.quote : marked.slice(at, at + entry.quote.length)).split(/[\n。]|\.\s/)) {
+      if (CLAIM_LINE.test(sentence)) continue
       const readings = readHardWraps(sentence).map((text) => readSentence(text, heading))
       // A specimen on a line of its own heads the diagnosis below it.
       const plain = readHardWraps(sentence)[0]
@@ -316,6 +321,52 @@ export function namesAnotherOrgan(label: string, cancers: readonly CodedCancer[]
 /** Whether a verified quote stands in a report or document, in a clause naming this malignancy without doubt. */
 export function hasEstablishingQuote(...args: Parameters<typeof quotedCancer>): boolean {
   return quotedCancer(...args).status === 'stated'
+}
+
+// The app picks this line, not the model, so naming the cancer is not enough ("Family history:\nThyroid cancer", "Rule out:"):
+// its own stage or treatment follows, in the same clause or opening the next ("adenocarcinoma of lung, LLL, pT2aN0"),
+// or its pathology is given ("s/p tumor excision, pathology: DLBCL"), not that of another disease ("thyroid cancer, CKD stage 3", "thyroid cancer and CAD s/p PCI").
+const STAGED_OR_TREATED = /\b[cyp]{0,2}T[0-4](?:is|mi|[a-d])?\s*,?\s*N[0-3x]|\bstage\s+(?:[0-4]|I{1,3}V?|IV)|\bs\/p\b|status post|post treatment|\bgleason\b|術後/i
+const FAMILY = /family|familial|\bF\/?Hx?\b|\b(?:father|mother|parent|brother|sister|sibling|son|daughter|aunt|uncle|cousin|husband|wife|grand\w+)s?\b|家族|[父母兄弟姊姐妹]|兒子|女兒/i
+// A heading alone on its line rules out what stands below it, to the next such heading ("Mother: HTN" is none).
+const HEADING = /^[^:：]{1,40}[:：]\s*$/
+const HEADS_NO_DIAGNOSIS = new RegExp(`${FAMILY.source}|rule out|r\\/o|suspect|疑似|待排除`, 'i')
+
+const SIDE_OR_LOBE = /^\s*(?:[LR][UML]L|left|right|lt|rt|bilateral)\b[^,]{0,12}$/i
+function stagedOrTreated(sentence: string, cancer: CodedCancer): boolean {
+  return sentence.split(/[;；]/).some((item) => {
+    const clauses = item.split(/[,，]/), at = clauses.findIndex((clause) => names(clause, cancer))
+    if (at < 0 || /[?？]|\(\s*-\s*\)/.test(clauses[at])) return false
+    if (names(/^\s*\(?patholog\w*\s*[:：](.+)/i.exec(clauses[at])?.[1] ?? '', cancer)) return true
+    const own = clauses[at].search(STAGED_OR_TREATED)
+    if (own >= 0) return !/\band\b|[&、]|合併/i.test(clauses[at].slice(0, own))
+    const next = clauses.slice(at + 1).find((clause) => !SIDE_OR_LOBE.test(clause))
+    return next !== undefined && next.trim().search(STAGED_OR_TREATED) === 0
+  })
+}
+
+/** A row can cite its documents and return no passage that is there: the first sentence of them that states this cancer with its stage or treatment. */
+export function citedPassage(
+  sourceKeys: readonly string[],
+  sourceOf: Parameters<typeof quotedCancer>[1],
+  cancer: CodedCancer,
+  otherCancers: readonly CodedCancer[] = [],
+): DocumentEvidence | undefined {
+  for (const source of sourceKeys) {
+    const { resourceType, text = '' } = sourceOf(source) ?? {}
+    if (!EVIDENCE_TYPES.has(resourceType ?? '')) continue
+    let ruledOut = false
+    for (const line of text.split('\n')) {
+      if (HEADING.test(line)) ruledOut = HEADS_NO_DIAGNOSIS.test(line)
+      if (ruledOut || FAMILY.test(line) || CLAIM_LINE.test(line)) continue
+      for (const sentence of line.split(/(?<=[a-z)]{2}\.)\s|。/)) {
+        const passage: DocumentEvidence = { source, quote: sentence.trim(), verification: 'exact' }
+        if (stagedOrTreated(sentence, cancer) &&
+          hasEstablishingQuote([passage], sourceOf, cancer, otherCancers)) return passage
+      }
+    }
+  }
+  return undefined
 }
 
 export type CancerNote = 'claim-code' | 'site-differs' | 'name-differs' | 'check-report'
