@@ -27,6 +27,7 @@ import { isInferredObservationUnit } from '@/src/shared/utils/observation-proven
 import { useClinicalData } from '@/src/application/hooks/clinical-data/use-clinical-data-query.hook'
 import { categorizeObservation } from '@/src/shared/utils/lab-categories'
 import { getLabPivotTestIdentity } from '@/src/shared/utils/lab-pivot.utils'
+import { vghtpeCkdEpiRows } from '@/src/shared/utils/vghtpe-cloud-egfr'
 import { getAnalyteDisplayForMode } from '@/src/shared/utils/lab-analyte-display.utils'
 import {
   buildLabTrendSeries,
@@ -121,14 +122,16 @@ export function ObservationTrendDetail({
   const unifiedTrendSeries = useMemo(() => {
     if (!observation || hasComponents) return null
     const category = categorizeObservation(observation)
-    const identity = getLabPivotTestIdentity(observation, category?.id, nameMode)
-    const observationAlreadyLoaded = observations.some((candidate: any) => (
+    const loadedObservation = observations.find((candidate: any) => (
       candidate === observation
       || (!!observation.id && candidate?.id === observation.id)
     ))
-    const trendSources = observationAlreadyLoaded
+    const trendSources = loadedObservation
       ? observations
       : [...observations, observation]
+    const identity = getLabPivotTestIdentity(
+      loadedObservation ?? observation, category?.id, nameMode, vghtpeCkdEpiRows(trendSources),
+    )
     const series = buildLabTrendSeries(trendSources, {
       categoryId: category?.id ?? UNCATEGORIZED_LAB_TREND_CATEGORY,
       mapKey: identity.mapKey,

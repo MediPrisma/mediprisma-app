@@ -13,6 +13,7 @@ import {
   type LabCategoryDecision,
 } from '@/src/shared/utils/lab-categories'
 import { getLabPivotTestIdentity } from '@/src/shared/utils/lab-pivot.utils'
+import { vghtpeCkdEpiRows } from '@/src/shared/utils/vghtpe-cloud-egfr'
 import type { AnalyteNameMode } from '@voho0000/clinical-lab-normalization/display'
 import { findRowIdentifier, findStructuralIdentifier, isShortResultText } from './identifier-scan'
 import { isLaboratoryObservation } from './laboratory-scope'
@@ -130,6 +131,7 @@ export function collectLabDataReportCandidates(
   // Same rule as the pivot: the shortest source label names the column.
   const columns = new Map<string, { testKey: string; mapKey: string; sourceName: string; displaySource: { code?: any } }>()
   let excludedNonLabRows = 0
+  const ckdEpiRows = vghtpeCkdEpiRows(observations)
 
   for (const observation of observations) {
     if (observation?.resourceType && observation.resourceType !== 'Observation') continue
@@ -142,7 +144,7 @@ export function collectLabDataReportCandidates(
       excludedNonLabRows += 1
       continue
     }
-    const identity = getLabPivotTestIdentity(observation, category.id, nameMode)
+    const identity = getLabPivotTestIdentity(observation, category.id, nameMode, ckdEpiRows)
     pending.push({
       observation,
       decidedBy,

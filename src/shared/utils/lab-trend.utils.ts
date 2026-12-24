@@ -2,6 +2,7 @@ import type { AnalyteNameMode } from '@voho0000/clinical-lab-normalization/displ
 import { isParaproteinTextKey } from '@/src/shared/utils/paraprotein-analytes'
 import { categorizeObservation } from '@/src/shared/utils/lab-categories'
 import { getLabPivotTestIdentity } from '@/src/shared/utils/lab-pivot.utils'
+import { vghtpeCkdEpiRows } from '@/src/shared/utils/vghtpe-cloud-egfr'
 import { normalizeAnalyteUnit } from '@/src/shared/utils/unit-scale'
 import { compactLabTrendUnit as compactUnit, labTrendGroupKey } from '@/src/shared/utils/lab-trend-group.utils'
 import {
@@ -251,6 +252,7 @@ export function groupLabTrendPoints(points: LabTrendPoint[], categoryId: string)
 function sourceMatchesSelection(
   observation: any,
   selection: LabTrendSelection,
+  ckdEpiRows: ReadonlySet<unknown>,
 ): boolean {
   const category = categorizeObservation(observation)
   const categoryId = category?.id ?? UNCATEGORIZED_LAB_TREND_CATEGORY
@@ -259,6 +261,7 @@ function sourceMatchesSelection(
     observation,
     category?.id,
     selection.nameMode,
+    ckdEpiRows,
   )
   return identity.mapKey === selection.mapKey
 }
@@ -284,9 +287,10 @@ export function buildLabTrendSeries(
   // A folded IEP / IFE report column mixes analytes (IgG and IgA lanes): it
   // is never a numeric series.
   const foldedReport = isParaproteinTextKey(selection.testKey)
+  const ckdEpiRows = vghtpeCkdEpiRows(observations)
   observations.forEach((observation, index) => {
     if (foldedReport) return
-    if (!sourceMatchesSelection(observation, selection)) return
+    if (!sourceMatchesSelection(observation, selection, ckdEpiRows)) return
 
     const status = normalizeStatus(observation?.status)
     if (status && INVALID_STATUSES.has(status)) {
