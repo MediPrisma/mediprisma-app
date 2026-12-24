@@ -16,6 +16,11 @@ jest.mock('@/src/application/providers/auth.provider', () => ({
   useAuth: () => ({ user: { uid: 'doc-1' }, anonymousUid: null }),
 }))
 
+// 居家血壓 has its own tests (EmrHandoffPanel-home-bp.test.tsx).
+jest.mock('@/features/ips-export/hooks/useHomeBpForCopy', () => ({
+  useHomeBpForCopy: () => ({ offered: false, homeBp: { state: 'unavailable' } }),
+}))
+
 const x = zhTW.ipsExport.emrHandoff
 const THIS_YEAR = String(new Date().getFullYear())
 

@@ -33,6 +33,7 @@ import { useLanguage } from '@/src/application/providers/language.provider'
 import {
   EMR_EXAM_FIELDS,
   EMR_EXAM_KINDS,
+  EMR_HOME_BP_FIELDS,
   EMR_LAB_FIELDS,
   EMR_LAB_RECENT_COUNTS,
   EMR_LAB_SERIES_FIELDS,
@@ -98,6 +99,7 @@ export function EmrFormatEditorDialog({
   isNew,
   pinnedLabIds,
   previewInputs,
+  homeBpOffered = false,
   onSave,
   onDelete,
   onClose,
@@ -107,6 +109,8 @@ export function EmrFormatEditorDialog({
   pinnedLabIds: string[]
   /** Everything the preview needs for the current patient. */
   previewInputs: EmrFormatInputs
+  /** This account can read the home-measurement service. */
+  homeBpOffered?: boolean
   onSave: (format: EmrCustomFormat) => void
   onDelete?: () => void
   onClose: () => void
@@ -519,6 +523,22 @@ export function EmrFormatEditorDialog({
               </div>
             </section>
 
+            {homeBpOffered && (
+              <section aria-label={e.insertHomeBp} className="space-y-2 rounded-md border border-border p-3">
+                <div className="flex flex-wrap items-baseline gap-2">
+                  <h3 className="text-xs font-semibold">{e.insertHomeBp}</h3>
+                  <span className="text-[0.6875rem] text-muted-foreground">{e.insertHomeBpHint}</span>
+                </div>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {EMR_HOME_BP_FIELDS.map((field) => (
+                    <button key={field} type="button" className={FIELD_BUTTON} onClick={() => insert([{ kind: 'homeBp', field }])}>
+                      ＋ {e.homeBpFields[field]}
+                    </button>
+                  ))}
+                </div>
+              </section>
+            )}
+
             <section className="space-y-2 rounded-md border border-border p-3">
               <h3 className="text-xs font-semibold">{e.insertText}</h3>
               <div className="flex flex-wrap gap-1.5">
@@ -631,6 +651,7 @@ export function EmrFormatEditorDialog({
                   ['lipid', c.starterLipid],
                   ['pinnedPerLine', c.starterPinned],
                   ['exams', c.starterExams],
+                  ...(homeBpOffered ? [['homeBp', c.starterHomeBp]] : []),
                 ] as Array<[EmrStarterId, string]>).map(([starter, label]) => (
                   <button key={starter} type="button" onClick={() => insertStarter(starter)} className={cn(PILL, PILL_OFF)}>
                     {label}
