@@ -275,16 +275,21 @@ export function EmrFormatEditorDialog({
   // What a screen reader hears for the (visual-only) content above the
   // hidden input: text as typed, fields as "LDL 的數值".
   // A field chip's second half: "數值", or "數值 最近3次" for a series.
-  const fieldLabel = (unit: Extract<EmrEditUnit, { kind: 'lab' | 'exam' }>) => {
+  const fieldLabel = (unit: Extract<EmrEditUnit, { kind: 'lab' | 'exam' | 'homeBp' }>) => {
+    if (unit.kind === 'homeBp') return e.homeBpFields[unit.field]
     if (unit.kind === 'exam') return e.examFields[unit.field]
     const base = e.labFields[unit.field]
     return unit.count ? `${base} ${e.chipCount.replace('{n}', String(unit.count))}` : base
   }
 
+  const unitName = (unit: Extract<EmrEditUnit, { kind: 'lab' | 'exam' | 'homeBp' }>) => (
+    unit.kind === 'lab' ? labLabel(unit.lab) : unit.kind === 'exam' ? examName(unit.exam) : e.homeBpName
+  )
+
   const srSummary = units.map((unit) => {
     if (unit.kind === 'char') return unit.ch
     if (unit.kind === 'newline') return '\n'
-    const what = unit.kind === 'lab' ? labLabel(unit.lab) : examName(unit.exam)
+    const what = unitName(unit)
     const field = fieldLabel(unit)
     return `[${e.chipAria.replace('{what}', what).replace('{field}', field)}]`
   }).join('')
@@ -397,7 +402,7 @@ export function EmrFormatEditorDialog({
                             </span>
                           )
                         }
-                        const what = unit.kind === 'lab' ? labLabel(unit.lab) : examName(unit.exam)
+                        const what = unitName(unit)
                         const field = fieldLabel(unit)
                         const unsupported = unit.kind === 'lab' && !findPinnableLab(unit.lab)
                         return (

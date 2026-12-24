@@ -1,4 +1,4 @@
-// 交互作用 — the hospital interaction check in the DDI tab. It never opens by
+// 交互作用 — the hospital interaction check in the 安全 tab. It never opens by
 // itself and never blocks. Every pair among the drugs in use is listed and
 // counted, whether one prescriber wrote both or not (owner 2026-11-29, #678);
 // drugs the service could not check are named in the open, so "none found"

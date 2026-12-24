@@ -117,6 +117,10 @@ export function useEmbeddedImport() {
             && !(view === 'cdss' && data.compact && importRef.current.audience !== 'medical'
               && getEnabledRightPanelFeatures('medical', { betaFeaturesEnabled: importRef.current.betaFeaturesEnabled })
                 .some((feature) => feature.id === EMBED_RIGHT_TAB_VIEWS.cdss))
+            // 安全 likewise: this record's AI reminders open it once the view is on. (The store
+            // holds only the loaded record's; the interaction check has not run in the patient view.)
+            && !(view === 'safety' && data.compact && importRef.current.audience !== 'medical'
+              && useAssistantSafetyStore.getState().items.length > 0)
         if (missing) {
           window.parent.postMessage(navigatedReply(data.requestId, { ok: false, error: `這位病人沒有「${view}」這個畫面` }), event.origin)
           return

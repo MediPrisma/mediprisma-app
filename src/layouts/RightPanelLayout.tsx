@@ -359,6 +359,11 @@ function RightPanelContentInner() {
     return RIGHT_PANEL_TAB_THEMES[featureId] || RIGHT_PANEL_TAB_THEMES['settings']
   }
 
+  // A tab with live counts keeps its whole name: the equal columns give way to
+  // it, or the counts squeeze the name out.
+  const columnOf = (feature: RightPanelFeatureConfig) =>
+    tabStates[feature.id]?.suffix ? 'minmax(max-content, 1fr)' : 'minmax(4.5rem, 1fr)'
+
   const renderTrigger = (feature: RightPanelFeatureConfig) => {
     const theme = getTabTheme(feature.id)
     const Icon = theme.icon
@@ -412,8 +417,12 @@ function RightPanelContentInner() {
   }
 
   const showOverflowMenu = overflowFeatures.length > 0
-  const columnCount =
-    pinnedFeatures.length + (activeOverflowFeature ? 1 : 0) + (showOverflowMenu ? 1 : 0) + lockedFeatures.length
+  const desktopColumns = [
+    ...pinnedFeatures.map(columnOf),
+    ...(activeOverflowFeature ? [columnOf(activeOverflowFeature)] : []),
+    ...(showOverflowMenu ? ['minmax(4.5rem, 1fr)'] : []),
+    ...lockedFeatures.map(columnOf),
+  ].join(' ')
   return (
     <Tabs
       value={effectiveTab}
@@ -438,16 +447,16 @@ function RightPanelContentInner() {
       <>
         <ClinicalTabList
           data-tour="right-tabs"
-          className="scroll-hint-x grid gap-1 overflow-x-auto overscroll-x-contain touch-pan-x [scrollbar-width:none] [&::-webkit-scrollbar]:hidden md:hidden"
-          style={{ gridTemplateColumns: `repeat(${features.length}, minmax(4.5rem, 1fr))` }}
+          className="scroll-hint-x grid justify-start gap-1 overflow-x-auto overscroll-x-contain touch-pan-x [scrollbar-width:none] [&::-webkit-scrollbar]:hidden md:hidden"
+          style={{ gridTemplateColumns: features.map(columnOf).join(' ') }}
         >
           {features.map(renderTrigger)}
         </ClinicalTabList>
 
         <ClinicalTabList
           data-tour="right-tabs"
-          className="grid gap-1 max-md:hidden"
-          style={{ gridTemplateColumns: `repeat(${columnCount}, minmax(4.5rem, 1fr))` }}
+          className="scroll-hint-x grid justify-start gap-1 overflow-x-auto overscroll-x-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden max-md:hidden"
+          style={{ gridTemplateColumns: desktopColumns }}
         >
           {pinnedFeatures.map(renderTrigger)}
           {activeOverflowFeature && renderTrigger(activeOverflowFeature)}

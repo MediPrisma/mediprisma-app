@@ -1,15 +1,32 @@
 'use client'
 
-// 安全 — the hospital interaction check, in the right panel. Present only on a
-// hospital workstation of a build that has the service (see
-// useMedicationSafetyTab); when the service cannot be reached the tab stays
-// and says why, so "not checked" never reads as "nothing found".
+// 安全 — two finished checks, in the right panel, each in its own section: the
+// clinic assistant's AI reminders, then the hospital interaction check. The
+// check is present only on a hospital workstation of a build that has the
+// service (see useMedicationSafetyTab); when the service cannot be reached it
+// stays and says why, so "not checked" never reads as "nothing found".
 import { Loader2, RotateCw } from 'lucide-react'
 import { useLanguage } from '@/src/application/providers/language.provider'
+import { AssistantSafetyCard } from '@/features/assistant-safety/components/AssistantSafetyCard'
+import { useCdssResourceNavigation } from '@/features/clinical-decision-support/renderers/use-cdss-resource-navigation'
 import { InteractionSummary, LocalPreparationNote } from '@/features/clinical-summary/medications/components/InteractionSummary'
 import { useInteractionCheck } from '@/features/clinical-summary/medications/hooks/useInteractionCheck'
+import { useSafetyTab } from './useSafetyTab'
 
 export default function MedicationSafetyFeature() {
+  const { locale } = useLanguage()
+  const en = locale === 'en'
+  const { ddi, reminders } = useSafetyTab()
+  const openRecord = useCdssResourceNavigation(en)
+  return (
+    <div className="space-y-3">
+      <AssistantSafetyCard items={reminders} isEnglish={en} onNavigate={openRecord} />
+      {ddi.visible && <InteractionSection />}
+    </div>
+  )
+}
+
+function InteractionSection() {
   const { locale } = useLanguage()
   const en = locale === 'en'
   const { state, rows, retry } = useInteractionCheck()

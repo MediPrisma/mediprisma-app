@@ -59,6 +59,13 @@ describe('sanitizeOutpatientPrefs', () => {
     expect(prefs.activeFormatId).toBe('a')
   })
 
+  it('keeps 居家血壓 fields, and never a reading stored with one', () => {
+    const tokens = sanitizeOutpatientPrefs({
+      formats: [{ id: 'a', tokens: [{ kind: 'homeBp', field: 'systolic', value: 121 }, { kind: 'homeBp', field: 'mean' }] }],
+    }).formats[0].tokens
+    expect(tokens).toEqual([{ kind: 'homeBp', field: 'systolic' }])
+  })
+
   it('keeps the month-only date style and falls back to md for one it does not know', () => {
     const prefs = sanitizeOutpatientPrefs({
       formats: [{ id: 'a', dateStyle: 'monYy', tokens: [] }, { id: 'b', dateStyle: 'mmm', tokens: [] }],

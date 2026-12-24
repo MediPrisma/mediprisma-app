@@ -72,7 +72,6 @@ import { applyFmtIntolerance, applyHtnDiagnosis, applyPreviousVisit, applyVisitA
 import { decisionInputFor, dependentDecisionKeys, htnDiagnosisConfirmed, intolerantPillars, type QueueStep } from './renderers/visit/visit-decisions'
 import { buildAllDecisions, type AllDecisionsItem, type AllDecisionsPack } from './renderers/visit/all-decisions'
 import { AllDecisionsView } from './renderers/visit/AllDecisionsView'
-import { useAssistantSafetyItems } from '@/src/application/stores/assistant-safety.store'
 import { bookAnchor } from './renderers/visit/VisitBookLayout'
 import { routePhysicianInput } from './renderers/visit/physician-input'
 import type { DecisionPointView, VisitAction } from './types'
@@ -598,8 +597,6 @@ export default function LiveClinicalDecisionSupportFeature({
   const showAll = selectedIsAll && Boolean(allDecisions)
   // A clue 「全部」 lists opens its record in the left panel, as on the disease page (#706).
   const navigateToResource = useCdssResourceNavigation(cdssLocale === 'en')
-  // The clinic assistant's AI reminders, for this patient only (#804).
-  const assistantSafety = useAssistantSafetyItems(patientId)
   const allSwitch = allOffered ? {
     open: allDecisions?.open ?? {},
     total: allDecisions ? allDecisions.items.filter((item) => item.row.current).length : 0,
@@ -821,7 +818,6 @@ export default function LiveClinicalDecisionSupportFeature({
           all={allDecisions}
           missing={allBuilt.missing}
           onNavigate={navigateToResource}
-          assistantSafety={assistantSafety}
           modules={new Map(allBuilt.results.flatMap((built) => [
             ...built.recommendations,
             ...(built.automatedChecks ?? []).flatMap((check) => check.recommendation ? [check.recommendation] : []),
