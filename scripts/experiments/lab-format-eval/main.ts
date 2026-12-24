@@ -18,7 +18,7 @@
 // 用法:
 //   npx tsx scripts/experiments/lab-format-eval/main.ts --dry-run          # 只建 context/題目/gold + token 統計
 //   npx tsx scripts/experiments/lab-format-eval/main.ts                    # 全跑(受測+judge)
-//   npx tsx scripts/experiments/lab-format-eval/main.ts --patients P12074XXXX --models gemini # 縮小範圍
+//   npx tsx scripts/experiments/lab-format-eval/main.ts --patients A12345XXXX --models gemini # 縮小範圍
 import * as fs from 'node:fs'
 import * as path from 'node:path'
 
@@ -29,9 +29,9 @@ import { buildLabPivots, type LabPivot, type LabRow } from '@/features/clinical-
 import { estimateTokens } from '@/src/shared/utils/token-estimator'
 
 // ── config ──────────────────────────────────────────────────────────────────
-const FIXTURE_DIR = process.env.LAB_EVAL_FIXTURES ||
-  '/Users/kuoyihsin/My Drive/2工作/VGH/FHIR/50cases/NHI-FHIR-BRIDGE/fixtures/local/golden'
-const DEFAULT_PATIENTS = ['P12074XXXX', 'F22154XXXX', 'M20047XXXX', 'H12113XXXX']
+const FIXTURE_DIR = process.env.LAB_EVAL_FIXTURES ?? ''
+// 病人代碼(fixture 檔名前綴)只留在本機:用 --patients 或 LAB_EVAL_PATIENTS(逗號分隔)傳入,不寫進 repo。
+const DEFAULT_PATIENTS = (process.env.LAB_EVAL_PATIENTS ?? '').split(',').map((s) => s.trim()).filter(Boolean)
 const OUT_DIR = path.join(__dirname, 'results')
 
 interface ModelSpec { id: string; provider: 'openai' | 'gemini' | 'anthropic' }
@@ -474,6 +474,7 @@ async function main(): Promise<void> {
     return i >= 0 && args[i + 1] ? args[i + 1].split(',') : null
   }
   const patients = pick('--patients') ?? DEFAULT_PATIENTS
+  if (patients.length === 0) throw new Error('請用 --patients 或 LAB_EVAL_PATIENTS 指定 LAB_EVAL_FIXTURES 內的病人代碼')
   const modelFilter = pick('--models')
   const models = MODELS.filter(
     (m) => !modelFilter || modelFilter.some((f) => m.id.includes(f) || m.provider.includes(f)),

@@ -122,7 +122,7 @@ describe('formatValue — isAbnormal vs interpretation code', () => {
   })
 
   describe('interpretation wins over referenceRange (Bridge v1.3.13 false-abnormal bug)', () => {
-    // Real A22259XXXX blood panel: interpretation=N, but referenceRange.text is
+    // A blood panel: interpretation=N, but referenceRange.text is
     // the health-passbook duplicated-bracket form "[4180 ~ 9380][4180 ~ 9380]".
     // App must NOT re-parse that text; the source's N is authoritative.
     const wbc = {

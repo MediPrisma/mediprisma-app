@@ -95,7 +95,7 @@ describe('HF browser transport', () => {
     expect(options).toMatchObject({ credentials: 'omit', cache: 'no-store', referrerPolicy: 'no-referrer', redirect: 'error' })
     expect(options.body).not.toMatch(/FAKE-ID|PRIVATE|synthetic-patient|excludedLabs|unlinkedObservationCount|LOCAL-ONLY/)
   })
-  it.each(['http://10.121.12.179:8088', 'https://user:password@hf.test', 'https://hf.test/path', 'https://hf.test?token=bad'])('rejects unsafe or ambiguous origin %s', origin => {
+  it.each(['http://10.20.30.40:8088', 'https://user:password@hf.test', 'https://hf.test/path', 'https://hf.test?token=bad'])('rejects unsafe or ambiguous origin %s', origin => {
     expect(() => hfGatewayUrl(origin)).toThrow()
   })
   it('does not send an already cancelled request', async () => {

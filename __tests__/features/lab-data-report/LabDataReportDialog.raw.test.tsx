@@ -51,7 +51,7 @@ const observations = [{
 
 // Synthetic capture: two raw rows, one of them never converted.
 const extract = extractRawLabRows(JSON.stringify({
-  patient: 'F203XXX511',
+  patient: 'A123XXX789',
   endpoints: {
     '/imu/api/imue0060/imue0060s02/get-data': {
       status: 200,
@@ -113,7 +113,7 @@ describe('LabDataReportDialog — MediCloud raw rows', () => {
     expect(payload.rows[0].day).toBe(0)
     expect(payload.rawSource.rows[0].dates.case_time).toEqual({ day: 0, time: '09:30:00' })
     const json = JSON.stringify(payload)
-    for (const secret of ['F203XXX511', '0601160016', 'Z00.0', '2026-03-02']) expect(json).not.toContain(secret)
+    for (const secret of ['A123XXX789', '0601160016', 'Z00.0', '2026-03-02']) expect(json).not.toContain(secret)
   })
 
   it('sends the converted rows alone, and says why, when the raw read fails', async () => {
