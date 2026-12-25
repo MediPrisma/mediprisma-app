@@ -81,7 +81,7 @@ describe('pinnable catalog', () => {
 
   it('labels analytes the shared vocabulary cannot name', () => {
     expect(findPinnableLab('lipid:LP(A)')).toMatchObject({ short: 'Lp(a)', nameZh: '脂蛋白(a)' })
-    expect(findPinnableLab('lipid:LP(A)-MOLAR')?.short).toBe('Lp(a) (nmol/L)')
+    expect(findPinnableLab('lipid:LP(A)-MOLAR')?.short).toBe('Lp(a) (molar)')
     expect(findPinnableLab('chem:HS-TROPONIN T')?.short).toBe('hs-TnT')
     expect(findPinnableLab('endocrine:IPTH')?.short).toBe('iPTH')
   })
