@@ -314,3 +314,19 @@ describe('percent written as text is a percentage', () => {
     expect(byKey).toEqual({ NEU: 2, ANC: 2 })
   })
 })
+
+describe('getHealthSummarySnapshot keeps a differential count apart from its percentage', () => {
+  it.each([
+    ['same day', '2026-10-09'],
+    ['count drawn later', '2026-10-10'],
+  ])('lists both abnormal rows that share one name and carry no LOINC (%s)', async (_name, countDate) => {
+    const high = { interpretation: [{ coding: [{ code: 'H' }] }] }
+    const result = await (toolsFor([
+      { ...lab('Neutrophil', undefined, 88, '%'), ...high },
+      { ...lab('Neutrophil', undefined, 15.2, '10^3/uL', countDate), ...high },
+    ]).getHealthSummarySnapshot as any).execute({})
+    expect(result.counts.abnormalLabs).toBe(2)
+    expect(JSON.stringify(result)).toContain('15.2')
+    expect(JSON.stringify(result)).toContain('88')
+  })
+})

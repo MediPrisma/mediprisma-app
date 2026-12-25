@@ -88,7 +88,7 @@ import {
   compareTestsByPreferred,
   isExcludedFromCumulativeReport,
 } from '@/src/shared/utils/lab-categories'
-import { getLabPivotTestIdentity, isKnownPivotKey, isUnitlessDifferentialPercent } from '@/src/shared/utils/lab-pivot.utils'
+import { countFractionAwareKey, getLabPivotTestIdentity, isKnownPivotKey, isUnitlessDifferentialPercent } from '@/src/shared/utils/lab-pivot.utils'
 import { IMMUNOLOGY_LOINC_SCALE, IMMUNOLOGY_LOINC_TO_KEY } from '@/src/shared/utils/immunology-analytes'
 import { THYROID_LOINC_SCALE, THYROID_LOINC_TO_KEY } from '@/src/shared/utils/thyroid-analytes'
 import { isOrdinalValue } from '@/src/shared/utils/qualitative-value'
@@ -501,7 +501,8 @@ function selectDiagnosticReportPage(
 
 function labAnalyteKey(observation: any): string {
   const named = ownCodingFirst(observation)
-  return getAnalyteCanonicalKey(named)
+  // A differential count and its percentage share a name but not a key.
+  return (countFractionAwareKey(observation, getAnalyteCanonicalKey(named) ?? '') || undefined)
     ?? loincOf(observation?.code)
     ?? getAnalyteLabel(named).normalize('NFKC').toUpperCase()
 }

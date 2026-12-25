@@ -21,7 +21,7 @@ import { ageBpSelects } from '../age-bp-autofill'
 import { timiSelects } from '../timi-autofill'
 import { NOT_ASSESSED, useClinicVitals, useClinicVitalsStore, type ClinicVitals, type MeasuredEntry } from '@/features/clinical-decision-support/stores/clinic-vitals.store'
 import { convertToBase } from '../units'
-import { isPediatricEgfr } from '@/src/shared/utils/lab-pivot.utils'
+import { countFractionAwareKey, isPediatricEgfr } from '@/src/shared/utils/lab-pivot.utils'
 import type { DiagnosticReportEntity, MedicationEntity, ConditionEntity, EncounterEntity } from '@/src/core/entities/clinical-data.entity'
 import type { AutofillSource, VitalKind } from '../types'
 
@@ -188,8 +188,9 @@ export function buildAutofill(
     const { testName, loinc } = readCodeProvenance(holder)
     const entry: AutofillValue = { value, unit: holder.valueQuantity?.unit ?? '', date, viaLoinc, testName, loinc, obsId: meta.obsId, facility: meta.facility }
     // The package keys pediatric eGFR as EGFR(M); keep it out of the adult
-    // keys, as the cumulative report does.
-    const key = isPediatricEgfr(holder) ? 'EGFR(PED)' : getAnalyteCanonicalKey(holder)
+    // keys, as the cumulative report does. Likewise a differential count (ANC,
+    // ARC, …) never takes the key of its percentage (NEU, RETIC, …).
+    const key = isPediatricEgfr(holder) ? 'EGFR(PED)' : countFractionAwareKey(holder, getAnalyteCanonicalKey(holder) ?? '')
     if (key) byCanonical[key] = keepLatest(byCanonical[key], entry)
     const spec = normSpecimen(specimenDisplay) ?? (namedAsUrine(holder) ? 'urine' : undefined)
     if (key && spec !== 'urine') byNonUrine[key] = keepLatest(byNonUrine[key], entry)
