@@ -306,10 +306,10 @@ describe('buildAutofill — rows recognised by name only', () => {
     expect(buildAutofill([random, named(name, 96, 'mg/dL', '2026-01-02')], {}).resolve(glucose)?.value).toBe(96)
     expect(buildAutofill([random, named(name, 96, 'mg/dL', '2025-12-31')], {}).resolve(glucose)?.value).toBe(210)
   })
-  it('a finger-stick glucose with its own key never replaces the admission glucose (Ranson)', () => {
+  it.each(['Glucose-FS', 'Glucose-FS (Finger sugar)', 'FBS', 'FBS (Fasting glucose)'])('%s, with its own key, never replaces the admission glucose (Ranson)', (name) => {
     const ranson = GI.find((calculator) => calculator.id === 'ranson')!
     const source = ranson.inputs.find((input) => input.key === 'glucose')!.source!
-    const af = buildAutofill([named('Glucose', 210, 'mg/dL', '2026-01-01'), named('Glucose-FS', 96, 'mg/dL', '2026-01-02')], {})
+    const af = buildAutofill([named('Glucose', 210, 'mg/dL', '2026-01-01'), named(name, 96, 'mg/dL', '2026-01-02')], {})
     const glucose = af.resolve(source)?.value
     expect(glucose).toBe(210)
     expect(ranson.compute({ age: '60', wbc: '17', glucose: String(glucose), ast: '50', ldh: '200' })?.value).toBe('3 / 11')

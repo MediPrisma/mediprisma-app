@@ -108,10 +108,12 @@ const URINE_ANALYTE: Readonly<Record<string, string>> = {
  *  to the fasting and finger-stick keys. The calculators try GLUCOSE first, so
  *  a newer "GLU-AC" would lose to an older random glucose: keep those rows
  *  under GLUCOSE, where they compete by date. "FBS" and "Glucose-FS" had
- *  their own keys before 1.7 and keep them. */
+ *  their own keys before 1.7 and keep them. The package reads the name in
+ *  front of a bracket, so "Glucose-FS (Finger sugar)" is a "Glucose-FS". */
 function calculatorKey(key: string | null, viaLoinc: boolean, testName: string | undefined): string | null {
   if (viaLoinc || !testName) return key
-  const moved = (key === 'GLUCOSE-AC' && /glu/i.test(testName)) || (key === 'GLUCOSE-FS' && /sugar/i.test(testName))
+  const name = testName.replace(/[(（[【].*$/, '')
+  const moved = (key === 'GLUCOSE-AC' && /glu/i.test(name)) || (key === 'GLUCOSE-FS' && /sugar/i.test(name))
   return moved ? 'GLUCOSE' : key
 }
 
