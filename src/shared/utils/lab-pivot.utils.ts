@@ -447,7 +447,7 @@ export const DIFFERENTIAL_COUNT_KEYS: ReadonlySet<string> = new Set(Object.value
  * under EOS and 14196-0 (#/volume) under RETIC. Every code and its property
  * verified with tx.fhir.org CodeSystem/$lookup (LOINC 2.82), 2026-10-09.
  */
-const DIFFERENTIAL_LOINC_TO_KEY: Readonly<Record<string, string>> = {
+export const DIFFERENTIAL_LOINC_TO_KEY: Readonly<Record<string, string>> = {
   // Neutrophils (segmented neutrophils are the same column, as SEG → NEU is)
   '751-8': 'ANC',    // Neutrophils [#/volume] in Blood by Automated count — NCnc
   '753-4': 'ANC',    // Neutrophils [#/volume] in Blood by Manual count — NCnc

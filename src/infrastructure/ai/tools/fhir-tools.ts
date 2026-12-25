@@ -88,7 +88,7 @@ import {
   compareTestsByPreferred,
   isExcludedFromCumulativeReport,
 } from '@/src/shared/utils/lab-categories'
-import { countFractionAwareKey, getLabPivotTestIdentity, isKnownPivotKey, isUnitlessDifferentialPercent } from '@/src/shared/utils/lab-pivot.utils'
+import { countFractionAwareKey, differentialLoincKey, differentialLoincScale, getLabPivotTestIdentity, isKnownPivotKey, isUnitlessDifferentialPercent } from '@/src/shared/utils/lab-pivot.utils'
 import { IMMUNOLOGY_LOINC_SCALE, IMMUNOLOGY_LOINC_TO_KEY } from '@/src/shared/utils/immunology-analytes'
 import { THYROID_LOINC_SCALE, THYROID_LOINC_TO_KEY } from '@/src/shared/utils/thyroid-analytes'
 import { isOrdinalValue } from '@/src/shared/utils/qualitative-value'
@@ -558,14 +558,16 @@ export function labValueFamily(observation: any): LabValueFamily {
 /** LOINC Scale (Qn / Ord / Titr) of a LOINC in the app's declared maps;
  *  undefined when not declared (the value family still separates rows). */
 export function declaredLoincScale(loinc: string): 'Qn' | 'Ord' | 'Titr' | undefined {
-  return IMMUNOLOGY_LOINC_SCALE[loinc] ?? THYROID_LOINC_SCALE[loinc]
+  return differentialLoincScale(loinc) ?? IMMUNOLOGY_LOINC_SCALE[loinc] ?? THYROID_LOINC_SCALE[loinc]
 }
 
-/** The analyte an explicit LOINC → key mapping assigns to `loinc` (the
- *  normalization package's LOINC map, then the app's immunology and thyroid
+/** The analyte an explicit LOINC → key mapping assigns to `loinc` (the app's
+ *  differential count / percentage map, which corrects the package on 711-2
+ *  and 14196-0, the normalization package's LOINC map, then the app's immunology and thyroid
  *  maps). LOINCs mapped to one key are declared equivalent; nothing else is. */
 export function declaredLoincAnalyteKey(loinc: string): string | null {
-  return canonicalKeyFromLoinc({ code: { coding: [{ system: 'http://loinc.org', code: loinc }] } })
+  return differentialLoincKey(loinc)
+    ?? canonicalKeyFromLoinc({ code: { coding: [{ system: 'http://loinc.org', code: loinc }] } })
     ?? IMMUNOLOGY_LOINC_TO_KEY[loinc]
     ?? THYROID_LOINC_TO_KEY[loinc]
     ?? null

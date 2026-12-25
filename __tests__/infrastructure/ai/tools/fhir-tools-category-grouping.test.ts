@@ -15,9 +15,11 @@ import {
   createFhirTools,
   declaredLoincAnalyteKey,
   declaredLoincScale,
+  labCategoryAnalyte,
   labCategoryAnalyteKey,
   labValueFamily,
 } from '@/src/infrastructure/ai/tools/fhir-tools'
+import { DIFFERENTIAL_COUNT_KEYS, DIFFERENTIAL_LOINC_TO_KEY, getLabPivotTestIdentity } from '@/src/shared/utils/lab-pivot.utils'
 import { LAB_CATEGORIES, categorizeObservation } from '@/src/shared/utils/lab-categories'
 import { expandObservationValues } from '@/src/core/utils/observation-value.utils'
 import { samplePatient, sampleCollection } from './fixtures'
@@ -328,5 +330,21 @@ describe('getHealthSummarySnapshot keeps a differential count apart from its per
     expect(result.counts.abnormalLabs).toBe(2)
     expect(JSON.stringify(result)).toContain('15.2')
     expect(JSON.stringify(result)).toContain('88')
+  })
+})
+
+describe('differential LOINCs carry one identity in the AI tool and the cumulative report', () => {
+  it.each(Object.entries(DIFFERENTIAL_LOINC_TO_KEY))('%s → %s', (loinc, key) => {
+    const row = lab('Differential', loinc, 2, DIFFERENTIAL_COUNT_KEYS.has(key) ? '10^3/uL' : '%')
+    expect(getLabPivotTestIdentity(row, 'cbc').testKey).toBe(key)
+    expect(labCategoryAnalyte(row, 'cbc').canonicalKey).toBe(key)
+  })
+
+  it('returns eosinophil counts (711-2, 712-0) as AEC and the percentage (713-8) as EOS', async () => {
+    const result = await (toolsFor([
+      lab('Eosinophil', '711-2', 0.19, '10^3/uL'), lab('Eosinophil', '712-0', 0.2, '10^3/uL', '2026-10-08'),
+      lab('Eosinophil', '713-8', 3, '%'),
+    ]).queryLabResultsByCategory as any).execute({ category: 'cbc' })
+    expect(result.data.map((g: any) => [g.canonicalKey, g.observationCount]).sort()).toEqual([['AEC', 2], ['EOS', 1]])
   })
 })
