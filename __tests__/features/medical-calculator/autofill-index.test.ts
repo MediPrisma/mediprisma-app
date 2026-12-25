@@ -286,3 +286,32 @@ describe('buildAutofill — a serum input never takes a urine row', () => {
     expect(af.resolve({ kind: 'labSpecimen', keys: ['ACR'], loinc: ['9318-7', '14959-1'], specimen: 'urine' })?.value).toBe(30)
   })
 })
+
+// clinical-lab-normalization 1.7 keys urine rows apart (U-CREA) and
+// names like GLU-AC as fasting glucose; the calculators ask by analyte.
+describe('buildAutofill — urine and fasting glucose recognised by name only', () => {
+  it('fills the urine creatinine from a row named as urine', () => {
+    const af = buildAutofill([
+      named('Urine Creatinine', 100, 'mg/dL', '2026-01-02'),
+      named('Creatinine', 1.1, 'mg/dL', '2026-01-01'),
+    ], {})
+    expect(af.resolve({ kind: 'labSpecimen', keys: ['CREA'], specimen: 'urine' })?.value).toBe(100)
+    expect(af.resolve({ kind: 'lab', keys: ['CREA'] })?.value).toBe(1.1)
+  })
+
+  it('derives ACR when only the name says the creatinine is urine', () => {
+    const af = buildAutofill([
+      labLoinc('14957-5', 30, 'mg/L', '2026-01-02'),
+      named('Urine Creatinine', 100, 'mg/dL', '2026-01-02'),
+    ], {})
+    expect(af.resolve({ kind: 'labSpecimen', keys: ['ACR'], specimen: 'urine' })?.value).toBe(30)
+  })
+
+  it('takes the newer of random and fasting glucose', () => {
+    const glucose = { kind: 'lab' as const, keys: ['GLUCOSE', 'GLUCOSE-AC'], latest: true as const }
+    const random = labLoinc('2345-7', 210, 'mg/dL', '2025-06-01')
+    const fasting = labLoinc('1558-6', 96, 'mg/dL', '2026-01-02')
+    expect(buildAutofill([random, fasting], {}).resolve(glucose)?.value).toBe(96)
+    expect(buildAutofill([{ ...random, effectiveDateTime: '2026-02-01' }, fasting], {}).resolve(glucose)?.value).toBe(210)
+  })
+})

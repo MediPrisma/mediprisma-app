@@ -97,6 +97,13 @@ function namedAsUrine(holder: CodeHolder): boolean {
   return names.some((n) => !!n && /urin|尿液/i.test(n))
 }
 
+/** clinical-lab-normalization 1.7 gives a urine row its own key. Calculators
+ *  ask for the analyte and the specimen separately (`urine|CREA`), so read the
+ *  key back as those two. Older versions key urine as the blood analyte. */
+const URINE_ANALYTE: Readonly<Record<string, string>> = {
+  'U-CREA': 'CREA', 'U-NA': 'NA', 'U-K': 'K', 'U-CL': 'CL', UUN: 'BUN',
+}
+
 /** Urine albumin concentration → mg/L (the numerator unit for ACR mg/g). */
 function albuminToMgL(value: number, unit: string): number | undefined {
   switch (unit.toLowerCase().replace('µ', 'u')) {
@@ -191,10 +198,11 @@ export function buildAutofill(
     // keys, as the cumulative report does.
     const key = isPediatricEgfr(holder) ? 'EGFR(PED)' : getAnalyteCanonicalKey(holder)
     if (key) byCanonical[key] = keepLatest(byCanonical[key], entry)
-    const spec = normSpecimen(specimenDisplay) ?? (namedAsUrine(holder) ? 'urine' : undefined)
+    const urineAnalyte = key ? URINE_ANALYTE[key] : undefined
+    const spec = urineAnalyte ? 'urine' : normSpecimen(specimenDisplay) ?? (namedAsUrine(holder) ? 'urine' : undefined)
     if (key && spec !== 'urine') byNonUrine[key] = keepLatest(byNonUrine[key], entry)
     if (key && spec) {
-      const sk = `${spec}|${key}`
+      const sk = `${spec}|${urineAnalyte ?? key}`
       bySpecimen[sk] = keepLatest(bySpecimen[sk], entry)
     }
     for (const c of holder.code?.coding ?? []) {
@@ -219,11 +227,11 @@ export function buildAutofill(
       const entry: AutofillValue = { value: v, unit: obs.valueQuantity?.unit ?? '', date }
       const codes = (obs.code?.coding ?? []).map((c) => c?.code)
       const key = getAnalyteCanonicalKey(obs)
-      const spec = normSpecimen(obs.specimen?.display)
+      const spec = normSpecimen(obs.specimen?.display) ?? (namedAsUrine(obs) ? 'urine' : undefined)
       if (codes.includes('14957-5') || key === 'MALB') microAlb.push(entry)
       // Urine creatinine only — never serum (2161-8 is urine-specific; canonical
-      // CREA is only accepted when the specimen is explicitly urine).
-      if (codes.includes('2161-8') || (key === 'CREA' && spec === 'urine')) urineCrea.push(entry)
+      // CREA is only accepted when the specimen or the name says urine).
+      if (codes.includes('2161-8') || key === 'U-CREA' || (key === 'CREA' && spec === 'urine')) urineCrea.push(entry)
     }
   }
 
@@ -300,11 +308,12 @@ export function buildAutofill(
         for (const code of source.loinc ?? []) {
           if (byLoinc[code]) return byLoinc[code]
         }
-        for (const k of source.keys) {
-          if (bySpecimen[`blood|${k}`]) return bySpecimen[`blood|${k}`]
-        }
-        for (const k of source.keys) {
-          if (byNonUrine[k]) return byNonUrine[k]
+        for (const index of [
+          Object.fromEntries(source.keys.map((k) => [k, bySpecimen[`blood|${k}`]])),
+          byNonUrine,
+        ]) {
+          const hits = source.keys.flatMap((k) => index[k] ?? [])
+          if (hits.length) return source.latest ? hits.reduce(keepLatest) : hits[0]
         }
         return undefined
       case 'labSpecimen':

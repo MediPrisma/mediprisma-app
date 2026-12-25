@@ -93,7 +93,8 @@ export type AutofillSource =
   /** TIBC as reported, else the same day's serum iron + UIBC (a lab that reports UIBC in its place). */
   | { kind: 'tibc' }
   /** `loinc` names the analyte's own codes where the canonical map has none for it (serum iron); a coded row is taken before a name match. */
-  | { kind: 'lab'; keys: string[]; loinc?: string[] }
+  /** Keys are tried in order; `latest` takes the newest result among them instead (random and fasting glucose). */
+  | { kind: 'lab'; keys: string[]; loinc?: string[]; latest?: true }
   /** `vital` optionally carries a semantic id enabling a display-name fallback
    *  (for FHIR that omits the vital's LOINC); the name match is unit-gated. */
   | { kind: 'vital'; loinc: string[]; vital?: VitalKind }
