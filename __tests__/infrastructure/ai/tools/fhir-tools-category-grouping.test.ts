@@ -347,4 +347,19 @@ describe('differential LOINCs carry one identity in the AI tool and the cumulati
     ]).queryLabResultsByCategory as any).execute({ category: 'cbc' })
     expect(result.data.map((g: any) => [g.canonicalKey, g.observationCount]).sort()).toEqual([['AEC', 2], ['EOS', 1]])
   })
+
+  it.each([false, true])('names each result by its own LOINC when a group mixes codes (withTrend: %s)', async (withTrend) => {
+    const result = await (toolsFor([
+      lab('Eosinophil', '711-2', 0.19, '10^3/uL', '2026-01-01'),
+      lab('Eosinophil', '712-0', 0.2, '10^3/uL', '2026-01-02'),
+      lab('Neutrophil', '751-8', 4.1, '10^3/uL', '2026-01-02'),
+    ]).queryLabResultsByCategory as any).execute({ category: 'cbc', withTrend })
+    const group = (key: string) => result.data.find((g: any) => g.canonicalKey === key)
+    expect(group('AEC')).not.toHaveProperty('loinc')
+    expect(group('AEC').results.map((r: any) => [r.value, r.loinc]))
+      .toEqual(withTrend ? [[0.2, '712-0'], [0.19, '711-2']] : [[0.2, '712-0']])
+    // One code throughout: it stays on the group, once.
+    expect(group('ANC').loinc).toBe('751-8')
+    expect(group('ANC').results[0]).not.toHaveProperty('loinc')
+  })
 })

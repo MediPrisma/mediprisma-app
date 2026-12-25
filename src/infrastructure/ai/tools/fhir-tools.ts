@@ -2038,6 +2038,8 @@ export function createFhirTools(getRawData: () => AgentDataSource) {
         }
         // A label that holds for every member, not the first member's subtype.
         for (const group of byAnalyte.values()) group.label = labGroupLabel(group.observations, category)
+        const groupLoincs = (group: { observations: any[] }) =>
+          [...new Set(group.observations.map(observation => loincOf(observation?.code)).filter(Boolean))].sort()
 
         // Groups that share a label (751-8 and 770-8 both read "NEU") are told
         // apart by their LOINC and value family, so none looks like a duplicate.
@@ -2046,9 +2048,9 @@ export function createFhirTools(getRawData: () => AgentDataSource) {
           labelCounts.set(group.label, (labelCounts.get(group.label) ?? 0) + 1)
         }
         const familyText = { quantity: null, percent: '%', titer: 'titer', ordinal: 'qualitative', text: 'text' } as const
-        const distinctLabel = (group: ReturnType<typeof labCategoryAnalyte>) => {
+        const distinctLabel = (group: ReturnType<typeof labCategoryAnalyte> & { observations: any[] }) => {
           if ((labelCounts.get(group.label) ?? 0) < 2) return group.label
-          const qualifiers = [group.loinc ? `LOINC ${group.loinc}` : null, familyText[group.family]].filter(Boolean)
+          const qualifiers = [group.loinc ? `LOINC ${groupLoincs(group).join(', ')}` : null, familyText[group.family]].filter(Boolean)
           return qualifiers.length > 0 ? `${group.label} (${qualifiers.join(', ')})` : `${group.label} (${group.canonicalKey})`
         }
 
@@ -2056,14 +2058,20 @@ export function createFhirTools(getRawData: () => AgentDataSource) {
           const series = [...group.observations].sort((a, b) =>
             (observationDate(b) || '').localeCompare(observationDate(a) || '')
           )
+          // One LOINC heads a group only when every member carries it;
+          // otherwise each result names its own.
+          const mixedLoincs = groupLoincs(group).length > 1
           return {
             analyte: distinctLabel(group),
             canonicalKey: group.canonicalKey,
-            ...(group.loinc ? { loinc: group.loinc } : {}),
+            ...(group.loinc && !mixedLoincs ? { loinc: group.loinc } : {}),
             category,
             observationCount: series.length,
             latestDate: observationDate(series[0]),
-            results: series.slice(0, withTrend ? 10 : 1).map(observationResult),
+            results: series.slice(0, withTrend ? 10 : 1).map(observation => ({
+              ...observationResult(observation),
+              ...(mixedLoincs ? { loinc: loincOf(observation?.code) } : {}),
+            })),
           }
         }).sort((a, b) =>
           compareTestsByPreferred(categoryDefinition)(a.analyte, b.analyte)
