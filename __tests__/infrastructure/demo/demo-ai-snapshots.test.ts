@@ -57,8 +57,8 @@ describe('demo clinical-insight snapshots', () => {
   it('declares honest pre-generated model provenance without a fabricated time', () => {
     expect(DEMO_CLINICAL_INSIGHT_GENERATION).toEqual({
       source: 'pre-generated',
-      modelId: 'gemini-3-flash-preview',
-      modelName: 'Gemini 3 Flash Preview',
+      modelId: 'gemini-4-hydrogen',
+      modelName: 'Gemini 4 Hydrogen',
       provider: 'gemini',
     })
     expect(DEMO_CLINICAL_INSIGHT_GENERATION).not.toHaveProperty('generatedAt')
@@ -70,7 +70,7 @@ describe('demo clinical-insight snapshots', () => {
       'patient',
       'zh-TW',
       'health-overview',
-    )?.text).toContain('經由出院病摘與照護計畫確認之診斷')
+    )?.text).toContain('近期就醫紀錄上曾登載的健保申報代碼（不代表已確診）')
   })
 
   it('never supplies a demo snapshot for a real patient', () => {
@@ -88,17 +88,83 @@ describe('demo clinical-insight snapshots', () => {
       'medical',
       'en',
       'changes',
-    )?.text).toContain('Active Pressure Ulcer Management')
+    )?.text).toContain('Most Important Deltas Requiring Clinical Attention')
   })
 
-  it('does not promote the unconfirmed myeloma ICD claim into any snapshot', () => {
-    const allSnapshots = JSON.stringify({
-      summaries: demoMedicalSummarySnapshots,
-      insights: demoClinicalInsightSnapshots,
-      safety: demoSafetyScanSnapshots,
-    })
-    expect(allSnapshots).not.toMatch(/多發性骨髓瘤|multiple\s+myeloma|\bmyeloma\b|\bMM\b/i)
-    expect(allSnapshots).toMatch(/申報|claim/i)
+  it('names the claim-only myeloma code only as unconfirmed', () => {
+    // C90.00 sits on six visits as a secondary code while the discharge summary
+    // lists myeloma among things to rule out (owner, 2026-12-03): never in a
+    // headline or an alert, and a problem naming it carries the marker.
+    const MYELOMA = /多發性骨髓瘤|multiple\s+myeloma|\bmyeloma\b|\bMM\b/i
+    const MARKER = /claim code only, unconfirmed|僅申報碼，未確認/
+    const labels: string[] = []
+    for (const locale of ['zh-TW', 'en'] as const) {
+      for (const audience of ['medical', 'patient'] as const) {
+        const summary = demoMedicalSummarySnapshots[locale][audience]
+        expect(summary.headline).not.toMatch(MYELOMA)
+        expect(JSON.stringify(summary.medicationEducation ?? [])).not.toMatch(MYELOMA)
+        expect(JSON.stringify(demoSafetyScanSnapshots[locale][audience])).not.toMatch(MYELOMA)
+        for (const problem of summary.problems ?? []) {
+          const { label, documentEvidence: _quotes, ...rest } = problem as { label: string; documentEvidence?: unknown }
+          if (MYELOMA.test(label)) {
+            labels.push(label)
+            expect(label).toMatch(MARKER)
+          }
+          expect(JSON.stringify(rest)).not.toMatch(MYELOMA)
+        }
+      }
+    }
+    expect(labels.length).toBeGreaterThan(0)
+    // 自訂摘要 is prose: where it names the code it says what the code is.
+    for (const locale of ['zh-TW', 'en'] as const) {
+      for (const panels of Object.values(demoClinicalInsightSnapshots[locale])) {
+        for (const { text } of Object.values(panels)) {
+          for (const paragraph of text.split('\n').filter((line) => MYELOMA.test(line))) {
+            expect(paragraph).toMatch(/申報|代碼|記載|確診|懷疑|疑慮|排除|登載|code|claim|billing|recorded|confirmed|suspect|rule/i)
+          }
+        }
+      }
+    }
+  })
+})
+
+describe('demo clinical-insight snapshots and the partial record', () => {
+  it('never says a test the demo holds was not done in a year', () => {
+    // 自訂摘要 reads part of the record (27 of 112 lab records): the first
+    // 2026-12 run wrote "2026 年未見任何甲狀腺功能追蹤檢驗" although the demo
+    // holds a 2026 TSH and PSA. An absence is stated of the supplied records.
+    const TEST = /甲狀腺|TSH|T4|PSA|白血球|WBC|血小板|platelet|單核球|monocyte|尿液|urinalysis/i
+    const ABSENT = /未見|未再|缺乏|沒有|既無|也無|no |not |absent|missing|lack|without/i
+    const OF_THE_SUPPLIED = /提供|供應|本次|現有資料|匯入|收錄|清單|納入|supplied|imported|extract|provided|list|panel/i
+    const unqualified: string[] = []
+    for (const locale of ['zh-TW', 'en'] as const) {
+      for (const panels of Object.values(demoClinicalInsightSnapshots[locale])) {
+        for (const { text } of Object.values(panels)) {
+          for (const line of text.split('\n')) {
+            if (/2026/.test(line) && TEST.test(line) && ABSENT.test(line) && !OF_THE_SUPPLIED.test(line)) unqualified.push(line)
+          }
+        }
+      }
+    }
+    expect(unqualified).toEqual([])
+  })
+
+  it('never calls the long-running bladder medicines new', () => {
+    // Only the newest 8 of 201 medication records are read; the demo holds
+    // oxybutynin and mirabegron prescriptions from August 2026 onwards.
+    const BLADDER = /oxybutynin|oxbu|betmiga|mirabegron|歐舒|貝坦利/i
+    const NEW = /\bnew(ly)?\b|新增|新開|新用藥|新處方|\bstarted\b|\binitiat|開始使用/i
+    const calledNew: string[] = []
+    for (const locale of ['zh-TW', 'en'] as const) {
+      for (const panels of Object.values(demoClinicalInsightSnapshots[locale])) {
+        for (const { text } of Object.values(panels)) {
+          for (const line of text.split('\n')) {
+            if (BLADDER.test(line) && NEW.test(line)) calledNew.push(line)
+          }
+        }
+      }
+    }
+    expect(calledNew).toEqual([])
   })
 })
 
@@ -106,8 +172,8 @@ describe('demo medical-summary snapshots', () => {
   it('declares honest pre-generated model provenance without a fabricated time', () => {
     expect(DEMO_MEDICAL_SUMMARY_GENERATION).toEqual({
       source: 'pre-generated',
-      modelId: 'gemini-3.8-flash',
-      modelName: 'Gemini 3.8 Flash',
+      modelId: 'gemini-4-hydrogen',
+      modelName: 'Gemini 4 Hydrogen',
     })
     expect(DEMO_MEDICAL_SUMMARY_GENERATION).not.toHaveProperty('generatedAt')
     expect(DEMO_SAFETY_SCAN_GENERATION).toEqual(DEMO_MEDICAL_SUMMARY_GENERATION)
@@ -176,8 +242,8 @@ describe('demo medical-summary snapshots', () => {
     const enriched = await enrichBundleWithNhiDrugTerminology(bundle)
     const parsedData = LocalBundleService.parse(enriched.bundle)
     expect(parsedData).not.toBeNull()
-    // The demo record is small, so the 初診 defaults select all of it
-    // (useAdaptiveDataDefaults) — the scope the snapshots were generated over.
+    // 全部資料 holds every record of the 初診 defaults the snapshots were
+    // generated over (since 2026-12 the demo is no longer widened to it).
     const includedDocumentIds = listClinicalDocuments(parsedData!.collection).map((document) => document.id)
     // Scope against the demo's own as-of date, exactly like the app does for
     // demo data. Using the wall clock made this assertion decay as supply
@@ -385,11 +451,10 @@ describe('demo snapshot citation keys', () => {
   it.each(['default', 'all-data'] as const)(
     'maps every cited key back to its own record in the %s demo scope',
     async (scope) => {
-      // The demo loads with the whole record selected (it is small enough) —
-      // the scope the snapshots were written against, where every citation
-      // resolves. A narrower retained 初診 selection may leave out a cited
-      // record; that citation must stay unresolved (shown unverified), never
-      // land on a different record.
+      // The demo loads with the 初診 defaults — the scope the snapshots were
+      // written against. 全部資料 holds all of it, so every citation resolves
+      // there; in any narrower selection a cited record that is left out must
+      // stay unresolved (shown unverified), never land on a different record.
       const collection = await demoCollection()
       const documents = listClinicalDocuments(collection)
       const scoped = scope === 'default'

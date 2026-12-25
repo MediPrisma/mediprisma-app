@@ -13,6 +13,33 @@ const SUBMIT_TIMEOUT_MS = 60_000
 const CONNECTION_TEST_TIMEOUT_MS = 30_000
 // Shared institution receiver/nginx contract: UTF-8 bytes of the final wire JSON.
 export const INSTITUTION_LAB_REPORT_MAX_BODY_BYTES = 64 * 1024 * 1024
+// The team Function's REPORT_BODY_BYTES: the wire JSON without the screenshot's
+// base64 text. Checked here so an oversized report fails at once instead of
+// after a multi-megabyte upload the Function then answers with 413.
+export const TEAM_LAB_REPORT_MAX_BODY_BYTES = 4 * 1024 * 1024
+// A larger team report goes gzipped, as `{"gzipReport": "<base64>"}`: the
+// Function then allows this much once inflated (INFLATED_REPORT_BODY_BYTES),
+// while what travels still has to fit the body limit above.
+export const TEAM_LAB_REPORT_MAX_INFLATED_BYTES = 8 * 1024 * 1024
+// Below this the upload is quick as it is, and the body stays readable.
+export const TEAM_LAB_REPORT_GZIP_FROM_BYTES = 256 * 1024
+
+/** `{"gzipReport": …}` for the team's Function; null where the browser cannot
+ *  gzip (no CompressionStream) or the stream fails. */
+async function gzipEnvelope(text: string): Promise<string | null> {
+  if (typeof CompressionStream === 'undefined') return null
+  try {
+    const stream = new Blob([text]).stream().pipeThrough(new CompressionStream('gzip'))
+    const bytes = new Uint8Array(await new Response(stream).arrayBuffer())
+    let binary = ''
+    for (let at = 0; at < bytes.length; at += 0x8000) {
+      binary += String.fromCharCode(...bytes.subarray(at, at + 0x8000))
+    }
+    return `{"gzipReport":"${btoa(binary)}"}`
+  } catch {
+    return null
+  }
+}
 
 /**
  * SHA-256 of the exact payload. The Function stores one report per key and
@@ -137,7 +164,7 @@ async function post(
   destination: LabDataReportDestination,
   url: string,
   body: () => Promise<string>,
-  { signal, timeoutMs }: { signal?: AbortSignal; timeoutMs: number },
+  { signal, timeoutMs, screenshotBytes = 0 }: { signal?: AbortSignal; timeoutMs: number; screenshotBytes?: number },
 ): Promise<Posted> {
   const controller = new AbortController()
   const abort = () => controller.abort()
@@ -152,25 +179,43 @@ async function post(
     const [headers, text] = await Promise.all([destinationHeaders(destination), body()])
     // Measure the exact fetch body, including submissionKey and JSON escaping.
     // Blob.size counts UTF-8 bytes, not UTF-16 string length. Never trim or reroute.
-    if (destination === 'institution' && new Blob([text]).size > INSTITUTION_LAB_REPORT_MAX_BODY_BYTES) {
-      return { ok: false, status: 413, reason: 'payload_too_large' }
+    const wireBytes = new Blob([text]).size
+    const tooLarge: Posted = { ok: false, status: 413, reason: 'payload_too_large' }
+    const send = async (sending: string) => {
+      const response = await fetch(url, {
+        method: 'POST',
+        headers,
+        body: sending,
+        signal: controller.signal,
+        // The Gateway is another site: no cookies, no referrer (the page URL
+        // carries the launch parameters), no redirect elsewhere.
+        ...(destination === 'institution' && {
+          credentials: 'omit' as const,
+          referrerPolicy: 'no-referrer' as const,
+          redirect: 'error' as const,
+          cache: 'no-store' as const,
+        }),
+      })
+      return { response, result: readAnswer(await response.json().catch(() => null)) }
     }
-    const response = await fetch(url, {
-      method: 'POST',
-      headers,
-      body: text,
-      signal: controller.signal,
-      // The Gateway is another site: no cookies, no referrer (the page URL
-      // carries the launch parameters), no redirect elsewhere.
-      ...(destination === 'institution' && {
-        credentials: 'omit' as const,
-        referrerPolicy: 'no-referrer' as const,
-        redirect: 'error' as const,
-        cache: 'no-store' as const,
-      }),
-    })
-    const result = readAnswer(await response.json().catch(() => null))
-    return { response, result }
+    if (destination === 'institution') {
+      return wireBytes > INSTITUTION_LAB_REPORT_MAX_BODY_BYTES ? tooLarge : await send(text)
+    }
+    // Base64 is ASCII, so the screenshot's length is its byte count — the
+    // Function's own sum. The envelope is ASCII too: its length is its size.
+    const reportBytes = wireBytes - screenshotBytes
+    const plainFits = reportBytes <= TEAM_LAB_REPORT_MAX_BODY_BYTES
+    const packed = wireBytes > TEAM_LAB_REPORT_GZIP_FROM_BYTES ? await gzipEnvelope(text) : null
+    const packedFits = packed !== null
+      && reportBytes <= TEAM_LAB_REPORT_MAX_INFLATED_BYTES
+      && packed.length <= TEAM_LAB_REPORT_MAX_BODY_BYTES
+    if (!packedFits) return plainFits ? await send(text) : tooLarge
+    const sent = await send(packed)
+    if (sent.response.status !== 400) return sent
+    // A Function from before gzipReport answers 400 to the envelope: the
+    // report goes as it did before — plain when it fits, and otherwise as
+    // too large, so the caller sends it again without its raw rows.
+    return plainFits ? await send(text) : tooLarge
   } catch {
     return { ok: false, status: timedOut ? 'timeout' : 'network' }
   } finally {
@@ -193,11 +238,21 @@ export async function submitLabDataReport(
   }: { signal?: AbortSignal; destination?: LabDataReportDestination; url?: string | null } = {},
 ): Promise<LabDataReportSubmitResult> {
   if (!url) return { ok: false, status: 'unconfigured' }
-  const report = JSON.stringify(payload)
-  const sent = await post(destination, url, async () => {
-    const submissionKey = await labDataReportSubmissionKey(report)
-    return submissionKey ? JSON.stringify({ ...payload, submissionKey }) : report
-  }, { signal, timeoutMs: SUBMIT_TIMEOUT_MS })
+  const send = (sending: LabDataReportPayload) => {
+    const report = JSON.stringify(sending)
+    return post(destination, url, async () => {
+      const submissionKey = await labDataReportSubmissionKey(report)
+      return submissionKey ? JSON.stringify({ ...sending, submissionKey }) : report
+    }, { signal, timeoutMs: SUBMIT_TIMEOUT_MS, screenshotBytes: sending.screenshot?.data.length ?? 0 })
+  }
+  let sent = await send(payload)
+  // Over the team's limit before anything was uploaded: the raw rows are the
+  // bulk, so the team gets the report without them and with the reason. The
+  // institution's copy is never trimmed.
+  if (destination === 'team' && !('response' in sent) && sent.status === 413 && payload.rawSource) {
+    const { rawSource: _rawSource, ...rest } = payload
+    sent = await send({ ...rest, rawSourceError: 'TOO_LARGE' })
+  }
   if (!('response' in sent)) return sent
   const { response, result } = sent
   if (!response.ok || result.success !== true || !result.reportId) {

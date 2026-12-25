@@ -37,6 +37,10 @@ export const CALC_INFO: Record<string, CalcInfo> = {
     useWhen: { en: 'Step E in the HFA-PEFF diagnostic workup of stable symptomatic patients with preserved EF.', zh: '穩定、有症狀且 EF 保留者之 HFA-PEFF 診斷流程 Step E。' },
     caveats: { en: 'Confirm age, sex and rhythm. Use averaged E/e′; E and both e′ values are only needed when the average ratio is not provided. Enter NT-proBNP or BNP with a confirmed assay. Missing values are unknown, not normal. Appcardio omits age and sex inputs; this implementation follows consensus-specific thresholds.', zh: '請確認年齡、性別與心律（由最近 EKG 帶入，需核對是否代表評估時心律）。E/e′ 應取平均值；若報告已有平均比值，不必再填 E 波以推算。NT-proBNP 或 BNP 擇已確認的檢驗填入。缺值不視為正常。Appcardio 未提供年齡、性別輸入，本計算機依原始共識門檻判讀。' },
   },
+  'echo-chamber': {
+    useWhen: { en: 'Grading an adult echo report’s LV, LA and TR measurements against ASE/EACVI references.', zh: '成人心超報告的左心室、左心房與 TR 量測，對照 ASE/EACVI 參考值。' },
+    caveats: { en: 'Values come from one report; check its date and method. LVMI and LAVI use the report’s index when given, else Du Bois BSA. LVEF uses the heart-failure categories (≤40 reduced, above 40 and below 50 mildly reduced, ≥50 preserved), not the ASE biplane table.', zh: '數值取自同一份報告，請核對日期與量法。報告有 LVMI、LAVI 時直接採用，否則以 Du Bois BSA 推算。LVEF 依心衰竭分類（≤40 降低、大於 40 且小於 50 輕度降低、≥50 保留），不用 ASE 雙平面分級表。' },
+  },
   'maggic-hf': {
     useWhen: { en: 'Discussing 1- and 3-year all-cause mortality in an adult with stable chronic heart failure across the LVEF spectrum.', zh: '成人慢性心衰竭穩定期，用於討論各種 LVEF 範圍的 1 年與 3 年全因死亡率。' },
     caveats: { en: 'Not an acute-decompensation score. Use a clinically coherent stable-time-point dataset and verify medication exposure. The published lookup table covers scores 0–50; higher scores are shown without extrapolating a mortality probability.', zh: '不是急性失代償期評分。請使用同一穩定時點且彼此一致的資料，並核對實際用藥。原始機率表僅涵蓋 0–50 分；超過 50 分時只顯示分數，不外推死亡率。' },
@@ -251,6 +255,22 @@ export const CALC_INFO: Record<string, CalcInfo> = {
   'reticulocyte-index': {
     useWhen: { en: 'Distinguishing a hypoproliferative anemia from an appropriate marrow response.', zh: '區分增生不良性貧血與骨髓反應正常。' },
     caveats: { en: 'Needs Hct and reticulocyte %; RPI ≥ 2 indicates an adequate response. Some labs report absolute reticulocytes instead of %.', zh: '需血球比容與網狀紅血球百分比；RPI ≥ 2 代表反應足夠。部分實驗室報告絕對值而非百分比。' },
+  },
+  'tsat': {
+    useWhen: { en: 'Working up iron deficiency or iron overload when the lab reports serum iron and TIBC (or UIBC) without a TSAT; heart failure, where ESC 2026 defines iron deficiency as TSAT < 20%.', zh: '檢驗只報血清鐵與 TIBC（或 UIBC）而沒有 TSAT 時，評估缺鐵或鐵過載；心衰竭（ESC 2026 以 TSAT < 20% 定義缺鐵）。' },
+    caveats: { en: 'Use iron and TIBC from the same draw. Serum iron varies through the day and after oral or i.v. iron; inflammation lowers iron and TIBC. Thresholds differ by condition (CKD, pregnancy): read with ferritin and the clinical picture.', zh: '血清鐵與 TIBC 須為同一次抽血。血清鐵有日間變異，口服或靜脈鐵劑後會升高；發炎時血清鐵與 TIBC 皆下降。不同疾病（CKD、懷孕）判讀閾值不同，需併看 ferritin 與臨床。' },
+  },
+  'iron-deficit-ganzoni': {
+    useWhen: { en: 'Estimating the total i.v. iron dose for iron-deficiency anemia.', zh: '估算缺鐵性貧血靜脈鐵劑的總補充量。' },
+    caveats: { en: 'Target Hb 15 g/dL and stores 500 mg are the usual adult values; under 35 kg use a target of 13 g/dL and stores of 15 mg/kg. Not for ongoing blood loss. Dose per infusion and its maximum follow the product label, which may give its own simplified table.', zh: '目標 Hb 15 g/dL、儲存鐵 500 mg 為成人常用值；體重 < 35 kg 改用目標 13 g/dL、儲存鐵 15 mg/kg。持續失血者不適用。單次劑量與上限依各製劑仿單（部分仿單另有簡化劑量表）。' },
+  },
+  'iv-iron-label-dose': {
+    useWhen: { en: 'Choosing the total dose of ferric carboxymaltose or ferric derisomaltose for confirmed iron deficiency.', zh: '已確認缺鐵，決定 ferric carboxymaltose 或 ferric derisomaltose 的總劑量。' },
+    caveats: { en: 'From the UK/EU labels; the label of the product you stock may differ. Iron sucrose has no such table: use the Ganzoni estimate. Reassess hemoglobin no earlier than 4 weeks after the last dose.', zh: '依英國／歐盟仿單，院內品項仿單可能不同。Iron sucrose 無簡化表，請用 Ganzoni 估算。最後一劑後至少 4 週再複查血色素。' },
+  },
+  'mentzer-index': {
+    useWhen: { en: 'A first look at microcytic anemia: iron deficiency versus thalassemia trait.', zh: '小球性貧血的初步鑑別：缺鐵性貧血或地中海型貧血帶因。' },
+    caveats: { en: 'A screening index only: it misclassifies combined iron deficiency and thalassemia, and anemia of chronic disease. Confirm with iron studies and hemoglobin analysis.', zh: '僅為篩檢指標：缺鐵合併地中海型貧血、慢性病貧血時會誤判。需以鐵相關檢驗與血紅素分析確認。' },
   },
   'gcs': {
     useWhen: { en: 'Quantifying and trending consciousness in trauma / altered mental status.', zh: '創傷／意識改變時量化並追蹤意識程度。' },

@@ -1,6 +1,6 @@
 "use client"
 import { useCallback, useEffect, useState } from "react"
-import { buildSmartAuthorizeConfig } from "@/src/infrastructure/fhir/client/smart-launch-config"
+import { buildSmartAuthorizeConfig, fetchSmartScopesSupported } from "@/src/infrastructure/fhir/client/smart-launch-config"
 import { ENV_CONFIG } from '@/src/shared/config/env.config'
 import { SMART_CONFIG } from '@/src/shared/config/smart.config'
 import { isTrustedSmartIssuer } from '@/src/shared/config/smart-issuer-policy'
@@ -20,17 +20,21 @@ async function authorize(iss: string, launch: string | undefined) {
   const FHIR = (await import("fhirclient")).default
 
   // Base path is injected at build time (NEXT_PUBLIC_BASE_PATH): "" in dev,
-  // "/medical-note-smart-on-fhir" on GH Pages, "/app" on the mediprisma.tw
+  // "/mediprisma-app" on GH Pages, "/app" on the mediprisma.tw
   // mirror — so redirectUri matches wherever this bundle is served.
   const prefix = (process.env.NEXT_PUBLIC_BASE_PATH || "").replace(/\/+$/, "")
   const baseUrl = `${window.location.origin}${prefix}`.replace(/\/+$/, "")
   const redirectUri = `${baseUrl}/smart/callback` // 無結尾斜線（和 Pages 設定一致）
+
+  // Servers that reject the `patient/*.rs` wildcard get per-resource scopes.
+  const scopesSupported = await fetchSmartScopesSupported(iss)
 
   const authConfig = buildSmartAuthorizeConfig({
     clientId: ENV_CONFIG.smartClientId,
     redirectUri,
     iss,
     launch,
+    scopesSupported,
   })
 
   // Public client + PKCE only. We deliberately do NOT support a
@@ -84,7 +88,9 @@ export default function SmartLaunchPage() {
     if (!pendingIss) return
     const iss = pendingIss
     setPendingIss(null)
-    void authorize(iss, pendingLaunch)
+    authorize(iss, pendingLaunch).catch((error) => {
+      setLaunchError(error instanceof Error ? error.message : String(error))
+    })
   }, [pendingIss, pendingLaunch])
 
   if (launchError) {

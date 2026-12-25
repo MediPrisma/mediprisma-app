@@ -49,4 +49,7 @@ export interface ReportInterpretation extends ReportInterpretationInput {
    *  line-by-line translation of a huge document. */
   coverage?: ReportInterpretationCoverage
   mode?: ReportInterpretationMode
+  /** Set when the hospital model failed and GPT-6 Luna（院內） produced this
+   *  result instead (issue #755); the card shows one small line. */
+  fallbackFrom?: string
 }

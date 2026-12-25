@@ -16,6 +16,7 @@ jest.mock('@/src/shared/config/env.config', () => ({
 }))
 
 import { AiSdkStreamAdapter } from '@/src/infrastructure/ai/streaming/ai-sdk-stream.adapter'
+import { onIntranetConnectionOutcome } from '@/src/shared/utils/intranet-connection'
 
 function textStream(...chunks: string[]) {
   return (async function* () {
@@ -241,4 +242,47 @@ describe('AiSdkStreamAdapter manifest request policy', () => {
     expect(create).not.toHaveBeenCalled()
     expect(mockStreamText).not.toHaveBeenCalled()
   })
+
+  it.each([
+    ['tvghbrain 直連', { baseUrl: 'https://whisper.vghtpe.gov.tw:30001/v1' }, ['unreachable']],
+    ['經院內 gateway', { baseUrl: 'https://ai-vghtpe.example/v1', transport: 'intranet-ai-gateway' as const }, ['unreachable']],
+    ['院外自訂端點', { baseUrl: 'https://hospital.example/v1' }, []],
+  ])('串流逾時：%s 回報連線結果 %j', async (_name, endpoint, expected) => {
+    mockStreamText.mockReturnValue({ textStream: { [Symbol.asyncIterator]: () => ({
+      next: () => new Promise(() => {}), return: async () => ({ done: true }),
+    }) } })
+    const seen: string[] = []
+    const stop = onIntranetConnectionOutcome((outcome) => seen.push(outcome))
+    const adapter = new AiSdkStreamAdapter({ create: () => ({ model: {}, isGemini: false }) } as any)
+    await expect(adapter.stream({
+      model: 'openai-compatible-custom:test-profile', apiKey: null,
+      openAiCompatible: { enabled: true, modelId: 'tvghbrain3.5', apiKey: null, ...endpoint },
+      messages: [{ role: 'user', content: 'Synthetic only.' }],
+      signal: new AbortController().signal, idleTimeoutMs: 10, onChunk: jest.fn(),
+    })).rejects.toThrow(/timed out/i)
+    stop()
+    expect(seen).toEqual(expected)
+  })
+
+  it('使用者按停止不算連線結果', async () => {
+    const controller = new AbortController()
+    mockStreamText.mockReturnValue({ textStream: { [Symbol.asyncIterator]: () => ({
+      next: () => new Promise((_, reject) => controller.signal.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')))),
+      return: async () => ({ done: true }),
+    }) } })
+    const seen: string[] = []
+    const stop = onIntranetConnectionOutcome((outcome) => seen.push(outcome))
+    const adapter = new AiSdkStreamAdapter({ create: () => ({ model: {}, isGemini: false }) } as any)
+    const run = adapter.stream({
+      model: 'openai-compatible-custom:test-profile', apiKey: null,
+      openAiCompatible: { enabled: true, baseUrl: 'https://whisper.vghtpe.gov.tw:30001/v1', modelId: 'tvghbrain3.5', apiKey: null },
+      messages: [{ role: 'user', content: 'Synthetic only.' }],
+      signal: controller.signal, idleTimeoutMs: 60_000, onChunk: jest.fn(),
+    })
+    controller.abort()
+    await run
+    stop()
+    expect(seen).toEqual([])
+  })
 })
+

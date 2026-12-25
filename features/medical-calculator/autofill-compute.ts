@@ -35,6 +35,8 @@ export interface ResolvedInput {
   unconvertible: boolean
   /** Source-report provenance for the "來源" line (only set when filled). */
   source?: { testName?: string; loinc?: string; facility?: string; obsId?: string; resourceType?: 'Condition' | 'Encounter' | 'Observation' | 'DiagnosticReport' | 'MedicationRequest' | 'MedicationStatement' }
+  /** The reading left out for its age (`expireAfterDays`), so the blank field can say what it did not use. */
+  expired?: { value: string; unit: string; date: string }
 }
 
 const EMPTY: ResolvedInput = {
@@ -73,6 +75,14 @@ export function resolveInput(input: CalcInput, autofill: Autofill): ResolvedInpu
   const expected = input.unit ?? ''
   const hit = autofill.resolve(input.source)
   if (!hit) return { ...EMPTY, value: input.defaultValue ?? '', displayUnit: expected }
+
+  // Too old to stand for the patient today (the DOAC weight): counted as no reading at all.
+  if (input.expireAfterDays !== undefined) {
+    const at = Date.parse(hit.date)
+    if (!Number.isFinite(at) || Math.floor((Date.now() - at) / 86_400_000) > input.expireAfterDays) {
+      return { ...EMPTY, value: input.defaultValue ?? '', displayUnit: expected, expired: { value: formatNum(hit.value), unit: hit.unit, date: hit.date } }
+    }
+  }
 
   // Safety gate: a value matched only by display name (viaLoinc === false) whose
   // unit is incompatible with the input's expected dimension is probably a
@@ -121,7 +131,7 @@ export function resolveValue(input: CalcInput, autofill: Autofill): string {
   return resolveInput(input, autofill).value
 }
 
-const DATA_SOURCE_KINDS: AutofillSource['kind'][] = ['echo', 'bmi', 'natriuretic', 'lab', 'labSpecimen', 'labLoinc', 'vital', 'age', 'sex']
+const DATA_SOURCE_KINDS: AutofillSource['kind'][] = ['echo', 'bmi', 'natriuretic', 'tibc', 'lab', 'labSpecimen', 'labLoinc', 'vital', 'age', 'sex']
 
 /**
  * True only when EVERY required input is backed by patient data (a lab/vital/
@@ -191,7 +201,7 @@ export interface Readiness {
 // Lab/vital sources only — the data a patient may actually lack. Age/sex are
 // demographics (always available, and `sex` never reports `filled`), so they
 // don't gate how "ready" a calculator is for the loaded patient.
-const LAB_VITAL_KINDS: AutofillSource['kind'][] = ['echo', 'bmi', 'natriuretic', 'lab', 'labSpecimen', 'labLoinc', 'vital']
+const LAB_VITAL_KINDS: AutofillSource['kind'][] = ['echo', 'bmi', 'natriuretic', 'tibc', 'lab', 'labSpecimen', 'labLoinc', 'vital']
 
 /** How "ready to use for THIS patient" a calculator is, from the loaded data. */
 export function calcReadiness(calc: CalculatorDef, autofill: Autofill): Readiness {

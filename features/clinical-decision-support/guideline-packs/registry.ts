@@ -21,7 +21,7 @@
  * further branch packs through DEV_EXTRA_PACK_IDS below.
  *
  * WHETHER a listed pack shows: the Beta switch, for a pack the package ships
- * `enabled: false`. Heart failure is released; hypertension and dyslipidemia remain pilots. The 個人化照護指引 tab is itself `beta: true`,
+ * `enabled: false`. Heart failure is released; hypertension and dyslipidemia remain pilots. The CDSS tab is itself `beta: true`,
  * so the people who reach this list are visitors who turned Beta features on
  * in Settings either way. Signing in is not part of that gate (owner decision,
  * 2026-09); the switch is stored per browser under the account uid, the
@@ -32,8 +32,6 @@
 import { PersonalizationSdkError } from '@voho0000/personalization-sdk'
 import { registerCarePacks } from '@voho0000/personalized-care/registry'
 import { CARE_PACKS, setLocaleLayer } from '@voho0000/personalized-care'
-import { isMedcloudLaunchRoute } from '@/src/application/launch/medcloud-launch-route'
-import { isVghtpeUnattendedLaunch } from '@/src/application/launch/medcloud-launch-context'
 import { isBetaFeaturesEnabledInBrowser } from '@/src/application/stores/beta-features.store'
 import { isPilotPack } from './pilot-gate'
 import type { CdssPatientProfile, ClinicalGuidelinePack } from '../types'
@@ -60,7 +58,7 @@ const DEV_EXTRA_PACK_IDS: readonly string[] = process.env.NODE_ENV === 'developm
 
 /**
  * The default the package validates against. Heart failure carries that role
- * as the released pathway. The 個人化照護指引 tab is itself Beta-only, so the readers who
+ * as the released pathway. The CDSS tab is itself Beta-only, so the readers who
  * reach this list are still the ones the Beta switch admits; what the switcher
  * opens on is decided by `getDefaultClinicalGuidelinePack` below, which
  * follows the host order and the visibility rule instead.
@@ -113,18 +111,17 @@ export const HOST_CARE_PACKS = HOST_PACKS
 // features on (no sign-in required), or when it was handed to this browser as
 // a single pilot id.
 //
-// The unattended Medcloud hand-off is outside the Beta term as well as the
-// pilot one: that route shows released guidance only, whatever a tester left
-// switched on in this browser earlier.
+// Every Medcloud hand-off (`medcloud2=auto`, with or without `site=vghtpe`)
+// follows the Beta switch like a plain visit does (owner decision,
+// 2026-12-04); a browser that never turned it on sees released guidance only.
+// Pilot ids stay outside the hand-off: `isPilotPack` answers false on every
+// Medcloud launch route, so a tester's per-pack switch does not follow a
+// clinician there.
 //
 // Evaluated per call — nothing here is cached — so a pack appears the moment
 // the Beta switch is flipped, with no reload and no module-graph reset.
 function isVisible(pack: ClinicalGuidelinePack): boolean {
   if (pack.enabled) return true
-  // The hospital's own hand-off (medcloud2=auto&site=vghtpe) follows the
-  // Beta switch like a plain visit does; any other unattended launch shows
-  // released guidance only, whatever a tester left switched on.
-  if (isMedcloudLaunchRoute() && !isVghtpeUnattendedLaunch()) return false
   return isBetaFeaturesEnabledInBrowser() || isPilotPack(pack.id)
 }
 

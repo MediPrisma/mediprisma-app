@@ -18,6 +18,9 @@ on:
       - "outputs/**"
   workflow_dispatch: {}
 
+permissions:
+  contents: read
+
 # Cancel in-flight runs when a newer commit is pushed to the same branch —
 # saves CI minutes when iterating quickly.
 concurrency:
@@ -40,11 +43,12 @@ jobs:
       - name: Verify optional integrations
         run: |
           npm run test:optional
-          node --input-type=module -e "import assert from 'node:assert/strict'; import { detectOptionalPackages } from './scripts/optional-package-state.mjs'; assert.deepEqual(detectOptionalPackages(process.cwd()), { labs: false, care: false, education: false, fhir: false })"
+          node --input-type=module -e "import assert from 'node:assert/strict'; import { detectOptionalPackages } from './scripts/optional-package-state.mjs'; assert.deepEqual(detectOptionalPackages(process.cwd()), { labs: false, care: false, education: false, fhir: false, ddi: false })"
       - name: Public calculator and education regressions
         env:
           TEST_OPTIONAL_EDUCATION: "missing"
-        run: npm test -- --ci --runInBand --runTestsByPath __tests__/features/medical-calculator/coded-report-autofill.test.ts __tests__/features/medical-calculator/hfpef-clinical-autofill.test.ts __tests__/features/medical-calculator/echo-paired-velocity.test.ts __tests__/shared/optional-education-content.test.tsx
+          TEST_OPTIONAL_DDI: "missing"
+        run: npm test -- --ci --runInBand --runTestsByPath __tests__/features/medical-calculator/coded-report-autofill.test.ts __tests__/features/medical-calculator/hfpef-clinical-autofill.test.ts __tests__/features/medical-calculator/echo-paired-velocity.test.ts __tests__/shared/optional-education-content.test.tsx __tests__/features/clinical-summary/medications/ddi-shared-package.test.ts
       - name: Build without private packages or SDK artifact
         env:
           TAILWIND_DISABLE_LIGHTNINGCSS: "true"
@@ -76,7 +80,7 @@ jobs:
       - run: npm ci --prefix .gallery-backend/functions
       - run: npx playwright install --with-deps chromium
       # Keep compiler caches separate for each build mode; never reuse build output.
-      - uses: actions/cache@v5
+      - uses: actions/cache@v6
         with:
           path: .next/cache
           key: ${{ runner.os }}-next-gallery-${{ hashFiles('package-lock.json', 'next.config.ts', 'tsconfig*.json', 'scripts/**', '.github/workflows/ci.yml', 'playwright*.ts') }}-${{ github.sha }}
@@ -112,7 +116,7 @@ jobs:
           NODE_AUTH_TOKEN: ${{ secrets.PACKAGES_TOKEN }}
       - run: npx playwright install --with-deps chromium
       # Keep compiler caches separate for each build mode; never reuse build output.
-      - uses: actions/cache@v5
+      - uses: actions/cache@v6
         with:
           path: .next/cache
           key: ${{ runner.os }}-next-import-app-${{ hashFiles('package-lock.json', 'next.config.ts', 'tsconfig*.json', 'scripts/**', '.github/workflows/ci.yml', 'playwright*.ts') }}-${{ github.sha }}
@@ -201,7 +205,7 @@ jobs:
           NODE_AUTH_TOKEN: ${{ secrets.PACKAGES_TOKEN }}
 
       # Keep compiler caches separate for each build mode; never reuse build output.
-      - uses: actions/cache@v5
+      - uses: actions/cache@v6
         with:
           path: .next/cache
           key: ${{ runner.os }}-next-private-gh-${{ hashFiles('package-lock.json', 'next.config.ts', 'tsconfig*.json', 'scripts/**', '.github/workflows/ci.yml', 'playwright*.ts') }}-${{ github.sha }}

@@ -219,6 +219,8 @@ export function HtmlDocumentBody({
   return (
     <div
       ref={bodyRef}
+      // 回報 screenshot (#645): images in a document are blacked out whole.
+      data-report-mask-media
       className="prose prose-sm dark:prose-invert max-w-none break-words [&_table]:w-full [&_table]:table-fixed [&_table]:text-xs [&_table]:border-collapse [&_td]:border [&_td]:border-border/40 [&_td]:px-1.5 [&_td]:py-0.5 [&_td]:align-top [&_td]:break-words [&_th]:border [&_th]:border-border/40 [&_th]:px-1.5 [&_th]:py-0.5 [&_th]:font-medium [&_th]:break-words [&_pre]:whitespace-pre-wrap [&_pre]:break-words"
        
       dangerouslySetInnerHTML={{ __html: sanitised }}

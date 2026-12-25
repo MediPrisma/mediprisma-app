@@ -10,9 +10,9 @@
 // exactly like the stream adapter does; re-adding the key revives the pick.
 "use client"
 
-import { useEffect, type Ref } from "react"
+import { Fragment, useEffect, type Ref } from "react"
 import { refreshHospitalGeminiStatus } from "@/src/application/hooks/use-hospital-gemini-status.hook"
-import { Check, ChevronDown, ChevronRight, Lock, Plus } from "lucide-react"
+import { Check, ChevronDown, ChevronRight, ExternalLink, Lock, Plus } from "lucide-react"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -29,10 +29,14 @@ import {
   gateModelForAgentSupport,
   gateModelForKeys,
   getModelDefinition,
+  isHospitalGeminiModel,
   modelRequiresUserKey,
   modelUsesStandardChat,
 } from "@/src/shared/constants/ai-models.constants"
 import { cn } from "@/src/shared/utils/cn.utils"
+import { useIntranetFallbackStore } from "@/src/application/stores/intranet-fallback.store"
+import { siteDefinition } from "@/src/shared/constants/sites.constants"
+import { currentLaunchSite } from "@/src/shared/utils/launch-site"
 import { modelDisplayLabel } from '@/src/shared/utils/model-access.utils'
 import { MAX_OPENAI_COMPATIBLE_PROFILES } from '@/src/shared/types/openai-compatible.types'
 import {
@@ -87,6 +91,7 @@ export function ModelPicker({
     (state) => state.openAiCompatibleProfiles,
   )
   const customProfileCount = openAiCompatibleProfiles.length
+  const intranetFallback = useIntranetFallbackStore((state) => state.decision) === "gemini"
   const { gptModels, geminiModels, claudeModels, customModels, handleSelectModel } = useModelSelection(
     apiKey,
     geminiKey,
@@ -131,6 +136,14 @@ export function ModelPicker({
   useEffect(() => {
     if (open) void refreshHospitalGeminiStatus()
   }, [open])
+
+  // 連不到院內 AI、醫師選了改用雲端 Gemini 之後，選單上說明現在為什麼是 Gemini（#773）。
+  const fallbackSite = intranetFallback ? currentLaunchSite() : null
+  const fallbackNotice = fallbackSite
+    && getModelDefinition(effectiveModelId)?.provider === "gemini"
+    && !isHospitalGeminiModel(effectiveModelId)
+    ? `目前使用 Gemini（${siteDefinition(fallbackSite).intranetOfflineReason}）`
+    : null
 
   const groups: Array<{ label: string; items: ModelEntry[]; custom?: boolean }> = [
     { label: t.settings.openAiCompatibleGroupLabel, items: customModels, custom: true },
@@ -181,13 +194,21 @@ export function ModelPicker({
         </button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align={align} className="max-h-[60vh] w-64 overflow-y-auto">
+        {fallbackNotice ? (
+          <>
+            <DropdownMenuLabel data-testid="model-picker-intranet-fallback" className="text-xs font-normal text-muted-foreground">
+              {fallbackNotice}
+            </DropdownMenuLabel>
+            <DropdownMenuSeparator />
+          </>
+        ) : null}
         {groups.map((group, groupIndex) => (
           <div key={group.label}>
             {groupIndex > 0 && <DropdownMenuSeparator />}
             <DropdownMenuLabel className="text-[0.6875rem] font-normal text-muted-foreground">
               {group.label}
             </DropdownMenuLabel>
-            {group.items.map((entry) => {
+            {group.items.map((entry, index) => {
               const definition = getModelDefinition(entry.id)
               const lockedByAgent = false
               const entryUsesStandardChat = agentModeActive && usesStandardChat(entry.id)
@@ -197,8 +218,8 @@ export function ModelPicker({
                 && !lockedByAgent
               const locked = entry.isLocked || lockedByAgent
               return (
+                <Fragment key={entry.id}>
                 <DropdownMenuItem
-                  key={entry.id}
                   disabled={locked && !configureRequired}
                   onClick={() => {
                     if (configureRequired) {
@@ -253,6 +274,24 @@ export function ModelPicker({
                     <Check className="h-3.5 w-3.5 shrink-0 text-primary" />
                   ) : null}
                 </DropdownMenuItem>
+                {/* The locked row ignores pointer events, so its way out is its
+                    own enabled row: a plain link that never selects the model.
+                    Locked rows in a row that share one sign-in page get one link,
+                    under the last of them. */}
+                {locked && entry.signInUrl && !(group.items[index + 1]?.isLocked && group.items[index + 1]?.signInUrl === entry.signInUrl) ? (
+                  <DropdownMenuItem asChild className="cursor-pointer gap-1 pl-4 text-[0.6875rem] font-medium text-primary focus:bg-primary/10 focus:text-primary">
+                    <a
+                      href={entry.signInUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      data-testid={`model-picker-sign-in-${entry.id}`}
+                    >
+                      <ExternalLink className="h-3 w-3 text-primary" />
+                      {t.modelPicker.openHospitalGemini}
+                    </a>
+                  </DropdownMenuItem>
+                ) : null}
+                </Fragment>
               )
             })}
             {group.custom ? (

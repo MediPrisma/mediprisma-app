@@ -116,6 +116,8 @@ describe.each([
     // DP-01 has no heading of its own, as the Artifact: its table's tag names it and DP-34.
     expect(within(entry('DP-01')).getByTestId('cdss-book-classification').querySelector('th')).toHaveTextContent('DP-01 · DP-34')
     expect(entry('DP-01')).not.toHaveTextContent('確診與分型')
+    // A link to DP-34 (「全部」's tag, #695) lands in DP-01's table.
+    expect(entry('DP-01').querySelector('#cdss-book-hf-DP-34')).not.toBeNull()
     // Each point once: one entry per present point.
     expect(document.querySelectorAll('[data-book-dp="DP-09"]')).toHaveLength(1)
     // The pack's chapters, in reading order, with the settled diagnosis beside the first.

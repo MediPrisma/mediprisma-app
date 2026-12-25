@@ -152,27 +152,42 @@ export function applyClinicVitals(
     factDates[key] = measured.measuredOn
   }
 
+  // A home 722 from the home-measurement service is the treatment reading
+  // (personalized-care-fhir `applyHomeBp722`; Dr. Cheng 2026-11-06, the owner
+  // 2026-11-10): a clinic reading typed in the room is then the office one,
+  // as the record's own clinic reading already is, rather than replacing it.
+  const homeBpInEffect = Boolean(profile.facts.bloodPressure?.home722)
+  const homeHrInEffect = Boolean(profile.facts.heartRate?.home722)
+
   const systolic = entry('systolic')
   const diastolic = entry('diastolic')
   if (systolic && diastolic) {
     // Two numbers, one reading. The later of the two dates is the reading's:
     // a half re-entered today makes the pair today's.
     const date = systolic.measuredOn > diastolic.measuredOn ? systolic.measuredOn : diastolic.measuredOn
-    facts.bloodPressure = {
+    facts[homeBpInEffect ? 'officeBloodPressure' : 'bloodPressure'] = {
       zh: `${systolic.value}/${diastolic.value} mmHg${noteZh(date)}`,
       en: `${systolic.value}/${diastolic.value} mmHg${noteEn(date)}`,
       unit: 'mmHg',
       date,
     }
-    factDates.bloodPressure = date
+    if (!homeBpInEffect) factDates.bloodPressure = date
   }
 
   const homeSystolic = entry('homeSystolic')
   const homeDiastolic = entry('homeDiastolic')
-  if (homeSystolic && homeDiastolic) {
+  const homeDate = homeSystolic && homeDiastolic
+    ? (homeSystolic.measuredOn > homeDiastolic.measuredOn ? homeSystolic.measuredOn : homeDiastolic.measuredOn)
+    : undefined
+  // The home-measurement service's 722 (`home722`) yields to a pair typed on
+  // or after its last day, and stands over an older one — a pair carried from
+  // the last visit does not hide this week's readings.
+  const recordHome = profile.facts.homeBloodPressure
+  const home722End = recordHome?.home722 ? recordHome.date?.slice(0, 10) : undefined
+  if (homeSystolic && homeDiastolic && homeDate && !(home722End && homeDate < home722End)) {
     // The patient's home average, typed in the room: its own fact, so no
     // module mistakes it for the clinic reading or averages the two.
-    const date = homeSystolic.measuredOn > homeDiastolic.measuredOn ? homeSystolic.measuredOn : homeDiastolic.measuredOn
+    const date = homeDate
     facts.homeBloodPressure = {
       zh: `${homeSystolic.value}/${homeDiastolic.value} mmHg（居家，${date} ${CLINIC_ENTRY_NOTE.zh}）`,
       en: `${homeSystolic.value}/${homeDiastolic.value} mmHg (home, ${date}, ${CLINIC_ENTRY_NOTE.en})`,
@@ -184,14 +199,14 @@ export function applyClinicVitals(
 
   const heartRate = entry('heartRate')
   if (heartRate) {
-    facts.heartRate = {
+    facts[homeHrInEffect ? 'officeHeartRate' : 'heartRate'] = {
       zh: `${heartRate.value} bpm${noteZh(heartRate.measuredOn)}`,
       en: `${heartRate.value} bpm${noteEn(heartRate.measuredOn)}`,
       numericValue: heartRate.value,
       unit: 'bpm',
       date: heartRate.measuredOn,
     }
-    factDates.heartRate = heartRate.measuredOn
+    if (!homeHrInEffect) factDates.heartRate = heartRate.measuredOn
   }
 
   // Room air is not stated here: the pack's own `congestion:spo2` row reads the

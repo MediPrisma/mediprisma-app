@@ -24,8 +24,9 @@ Project website:
   https://mediprisma.tw/app
 
 Third-party components and datasets retain their respective licenses and
-attributions. Relevant notices accompany those components, including
-vendor/nhi-fhir-bridge-nhi-drug-terminology/NOTICE.md and the bundled license
+attributions. Relevant notices accompany those components, including the NHI
+drug terminology notice shipped in @mediprisma/clinical-data
+(src/vendor/nhi-drug-terminology/NOTICE.md) and the bundled license
 information in vendor/nhi-fhir-bridge-sdk-json/browser.js.
 
 This NOTICE provides attribution information and does not modify the

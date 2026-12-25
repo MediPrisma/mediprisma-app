@@ -1,27 +1,16 @@
 export const MEDCLOUD_FHIR_BASE = 'https://cloud-wildcatch.invalid/fhir'
 
+// URLs the medication readers in @mediprisma/clinical-data use (ATC level 3,
+// source drug class, care setting, a 慢連箋 fill's dispense day) live there.
+export {
+  MEDCLOUD_ATC_LEVEL_3_URL,
+  MEDCLOUD_SOURCE_DRUG_CLASS_URL,
+  MEDCLOUD_SOURCE_SETTING_URL,
+  MEDCLOUD_REFILL_DISPENSE_DAY_URL,
+} from '@mediprisma/clinical-data'
+
 export const MEDCLOUD_SINGLE_PRESCRIPTION_REMAINING_DAYS_URL =
   `${MEDCLOUD_FHIR_BASE}/StructureDefinition/medcloud-single-prescription-remaining-days`
-
-/** Three-character ATC group carried by MediCloud IMUE0008 prescriptions.
- * The App's governed ATC model calls this WHO hierarchy level 2 because ATC
- * levels and code length use different numbering. */
-export const MEDCLOUD_ATC_LEVEL_3_URL =
-  `${MEDCLOUD_FHIR_BASE}/StructureDefinition/medcloud-atc-level-3`
-
-/** Source ATC/drug-class display retained when MediCloud's nominal ATC3 code
- * field contains a human-readable class name instead of a WHO code. */
-export const MEDCLOUD_SOURCE_DRUG_CLASS_URL =
-  `${MEDCLOUD_FHIR_BASE}/StructureDefinition/medcloud-source-drug-class`
-
-export const MEDCLOUD_SOURCE_SETTING_URL =
-  `${MEDCLOUD_FHIR_BASE}/StructureDefinition/medcloud-source-setting`
-
-/** IMUE0008 `cure_e_date`, which the bridge names an end date. MediCloud
- * fills it only on the second and later fills of a 慢連箋, listed under the
- * visit that wrote it: it is the day that fill was dispensed. */
-export const MEDCLOUD_REFILL_DISPENSE_DAY_URL =
-  `${MEDCLOUD_FHIR_BASE}/StructureDefinition/medcloud-source-medication-end-date`
 
 export const MEDCLOUD_RELATED_REMAINING_SUMMARY_URL =
   `${MEDCLOUD_FHIR_BASE}/StructureDefinition/medcloud-related-medication-remaining-summary`

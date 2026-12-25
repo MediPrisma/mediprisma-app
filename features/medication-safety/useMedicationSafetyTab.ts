@@ -3,7 +3,7 @@
 import { useMemo } from 'react'
 import { detectSite } from '@/src/application/telemetry/launch-context'
 import { useInteractionCheck } from '@/features/clinical-summary/medications/hooks/useInteractionCheck'
-import { attentionFindings } from '@/features/clinical-summary/medications/utils/interaction-check'
+import { attentionFindings } from '@mediprisma/vghtpe-ddi-check'
 
 export const MEDICATION_SAFETY_FEATURE_ID = 'medication-safety'
 
@@ -40,7 +40,7 @@ export function useMedicationSafetyTab(): MedicationSafetyTab {
     if (state.status === 'off') return HIDDEN
     const answered = state.status === 'ok' || (state.status === 'too-few' && state.reachable === true)
     const atHospital = answered
-      || detectSite() === 'vghtpe'
+      || detectSite() !== 'unknown'
       || rows.some(row => row.dataOrigin === 'hospital' || row.dataOrigin === 'integrated')
     if (!atHospital) return HIDDEN
     if (state.status === 'blocked' || state.status === 'unreachable') {

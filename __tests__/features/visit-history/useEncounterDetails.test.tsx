@@ -24,6 +24,14 @@ function run(observations: any[]) {
 }
 
 describe('useEncounterDetails — clinical category grouping', () => {
+  it.each(['<', '<=', '>', '>='])('retains %s for both the observation and its components', comparator => {
+    const valueQuantity = { comparator, value: 0.1, unit: 'mg/L' }
+    const details = run([{ ...obs('limited', 'CRP'), valueQuantity,
+      component: [{ code: { text: 'Component' }, valueQuantity }] }])
+    expect(details.tests[0].value).toBe(comparator + '0.1 mg/L')
+    expect(details.tests[0].components[0].value).toBe(comparator + '0.1 mg/L')
+  })
+
   it('clusters interleaved CBC + biochem obs into ordered category groups', () => {
     // Deliberately interleaved: K (chem), RBC (cbc), Na (chem), WBC (cbc).
     const details = run([obs('o1', 'K'), obs('o2', 'RBC'), obs('o3', 'Na'), obs('o4', 'WBC')])

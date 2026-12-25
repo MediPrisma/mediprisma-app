@@ -26,6 +26,7 @@ import { formatNum, resolveInput } from "../autofill-compute"
 import { resultToClipboardText, resultToFullClipboardText, isImplausible, coherenceSpan, type ClipboardInputRow } from "../format"
 import { useCopyToClipboard } from "@/src/shared/hooks/use-copy-to-clipboard"
 import { useResourceNavigationStore } from "@/src/application/stores/resource-navigation.store"
+import { todayIsoDate, useClinicVitals, useClinicVitalsStore } from "@/features/clinical-decision-support/stores/clinic-vitals.store"
 
 const SEVERITY_STYLES: Record<Severity, string> = {
   normal: "bg-emerald-50 text-emerald-800 dark:bg-emerald-500/10 dark:text-emerald-300",
@@ -83,21 +84,25 @@ function seed(calc: CalculatorDef, autofill: Autofill): {
   values: CalcValues
   filled: Record<string, FilledInfo>
   units: Record<string, string>
+  /** Readings left out for their age, by input key. */
+  expired: Record<string, NonNullable<ReturnType<typeof resolveInput>['expired']>>
 } {
   const values: CalcValues = {}
   const filled: Record<string, FilledInfo> = {}
   const units: Record<string, string> = {}
+  const expired: Record<string, NonNullable<ReturnType<typeof resolveInput>['expired']>> = {}
   for (const input of calc.inputs) {
     const r = resolveInput(input, autofill)
     values[input.key] = r.value
     if (input.type === "number") units[input.key] = r.displayUnit
+    if (r.expired) expired[input.key] = r.expired
     if (r.filled) {
       filled[input.key] = {
         date: r.date, sourceUnit: r.sourceUnit, changed: r.changed, origValue: r.origValue, unconvertible: r.unconvertible, source: r.source,
       }
     }
   }
-  return { values, filled, units }
+  return { values, filled, units, expired }
 }
 
 export function CalculatorDetail({
@@ -175,7 +180,29 @@ export function CalculatorDetail({
     setDisplayUnits((prev) => keep(initial.units, prev))
   }
 
+  // The patient's weight typed here is a measurement taken today (owner
+  // decision 2026-11-25, #622): leaving the field hands it to the CDSS's clinic
+  // record, so the dose table reads the same weight and a CDSS save keeps it.
+  // A blank field, or one typed for the patient before this one, is not one.
+  const weightInput = useMemo(() => calc.inputs.find((input) => input.type === 'number' && input.unit === 'kg'
+    && input.source?.kind === 'vital' && input.source.vital === 'weight'), [calc])
+  const typedWeight = useRef<{ patientId: string; value: number } | undefined>(undefined)
+  const keepWeight = useCallback(() => {
+    const typed = typedWeight.current
+    typedWeight.current = undefined
+    if (typed) void useClinicVitalsStore.getState().setVitals(typed.patientId, { entries: { bodyWeight: { value: typed.value } } })
+  }, [])
+  useEffect(() => { typedWeight.current = undefined }, [patientId, calc])
+  // Closing the panel with the field still focused leaves it too.
+  useEffect(() => keepWeight, [keepWeight])
+  const clinicWeight = useClinicVitals(patientId)?.entries.bodyWeight
+
   const setValue = useCallback((key: string, value: string) => {
+    if (weightInput?.key === key) {
+      const number = value.trim() ? Number(value) : NaN
+      typedWeight.current = patientId && Number.isFinite(number) && number > 0
+        ? { patientId, value: number } : undefined
+    }
     setEdited((prev) => (prev.has(key) ? prev : new Set(prev).add(key)))
     setValues((prev) => ({ ...prev, [key]: value }))
     setFilled((prev) => {
@@ -184,7 +211,7 @@ export function CalculatorDetail({
       delete next[key]
       return next
     })
-  }, [])
+  }, [patientId, weightInput])
 
   const refill = useCallback(() => {
     const s = seed(calc, autofill)
@@ -221,6 +248,21 @@ export function CalculatorDetail({
   const isHpa = calc.id === 'hpa-chronic-risk-reconstruction'
   const detailRef = useRef<HTMLDivElement>(null)
   const hpaResultRef = useRef<HTMLDivElement>(null)
+  // A reading that must be recent (the DOAC weight) and is not on file is asked
+  // for first: its blank field takes the focus once per patient, when the chart
+  // has loaded. Deferred a frame so a host dialog's own opening focus lands first.
+  const askFirst = patientDataLoading ? undefined
+    : calc.inputs.find((input) => input.expireAfterDays !== undefined && (values[input.key] ?? '') === '' && inputVisible(input, values))?.key
+  const askedFor = useRef<string | undefined>(undefined)
+  useEffect(() => {
+    const opened = `${calc.id}:${patientId ?? ''}`
+    if (!askFirst || askedFor.current === opened) return
+    const frame = requestAnimationFrame(() => {
+      askedFor.current = opened
+      detailRef.current?.querySelector<HTMLElement>(`#calc-${askFirst}`)?.focus()
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [askFirst, calc.id, patientId])
   const inputGroups = isHpa ? [
     { key: 'basic', title: zh ? '基本資料' : 'Basic information', hint: zh ? '本地已驗算年齡為 35–70 歲。' : 'Locally checked for ages 35–70.', keys: ['gender', 'age', 'height', 'weight', 'waist'] },
     { key: 'history', title: zh ? '病史與吸菸' : 'History and smoking', hint: zh ? '病史請依曾經確診的情形填寫，不以這次血壓或血糖判定；不確定可先留空。' : 'Use previously diagnosed conditions, not today’s BP or glucose. Leave unknown history unanswered.', keys: ['diabetes', 'hbp', 'smoke', 'prior_cvd'] },
@@ -525,6 +567,7 @@ export function CalculatorDetail({
                     min={0}
                     value={values[input.key] ?? ""}
                     onChange={(e) => setValue(input.key, e.target.value)}
+                    onBlur={input === weightInput ? keepWeight : undefined}
                     placeholder={placeholder}
                     className={`${isHpa ? 'h-11 sm:h-9' : 'h-9'} ${implausible ? "border-amber-500 focus-visible:ring-amber-500/50" : ""}`}
                     aria-invalid={implausible || undefined}
@@ -537,6 +580,31 @@ export function CalculatorDetail({
                   )}
                 </>
               )}
+
+              {input === weightInput && edited.has(input.key) && clinicWeight
+                && clinicWeight.value === Number(values[input.key]) && clinicWeight.measuredOn === todayIsoDate() && (
+                <p role="status" className="text-xs leading-relaxed text-muted-foreground" data-testid="calc-weight-kept">
+                  {zh
+                    ? '已記為今天的門診體重，CDSS 同步使用；儲存 CDSS 紀錄後才會留到下次。'
+                    : "Recorded as today's clinic weight and used by the CDSS; it is kept for next time only once the CDSS record is saved."}
+                </p>
+              )}
+
+              {initial.expired[input.key] && (values[input.key] ?? '') === '' && (() => {
+                const left = initial.expired[input.key]!
+                const days = Number.isFinite(Date.parse(left.date)) ? Math.floor((Date.now() - Date.parse(left.date)) / 86_400_000) : undefined
+                const reading = `${left.value}${left.unit ? ` ${left.unit}` : ''}`
+                return (
+                  <p className="flex items-start gap-1 text-xs leading-relaxed text-amber-700 dark:text-amber-300" data-testid={`calc-expired-${input.key}`}>
+                    <Clock className="mt-0.5 h-3 w-3 shrink-0" aria-hidden="true" />
+                    {days === undefined
+                      ? (zh ? `病歷的 ${reading} 沒有量測日期，未帶入；請輸入目前數值。` : `The record's ${reading} has no date and was not filled; enter the current value.`)
+                      : (zh
+                        ? `最近一筆 ${reading}（${left.date.slice(0, 10)}，${agoText(days, zh)}）已超過 ${input.expireAfterDays} 天，未帶入；請輸入目前數值。`
+                        : `The latest reading, ${reading} (${left.date.slice(0, 10)}, ${agoText(days, zh)}), is over ${input.expireAfterDays} days old and was not filled; enter the current value.`)}
+                  </p>
+                )
+              })()}
 
               {/* Source-report provenance: test name / LOINC / facility + a link
                   back to the original report in the left panel. */}

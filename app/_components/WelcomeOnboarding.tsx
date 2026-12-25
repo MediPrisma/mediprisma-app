@@ -171,12 +171,10 @@ export function WelcomeOnboarding() {
     setIsDragging(false)
     const file = e.dataTransfer.files?.[0]
     if (!file) return
-    try {
-      await importFile(file)
-    } catch {
-      // error is surfaced via the hook's `error` state below.
-    }
-  }, [importFile])
+    // Through the shared input so a dropped 健保快易通 zip asks for its password too;
+    // errors surface via the hook's `error` state below.
+    await localCardFileRef.current?.importPicked(file)
+  }, [])
 
   return (
     <div
@@ -281,7 +279,7 @@ export function WelcomeOnboarding() {
             <WelcomeSourceOption
               icon={FlaskConical}
               title={w.demoTitle ?? 'Demo data (My Health Bank)'}
-              description={w.demoDesc ?? 'Load an anonymised sample patient — explore without importing anything.'}
+              description={w.demoDesc ?? 'Load a sample patient — explore without importing anything.'}
               tone="featured"
               onClick={() => handleLoadDemo('health-bank')}
               disabled={loading}

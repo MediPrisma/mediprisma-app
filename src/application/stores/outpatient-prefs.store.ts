@@ -57,6 +57,11 @@ export const EMR_LAB_RECENT_COUNTS = [2, 3, 4, 5] as const
 /** Fields that can print a series. */
 export const EMR_LAB_SERIES_FIELDS: EmrLabField[] = ['value', 'date']
 
+/** 居家血壓 722: the home-measurement service's own week. `date` is its last
+ *  day. Only the choice of field is stored, never a reading. */
+export type EmrHomeBpField = 'systolic' | 'diastolic' | 'heartRate' | 'date' | 'range' | 'days' | 'sessions'
+export const EMR_HOME_BP_FIELDS: EmrHomeBpField[] = ['systolic', 'diastolic', 'heartRate', 'date', 'range', 'days', 'sessions']
+
 /** One piece of a copy format. Text is kept verbatim — spaces, slashes,
  *  CJK punctuation — and a newline is its own token. */
 export type EmrFormatToken =
@@ -64,6 +69,7 @@ export type EmrFormatToken =
   | { kind: 'newline' }
   | { kind: 'lab'; lab: string; field: EmrLabField; count?: number }
   | { kind: 'exam'; exam: EmrExamKind; field: EmrExamField }
+  | { kind: 'homeBp'; field: EmrHomeBpField }
 
 /** 同一行的檢驗: all from one collection day, or each its own latest. */
 export type EmrLabRule = 'sameDay' | 'eachLatest'
@@ -175,10 +181,6 @@ export interface OutpatientPrefs {
   /** The clinician's one 用藥 copy format; `null` = the default (緊湊)
    *  built-in. One format only, by decision (2026-10-05). */
   medFormat: MedCopyFormat | null
-  /** The clinician's own name as the hospital records it on an outpatient
-   *  visit, so 上次門診 opens on their last visit with the patient. Their own
-   *  name, never a patient's; `null` = not set. */
-  clinicianName: string | null
 }
 
 export const EMPTY_OUTPATIENT_PREFS: OutpatientPrefs = {
@@ -192,14 +194,12 @@ export const EMPTY_OUTPATIENT_PREFS: OutpatientPrefs = {
   activeFormatId: null,
   handoffMode: null,
   medFormat: null,
-  clinicianName: null,
 }
 
 const MAX_PINNED = 60
 const MAX_FORMATS = 20
 const MAX_TOKENS = 2000
 const MAX_TEXT = 500
-const MAX_CLINICIAN_NAME = 40
 
 function isString(value: unknown): value is string {
   return typeof value === 'string'
@@ -226,6 +226,10 @@ function sanitizeToken(raw: unknown): EmrFormatToken | null {
     case 'exam':
       return EMR_EXAM_KINDS.includes(token.exam as EmrExamKind) && EMR_EXAM_FIELDS.includes(token.field as EmrExamField)
         ? { kind: 'exam', exam: token.exam as EmrExamKind, field: token.field as EmrExamField }
+        : null
+    case 'homeBp':
+      return EMR_HOME_BP_FIELDS.includes(token.field as EmrHomeBpField)
+        ? { kind: 'homeBp', field: token.field as EmrHomeBpField }
         : null
     default:
       return null
@@ -313,7 +317,6 @@ export function sanitizeOutpatientPrefs(raw: unknown): OutpatientPrefs {
     ? prefs.activeFormatId
     : formats[0]?.id ?? null
   const medFormat = sanitizeMedCopyFormat(prefs.medFormat)
-  const clinicianName = isString(prefs.clinicianName) ? prefs.clinicianName.trim().slice(0, MAX_CLINICIAN_NAME) : ''
   return {
     pinnedLabs,
     labMode: LAB_MODES.includes(prefs.labMode as OverviewLabMode) ? prefs.labMode as OverviewLabMode : null,
@@ -325,7 +328,6 @@ export function sanitizeOutpatientPrefs(raw: unknown): OutpatientPrefs {
     activeFormatId,
     handoffMode: prefs.handoffMode === 'custom' || prefs.handoffMode === 'builtin' ? prefs.handoffMode : null,
     medFormat,
-    clinicianName: clinicianName || null,
   }
 }
 

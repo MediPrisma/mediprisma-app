@@ -13,6 +13,7 @@
 "use client"
 
 import { useState } from 'react'
+import { useEmbedViewStore } from '@/src/application/stores/embed-view.store'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
 import { Stethoscope, User, Sparkles, LogIn, Lock } from 'lucide-react'
@@ -43,6 +44,9 @@ export function FirstRunOnboardingDialog({ launchHref }: FirstRunOnboardingDialo
   const { user } = useAuth()
   const [stepIndex, setStepIndex] = useState(0)
   const [showAuth, setShowAuth] = useState(false)
+  // Framed by the 門診助理: it owns sign-in and the audience (the clinician's),
+  // and nothing here may interrupt the doctor (stores/embed-view.store.ts).
+  const framed = useEmbedViewStore((state) => state.framed)
 
   const dataLoaded = !!patient && !patientLoading && !patientError
   // The Medcloud launch is an unattended hand-off and must not be interrupted.
@@ -50,6 +54,7 @@ export function FirstRunOnboardingDialog({ launchHref }: FirstRunOnboardingDialo
     && dataLoaded
     && !completed
     && !isMedcloudLaunchRoute(launchHref)
+    && !framed
 
   const steps: StepId[] = ['welcome', 'audience']
   if (SHOW_SIGN_IN_STEP && !user) steps.push('signIn')

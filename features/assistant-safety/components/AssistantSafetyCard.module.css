@@ -1,0 +1,54 @@
+/*
+ * The clinic assistant's AI reminder card (#804). Self-contained (owner 2026-12-21: it may move
+ * elsewhere later): its colours are its own, light and dark, and it needs no ancestor's variables.
+ */
+.aiSection {
+  --ai-sheet: #FFFFFF;
+  --ai-line: #DDD8CC;
+  --ai-tint: #FBF3F1;
+  --ai-red: #B42318;
+  --ai-ink: #1C1C1A;
+  --ai-ink-2: #3D3A34;
+  --ai-ink-3: #5F5B53;
+  --ai-ink-4: #6B665C;
+  --ai-link: #174A85;
+  --ai-focus: #1F5FA8;
+  --ai-warn-bg: #FFF6E3;
+  --ai-warn-ink: #7A4700;
+  box-sizing: border-box;
+  font-family: 'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei', system-ui, sans-serif;
+}
+:global(.dark) .aiSection {
+  --ai-sheet: #242320;
+  --ai-line: #3A3833;
+  --ai-tint: #33211E;
+  --ai-red: #E0776B;
+  --ai-ink: #ECE9E2;
+  --ai-ink-2: #D6D2C8;
+  --ai-ink-3: #B5B0A5;
+  --ai-ink-4: #A39E92;
+  --ai-link: #A9C8F0;
+  --ai-focus: #3F7CC4;
+  --ai-warn-bg: #3A2E14;
+  --ai-warn-ink: #F2C26B;
+}
+.aiSection { display: flex; flex-direction: column; gap: 6px; padding: 8px 8px 10px; border: 1px solid var(--ai-line); border-radius: 8px; background: var(--ai-tint); }
+.aiHead { display: flex; align-items: center; gap: 8px; min-height: 28px; padding: 0 4px; border: 0; background: transparent; font: inherit; text-align: left; cursor: pointer; }
+.aiTitle { font-size: 13px; font-weight: 700; color: var(--ai-red); }
+.aiFrom { font-size: 12px; color: var(--ai-ink-3); }
+.aiList { display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.aiItem { display: flex; flex-direction: column; gap: 4px; padding: 8px 10px; border-radius: 6px; background: var(--ai-sheet); }
+.aiText { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; margin: 0; font-size: 14px; font-weight: 700; line-height: 1.5; color: var(--ai-ink); }
+.aiTag { padding: 1px 6px; border-radius: 4px; background: var(--ai-tint); font-size: 12px; font-weight: 700; color: var(--ai-red); }
+.aiLevel { font-size: 12px; font-weight: 400; color: var(--ai-ink-3); }
+.aiUnchecked { padding: 0 6px; border-radius: 4px; background: var(--ai-warn-bg); font-size: 12px; font-weight: 400; color: var(--ai-warn-ink); }
+.aiWhy { margin: 0; font-size: 13px; line-height: 1.6; color: var(--ai-ink-3); }
+.aiGroundsToggle, .aiOthers { align-self: flex-start; min-height: 28px; padding: 0 2px; border: 0; background: transparent; font: inherit; font-size: 13px; cursor: pointer; }
+.aiGroundsToggle { color: var(--ai-link); }
+.aiOthers { padding: 0 4px; color: var(--ai-ink-3); }
+.aiHead:focus-visible, .aiGroundsToggle:focus-visible, .aiOthers:focus-visible, .aiRecord:focus-visible { outline: 2px solid var(--ai-focus); outline-offset: 2px; border-radius: 2px; }
+.aiGrounds { display: flex; flex-direction: column; gap: 2px; margin: 0; padding: 0 0 0 12px; list-style: disc; font-size: 13px; color: var(--ai-ink-2); }
+.aiRecord { padding: 0; border: 0; background: transparent; font: inherit; text-align: left; color: var(--ai-link); text-decoration: underline; cursor: pointer; }
+.aiRecord:disabled { color: inherit; text-decoration: none; cursor: default; }
+.aiRecordDate { margin-right: 6px; color: var(--ai-ink-4); }
+@media (pointer: coarse) { .aiHead, .aiGroundsToggle, .aiOthers { min-height: 44px; } }

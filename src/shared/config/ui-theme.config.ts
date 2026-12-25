@@ -258,6 +258,7 @@ export const FEATURE_CARD_THEMES: Record<string, { icon: LucideIcon; colorKey: k
   'visit-history': { icon: Calendar, colorKey: 'clinical' },
   'advance-directives': { icon: ScrollText, colorKey: 'clinical' },
   'devices': { icon: Cpu, colorKey: 'clinical' },
+  'proms': { icon: ClipboardList, colorKey: 'clinical' },
   'care-plans': { icon: ListChecks, colorKey: 'clinical' },
   'document-summary': { icon: FileText, colorKey: 'clinical' },
 }

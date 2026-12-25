@@ -18,6 +18,9 @@ async function openBook(page: Page, { width, where }: { width: number; where: 'p
     await page.goto(`/dev/cdss-scenarios/view?w=${width}&visit=book`)
   } else {
     await page.goto(`/dev/cdss-scenarios/view?w=${width}`)
+    // P9 has two decision maps (HF, AF), so the panel opens on 「全部」 (#695); the calculators are on the heart-failure page.
+    await expect(page.getByTestId('cdss-all-decisions')).toBeVisible({ timeout: 90_000 })
+    await page.getByTestId('cdss-disease-switch-heart-failure-cdss').click()
   }
   await expect(page.getByTestId('cdss-visit-book')).toBeVisible({ timeout: 90_000 })
 }

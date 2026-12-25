@@ -102,6 +102,21 @@ describe('useVoiceRecording custom endpoint lifecycle', () => {
       expect(JSON.parse(collectorCall![1].body)).toMatchObject({ feature: 'transcription', status: 'completed' })
     } finally { cancelCollectorRequests(); permission.restore(); window.history.replaceState({}, '', '/'); mockFetch.mockReset() }
   })
+  it.each([
+    ['a 429 answer as rate limited', { ok: false, status: 429, json: jest.fn() }, 'rate_limited', 429],
+    ['a 200 answer with a non-text transcript as a general error, not the connection', { ok: true, status: 200, json: jest.fn(async () => ({ text: { nested: true } })) }, 'error', 200],
+  ])('reports %s', async (_name, response, errorClass, httpStatus) => {
+    const permission = mockCollectorPermission()
+    window.history.replaceState({}, '', '/?site=vghtpe')
+    mockFetch.mockImplementation(async (url: string) => url.includes('/collector/v1/events') ? { ok: true, status: 202 } : response)
+    try {
+      const { result } = renderHook(() => useVoiceRecording(jest.fn(), CUSTOM_OPENAI_MODEL_ID))
+      beginRecording(result)
+      await act(async () => result.current.onRecordingStop('', audioBlob))
+      const collectorCall = mockFetch.mock.calls.find(([url]) => String(url).includes('/collector/v1/events'))
+      expect(JSON.parse(collectorCall![1].body)).toMatchObject({ feature: 'transcription', status: 'error', error_class: errorClass, diagnostics: { http_status: httpStatus } })
+    } finally { cancelCollectorRequests(); permission.restore(); window.history.replaceState({}, '', '/'); mockFetch.mockReset() }
+  })
   beforeEach(() => {
     jest.clearAllMocks()
     global.fetch = mockFetch as typeof fetch

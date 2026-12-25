@@ -28,6 +28,7 @@ import {
   resolveOpenAiCompatibleProfile,
 } from '@/src/shared/utils/openai-compatible.utils'
 import { useMedcloudLaunchStore } from '@/src/application/launch/medcloud-launch.store'
+import { useIntranetFallbackModel } from '@/src/application/stores/intranet-fallback.model'
 
 export type ModelPrefConsumer = 'chat' | 'insights'
 
@@ -88,7 +89,8 @@ export const useModelPrefsStore = create<ModelPrefsState>()(
 export const useModelPref = (consumer: ModelPrefConsumer) => {
   const persistedModelId = useModelPrefsStore((s) => s.prefs[consumer])
   const runtimeModelId = useMedcloudLaunchStore((s) => s.runtimeModelId)
-  return runtimeModelId ?? persistedModelId
+  // 連不到院內 AI 且這個分頁已改用 Gemini：院內模型讀成該功能的預設模型。
+  return useIntranetFallbackModel(runtimeModelId ?? persistedModelId, MODEL_PREF_DEFAULTS[consumer])
 }
 
 export const useSetModelFor = () => {

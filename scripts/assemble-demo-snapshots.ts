@@ -99,23 +99,23 @@ async function main() {
   const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8')) as Manifest
   const file = (name: string) => path.resolve(path.dirname(manifestPath), manifest.dir, name)
 
-  // The catalog the model saw: the demo record is small (≈14K tokens, under
-  // AUTO_SELECT_ALL_TOKENS), so the 初診 defaults select all of it
-  // (useAdaptiveDataDefaults) — every category, every date, every document.
+  // The catalog the model saw. Since the 2026-12 refresh the demo record holds
+  // more than 600 structured rows, so useAdaptiveDataDefaults no longer widens
+  // it to 全部資料: the demo loads with the 初診 defaults.
   const { LocalBundleService } = await import(pathToFileURL(path.join(ROOT, 'src/infrastructure/fhir/services/local-bundle.service.ts')).href)
   const { enrichBundleWithNhiDrugTerminology } = await import(pathToFileURL(path.join(ROOT, 'src/infrastructure/fhir/services/nhi-drug-terminology-enrichment.service.ts')).href)
   const { getSourceCatalog } = await import(pathToFileURL(path.join(ROOT, 'src/core/use-cases/medical-summary/generate-medical-summary.use-case.ts')).href)
   const { scopeClinicalDataForAi } = await import(pathToFileURL(path.join(ROOT, 'src/core/utils/ai-clinical-scope.utils.ts')).href)
   const { listClinicalDocuments, resolveSelectedDocuments } = await import(pathToFileURL(path.join(ROOT, 'src/core/utils/clinical-documents.utils.ts')).href)
-  const { ALL_DATA_FILTERS, ALL_DATA_SELECTION } = await import(pathToFileURL(path.join(ROOT, 'src/shared/constants/data-selection.constants.ts')).href)
+  const { DEFAULT_DATA_FILTERS, DEFAULT_DATA_SELECTION, DEFAULT_DOCUMENT_MODE } = await import(pathToFileURL(path.join(ROOT, 'src/shared/constants/data-selection.constants.ts')).href)
   const { DEMO_DATA_AS_OF_MS } = await import(pathToFileURL(path.join(ROOT, 'src/shared/constants/demo-data.constants.ts')).href)
 
   const bundle = JSON.parse(fs.readFileSync(path.join(ROOT, 'public/demo/demo-bundle.json'), 'utf8'))
   const enriched = await enrichBundleWithNhiDrugTerminology(bundle)
   const { collection } = await LocalBundleService.parse(enriched.bundle)
-  const includedDocumentIds = resolveSelectedDocuments(listClinicalDocuments(collection), 'all', [])
+  const includedDocumentIds = resolveSelectedDocuments(listClinicalDocuments(collection), DEFAULT_DOCUMENT_MODE, [])
     .map((document: { id: string }) => document.id)
-  const scoped = scopeClinicalDataForAi(collection, ALL_DATA_SELECTION, ALL_DATA_FILTERS, includedDocumentIds, DEMO_DATA_AS_OF_MS)
+  const scoped = scopeClinicalDataForAi(collection, DEFAULT_DATA_SELECTION, DEFAULT_DATA_FILTERS, includedDocumentIds, DEMO_DATA_AS_OF_MS)
 
   const existing = JSON.parse(fs.readFileSync(DATA_PATH, 'utf8'))
   const medicalSummary: Record<string, Record<string, unknown>> = {}

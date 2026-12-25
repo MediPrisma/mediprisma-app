@@ -103,8 +103,7 @@ describe('OverviewLabsSection — 自訂', () => {
       ...DATA,
       columns: [{ day: '2025-12-10', institution: '示範醫院' }, { day: '2026-09-18', institution: '示範醫院' }],
     })
-    // jsdom has no width, so the card keeps only the newest day; the full
-    // list shows every column.
+    // The full list shows every column too.
     fireEvent.click(card().getByRole('button', { name: zhTW.overview.expandList }))
     const dialog = within(screen.getByRole('dialog'))
     expect(dialog.getByText('25/12/10')).toBeInTheDocument()
@@ -130,8 +129,7 @@ describe('OverviewLabsSection — 自訂', () => {
       labMode: 'mine',
     })
     renderSection()
-    // Date columns, exactly as 常用 shows them (jsdom has no width, so the
-    // card's column budget keeps only the newest day).
+    // Date columns, exactly as 常用 shows them.
     expect(card().getByText('09/18')).toBeInTheDocument()
     expect(card().getByText('1.32 ↑')).toBeInTheDocument()
     expect(card().getByText('22')).toBeInTheDocument()

@@ -4,13 +4,15 @@ import { useMedicationSafetyTabState } from './tab-state'
 
 export const MEDICATION_SAFETY_MODULE = {
   rightPanel: {
-    // 安全: the hospital drug-interaction check. Only builds with the service
-    // have it; its tab state further hides it away from the hospital.
+    // 安全: the clinic assistant's AI reminders and the hospital
+    // drug-interaction check. Its tab state hides it when the patient has
+    // neither (no reminders, and no service in this build or away from the
+    // hospital).
     id: MEDICATION_SAFETY_FEATURE_ID,
     name: 'Medication Safety',
     tabLabel: 'medicationSafety',
     order: 5.5,
-    enabled: Boolean(process.env.NEXT_PUBLIC_DDI_SERVICE_ORIGIN),
+    enabled: true,
     audiences: ['medical'],
     useTabState: useMedicationSafetyTabState,
   } satisfies RightPanelFeatureConfig,

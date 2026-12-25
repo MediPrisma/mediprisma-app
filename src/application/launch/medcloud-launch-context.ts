@@ -2,10 +2,28 @@ import { customOpenAiModelIdForProfile } from '@/src/shared/constants/ai-models.
 import type { OpenAiCompatibleProfile } from '@/src/shared/types/openai-compatible.types'
 import { suggestedOpenAiCompatibleContextWindow } from '@/src/shared/types/openai-compatible.types'
 import { sanitizeApiKey } from '@/src/shared/utils/api-key.utils'
+import { enabledSiteCodeOf, type SiteCode } from '@/src/shared/constants/sites.constants'
+import { launchSiteFromSearchParams } from '@/src/shared/utils/launch-site'
+import { HOSPITAL_TVGHBRAIN_BASE_URL } from '@/src/shared/utils/intranet-connection'
 
 export const VGTPE_TVGHBRAIN_PROFILE_ID = 'vghtpe-tvghbrain'
-export const VGTPE_TVGHBRAIN_BASE_URL = 'https://whisper.vghtpe.gov.tw:30001/v1'
+export const VGTPE_TVGHBRAIN_BASE_URL = HOSPITAL_TVGHBRAIN_BASE_URL
 export const VGTPE_TVGHBRAIN_MODEL_ID = 'tvghbrain3.5'
+/** The HMC preview ran tvghbrain4 from 2026-12-07. The hospital endpoint no
+ * longer serves that name (HTTP 400 "Invalid model name", 2026-12-10), so it
+ * is back on tvghbrain3.5 (owner, 2026-12-10). */
+export const VGTPE_TVGHBRAIN_HMC_MODEL_ID = 'tvghbrain3.5'
+/** The model a 北榮 launch installs; the HMC preview has its own entry. */
+export function vghtpeTvghbrainModelIdForLaunch(href: string): string {
+  try {
+    const { pathname } = new URL(href)
+    return pathname === '/app-hmc' || pathname.startsWith('/app-hmc/')
+      ? VGTPE_TVGHBRAIN_HMC_MODEL_ID
+      : VGTPE_TVGHBRAIN_MODEL_ID
+  } catch {
+    return VGTPE_TVGHBRAIN_MODEL_ID
+  }
+}
 /** Agent sampling for tvghbrain3.5. Without a temperature the endpoint's
  * default produced Simplified characters and invented values; without an
  * output cap a runaway generation ran to the model limit and looked like a
@@ -17,6 +35,12 @@ export const VGTPE_TVGHBRAIN_AGENT_GENERATION = {
 } as const
 export const VGTPE_TVGHBRAIN_LOGICAL_MODEL_ID = customOpenAiModelIdForProfile(
   VGTPE_TVGHBRAIN_PROFILE_ID,
+)
+/** The same model reached through the 北榮 VM AI gateway, which holds its own
+ * key. It sits beside the direct profile; the direct one stays the default. */
+export const VGTPE_TVGHBRAIN_GATEWAY_PROFILE_ID = 'vghtpe-tvghbrain-gateway'
+export const VGTPE_TVGHBRAIN_GATEWAY_LOGICAL_MODEL_ID = customOpenAiModelIdForProfile(
+  VGTPE_TVGHBRAIN_GATEWAY_PROFILE_ID,
 )
 
 export const MEDCLOUD_LAUNCH_CONTEXT_SOURCE = 'medcloud2-extension'
@@ -49,7 +73,7 @@ const MEDIPRISMA_APP_PATH = /^\/app[a-z0-9-]*\/$/
 export type MedcloudLaunchContext =
   | {
       messageId: string
-      site: 'vghtpe'
+      site: SiteCode
       credential: string
     }
   | {
@@ -68,7 +92,7 @@ export const WORKSTATION_CODE_PATTERN = /^[A-Za-z0-9_-]{1,32}$/
 
 export interface MedcloudLaunchOptions {
   auto: boolean
-  site: 'vghtpe' | null
+  site: SiteCode | null
   /** `?ws=` code, or null when the launcher did not supply one. */
   workstation: string | null
 }
@@ -76,7 +100,7 @@ export interface MedcloudLaunchOptions {
 /** Parse only the PHI-free launch controls accepted by the production app.
  * Both the regular app and the HMC preview are valid entry points. The controls
  * are deliberately independent: `medcloud2=auto` owns the
- * unattended workflow, `site=vghtpe` owns hospital routing, and `ws=` names the
+ * unattended workflow, `site=` (院區清單上已啟用的代碼) owns hospital routing, and `ws=` names the
  * workstation / clinic room for usage statistics.
  *
  * Fail-closed, including for `ws`: a malformed or repeated code invalidates the
@@ -98,7 +122,8 @@ export function parseMedcloudLaunchOptions(
     url.searchParams.forEach(() => {
       parameterCount += 1
     })
-    const autoValues = url.searchParams.getAll('medcloud2')
+    // `medcloud2` (legacy, still sent by older extensions) or `medicloud2`; both at once is a duplicate.
+    const autoValues = [...url.searchParams.getAll('medcloud2'), ...url.searchParams.getAll('medicloud2')]
     const siteValues = url.searchParams.getAll('site')
     const workstationValues = url.searchParams.getAll('ws')
     if (
@@ -107,13 +132,13 @@ export function parseMedcloudLaunchOptions(
       workstationValues.length > 1 ||
       parameterCount !== autoValues.length + siteValues.length + workstationValues.length ||
       (autoValues.length === 1 && autoValues[0] !== 'auto') ||
-      (siteValues.length === 1 && siteValues[0] !== 'vghtpe') ||
+      (siteValues.length === 1 && enabledSiteCodeOf(siteValues[0]) === null) ||
       (workstationValues.length === 1 && !WORKSTATION_CODE_PATTERN.test(workstationValues[0]))
     ) return null
 
     return {
       auto: autoValues.length === 1,
-      site: siteValues.length === 1 ? 'vghtpe' : null,
+      site: launchSiteFromSearchParams(url.searchParams),
       workstation: workstationValues.length === 1 ? workstationValues[0] : null,
     }
   } catch {
@@ -126,25 +151,22 @@ export function isMedcloudAutoLaunchUrl(value: string | URL): boolean {
 }
 
 export function isVghtpeLaunchUrl(value: string | URL): boolean {
-  return parseMedcloudLaunchOptions(value)?.site === 'vghtpe'
+  return (parseMedcloudLaunchOptions(value)?.site ?? null) !== null
 }
 
 /**
  * The in-hospital hand-off: `medcloud2=auto` together with `site=vghtpe`.
  *
- * The unattended route hides every Beta surface, because a tester's switch
- * must not follow a clinician into a hand-off. The hospital's own launch is
- * the one Medcloud route where Beta is allowed again: the switch in 設定 is
- * offered and honoured exactly as on a plain visit, so a clinician who wants
- * the personalized guidance turns it on once in that browser, and one who
- * does not never sees it. Nothing turns on by itself. Reads the current page
- * when no URL is given.
+ * It no longer decides Beta: since 2026-12-04 every Medcloud hand-off, with
+ * or without `site=vghtpe`, offers and honours the Beta switch like a plain
+ * visit (see `use-beta-features.hook.ts`). Reads the current page when no URL
+ * is given.
  */
 export function isVghtpeUnattendedLaunch(value?: string | URL): boolean {
   const resolved = value ?? (typeof window === 'undefined' ? '' : window.location.href)
   if (!resolved) return false
   const options = parseMedcloudLaunchOptions(resolved)
-  return options?.auto === true && options.site === 'vghtpe'
+  return options?.auto === true && options.site !== null
 }
 
 /** The launcher-supplied workstation / clinic-room code, or null. Null also
@@ -254,8 +276,9 @@ export function parseMedcloudLaunchContext(value: unknown): MedcloudLaunchContex
     return { messageId: candidate.messageId }
   }
 
+  const site = enabledSiteCodeOf(candidate.site)
   if (
-    candidate.site !== 'vghtpe' ||
+    site === null ||
     typeof candidate.credential !== 'string' ||
     candidate.credential.length < 1 ||
     candidate.credential.length > MAX_CREDENTIAL_LENGTH
@@ -265,13 +288,26 @@ export function parseMedcloudLaunchContext(value: unknown): MedcloudLaunchContex
   if (!parseEncryptedCredential(credential)) return null
   return {
     messageId: candidate.messageId,
-    site: 'vghtpe',
+    site,
     credential,
+  }
+}
+
+export function createVghtpeTvghbrainGatewayRuntimeProfile(
+  intranetOrigin: string,
+): OpenAiCompatibleProfile {
+  return {
+    ...createVghtpeTvghbrainRuntimeProfile(''),
+    profileId: VGTPE_TVGHBRAIN_GATEWAY_PROFILE_ID,
+    baseUrl: `${new URL(intranetOrigin).origin}/v1`,
+    apiKey: null,
+    transport: 'intranet-ai-gateway',
   }
 }
 
 export function createVghtpeTvghbrainRuntimeProfile(
   apiKey: string,
+  modelId: string = VGTPE_TVGHBRAIN_MODEL_ID,
 ): OpenAiCompatibleProfile {
   return {
     profileId: VGTPE_TVGHBRAIN_PROFILE_ID,
@@ -279,12 +315,10 @@ export function createVghtpeTvghbrainRuntimeProfile(
     trustedAgentRuntime: true,
     enabled: true,
     baseUrl: VGTPE_TVGHBRAIN_BASE_URL,
-    modelId: VGTPE_TVGHBRAIN_MODEL_ID,
+    modelId,
     apiKey,
     transport: 'direct',
-    contextWindowTokens: suggestedOpenAiCompatibleContextWindow(
-      VGTPE_TVGHBRAIN_MODEL_ID,
-    ),
+    contextWindowTokens: suggestedOpenAiCompatibleContextWindow(modelId),
     contextWindowSource: 'suggested',
     agentMode: 'auto',
     // The runtime trust flag above is provisioned only by the authenticated

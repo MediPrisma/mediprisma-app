@@ -5,9 +5,9 @@
  *
  *   - no sign-in requirement — a visitor with no account gets a key and a
  *     working switch;
- *   - the unattended Medcloud hand-off is outside the Beta term entirely, so
- *     that route offers no switch and lights up no experimental tab, whatever
- *     this browser has stored.
+ *   - no route is outside the Beta term: every Medcloud hand-off, with or
+ *     without site=vghtpe, offers and honours the switch like a plain visit
+ *     (owner decision, 2026-12-04), and nothing turns on by itself.
  */
 import { act, render, screen } from '@testing-library/react'
 import { useBetaFeatures } from '@/src/application/hooks/use-beta-features.hook'
@@ -21,7 +21,6 @@ let mockAuth: { user: { uid: string } | null; anonymousUid: string | null } = {
   anonymousUid: null,
 }
 let mockMedcloudLaunchRoute = false
-let mockVghtpeUnattendedLaunch = false
 
 jest.mock('@/src/application/providers/auth.provider', () => ({
   useAuth: () => mockAuth,
@@ -29,11 +28,6 @@ jest.mock('@/src/application/providers/auth.provider', () => ({
 
 jest.mock('@/src/application/launch/medcloud-launch-route', () => ({
   isMedcloudLaunchRoute: () => mockMedcloudLaunchRoute,
-}))
-
-jest.mock('@/src/application/launch/medcloud-launch-context', () => ({
-  ...jest.requireActual('@/src/application/launch/medcloud-launch-context'),
-  isVghtpeUnattendedLaunch: () => mockVghtpeUnattendedLaunch,
 }))
 
 function Probe() {
@@ -56,14 +50,12 @@ describe('useBetaFeatures', () => {
   beforeEach(() => {
     mockAuth = { user: null, anonymousUid: null }
     mockMedcloudLaunchRoute = false
-    mockVghtpeUnattendedLaunch = false
     window.localStorage.clear()
     useBetaFeaturesStore.setState({ enabledByUser: {} })
   })
 
   it('offers the switch on the hospital\'s unattended launch but turns nothing on by itself', () => {
     mockMedcloudLaunchRoute = true
-    mockVghtpeUnattendedLaunch = true
     render(<Probe />)
 
     expect(read('offered')).toBe('true')
@@ -111,15 +103,38 @@ describe('useBetaFeatures', () => {
     expect(read('enabled')).toBe('true')
   })
 
-  it('offers nothing on the unattended Medcloud launch route', () => {
-    // 北榮 hand-off: no opt-in question, and no Beta tab either — even though
-    // this same browser turned the switch on outside that route.
+  it('offers the switch on the plain unattended Medcloud launch, off while nothing is stored', () => {
+    // medcloud2=auto without site=vghtpe (owner decision, 2026-12-04).
+    mockMedcloudLaunchRoute = true
+    render(<Probe />)
+
+    expect(read('offered')).toBe('true')
+    expect(read('enabled')).toBe('false')
+
+    act(() => {
+      screen.getByRole('button', { name: 'turn on' }).click()
+    })
+
+    expect(read('enabled')).toBe('true')
+  })
+
+  it('honours a stored opt-in on the plain unattended Medcloud launch', () => {
     mockMedcloudLaunchRoute = true
     useBetaFeaturesStore.getState().setBetaFeaturesEnabled(GUEST_BETA_FEATURES_KEY, true)
 
     render(<Probe />)
 
-    expect(read('offered')).toBe('false')
+    expect(read('offered')).toBe('true')
+    expect(read('enabled')).toBe('true')
+  })
+
+  it('keeps a stored opt-out off on the plain unattended Medcloud launch', () => {
+    mockMedcloudLaunchRoute = true
+    useBetaFeaturesStore.getState().setBetaFeaturesEnabled(GUEST_BETA_FEATURES_KEY, false)
+
+    render(<Probe />)
+
+    expect(read('offered')).toBe('true')
     expect(read('enabled')).toBe('false')
   })
 })

@@ -181,7 +181,7 @@ describe('vendored Health Bank SDK browser converter', () => {
     const input = {
       myhealthbank: {
         bdata: {
-          'b1.1': 'F22345XXXX',
+          'b1.1': 'A12345XXXX',
           'b1.2': '1150723',
           r7: [
             {
@@ -238,7 +238,7 @@ describe('vendored Health Bank SDK browser converter', () => {
     const input = {
       myhealthbank: {
         bdata: {
-          'b1.1': 'F22345XXXX',
+          'b1.1': 'A12345XXXX',
           'b1.2': '1150723',
           r7: [
             { ...common, 'r7.10': '白血球計數', 'r7.12': '[4.0][11.0]' },
@@ -267,7 +267,7 @@ describe('vendored Health Bank SDK browser converter', () => {
     const input = {
       myhealthbank: {
         bdata: {
-          'b1.1': 'F22345XXXX',
+          'b1.1': 'A12345XXXX',
           'b1.2': '1150723',
           r7: [{
             'r7.4': '甲醫院',

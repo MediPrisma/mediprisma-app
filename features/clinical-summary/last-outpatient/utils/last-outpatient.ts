@@ -10,6 +10,9 @@
 // "ordered here", so it never places a result in this tab.
 
 import { getAnalyteLabel, getAnalyteCanonicalKey } from "@voho0000/clinical-lab-normalization/canonical"
+import { categorizeObservation } from "@/src/shared/utils/lab-categories"
+import { getLabPivotTestIdentity } from "@/src/shared/utils/lab-pivot.utils"
+import { vghtpeCkdEpiRows } from "@/src/shared/utils/vghtpe-cloud-egfr"
 import { getInterpretationTag, getReferenceRangeComparison } from "@voho0000/clinical-lab-normalization/interpretation"
 import { isVghtpeSource } from "@/src/shared/utils/clinical-source-identity"
 import { getReferenceId } from "@/features/clinical-summary/visit-history/utils/formatters"
@@ -51,62 +54,36 @@ export function hasHospitalOutpatientVisit(encounters: readonly any[] | undefine
   return Array.isArray(encounters) && encounters.some(isHospitalOutpatientEncounter)
 }
 
-/** Names compare after width folding, without spaces and without a trailing
- *  title, so 「王 志明」, 「王志明醫師」 and 「王志明 Dr.」 are one person.
- *  Nothing looser: two different physicians must never match. */
-export function normalizeClinicianName(name: string | null | undefined): string {
-  if (!name) return ''
-  return displayClinicianName(name)
-    .normalize('NFKC')
-    .replace(/\s+/g, '')
-    .replace(/(醫師|医师|醫生|医生|主任|教授)$/u, '')
-    .replace(/^(Dr\.?|Prof\.?)/i, '')
-    .replace(/(,?M\.?D\.?|Dr\.?)$/i, '')
-    .toLowerCase()
-}
-
 /** The physician as people say it: HIS appends the staff code, 「王志明 (DOC1234A)」. */
 export function displayClinicianName(name: string | null | undefined): string {
   return (name ?? '').replace(/\s*[(（]\s*DOC[A-Z0-9]+\s*[)）]\s*$/i, '').trim()
 }
 
-export type RecentPhysician = {
-  name: string
-  departments: string[]
-  visits: number
-  lastVisit: string
+/** The staff code HIS appends to a visit's physician, 「王志明 (DOC1234A)」 → DOC1234A: what
+ *  tells two physicians of the same name apart. Undefined when the visit names none. */
+export function clinicianCode(name: string | null | undefined): string | undefined {
+  const match = (name ?? '').normalize('NFKC').match(/[(（]\s*(DOC[A-Z0-9]+)\s*[)）]\s*$/i)
+  return match ? match[1].toUpperCase() : undefined
 }
 
-/**
- * The physicians of this chart's hospital outpatient visits in the year up to
- * `now`, newest first: the names the clinician can pick as their own. Read
- * from the hospital's copy of each visit (a merged visit keeps it).
- */
-export function recentHospitalPhysicians(encounters: readonly any[] | undefined, now: Date = new Date()): RecentPhysician[] {
-  const since = new Date(now.getTime() - 365 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10)
-  const byName = new Map<string, RecentPhysician>()
-  for (const encounter of encounters ?? []) {
-    if (!isHospitalOutpatientEncounter(encounter)) continue
-    const day = encounter.period.start.slice(0, 10)
-    if (day < since) continue
-    const copy = isVghtpeSource(encounter) ? encounter
-      : encounter._sourceEncounterRecords?.find((source: any) => source && isVghtpeSource(source)) ?? encounter
-    const name = displayClinicianName(copy.participant?.find((participant: any) => participant?.individual?.display)?.individual?.display)
-    const key = normalizeClinicianName(name)
-    if (!key) continue
-    const department = typeof copy.serviceType?.text === 'string' ? copy.serviceType.text.trim() : ''
-    const entry: RecentPhysician = byName.get(key) ?? { name, departments: [], visits: 0, lastVisit: day }
-    entry.visits += 1
-    if (day > entry.lastVisit) { entry.lastVisit = day; entry.name = name }
-    if (department && !entry.departments.includes(department)) entry.departments.push(department)
-    byName.set(key, entry)
-  }
-  return [...byName.values()].sort((a, b) => b.lastVisit.localeCompare(a.lastVisit) || a.name.localeCompare(b.name))
+/** One physician of the visit list: by staff code when HIS wrote one, else by
+ *  name, so two physicians of one name never merge into one. */
+export function physicianKey(visit: { physician?: string; physicianId?: string }): string | undefined {
+  return visit.physicianId ? `code:${visit.physicianId}` : visit.physician ? `name:${visit.physician}` : undefined
 }
 
-export function isSameClinician(a: string | null | undefined, b: string | null | undefined): boolean {
-  const left = normalizeClinicianName(a)
-  return left.length > 0 && left === normalizeClinicianName(b)
+/** Whether a visit is the viewing doctor's own: its physician's staff code is
+ *  the one 北榮懷爾抓抓 handed over. A name alone never matches. */
+export function isOwnVisit(visit: { physicianId?: string } | null | undefined, ownDoctorId: string | null | undefined): boolean {
+  return !!ownDoctorId && visit?.physicianId === ownDoctorId
+}
+
+/** A vital sign (blood pressure, pulse, height, weight…). The hospital bridge
+ *  links the ones charted at a visit to that visit, correctly, but they are
+ *  measured there, not ordered: this tab never lists them. */
+export function isVitalSignObservation(observation: any): boolean {
+  return Array.isArray(observation?.category) && observation.category.some((category: any) =>
+    Array.isArray(category?.coding) && category.coding.some((coding: any) => coding?.code === 'vital-signs'))
 }
 
 /** The visits a result was ordered at: the source's own encounter link, plus
@@ -154,8 +131,15 @@ export type PriorLabValue = {
   unit?: string
 }
 
-export function analyteKey(observation: any): string | null {
-  return getAnalyteCanonicalKey(observation) ?? (getAnalyteLabel(observation) || null)
+// Refine the original identity, never broaden it. A name alone can mix
+// urine and blood. A pivot fallback alone can mix ketones and glucose.
+export function analyteKey(observation: any, ckdEpiRows?: ReadonlySet<unknown>): string | null {
+  if (!observation?.code) return null
+  const analyte = getAnalyteCanonicalKey(observation) ?? getAnalyteLabel(observation)
+  if (!analyte) return null
+  const categoryId = categorizeObservation(observation)?.id
+  const { mapKey } = getLabPivotTestIdentity(observation, categoryId, 'standardized', ckdEpiRows)
+  return JSON.stringify([analyte, categoryId, mapKey])
 }
 
 function observationWhen(observation: any): string {
@@ -180,6 +164,56 @@ function quantityUnit(observation: any): string {
   const quantity = observation?.valueQuantity
   const unit = typeof quantity?.unit === 'string' && quantity.unit.trim() ? quantity.unit : quantity?.code
   return typeof unit === 'string' ? unit.trim() : ''
+}
+
+// Method-specific measured HbA1c fractions may share the percent history.
+// Calculated values, IFCC and mass concentrations keep their own codes.
+const MEASURED_A1C = new Set(['4548-4', '17856-6', '4549-2'])
+
+function comparisonKeys(observations: any[]): Map<string, string> {
+  const ckdEpiRows = vghtpeCkdEpiRows(observations)
+  const keys = new Map<string, string>()
+  const candidates = new Map<string, Set<string>>()
+  const uncoded = new Map<string, string>()
+  for (const observation of observations) {
+    const id = observation?.id
+    if (!id || observation.status === 'entered-in-error' || observation.status === 'cancelled') continue
+    const identity = analyteKey(observation, ckdEpiRows)
+    if (!identity) continue
+
+    const unit = quantityUnit(observation).normalize('NFKC')
+    const codes = new Set<string>()
+    const codings = observation.code?.coding
+    for (const coding of Array.isArray(codings) ? codings : []) {
+      if (!/^https?:\/\/loinc\.org\/?$/i.test(coding?.system) || typeof coding.code !== 'string') continue
+      const code = coding.code.trim()
+      if (code) codes.add(unit === '%' && MEASURED_A1C.has(code) ? '4548-4' : code)
+    }
+    // Conflicting codings cannot establish an identity. Leave the individual
+    // result visible without using it as another result's previous value.
+    if (codes.size > 1) continue
+    const [code] = codes
+    const isA1c = getAnalyteCanonicalKey(observation) === 'HBA1C'
+    if (isA1c && !unit) continue
+    const fallback = JSON.stringify([identity, unit])
+    if (!code) {
+      uncoded.set(id, fallback)
+      continue
+    }
+    const key = JSON.stringify([identity, code, isA1c ? unit : null])
+    keys.set(id, key)
+    const matches = candidates.get(fallback) ?? new Set<string>()
+    matches.add(key)
+    candidates.set(fallback, matches)
+  }
+  // Decide after seeing every explicit code. An uncoded middle row must
+  // never connect two different coded histories, regardless of input order.
+  for (const [id, fallback] of uncoded) {
+    const matches = candidates.get(fallback)
+    if (!matches) keys.set(id, fallback)
+    else if (matches.size === 1) keys.set(id, [...matches][0])
+  }
+  return keys
 }
 
 function allObservations(observations: readonly any[], reports: readonly any[]): any[] {
@@ -208,10 +242,11 @@ export function buildPriorLabValues(
   reports: readonly any[] | undefined,
 ): Map<string, PriorLabValue> {
   const all = allObservations(observations ?? [], reports ?? [])
+  const keys = comparisonKeys(all)
   const byAnalyte = new Map<string, Array<{ day: string; time: number; observation: any }>>()
   for (const observation of all) {
     if (observation?.status === 'entered-in-error' || observation?.status === 'cancelled') continue
-    const key = analyteKey(observation)
+    const key = keys.get(observation.id)
     const day = observationDay(observation)
     if (!key || !day || !compactValue(observation)) continue
     const series = byAnalyte.get(key) ?? []
@@ -274,15 +309,15 @@ export function buildRangeComparisons(
   return comparisons
 }
 
-/** The clinician's own most recent visit before `today` (YYYY-MM-DD): the
+/** The doctor's own most recent visit before `today` (YYYY-MM-DD): the
  *  visit "since I last saw this patient" starts from. Today's visit is the one
  *  in progress, not the last one. `visits` are newest first. */
-export function lastOwnVisitBefore<T extends { date: string; physician?: string }>(
+export function lastOwnVisitBefore<T extends { date: string; physicianId?: string }>(
   visits: readonly T[],
-  clinicianName: string | null | undefined,
+  ownDoctorId: string | null | undefined,
   today: string,
 ): T | undefined {
-  return visits.find((visit) => visit.date.slice(0, 10) < today && isSameClinician(visit.physician, clinicianName))
+  return visits.find((visit) => visit.date.slice(0, 10) < today && isOwnVisit(visit, ownDoctorId))
 }
 
 type MergeableTest = { id: string; effectiveDateTime?: string }
@@ -303,11 +338,11 @@ export function mergeVisitDetails<T extends MergeableTest, R extends { id: strin
   details: ReadonlyArray<MergeableDetails<T, R>>,
   sourceObservations: ReadonlyMap<string, any>,
 ): MergeableDetails<T, R> {
+  const keys = comparisonKeys([...sourceObservations.values()])
   const latest = new Map<string, T>()
   for (const entry of details) {
     for (const test of entry.tests) {
-      const source = sourceObservations.get(test.id)
-      const key = (source && analyteKey(source)) || `id:${test.id}`
+      const key = keys.get(test.id) ?? `id:${test.id}`
       const kept = latest.get(key)
       if (!kept || (test.effectiveDateTime ?? '') > (kept.effectiveDateTime ?? '')) latest.set(key, test)
     }

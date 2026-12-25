@@ -26,7 +26,10 @@ export interface ClinicalDocumentRef {
   date?: string
   title: string
   isDischargeSummary: boolean
+  /** An outpatient note every mode but 'custom' includes: each physician's latest visit. */
   isOutpatientSupplement?: boolean
+  /** That note came with every other visit, not picked by the importer: it is sent only where the other records leave room. */
+  ifRoom?: boolean
   /** Plain-text body for the AI context (HTML/XHTML stripped). */
   text: string
 }
@@ -139,6 +142,28 @@ function documentReferenceText(d: DocumentReferenceEntity): string {
   return result
 }
 
+const OUTPATIENT_NOTE = '門診 SOAP 與醫囑'
+const isImporterPicked = (d: DocumentReferenceEntity) => d.meta?.tag?.some((tag) =>
+  tag.system === 'urn:wildcatch:source' && tag.code === 'vghtpe-outpatient-supplement') ?? false
+
+/**
+ * The outpatient notes to include, one per physician. The browser importer tags
+ * the ones it picked; a record that holds every visit (the outpatient
+ * assistant's) has no tag, so the latest of each physician is picked here.
+ */
+function latestOutpatientNotes(documents: DocumentReferenceEntity[]): Set<DocumentReferenceEntity> {
+  const notes = documents.filter((d) => d.type?.text === OUTPATIENT_NOTE)
+  const imported = notes.filter(isImporterPicked)
+  if (imported.length > 0) return new Set(imported)
+  const latest = new Map<string, DocumentReferenceEntity>()
+  for (const note of notes) {
+    const physician = note.author?.[0]?.display?.trim() || note.description?.trim() || ''
+    const held = latest.get(physician)
+    if (!held || (note.date ?? '') > (held.date ?? '')) latest.set(physician, note)
+  }
+  return new Set(latest.values())
+}
+
 /** All documents (Composition + DocumentReference), newest-first. */
 export function listClinicalDocuments(data?: DocumentSource | null): ClinicalDocumentRef[] {
   if (!data) return []
@@ -156,6 +181,8 @@ export function listClinicalDocuments(data?: DocumentSource | null): ClinicalDoc
       get text() { return (textCache ??= compositionText(c)) },
     })
   }
+  const outpatientNotes = latestOutpatientNotes(data.documentReferences ?? [])
+  const importerPicked = [...outpatientNotes].some(isImporterPicked)
   for (const d of data.documentReferences ?? []) {
     const att = d.content?.[0]?.attachment
     let textCache: string | undefined
@@ -170,9 +197,8 @@ export function listClinicalDocuments(data?: DocumentSource | null): ClinicalDoc
       date: d.context?.period?.start ?? d.date,
       title: d.type?.text || d.type?.coding?.[0]?.display || att?.title || 'Document',
       isDischargeSummary: hasDischargeLoinc(d.type?.coding),
-      isOutpatientSupplement: d.meta?.tag?.some((tag) =>
-        tag.system === 'urn:wildcatch:source' && tag.code === 'vghtpe-outpatient-supplement')
-        && d.type?.text === '門診 SOAP 與醫囑',
+      isOutpatientSupplement: outpatientNotes.has(d),
+      ifRoom: outpatientNotes.has(d) && !importerPicked,
       get text() { return (textCache ??= documentReferenceText(d)) },
     })
   }
@@ -181,6 +207,7 @@ export function listClinicalDocuments(data?: DocumentSource | null): ClinicalDoc
 
 /**
  * The documents to actually include, given the user's mode + custom id list.
+ * Both admission modes also include each physician's latest outpatient note.
  * - latestAdmission  → the single most recent 出院病摘 (fallback: latest doc)
  * - recentAdmissions → the most recent N 出院病摘 (fallback: N latest docs) —
  *                      covers a multi-admission treatment course without dumping
@@ -192,16 +219,18 @@ export function resolveSelectedDocuments(
   docs: ClinicalDocumentRef[],
   mode: DocumentMode,
   ids: string[],
+  /** The chart is over its budget and being narrowed: visit notes that were added where there was room stay out. */
+  narrowed = false,
 ): ClinicalDocumentRef[] {
   if (mode === 'all') return docs
   if (mode === 'custom') {
     const set = new Set(ids)
     return docs.filter((d) => set.has(d.id))
   }
-  // The importer has already selected the latest visit per physician. Keep
-  // that outpatient context together; explicit custom selections still win.
+  // Each physician's latest outpatient note goes along with the admissions;
+  // explicit custom selections still win.
   const includeSupplement = (selected: ClinicalDocumentRef[]) => docs.filter((doc) =>
-    doc.isOutpatientSupplement || selected.includes(doc))
+    (doc.isOutpatientSupplement && !(narrowed && doc.ifRoom)) || selected.includes(doc))
   if (mode === 'recentAdmissions') {
     const discharges = docs.filter((d) => d.isDischargeSummary)
     const pool = discharges.length ? discharges : docs
@@ -209,8 +238,8 @@ export function resolveSelectedDocuments(
   }
   // latestAdmission
   const discharge = docs.find((d) => d.isDischargeSummary)
-  if (discharge) return includeSupplement([discharge])
-  return includeSupplement(docs.length ? [docs[0]] : [])
+  const latest = discharge ?? docs[0]
+  return includeSupplement(latest ? [latest] : [])
 }
 
 export const DOCUMENT_CONTEXT_OMISSION_MARKER =
@@ -618,6 +647,31 @@ export function extractDocumentKeySections(
     omittedSections,
     ...(historyText ? { historyText } : {}),
   }
+}
+
+/**
+ * The same selection without its oldest visit notes, as many as it takes to
+ * give back `tokensOver`: a chart too long for its budget loses notes added
+ * where there was room, never the records that were there without them.
+ * Undefined when leaving out all of them would not be enough.
+ */
+export function documentsWithFewerVisits(
+  docs: ClinicalDocumentRef[],
+  mode: DocumentMode,
+  tokensOver: number,
+): string[] | undefined {
+  if (mode === 'all' || mode === 'custom') return undefined
+  const selected = resolveSelectedDocuments(docs, mode, [])
+  const withoutVisits = new Set(resolveSelectedDocuments(docs, mode, [], true).map((doc) => doc.id))
+  const dropped = new Set<string>()
+  let freed = 0
+  for (const doc of [...selected].reverse()) {
+    if (freed >= tokensOver) break
+    if (withoutVisits.has(doc.id)) continue
+    dropped.add(doc.id)
+    freed += estimateTokens(formatDocumentsSection([doc])?.items.join('\n') ?? '')
+  }
+  return freed >= tokensOver ? selected.filter((doc) => !dropped.has(doc.id)).map((doc) => doc.id) : undefined
 }
 
 export function formatDocumentsSection(

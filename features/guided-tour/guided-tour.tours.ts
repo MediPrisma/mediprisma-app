@@ -30,13 +30,11 @@ const hasRightFeature = (id: string) => (context: TourContext) => context.rightF
 const HUB_STEP: GuidedTourStep = {
   id: 'hub',
   scene: { panel: 'none' },
-  target: '[data-tour="tour-hub-button"]',
-  fallbackTarget: '[data-tour="header-more"]',
-  fallbackGraceAttempts: 4,
+  target: '[data-tour="header-more"]',
   title: { 'zh-TW': '其他功能，到導覽中心挑著學', en: 'Learn the rest from the tour hub' },
   body: {
-    'zh-TW': '「導覽」依任務分成 1 分鐘的小導覽，新功能也會在這裡提示。',
-    en: 'Tours are split into one-minute tasks, and new features are announced there too.',
+    'zh-TW': '右上角選單的「導覽中心」依任務分成 1 分鐘的小導覽，新功能也會在這裡提示。',
+    en: 'Tours, in the top-right menu, are split into one-minute tasks, and new features are announced there too.',
   },
   fallbackBody: {
     'zh-TW': '在「更多」選單打開導覽中心：依任務分成 1 分鐘的小導覽，新功能也會在這裡提示。',
@@ -96,8 +94,8 @@ export const GUIDED_TOURS: GuidedTourDefinition[] = [
         highlightPadding: 4,
         title: { 'zh-TW': '右側醫療摘要整理重點', en: 'The medical summary collects the key points' },
         body: {
-          'zh-TW': '初診快覽依序列出一句話摘要、問題清單與負責院所、影像與病理重點、開藥注意。',
-          en: 'The first-visit summary lists a one-line overview, problems with their managing facility, imaging and pathology, and prescribing cautions.',
+          'zh-TW': '初診快覽依序列出一句話摘要、問題清單、影像與病理重點、開藥注意。',
+          en: 'The first-visit summary lists a one-line overview, the problem list, imaging and pathology, and prescribing cautions.',
         },
         patientTitle: { 'zh-TW': '右側是你的健康摘要', en: 'Your health summary is on the right' },
         patientBody: {
@@ -313,8 +311,8 @@ export const GUIDED_TOURS: GuidedTourDefinition[] = [
         highlightPadding: 4,
         title: { 'zh-TW': '初診快覽的閱讀順序', en: 'How the first-visit summary reads' },
         body: {
-          'zh-TW': '一句話摘要 → 問題清單與負責院所 → 影像與病理重點 → 開藥注意。',
-          en: 'One-line overview → problems and managing facility → imaging and pathology → prescribing cautions.',
+          'zh-TW': '一句話摘要 → 問題清單 → 影像與病理重點 → 開藥注意。',
+          en: 'One-line overview → problem list → imaging and pathology → prescribing cautions.',
         },
         patientTitle: { 'zh-TW': '健康快覽的閱讀順序', en: 'How the health summary reads' },
         patientBody: {
@@ -452,7 +450,7 @@ export const GUIDED_TOURS: GuidedTourDefinition[] = [
   {
     id: 'care-guidance',
     icon: 'guide',
-    title: { 'zh-TW': '個人化照護指引', en: 'Personalized care guidance' },
+    title: { 'zh-TW': 'CDSS', en: 'CDSS' },
     description: { 'zh-TW': '疾病切換、檢視方式（Beta）', en: 'Conditions and views (Beta)' },
     when: (context) => medicalOnly(context) && hasRightFeature(CLINICAL_DECISION_SUPPORT_FEATURE_ID)(context),
     steps: [

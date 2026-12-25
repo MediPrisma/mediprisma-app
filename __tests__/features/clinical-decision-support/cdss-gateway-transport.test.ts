@@ -258,10 +258,21 @@ test('a card-login full ID from the bridge is saved masked, under the same key a
     identifier: [{ system, value: 'B123***789' }] })).patient_key_sha256)
 })
 
+test.each(['B823456789', 'B823***789'])('a new-format resident ID %s from the bridge is saved masked and passes both contracts', async (value) => {
+  const system = 'https://cloud-wildcatch.invalid/fhir/IdentifierSystem/source-medcloud-patient-id'
+  await saveCdssSnapshot({ ...input, patient: { ...input.patient, identifier: [{ system, value }] } })
+  const sent = jest.mocked(fetch).mock.calls[0][1]?.body as string
+  const body = JSON.parse(sent)
+  expect(sent).not.toContain('B823456789')
+  expect(body.patient_identity.identifier_masked).toBe('B823***789')
+  expect(() => parseStoredCdssSave(body)).not.toThrow()
+  expect(cdssGatewaySaveSchema.safeParse(body).success).toBe(true)
+})
+
 test.each([
   ['masked-tw-national-id', 'B123456789'],
-  ['source-medcloud-patient-id', 'B823456789'],
-  ['source-medcloud-patient-id', 'B823***789'],
+  ['source-medcloud-patient-id', 'B323456789'],
+  ['source-medcloud-patient-id', 'BA23***789'],
   ['source-medcloud-patient-id', '123***789'],
   ['unrecognized-system', 'B123***789'],
 ])('rejects unsupported bridge identifier %s / %s', async (namespace, value) => {

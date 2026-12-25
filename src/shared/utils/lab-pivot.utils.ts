@@ -34,6 +34,7 @@ import {
   getOriginalAnalyteDisplayForObs,
   type AnalyteNameMode,
 } from '@voho0000/clinical-lab-normalization/display'
+import { vghtpeCkdEpiRows } from '@/src/shared/utils/vghtpe-cloud-egfr'
 import { normalizeAnalyteUnit } from '@/src/shared/utils/unit-scale'
 import { labTrendGroupKey } from '@/src/shared/utils/lab-trend-group.utils'
 import { isObservationAbnormal } from '@voho0000/clinical-lab-normalization/interpretation'
@@ -258,10 +259,7 @@ export function formatValue(obs: any): { value: string; unit?: string; numericVa
     const low = obs.valueRange.low?.value
     const high = obs.valueRange.high?.value
     value = `${low === undefined ? '?' : formatNumberSmart(low)}–${high === undefined ? '?' : formatNumberSmart(high)}`
-    unit = obs.valueRange.low?.unit
-      || obs.valueRange.low?.code
-      || obs.valueRange.high?.unit
-      || obs.valueRange.high?.code
+    unit = labResultUnit(obs)
   } else if (obs.valueString) {
     value = obs.valueString
   } else if (obs.valueCodeableConcept?.text) {
@@ -388,6 +386,12 @@ const APP_LOINC_TO_CANONICAL: Readonly<Record<string, string>> = {
   '67151-1': 'HS-TROPONIN T', // Troponin T.cardiac [Mass/volume] in Serum or Plasma by High sensitivity method
   // Urine — category is decided by the urine LOINC allowlist, so CREA / PROT
   // here are the urine panel's own columns, not the serum ones.
+  // Method-specific LOINCs identify the strip even without a 06012C order.
+  '30004-6': 'CREA-STRIP',
+  '11218-5': 'ALB-STRIP',
+  '20621-9': 'ACR-STRIP',
+  '13945-1': 'RBC/HPF',
+  '43583-4': 'LP(A)-MOLAR',
   '2161-8': 'CREA',   // Creatinine [Mass/volume] in Urine
   '14957-5': 'MALB',  // Microalbumin [Mass/volume] in Urine
   '2888-6': 'PROT',   // Protein [Mass/volume] in Urine
@@ -688,6 +692,39 @@ const URINE_SPELLINGS: Readonly<Record<string, string>> = {
   '微白蛋白/肌酐酸比值(半定量)': 'ACR',
 }
 
+function labResultUnit(obs: any): string | undefined {
+  const { valueQuantity: q, valueRange: range } = obs
+  return [q?.unit, q?.code, range?.low?.unit, range?.low?.code, range?.high?.unit, range?.high?.code]
+    .find(unit => typeof unit === 'string' && unit.trim())?.trim()
+}
+
+// Keep the unit boundary aligned with the whole urine microscopy panel,
+// including epithelial counts (5787-7, Naric, loinc.org 2026-12-24).
+const SEDIMENT_KEYS = new Set(
+  LAB_CATEGORIES.find(category => category.id === 'urine')?.subgroups?.find(group => group.id === 'micro')?.members,
+)
+
+// loinc.org 2026-12-24: 13945-1 and 5821-4 (Naric), 5808-1 (NCnc).
+// Normalise explicit HPF spellings, never convert a volume into a field count.
+export function fieldUnit(code?: string): string | undefined {
+  // Preserve factors such as 10/HPF instead of dropping the numerator.
+  return code && /^(?:(?:1|#|cells?|[rw]bc|\{(?:#|cells?|[rw]bc)\})?\s*(?:\/|per\s+))?\[?HPF\]?$/i.test(code.trim()) ? '/HPF' : code
+}
+
+export function isUrineSediment(obs: any, categoryId: string, testKey: string): boolean {
+  if (categoryId !== 'urine' || !SEDIMENT_KEYS.has(testKey)) return false
+  const loinc = obs.code?.coding?.find((c: any) => c.system === FHIR_SYSTEMS.LOINC)?.code
+  return !loinc || !LAB_CATEGORIES.find(cat => cat.id === 'cbc')?.loincCodes?.includes(loinc)
+}
+
+export function urineSedimentUnit(obs: any): string | undefined {
+  const quantity = [obs.valueQuantity, obs.valueRange?.low, obs.valueRange?.high]
+    .find(q => q?.system === FHIR_SYSTEMS.UCUM && q.code)
+  return fieldUnit(quantity?.code || labResultUnit(obs))
+}
+
+const URINE_UNIT_COLUMNS = new Set(['ACR', 'MALB', 'CREA', ...SEDIMENT_KEYS, 'ALB-STRIP', 'CREA-STRIP', 'ACR-STRIP'])
+
 /**
  * Urine-strip results keep their own columns. A urinalysis strip (06012C)
  * grades albumin, creatinine and their ratios into categories (ACR 10 / 30 /
@@ -786,6 +823,11 @@ const APP_CANONICAL_DISPLAY: Readonly<Record<string, string>> = {
   'HS-TROPONIN I': 'hs-TnI',
   'HS-TROPONIN T': 'hs-TnT',
   'LP(A)': 'Lp(a)',
+  'LP(A)-MOLAR': 'Lp(a)',
+  'LP(A)-UNKNOWN': 'Lp(a)',
+  'RBC-SED': 'RBC (sediment)',
+  'WBC-SED': 'WBC (sediment)',
+  'ACR-UNITLESS': 'Malb/Ucre',
   'APO-B': 'ApoB',
   'APO-A1': 'ApoA1',
   'NON-HDL': 'Non-HDL-C',
@@ -933,7 +975,10 @@ export function getLabPivotTestIdentity(
   obs: any,
   categoryId?: string,
   nameMode: AnalyteNameMode = 'standardized',
-): { mapKey: string; testKey: string; displayName: string } {
+  /** From vghtpeCkdEpiRows over the same list; which formula a bare eGFR is
+   *  depends on the other rows of its report, not on the row alone. */
+  ckdEpiRows?: ReadonlySet<unknown>,
+): { mapKey: string; testKey: string; displayName: string; unit?: string } {
   const raw = nameMode === 'original'
     ? getOriginalAnalyteDisplayForObs(obs)
     : getTestDisplayName(obs)
@@ -941,6 +986,7 @@ export function getLabPivotTestIdentity(
 
   let testKey = labKeyInCategory(canonicalTestKey(obs), categoryId)
   let displayOverride: string | undefined
+  if (testKey === 'EGFR(M)' && ckdEpiRows?.has(obs)) testKey = 'EGFR(EPI)'
 
   // 免疫 電泳／輕鏈: the paraprotein column comes first and alone — an IgG lane
   // under an IEP / IFE order never reaches the IgG column.
@@ -965,11 +1011,43 @@ export function getLabPivotTestIdentity(
     if (dual && (testKey === 'PROTEIN' || testKey === 'PROT')) testKey = dual
   }
 
+  const loinc = obs.code?.coding?.find((c: any) => c.system === FHIR_SYSTEMS.LOINC)?.code
+  if (categoryId === 'lipid') {
+    const unit = (obs.valueQuantity?.code || labResultUnit(obs) || '').trim()
+    // Keep the existing LP(A) pin usable for mass results from both sources.
+    if (loinc === '10835-7') testKey = 'LP(A)'
+    if (!loinc && /^(?:lipoprotein a|lipoprotein\(a\)|lp\(a\))$/i.test(getTestDisplayName(obs).trim())) {
+      testKey = /^(?:n|u|µ|μ|m)mol\/l$/i.test(unit) ? 'LP(A)-MOLAR'
+        : /^(?:mg|g)\/d?l$/i.test(unit) ? 'LP(A)' : 'LP(A)-UNKNOWN'
+    }
+  }
+
   if (categoryId === 'urine') {
+    const name = getTestDisplayName(obs).trim()
+    // Legacy 12111C exports tagged both the spot concentration and its ratio
+    // as 14957-5. Preserve the raw FHIR and never infer mg/g from a bare ratio.
+    const legacyRatio = loinc === '14957-5' && ['09016C', '12111C'].includes(nhiOrderCode(obs) ?? '')
+    const ratioName = /^(?:sf\.)?malb\/ucre(?:,\s*urine|\(stat\)| value)?$/i.test(name.normalize('NFKC'))
+    if (loinc === '14959-1' || ((!loinc || legacyRatio) && ratioName)) {
+      testKey = 'ACR'
+    } else if (!loinc && /^microalbumin,\s*spot urine$/i.test(name)) {
+      testKey = 'MALB'
+    }
     const stripKey = urineStripKey(obs, testKey)
     if (stripKey) {
       testKey = stripKey
       displayOverride = urineStripDisplay(stripKey, 'en')
+    } else if (testKey === 'ACR' && !labResultUnit(obs) && (loinc === '14959-1' || ratioName)) {
+      testKey = 'ACR-UNITLESS'
+    }
+    // Audit reports can also place a blood result in the urine panel.
+    // Preserve that coded analyte so its duplicate stays linked across panels.
+    // Generic WBC/RBC pins keep their keys. Only a field-specific header
+    // needs replacing when the source explicitly reports a different unit.
+    if ((testKey === 'RBC/HPF' || testKey === 'WBC/HPF') && (!loinc || ['13945-1', '5808-1', '5821-4'].includes(loinc))) {
+      const unit = urineSedimentUnit(obs)
+      const cell = testKey.startsWith('WBC') ? 'WBC' : 'RBC'
+      if (unit !== '/HPF' && (unit || loinc === '5808-1')) testKey = cell + '-SED'
     }
   }
 
@@ -1024,7 +1102,22 @@ export function getLabPivotTestIdentity(
   // label: their NHI display is usually the panel name (「細菌培養鑑定檢查」
   // for "Anaerobic #2"), which would make a misleading column header.
   const nhiCoding = obs.code?.coding?.find((c: any) => c?.system === LEGACY_NHI_LAB_OID_SYSTEM)
-  const canonicalMapKey = (nhiCode && KEEP_SEPARATE_BY_NHI.has(testKey)) ? `${nhiCode}:${testKey}` : testKey
+  let canonicalMapKey = (nhiCode && KEEP_SEPARATE_BY_NHI.has(testKey)) ? `${nhiCode}:${testKey}` : testKey
+
+  // One merged cell has only one unit. Keep incompatible measurements
+  // separate in both the cumulative table and the AI context.
+  if ((categoryId === 'urine' && URINE_UNIT_COLUMNS.has(testKey))
+    || (categoryId === 'lipid' && ['LP(A)', 'LP(A)-MOLAR', 'LP(A)-UNKNOWN'].includes(testKey))) {
+    const q = obs.valueQuantity
+    const sediment = isUrineSediment(obs, categoryId, testKey)
+    if (categoryId === 'urine' && SEDIMENT_KEYS.has(testKey) && !sediment) canonicalMapKey += '|cbc'
+    const unit = sediment ? urineSedimentUnit(obs) : labResultUnit(obs)
+    const conversionUnit = !sediment && q?.system === FHIR_SYSTEMS.UCUM ? q.code || unit : unit
+    const normalized = !sediment && typeof q?.value === 'number'
+      ? normalizeAnalyteUnit(testKey, q.value, conversionUnit, { loincCode: loinc })
+      : undefined
+    if (unit) canonicalMapKey += `|${normalized?.unit ?? unit}`
+  }
 
   // The audit view must not collapse different source labels merely because
   // they share one (possibly wrong) LOINC. NFKC/case/whitespace folding avoids
@@ -1060,6 +1153,9 @@ export function getLabPivotTestIdentity(
     ? raw
     : displayOverride || (isCanonical ? canonicalDisplay : candidateDisplay)
 
+  if (testKey === 'LP(A)-MOLAR' || testKey === 'LP(A)-UNKNOWN') {
+    return { mapKey, testKey, displayName, unit: labResultUnit(obs) }
+  }
   return { mapKey, testKey, displayName }
 }
 
@@ -1105,7 +1201,7 @@ export function labPivotColumnLabel(row: LabRow): string {
 
 export function buildLabPivots(
   observations: any[],
-  options: { nameMode?: AnalyteNameMode; preferInstitutionEgfr?: boolean } = {},
+  options: { nameMode?: AnalyteNameMode; preferInstitutionEgfr?: boolean; onCategorized?: (row: any) => void } = {},
 ): Record<string, LabPivot> {
   const nameMode = options.nameMode ?? 'standardized'
   const result: Record<string, LabPivot> = {}
@@ -1122,6 +1218,7 @@ export function buildLabPivots(
   for (const obs of observations) {
     const cat = categorizeObservation(obs)
     if (!cat) continue
+    options.onCategorized?.(obs)
     buckets[cat.id].push(obs)
   }
 
@@ -1130,11 +1227,12 @@ export function buildLabPivots(
   // even when the patient has no data for any test in that category.
   for (const cat of LAB_CATEGORIES) {
     const obsList = buckets[cat.id]
+    const ckdEpiRows = cat.id === 'chem' ? vghtpeCkdEpiRows(obsList) : undefined
     const institutionEgfrKeys = new Set<string>()
     const calculatedEgfrKeys = new Set<string>()
     const egfrKey = (obs: any): string | undefined => {
       const date = dateKey(obs.effectiveDateTime)
-      const identity = getLabPivotTestIdentity(obs, cat.id, nameMode)
+      const identity = getLabPivotTestIdentity(obs, cat.id, nameMode, ckdEpiRows)
       return date && /^EGFR(?:\(|$)/.test(identity.testKey)
         ? `${date}|${identity.mapKey}` : undefined
     }
@@ -1169,9 +1267,11 @@ export function buildLabPivots(
       if (!date) continue
       dateSet.add(date)
 
-      const { mapKey, testKey, displayName } = getLabPivotTestIdentity(obs, cat.id, nameMode)
+      const { mapKey, testKey, displayName } = getLabPivotTestIdentity(obs, cat.id, nameMode, ckdEpiRows)
       const fv = formatValue(obs)
-      const { value, unit, numericValue, interpretationCode, status, unitInferred } = fv
+      const { value, numericValue, interpretationCode, status, unitInferred } = fv
+      const sediment = isUrineSediment(obs, cat.id, testKey)
+      const unit = sediment ? urineSedimentUnit(obs) : fv.unit
       const { isAbnormal } = fv
 
       if (!testMap.has(mapKey)) {
@@ -1204,7 +1304,7 @@ export function buildLabPivots(
         : value
       let cellUnit = isParaproteinTextKey(testKey) ? undefined : unit
       let trendUnit = unit
-      if (numericValue !== undefined && !isParaproteinTextKey(testKey)) {
+      if (numericValue !== undefined && !isParaproteinTextKey(testKey) && !sediment) {
         // Quantity.unit is human-readable and may use a local spelling such as
         // "/cumm", while Quantity.code is the machine-processable UCUM form
         // (for example "/uL"). Keep `unit` for raw display, but when the source

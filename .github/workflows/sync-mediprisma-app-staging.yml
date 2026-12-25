@@ -32,13 +32,17 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  sync:
+  # Two jobs, two runners. `build` runs `npm ci` and the build and has no access
+  # to the site deploy key (a secret of the mediprisma-site-publish environment,
+  # which it does not declare); `publish` uses the key and runs no dependency
+  # code. A process an install or build script leaves behind dies with the build
+  # runner, so it can never see the key.
+  build:
     runs-on: ubuntu-latest
-    environment: mediprisma-site-publish
     # Only a successful CI run of a push to this repository's master (workflow_run
     # also fires for pull requests, including a fork's branch named master), or a
-    # manual run from master. This job builds the commit it is handed, with the
-    # deploy key, so the commit must come from master and nowhere else.
+    # manual run from master. What this job builds is published with the deploy
+    # key, so the commit must come from master and nowhere else.
     if: >-
       ${{ (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/master')
       || (github.event.workflow_run.conclusion == 'success'
@@ -74,9 +78,8 @@ jobs:
           MEDIPRISMA_BASE_PATH: /app-staging
           NEXT_PUBLIC_DEPLOY_CHANNEL: staging
           NEXT_PUBLIC_INTRANET_AI_ORIGIN: https://ai-vghtpe.mediprisma.tw
-          # 交互作用 (安全 tab) is on for /app-staging (owner decision 2026-11-13)
-          # and /app-hmc (2026-11-16). Do not copy this line to the /app build
-          # without the owner's yes.
+          # 交互作用 (安全 tab) is on for /app-staging (owner decision 2026-11-13),
+          # /app-hmc (2026-11-16) and /app (2026-11-28).
           NEXT_PUBLIC_DDI_SERVICE_ORIGIN: https://whisper.vghtpe.gov.tw:18427
           TAILWIND_DISABLE_LIGHTNINGCSS: "true"
           # Public origin only (no secrets); baked into /app, not a runtime switch.
@@ -119,6 +122,26 @@ jobs:
           jq -n --arg appSha "$APP_SHA" --arg ciRunId "${CI_RUN_ID:-}" \
             '{channel: "staging", appSha: $appSha, ciRunId: $ciRunId}' > out/deploy.json
 
+      - name: Hand the build to the publishing job
+        uses: actions/upload-artifact@v7
+        with:
+          name: app-staging-out
+          path: out/
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 1
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    environment: mediprisma-site-publish
+    steps:
+      - name: Download the build
+        uses: actions/download-artifact@v8
+        with:
+          name: app-staging-out
+          path: out
+
       - name: Checkout docs site (mediprisma-site)
         uses: actions/checkout@v7
         with:
@@ -127,8 +150,12 @@ jobs:
           path: docs-site
           ref: main
 
+      # The marker the build wrote must name the commit this run was handed.
       - name: Copy build into docs static/app-staging
+        env:
+          SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
         run: |
+          test "$(jq -r '.appSha' out/deploy.json)" = "$SHA"
           rm -rf docs-site/static/app-staging
           mkdir -p docs-site/static/app-staging
           cp -r out/. docs-site/static/app-staging/

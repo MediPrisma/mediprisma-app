@@ -49,6 +49,7 @@ import {
 } from "../utils/cumulative-order.utils"
 import type { TrendWindow } from "../utils/trend-time-scale"
 import { LabDataReportButton } from "@/features/lab-data-report"
+import { useLabDataReportSourceStore } from "@/features/lab-data-report/report-source.store"
 
 interface CumulativeLabReportProps {
   observations: any[]
@@ -95,7 +96,7 @@ export const CumulativeLabReport = memo(function CumulativeLabReport({
   const nameMode = useReportNameMode()
   const pivots = useLabPivot(observations, nameMode)
   const { t } = useLanguage()
-  const { openTrend, activeTrendSourceId, trendDialog } = useLabTrendOpener({
+  const { openTrend, activeTrendSourceId, trendDialog, clearPaneTrend } = useLabTrendOpener({
     observations,
     preferDialog: fullHeight,
     trendWindow,
@@ -310,10 +311,20 @@ export const CumulativeLabReport = memo(function CumulativeLabReport({
     onCategoryChange?.(id)
   }
 
+  const selectTrend = useCallback((target: Parameters<typeof openTrend>[0]) => {
+    // A trend selection supersedes the previous search/citation highlight.
+    setFocusRequest(null)
+    openTrend(target)
+  }, [openTrend])
+
   // Picking an analyte from the search box switches category and focuses the
   // column. The nonce must change on every pick so choosing the same analyte
   // twice re-runs the centring effect.
   const pickAnalyte = (hit: { categoryId: string; testKey: string }) => {
+    // Search groups unit variants under one testKey. Keep a chart only if
+    // the search unambiguously points to that exact column.
+    const rows = pivots[hit.categoryId]?.rows.filter(row => row.testKey === hit.testKey)
+    clearPaneTrend(rows?.length === 1 ? `cumulative-trend:${hit.categoryId}:${rows[0].mapKey}` : undefined)
     if (!isStacked && hiddenCats.some((p) => p.category.id === hit.categoryId)) {
       setRevealedIds((previous) => {
         if (previous.has(hit.categoryId)) return previous
@@ -357,6 +368,12 @@ export const CumulativeLabReport = memo(function CumulativeLabReport({
       .map((pivot) => ({ id: pivot.category.id, label: categoryLabels[pivot.category.id] || pivot.category.id })),
     [categoryLabels, nonEmpty],
   )
+  // The header's 回報 → 資料錯誤 sends what this report's own 回報 sends.
+  const setReportSource = useLabDataReportSourceStore((state) => state.setSource)
+  useEffect(() => {
+    setReportSource(reportPanels.length > 0 ? { panels: reportPanels, observations, nameMode } : null)
+    return () => setReportSource(null)
+  }, [nameMode, observations, reportPanels, setReportSource])
 
   const stackedEntries = useMemo(
     () => nonEmpty.map((pivot) => ({
@@ -459,7 +476,7 @@ export const CumulativeLabReport = memo(function CumulativeLabReport({
               ? { categoryId: focusRequest.categoryId, key: focusRequest.key, date: focusRequest.date, seq: focusRequest.seq }
               : null}
             activeTrendSourceId={activeTrendSourceId}
-            onOpenTrend={openTrend}
+            onOpenTrend={selectTrend}
             onMove={moveCategory}
             onResetOrder={resetCategoryOrder}
             canResetOrder={persistedOrder !== null}
@@ -566,7 +583,7 @@ export const CumulativeLabReport = memo(function CumulativeLabReport({
                   focusNonce={focusRequest?.seq}
                   nameMode={nameMode}
                   activeTrendSourceId={activeTrendSourceId}
-                  onOpenTrend={openTrend}
+                  onOpenTrend={selectTrend}
                 />
               )
             ) : (

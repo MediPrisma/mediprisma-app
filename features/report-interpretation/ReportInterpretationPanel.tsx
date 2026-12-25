@@ -18,6 +18,7 @@ import { useLanguage } from '@/src/application/providers/language.provider'
 import { isQuotaExceededError } from '@/src/core/errors'
 import { useCopyToClipboard } from '@/src/shared/hooks/use-copy-to-clipboard'
 import { MarkdownRenderer } from '@/src/shared/components/MarkdownRenderer'
+import { hospitalFallbackNotice } from '@/src/shared/utils/ai-model-execution'
 import {
   trackEvent,
   type ReportInterpretHost,
@@ -27,6 +28,7 @@ import {
   type UseReportInterpretationArgs,
 } from '@/src/application/hooks/report-interpretation/use-report-interpretation.hook'
 import { REPORT_INTERPRETATION_TOTAL_TIMEOUT_MS } from '@/src/application/hooks/report-interpretation/report-interpretation-timeout'
+import { isIntranetModelId } from '@/src/application/stores/intranet-fallback.model'
 
 type Labels = ReturnType<typeof getLabels>
 function getLabels(locale: string) {
@@ -103,7 +105,7 @@ export function ReportInterpretationPanel(props: ReportInterpretationPanelProps)
   const { className, autoGenerate = true, analyticsHost, ...hookArgs } = props
   const { locale } = useLanguage()
   const labels = getLabels(locale)
-  const { result, isGenerating, error, generationKey, isHydrated, generate, regenerate } =
+  const { result, isGenerating, error, generationKey, modelId, isHydrated, generate, regenerate } =
     useReportInterpretation(hookArgs)
   // Usage analytics: explicit presses only. The auto-generate effect below is
   // a consequence of the host mounting this panel, which the button already
@@ -125,6 +127,9 @@ export function ReportInterpretationPanel(props: ReportInterpretationPanelProps)
   }
   const errorView = error ? describeInterpretationError(error, labels) : null
   const autoRequestedKeyRef = useRef<string | null>(null)
+  const previousModelIdRef = useRef(modelId)
+  // 因改用 Gemini 而略過自動產生的那一份：改顯示產生按鈕，由醫師按（#773）。
+  const [fallbackSkippedKey, setFallbackSkippedKey] = useState<string | null>(null)
 
   // Auto-generate once for this exact input. The generate callback can change
   // identity when hook dependencies update; treating that as fresh intent made
@@ -138,10 +143,18 @@ export function ReportInterpretationPanel(props: ReportInterpretationPanelProps)
     }
     if (!isHydrated || !generationKey) return
     if (autoRequestedKeyRef.current === generationKey) return
+    const switchedOffIntranet = isIntranetModelId(previousModelIdRef.current) && !isIntranetModelId(modelId)
+    previousModelIdRef.current = modelId
+    if (switchedOffIntranet && autoRequestedKeyRef.current !== null) {
+      // 連不到院內 AI 而改用雲端 Gemini（#773）：這份文件不以新模型自動重送，由醫師按產生。
+      autoRequestedKeyRef.current = generationKey
+      setFallbackSkippedKey(generationKey)
+      return
+    }
 
     autoRequestedKeyRef.current = generationKey
     void generate()
-  }, [autoGenerate, generate, generationKey, isHydrated])
+  }, [autoGenerate, generate, generationKey, isHydrated, modelId])
 
   if (!isHydrated) {
     return (
@@ -155,7 +168,8 @@ export function ReportInterpretationPanel(props: ReportInterpretationPanelProps)
   // Manual mode with nothing yet to show: a compact trigger button instead of
   // the full card, so docking a report to the right pane doesn't auto-spend an
   // AI call. Once generated (here or inline) the shared cache fills `result`.
-  const showTriggerOnly = !autoGenerate && !result && !isGenerating && !error
+  const showTriggerOnly = (!autoGenerate || fallbackSkippedKey === generationKey)
+    && !result && !isGenerating && !error
   if (showTriggerOnly) {
     return (
       <div className={cn('my-2', className)}>
@@ -211,6 +225,11 @@ export function ReportInterpretationPanel(props: ReportInterpretationPanelProps)
 
       {result && (
         <div className="space-y-3">
+          {result.fallbackFrom && (
+            <p role="status" className="text-xs text-muted-foreground">
+              {hospitalFallbackNotice(result, locale)}
+            </p>
+          )}
           {result.truncated && (
             <div className="flex items-start gap-1.5 rounded-md bg-amber-50 px-2 py-1 text-[0.6875rem] leading-relaxed text-amber-800 dark:bg-amber-500/10 dark:text-amber-200">
               <AlertTriangle className="mt-0.5 h-3 w-3 shrink-0" />

@@ -8,21 +8,20 @@
 // against the catalog keys that buildSourceCatalog() derives from
 // public/demo/demo-bundle.json.
 //
-// Provenance (refreshed 2026-10-28, after the demo gained the 健康存摺 data
-// through 2026-10-23): 初診快覽 — overview, problems, 開藥注意 and, for
-// clinicians, 影像與病理重點 — generated in the app with Gemini 3.8 Flash
+// Provenance (refreshed 2026-12-03, after the demo gained the 健康存摺 data
+// through 2026-12-01): 初診快覽 — overview, problems, 開藥注意 and, for
+// clinicians, 影像與病理重點 — generated in the app with Gemini 4 Hydrogen
 // through the free-tier proxy, one run per locale × audience, over the scope
-// the 初診 defaults give the demo (the record is small, so all of it). Each run
-// was read for missed problems, wrong facts, repetition and medicines attached
-// to a problem they do not treat. The first zh-TW patient run failed the
-// grounding audit and was replaced by a second run; nothing was edited.
+// the 初診 defaults give the demo (the record now holds more than 600
+// structured rows, so it is no longer widened to 全部資料). The prompt carried
+// the rule that a cancer known only from a secondary claim code is labelled
+// "claim code only, unconfirmed". A run was kept when it followed that rule and
+// passed scripts/validate-demo-snapshots.ts; nothing was edited.
 // Assembled by scripts/assemble-demo-snapshots.ts,
 // which also records each cited key's FHIR resource (`sourceResourceIds`).
 // The clinical-insight (自訂摘要) snapshots were regenerated the same day with
-// their original model, Gemini 3 Flash Preview, and the template prompts they
-// were written for; each was checked against the record, and a run that stated
-// a billing code as a confirmed diagnosis or got a fact wrong was replaced by
-// another run.
+// Gemini 4 Hydrogen and the template prompts they were written for; each was
+// read for a billing code stated as a confirmed diagnosis.
 // Live patients still use the model-generated path.
 //
 // They deliberately store the RAW pre-parse shape, NOT the finalized result:
@@ -50,20 +49,20 @@ export const DEMO_PATIENT_ID = 'demo-patient-1'
 
 export const DEMO_MEDICAL_SUMMARY_GENERATION = {
   source: 'pre-generated',
-  modelId: 'gemini-3.8-flash',
-  modelName: 'Gemini 3.8 Flash',
+  modelId: 'gemini-4-hydrogen',
+  modelName: 'Gemini 4 Hydrogen',
 } as const satisfies MedicalSummaryGeneration
 
 export const DEMO_SAFETY_SCAN_GENERATION = {
   source: 'pre-generated',
-  modelId: 'gemini-3.8-flash',
-  modelName: 'Gemini 3.8 Flash',
+  modelId: 'gemini-4-hydrogen',
+  modelName: 'Gemini 4 Hydrogen',
 } as const satisfies SafetyScanGeneration
 
 export const DEMO_CLINICAL_INSIGHT_GENERATION = {
   source: 'pre-generated',
-  modelId: 'gemini-3-flash-preview',
-  modelName: 'Gemini 3 Flash Preview',
+  modelId: 'gemini-4-hydrogen',
+  modelName: 'Gemini 4 Hydrogen',
   provider: 'gemini',
 } as const
 

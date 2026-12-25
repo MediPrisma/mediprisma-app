@@ -78,6 +78,14 @@ if (typeof global.TextEncoder === 'undefined') {
   global.TextDecoder = TextDecoder
 }
 
+// jsdom has no structuredClone, which browsers and Node both have; @mediprisma/clinical-data's
+// Bundle reader copies records with it.
+if (typeof globalThis.structuredClone === 'undefined') {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { serialize, deserialize } = require('v8') as typeof import('v8')
+  globalThis.structuredClone = (<T,>(value: T): T => deserialize(serialize(value))) as typeof structuredClone
+}
+
 // Mock fetch
 global.fetch = jest.fn()
 

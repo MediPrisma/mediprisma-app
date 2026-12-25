@@ -23,6 +23,13 @@ export interface EmrNoteStrings {
     examUnfinished: string
     lineEmpty: string
     examNoConclusion: string
+    homeBpLoading: string
+    homeBpUnavailable: string
+    homeBpNone: string
+    homeBpNoneOmitted: string
+    homeBpShort: string
+    homeBpIncomplete: string
+    homeBpNoHeartRate: string
   }
 }
 
@@ -82,6 +89,16 @@ export function describeEmrNote(
       return fill(n.examNoConclusion, { line: note.line, exam: strings.examNames[note.exam] })
     case 'lineEmpty':
       return fill(n.lineEmpty, { line: note.line, labs: note.labs.map(labLabel).join('、') })
+    case 'homeBpLoading':
+    case 'homeBpUnavailable':
+    case 'homeBpIncomplete':
+      return fill(n[note.type], { line: note.line })
+    case 'homeBpNone':
+      return fill(note.omitted ? n.homeBpNoneOmitted : n.homeBpNone, { line: note.line, missing: missingText })
+    case 'homeBpShort':
+      return fill(n.homeBpShort, { line: note.line, days: note.days, sessions: note.sessions })
+    case 'homeBpNoHeartRate':
+      return fill(n.homeBpNoHeartRate, { line: note.line, missing: missingText })
     default:
       return ''
   }

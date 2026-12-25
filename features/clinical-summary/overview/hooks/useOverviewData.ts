@@ -14,7 +14,7 @@ import { useClinicalData } from '@/src/application/hooks/clinical-data/use-clini
 import { buildIcdDictionary } from '@/src/shared/utils/icd-lookup'
 import { formatOrganizationDisplay } from '@/src/shared/utils/organization-display'
 import { buildLabPivots, primaryCellRecord, type LabCell } from '@/src/shared/utils/lab-pivot.utils'
-import { categorizeObservation, LAB_CATEGORIES } from '@/src/shared/utils/lab-categories'
+import { LAB_CATEGORIES } from '@/src/shared/utils/lab-categories'
 import { getLabRowDisplayParts } from '@/src/shared/utils/lab-analyte-display.utils'
 import type { DisplayLang } from '@voho0000/clinical-lab-normalization/display'
 import { useReportsData } from '@/features/clinical-summary/reports/hooks/useReportsData'
@@ -241,7 +241,13 @@ export function useOverviewData(window: OverviewWindow): OverviewData {
   )
 
   // ── 檢驗 ────────────────────────────────────────────────────────────────
-  const pivots = useMemo(() => buildLabPivots(windowedObservations), [windowedObservations])
+  // Use the pivot's own decisions for counts and navigation. Never cache
+  // by Observation.id: a different capture can use the same local ids.
+  const { pivots, categorized } = useMemo(() => {
+    const categorized = new Set<unknown>()
+    const pivots = buildLabPivots(windowedObservations, { onCategorized: row => categorized.add(row) })
+    return { pivots, categorized }
+  }, [windowedObservations])
   const categoryLabels = (t.reports as any)?.cumulativeCategories as Record<string, string> | undefined
 
   const labs = useMemo<OverviewLabsData>(() => {
@@ -254,7 +260,7 @@ export function useOverviewData(window: OverviewWindow): OverviewData {
     for (const observation of windowedObservations as any[]) {
       const day = toDayKey(observation?.effectiveDateTime)
       if (!day) continue
-      if (!categorizeObservation(observation)) {
+      if (!categorized.has(observation)) {
         unpivotedCount += 1
         continue
       }
@@ -342,7 +348,7 @@ export function useOverviewData(window: OverviewWindow): OverviewData {
     // Any in-window Observation that made it into a pivot is a valid landing
     // point for 「在報告分頁看全部」.
     for (const observation of windowedObservations as any[]) {
-      if (typeof observation?.id === 'string' && categorizeObservation(observation)) {
+      if (typeof observation?.id === 'string' && categorized.has(observation)) {
         navResourceId = observation.id
         break
       }
@@ -359,7 +365,7 @@ export function useOverviewData(window: OverviewWindow): OverviewData {
       navResourceId,
       allObservations: Array.isArray(observations) ? observations : [],
     }
-  }, [audience, categoryLabels, displayLang, locale, observations, pivots, windowedObservations])
+  }, [audience, categorized, categoryLabels, displayLang, locale, observations, pivots, windowedObservations])
 
   // ── 影像／檢查報告 ───────────────────────────────────────────────────────
   const { reportRows } = useReportsData(windowedReports, windowedStudies, 'standardized', diagnosticReports)

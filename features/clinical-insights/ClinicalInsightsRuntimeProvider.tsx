@@ -95,7 +95,7 @@ function panelCacheKey(patientId: string, panelId: string): string {
  * workbench tab and Medical Summary are views over this runtime, so mounting
  * both cannot duplicate auto-runs or race their caches.
  */
-export function ClinicalInsightsRuntimeProvider({ children }: { children: ReactNode }) {
+export function ClinicalInsightsRuntimeProvider({ children, hiddenInFrame = false }: { children: ReactNode; hiddenInFrame?: boolean }) {
   const { panels } = useClinicalInsightsConfig()
   const { audience } = useAudience()
   const { locale } = useLanguage()
@@ -120,8 +120,15 @@ export function ClinicalInsightsRuntimeProvider({ children }: { children: ReactN
     openAiCompatibleProfiles,
   )
   const contextLimit = modelContextLimit(model, openAiCompatible)
-  const fittedClinicalInput = useClinicalAiInput(contextLimit)
   const dataSource = useAiDataSource()
+  // Manual custom panels need no generation input before this import's first
+  // reveal. Once shown, keep their state and any ongoing generation alive.
+  const [openedImport, setOpenedImport] = useState<string | null>(null)
+  const importId = dataSource.importId ?? null
+  const deferInput = hiddenInFrame && !!importId && openedImport !== importId
+    && !panels.some(panel => panel.showInSummary && panel.autoGenerate)
+  if (!deferInput && openedImport !== importId) setOpenedImport(importId)
+  const fittedClinicalInput = useClinicalAiInput(contextLimit, 'insights', 1, { deferInput })
   const [hydratedCacheIdentity, setHydratedCacheIdentity] = useState<string | null>(null)
   const [bundleRevision, setBundleRevision] = useState(0)
   const previousResultScopeIdentity = useRef<string | null>(null)
@@ -363,13 +370,18 @@ export function ClinicalInsightsRuntimeProvider({ children }: { children: ReactN
     }
   }, [cacheIdentity, fittedClinicalInput.inputSignature, hydratedCacheIdentity, panelStatus, panels, patientId, promptSig, responses, resultScopeIdentity])
 
+  const autoGeneratePanels = useMemo(
+    () => panels.map((panel) => ({ ...panel, promptSig: promptSig(panel.id) })),
+    [panels, promptSig],
+  )
   useAutoGenerate({
-    panels,
+    panels: autoGeneratePanels,
     canGenerate: canGenerate
       && clinicalDataReady
       && !authLoading
       && hydratedCacheIdentity === cacheIdentity,
     context,
+    scopeIdentity: resultScopeIdentity,
     modelId: model,
     runPanels,
     responses,

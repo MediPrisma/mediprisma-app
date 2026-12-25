@@ -132,7 +132,7 @@ test.each([
     fireEvent.click(screen.getByTestId('cdss-save-record'))
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith(
       english ? 'Patient identification failed. CDSS record was not saved.' : '病人識別失敗，CDSS 紀錄未儲存。',
-      { description: expect.stringContaining(english ? 'partially masked national ID' : '部分遮蔽的身分證字號'), duration: 10000 },
+      { description: expect.stringContaining(english ? 'new-format resident ID' : '新式居留證號'), duration: 10000 },
     ))
     const description = jest.mocked(toast.error).mock.calls[0][1]?.description
     expect(description).toEqual(expect.stringContaining(english ? 'at least two recognizable letters' : '至少保留兩個可辨識文字'))
@@ -175,7 +175,7 @@ test.each([
   if (detail) await waitFor(() => expect(readCdssHistory).toHaveBeenCalledTimes(1))
   const alert = await screen.findByRole('alert')
   expect(alert).toHaveTextContent(english ? 'Patient identification failed. CDSS history cannot be retrieved.' : '病人識別失敗，無法取得 CDSS 歷史紀錄。')
-  expect(alert).toHaveTextContent(english ? 'partially masked national ID' : '部分遮蔽的身分證字號')
+  expect(alert).toHaveTextContent(english ? 'new-format resident ID' : '新式居留證號')
   expect(alert).not.toHaveTextContent('cdss_identity_unavailable')
   view.unmount()
 })

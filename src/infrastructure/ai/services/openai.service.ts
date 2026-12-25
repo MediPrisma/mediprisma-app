@@ -12,7 +12,7 @@ import {
 } from '@/src/shared/constants/ai-models.constants'
 import { AiError, AiErrorCode } from '@/src/core/errors'
 import { CLOUD_AI_ENDPOINTS } from '@/src/shared/config/cloud-ai-endpoints.config'
-import { INTRANET_LUNA_ID, createIntranetFetch, intranetGatewayAvailable } from '../interceptors/intranet-fetch'
+import { INTRANET_LUNA_ID, createIntranetFetch, intranetGatewayAvailable, intranetLunaFallbackAvailable } from '../interceptors/intranet-fetch'
 
 export class OpenAiService {
   readonly name = 'openai'
@@ -28,7 +28,9 @@ export class OpenAiService {
   }
 
   async query(request: AiQueryRequest): Promise<AiQueryResponse> {
-    const intranet = request.modelId === INTRANET_LUNA_ID && intranetGatewayAvailable()
+    const intranet = request.modelId === INTRANET_LUNA_ID &&
+      (request.intranetOnly ? intranetLunaFallbackAvailable() : intranetGatewayAvailable())
+    if (request.intranetOnly && !intranet) throw new Error('院內 GPT 備援僅供北榮院內入口使用')
     const modelDef = getModelDefinitionOrThrow(request.modelId)
     if (modelDef.provider !== 'openai') {
       throw new Error(`Model ${request.modelId} is not an OpenAI model`)
@@ -140,7 +142,11 @@ export class OpenAiService {
         throw new AiError(
           this.sanitizeErrorMessage(errorMessage),
           errorCode,
-          { modelId: request.modelId, status: response.status }
+          { modelId: request.modelId, status: response.status,
+            // The hospital gateway's fixed error code and its two diagnostic headers, kept as received for the
+            // usage record, which validates them; never the message.
+            ...(intranet ? { gateway: { code: errorData.error?.code, upstreamAttempted: response.headers.get('x-upstream-attempted'),
+              requestId: response.headers.get('x-request-id') } } : {}) }
         )
       }
 

@@ -1,3 +1,4 @@
+import { projectClinicalAggregate } from '@/src/infrastructure/fhir/mappers/clinical-aggregate-projection'
 import { clinicalResourceQueryKey, clinicalDataSourceQueryKey } from '@/src/application/hooks/clinical-data/clinical-data-fetch-plan'
 import type { ReactNode } from 'react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
@@ -6,6 +7,10 @@ import { useClinicalData, useClinicalDataQuery } from '@/src/application/hooks/c
 import { getClinicalDataRepository } from '@/src/application/composition'
 
 jest.mock('@/src/application/composition')
+jest.mock('@/src/infrastructure/fhir/mappers/clinical-aggregate-projection', () => {
+  const actual = jest.requireActual('@/src/infrastructure/fhir/mappers/clinical-aggregate-projection')
+  return { ...actual, projectClinicalAggregate: jest.fn(actual.projectClinicalAggregate) }
+})
 
 const mockUsePatientQuery = jest.fn()
 jest.mock('@/src/application/hooks/patient/use-patient-query.hook', () => ({
@@ -111,6 +116,24 @@ describe('useClinicalData', () => {
     // second search.
     expect(result.current.vitalSigns).toEqual([VITAL])
     expect(result.current.resourceQueryStatus.Condition).toMatchObject({ state: 'ok' })
+  })
+
+  it('projects only the visible result of a burst of query updates, shared by subscribers', async () => {
+    mockGetClinicalDataRepository.mockResolvedValue(fakeSmartRepository() as any)
+    const first = renderClinicalData()
+    await waitFor(() => expect(first.result.current.isLoading).toBe(false))
+    const second = renderClinicalData(first.queryClient)
+    const key = clinicalResourceQueryKey('patient-1', 'conditions')
+    const project = jest.mocked(projectClinicalAggregate)
+    project.mockClear()
+    act(() => {
+      for (const id of ['one', 'two', 'final']) {
+        first.queryClient.setQueryData(key, { entities: [{ id }] })
+      }
+    })
+    await waitFor(() => expect(first.result.current.conditions).toEqual([{ id: 'final' }]))
+    expect(second.result.current.conditions).toEqual([{ id: 'final' }])
+    expect(project).toHaveBeenCalledTimes(1)
   })
 
   it('resolves the data source once for all resource types', async () => {

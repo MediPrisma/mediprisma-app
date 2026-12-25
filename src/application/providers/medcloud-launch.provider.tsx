@@ -10,6 +10,7 @@ import {
   type MedcloudLaunchContext,
   VGTPE_TVGHBRAIN_LOGICAL_MODEL_ID,
   VGTPE_TVGHBRAIN_PROFILE_ID,
+  vghtpeTvghbrainModelIdForLaunch,
 } from '@/src/application/launch/medcloud-launch-context'
 import { useMedcloudLaunchStore } from '@/src/application/launch/medcloud-launch.store'
 import { useAiConfigStore } from '@/src/application/stores/ai-config.store'
@@ -24,7 +25,6 @@ import { SAFETY_ALERTS_MODEL_ID } from '@/src/core/use-cases/safety-alerts/gener
 import { BUNDLE_CHANGE_SETTLED_EVENT } from '@/src/shared/utils/reset-on-bundle-change'
 import { PROGRESSIVE_IMPORT_EVENT, isProgressiveAutoSummaryBlocked, isProgressiveSummaryRequestCurrent, useProgressiveImportStore } from '@/src/application/stores/progressive-import.store'
 import { LocalBundleService } from '@/src/infrastructure/fhir/services/local-bundle.service'
-import { INTRANET_LUNA_ID, intranetLunaIsLaunchDefault } from '@/src/infrastructure/ai/interceptors/intranet-fetch'
 
 interface MedcloudLaunchProviderProps {
   children: ReactNode
@@ -230,16 +230,13 @@ export function MedcloudLaunchProvider({
     if (!launchOptions) return
 
     let summaryModelId = MEDICAL_SUMMARY_MODEL_ID
-    if (launchOptions.site === 'vghtpe') {
+    if (launchOptions.site !== null) {
       if (!apiKey) return
       useAiConfigStore.getState().setRuntimeOpenAiCompatibleProfile(
-        createVghtpeTvghbrainRuntimeProfile(apiKey),
+        createVghtpeTvghbrainRuntimeProfile(apiKey, vghtpeTvghbrainModelIdForLaunch(resolvedLaunchHref)),
       )
-      // tvghbrain stays installed and selectable either way; only the model
-      // the launch starts on differs.
-      const modelId = launchOptions.auto && intranetLunaIsLaunchDefault(resolvedLaunchHref)
-        ? INTRANET_LUNA_ID
-        : VGTPE_TVGHBRAIN_LOGICAL_MODEL_ID
+      // Every 北榮 launch starts on tvghbrain; the workspace decides which one.
+      const modelId = VGTPE_TVGHBRAIN_LOGICAL_MODEL_ID
       useMedcloudLaunchStore.getState().setRuntimeModelId(modelId)
       summaryModelId = modelId
     } else {
@@ -275,7 +272,7 @@ export function MedcloudLaunchProvider({
     processing.add(context.messageId)
     const activationEpoch = activationEpochRef.current
     try {
-      if (context.site === 'vghtpe') {
+      if (context.site !== undefined) {
         const apiKey = await decryptVghtpeMedcloudCredential(context.credential)
         if (!apiKey || activationEpoch !== activationEpochRef.current) return
         activate(context, apiKey)

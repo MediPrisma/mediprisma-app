@@ -37,8 +37,10 @@ import {
 import {
   resolveReportInterpretationModel,
   resolveReportInterpretationPrompt,
+  REPORT_INTERPRETATION_DEFAULT_MODEL_ID,
   useReportInterpretationPrefsStore,
 } from '@/src/application/stores/report-interpretation-prefs.store'
+import { useIntranetFallbackModel } from '@/src/application/stores/intranet-fallback.model'
 import { usePatient } from '@/src/application/hooks/patient/use-patient-query.hook'
 import { buildPatientTextLiterals } from '@/src/shared/utils/pii-text-scrub'
 import { useAiExecutionDiagnosticsStore } from '@/src/application/stores/ai-execution-diagnostics.store'
@@ -92,6 +94,8 @@ export interface UseReportInterpretationReturn {
   error: string | null
   /** Exact model/audience/locale/content identity for one automatic attempt. */
   generationKey: string
+  /** The model this panel will run on (after key gating and the intranet fallback). */
+  modelId?: string
   /** False when there's no text worth interpreting (button should be hidden). */
   hasText: boolean
   /** True after the persisted cache has been checked for this report key. */
@@ -117,7 +121,10 @@ export function useReportInterpretation(
   // rather than threaded in from the report row — the hook already sits in
   // the React Query tree via usePatient, so it costs no new plumbing.
   const patientCounts = useLoadedPatientCounts()
-  const preferredModelId = useReportInterpretationPrefsStore((state) => state.modelId)
+  const preferredModelId = useIntranetFallbackModel(
+    useReportInterpretationPrefsStore((state) => state.modelId),
+    REPORT_INTERPRETATION_DEFAULT_MODEL_ID,
+  )
   const promptOverride = useReportInterpretationPrefsStore((state) => state.customPrompt)
   const openAiKey = useApiKey()
   const geminiKey = useGeminiKey()
@@ -231,6 +238,7 @@ export function useReportInterpretation(
             piiLiterals,
             customPrompt,
           })
+          let fallbackFrom: string | undefined
           const full = await withReportInterpretationTimeout(async (signal) => {
             let streamedText = ''
             await streamAi(messages, {
@@ -246,14 +254,16 @@ export function useReportInterpretation(
               onChunk: (chunk: string) => {
                 streamedText = chunk
               },
+              onModelExecution: (execution) => { fallbackFrom = execution.fallbackFrom },
             })
             return streamedText
           })
-          return generateReportInterpretationUseCase.parseResult(full, {
+          const parsed = generateReportInterpretationUseCase.parseResult(full, {
             truncated: prepared.truncated,
             coverage: prepared.coverage,
             mode: prepared.mode,
           })
+          return parsed && fallbackFrom ? { ...parsed, fallbackFrom } : parsed
         },
       })
     },
@@ -268,6 +278,8 @@ export function useReportInterpretation(
     isGenerating,
     error,
     generationKey: compositeKey,
+    /** The model this panel will run on (after key gating and the intranet fallback). */
+    modelId: effectiveModelId,
     hasText,
     isHydrated,
     generate,

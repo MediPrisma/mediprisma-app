@@ -1,3 +1,5 @@
+/** @jest-environment node */
+
 import { createAnthropic } from '@ai-sdk/anthropic'
 import { ClaudeService } from '@/src/infrastructure/ai/services/claude.service'
 import { AiProviderFactory } from '@/src/infrastructure/ai/factories/ai-provider.factory'
@@ -29,13 +31,13 @@ function successfulClaudeResponse(model: string): Response {
     usage: { input_tokens: 10, output_tokens: 2 },
   })
 
-  return {
-    ok: true,
+  // A real Response: the AI SDK reads the body as a size-limited stream, so a
+  // stub with only text() no longer stands in for one.
+  return new Response(body, {
     status: 200,
     statusText: 'OK',
-    headers: new Map([['content-type', 'application/json']]),
-    text: async () => body,
-  } as unknown as Response
+    headers: { 'content-type': 'application/json' },
+  })
 }
 
 function requestHeaders(init?: RequestInit): Record<string, string> {

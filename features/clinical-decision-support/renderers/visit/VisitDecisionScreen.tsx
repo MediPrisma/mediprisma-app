@@ -45,10 +45,13 @@ import type { HostCalculatorState } from '../../utils/htn-risk-readings'
 import { useVisitCalculatorNotes, useVisitCalculatorNotesStore } from '../../stores/visit-calculator-notes.store'
 import type { PrognosisEvidence } from '@/features/medical-calculator/prognosis/models'
 import type { HfpefScoreReading } from '../../utils/hfpef-scores'
+import type { ResourceNavTarget } from '@/src/application/stores/resource-navigation.store'
 
 export interface VisitDecisionScreenProps {
   model: VisitDecisionModel
   isEnglish: boolean
+  /** Opens a record a point cites in the left panel (cdss#165: a clue's source). */
+  onNavigate?: (target: ResourceNavTarget) => void
   /** One clock per mount; 「今天」 is read against it. */
   now: Date
   packVersion: string
@@ -120,6 +123,7 @@ export interface VisitDecisionScreenProps {
 export function VisitDecisionScreen({
   model,
   isEnglish,
+  onNavigate,
   now,
   packVersion,
   screenKey,
@@ -363,6 +367,7 @@ export function VisitDecisionScreen({
     <VisitBookLayout
       points={model.points}
       isEnglish={isEnglish}
+      {...(onNavigate ? { onNavigate } : {})}
       sourceOfPage={sourceOfPage}
       entryOf={entryOf}
       markOf={markOf}

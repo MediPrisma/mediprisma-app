@@ -10,6 +10,8 @@
 // subscribes to.
 "use client"
 
+import { refreshAfterImport } from '@/src/application/hooks/clinical-data/clinical-session-cache'
+import { forgetOwnDoctor } from '@/src/infrastructure/fhir/services/local-bundle-capture'
 import { useCallback, useEffect, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { LocalBundleService } from '@/src/infrastructure/fhir/services/local-bundle.service'
@@ -26,8 +28,11 @@ import {
   notifyBundleChanged,
 } from '@/src/shared/utils/reset-on-bundle-change'
 import type { ClinicalSourceMetadata } from '@/src/core/entities/clinical-data.entity'
-import { prepareLocalImportFile } from '../services/local-import-file.service'
+import { prepareLocalImportFile, warmEmbeddedFile } from '../services/local-import-file.service'
+import { ZipPasswordError } from '../services/encrypted-zip'
 import { patientIdsOf } from '../services/embedded-import'
+import { detectedIssueReminders } from '../services/detected-issue-reminders'
+import { useAssistantSafetyStore } from '@/src/application/stores/assistant-safety.store'
 import { ProgressiveImportError } from '../services/progressive-import-transaction'
 import { persistSummaryVersions } from '@/src/application/hooks/medical-summary/summary-versions.store'
 import { reportHospitalCapture } from '@/src/infrastructure/telemetry/hospital-capture'
@@ -54,9 +59,14 @@ export interface ImportBundleOptions {
   progressiveStage?: string
   /** Why a cloud-only stage has no hospital data (closed code from the progressive request). */
   progressiveReason?: string
+  /** 北榮懷爾抓抓 handed this Bundle over (not a file someone picked): its viewing doctor's code counts. */
+  viewerHandoff?: boolean
+  /** Opens a 健保快易通 encrypted zip (the holder's 身分證字號); decryption only, never kept. */
+  zipPassword?: string
 }
 
 export interface UseImportBundleReturn {
+  warmEmbeddedFile: typeof warmEmbeddedFile
   /** Parse + persist a FHIR Bundle file. Throws on validation error;
    *  errors are also captured into the `error` state for UI use. */
   importFile: (file: File, options?: ImportBundleOptions) => Promise<void>
@@ -131,12 +141,13 @@ export function useImportBundle(): UseImportBundleReturn {
     beforeCommit?: () => void,
     onCommitted?: (importId: string) => void,
     preserveMedicalSummary = false,
+    digests?: ReadonlyMap<object, string>,
   ) => {
     if (bundle?.resourceType !== 'Bundle') {
       throw new Error('Not a FHIR Bundle (resourceType must be "Bundle")')
     }
     const localImportId = generateId()
-    const parsed = LocalBundleService.validateImport(bundle, { importId: localImportId, sourceMetadata })
+    const parsed = LocalBundleService.validateImport(bundle, { importId: localImportId, sourceMetadata, digests })
     if (!parsed) {
       throw new Error('Bundle must contain at least one Patient resource')
     }
@@ -172,14 +183,22 @@ export function useImportBundle(): UseImportBundleReturn {
     purgeExpiredAiResultCaches()
     purgeAiResultCaches()
     setHasBundle(true)
-    setBundleIsActive(shouldUseLocalBundle())
+    const localIsShown = shouldUseLocalBundle()
+    setBundleIsActive(localIsShown)
     setIsDemo(demo)
     notifyBundleChanged(preserveMedicalSummary)
+    // The AI reminders the record itself carries (#823), after the change above has dropped the
+    // last record's. Each import stores a whole snapshot, so the latest stage's Bundle decides.
+    // Only while this Bundle is the record on screen: beside a SMART record, a local file's
+    // patient is another source's, whatever id the two share.
+    const reminders = demo || !localIsShown ? undefined : detectedIssueReminders(bundle)
+    if (reminders) useAssistantSafetyStore.getState().set(reminders.patientId, reminders.items)
+    else useAssistantSafetyStore.getState().clear()
     // Transfer retained reading history into the committed bundle's encryption
     // namespace before query refresh can wait on a slow clinical-data fetch.
     if (preserveMedicalSummary) await persistSummaryVersions()
     try {
-      await queryClient.invalidateQueries()
+      await refreshAfterImport(queryClient)
     } finally {
       notifyBundleChangeSettled()
     }
@@ -199,7 +218,8 @@ export function useImportBundle(): UseImportBundleReturn {
           }
         }
         assertExpectedImport()
-        const prepared = await prepareLocalImportFile(file)
+        const prepared = await prepareLocalImportFile(file, options?.zipPassword)
+        if (!options?.viewerHandoff) forgetOwnDoctor(prepared.bundle)
         assertExpectedImport()
         if (options?.expectedImportId) {
           const previous = await LocalBundleService.load()
@@ -213,12 +233,13 @@ export function useImportBundle(): UseImportBundleReturn {
         assertExpectedImport()
         await persistBundle(prepared.bundle, false, prepared.originalFhir, prepared.sourceMetadata, patientProfile,
           options?.signal, assertExpectedImport, options?.onCommitted,
-          Boolean(options?.progressiveRunId && options.expectedImportId))
+          Boolean(options?.progressiveRunId && options.expectedImportId), prepared.digests)
         reportHospitalCapture(prepared.bundle, options?.progressiveStage, options?.progressiveReason)
       })
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Failed to parse bundle'
-      setError(options?.signal?.aborted ? null : msg)
+      // A zip password prompt is not an import error: the file picker asks for it.
+      setError(options?.signal?.aborted || err instanceof ZipPasswordError ? null : msg)
       throw err instanceof Error ? err : new Error(msg)
     } finally {
       setLoading(false)
@@ -285,7 +306,7 @@ export function useImportBundle(): UseImportBundleReturn {
       setError(null)
       notifyBundleChanged()
       try {
-        await queryClient.invalidateQueries()
+        await refreshAfterImport(queryClient)
       } finally {
         notifyBundleChangeSettled()
       }
@@ -296,5 +317,5 @@ export function useImportBundle(): UseImportBundleReturn {
     return patientIdsOf(await LocalBundleService.load())
   }, [])
 
-  return { importFile, loadDemo, clear, loading, error, hasBundle, bundleIsActive, isDemo, loadedPatientIds }
+  return { importFile, warmEmbeddedFile, loadDemo, clear, loading, error, hasBundle, bundleIsActive, isDemo, loadedPatientIds }
 }

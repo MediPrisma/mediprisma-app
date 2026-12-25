@@ -6,7 +6,8 @@ import {
   GPT_MODELS,
   GEMINI_MODELS,
   CLAUDE_MODELS,
-  HOSPITAL_GEMINI_MODEL_ID,
+  hospitalGeminiPageModel,
+  isHospitalGeminiModel,
   CUSTOM_OPENAI_MODEL_ID,
   customOpenAiModelIdForProfile,
   getModelDefinition,
@@ -18,10 +19,12 @@ import {
 } from "@/src/shared/constants/ai-models.constants"
 import { ENV_CONFIG, hasChatProxy, hasGeminiProxy, hasClaudeProxy } from "@/src/shared/config/env.config"
 import { useOpenAiCompatibleProfiles } from '@/src/application/stores/ai-config.store'
+import { releaseIntranetFallbackFor } from '@/src/application/stores/intranet-fallback.model'
 import { isOpenAiCompatibleReady, isOpenAiCompatibleRuntimeReady } from '@/src/shared/utils/openai-compatible.utils'
 import { normalizeOpenAiCompatibleTransport } from '@/src/shared/types/openai-compatible.types'
 import { INTRANET_LUNA_ID, intranetGatewayAvailable } from '@/src/infrastructure/ai/interceptors/intranet-fetch'
-import { useHospitalGeminiStatus } from '@/src/application/hooks/use-hospital-gemini-status.hook'
+import { useHospitalGeminiInfo } from '@/src/application/hooks/use-hospital-gemini-status.hook'
+import { HOSPITAL_GEMINI_SIGN_IN_URL } from '@/src/infrastructure/ai/hospital-gemini/hospital-gemini-bridge'
 
 export const HOSPITAL_GEMINI_SIGN_IN_HINT = '請先開啟並登入院內 Gemini'
 
@@ -33,6 +36,8 @@ export interface ModelEntry {
   configureInSettings?: boolean
   /** Shown under a locked entry: what the clinician has to do first. */
   hint?: string
+  /** A page that resolves the lock (院內 Gemini sign-in), opened in a new tab. */
+  signInUrl?: string
 }
 
 function endpointParts(baseUrl: string): { host: string; full: string } {
@@ -58,7 +63,7 @@ export function useModelSelection(
 ) {
   const { locale, t } = useLanguage()
   const openAiCompatibleProfiles = useOpenAiCompatibleProfiles()
-  const hospitalGeminiStatus = useHospitalGeminiStatus()
+  const { status: hospitalGeminiStatus, models: hospitalGeminiPageModels } = useHospitalGeminiInfo()
   const gptModels = useMemo(() => {
     return GPT_MODELS.map((entry): ModelEntry => {
       const definition = getModelDefinition(entry.id)
@@ -74,16 +79,20 @@ export function useModelSelection(
 
   const geminiModels = useMemo(() => {
     return GEMINI_MODELS.flatMap((entry): ModelEntry[] => {
-      if (entry.id === HOSPITAL_GEMINI_MODEL_ID) {
+      if (isHospitalGeminiModel(entry.id)) {
         // Without the extension, or with its switch off, the source does not exist here.
         if (hospitalGeminiStatus === 'unavailable' || hospitalGeminiStatus === 'disabled') return []
+        // A page model shows only when the extension can pick it; an older one
+        // would silently answer with the page's own choice.
+        const pageModel = hospitalGeminiPageModel(entry.id)
+        if (pageModel && !hospitalGeminiPageModels?.includes(pageModel)) return []
         const ready = hospitalGeminiStatus === 'ready'
         return [{
           id: entry.id,
           label: entry.label,
           description: entry.descriptions[locale],
           isLocked: !ready,
-          ...(ready ? {} : { hint: HOSPITAL_GEMINI_SIGN_IN_HINT }),
+          ...(ready ? {} : { hint: HOSPITAL_GEMINI_SIGN_IN_HINT, signInUrl: HOSPITAL_GEMINI_SIGN_IN_URL }),
         }]
       }
       const definition = getModelDefinition(entry.id)
@@ -95,7 +104,7 @@ export function useModelSelection(
         isLocked: isLocked || false
       }]
     })
-  }, [geminiKey, hospitalGeminiStatus, locale])
+  }, [geminiKey, hospitalGeminiStatus, hospitalGeminiPageModels, locale])
 
   const claudeModels = useMemo(() => {
     return CLAUDE_MODELS.map((entry): ModelEntry => {
@@ -174,18 +183,24 @@ export function useModelSelection(
     return openAiCompatibleProfiles.find((profile) => profile.profileId === profileId)
   }
 
+  // 手動選回院內模型時，這個分頁不再覆寫成 Gemini（#773）。
+  const select = (candidate: string) => {
+    releaseIntranetFallbackFor(candidate)
+    setModel(candidate)
+  }
+
   const handleSelectModel = (candidate: string) => {
     if (!isModelId(candidate)) return
     const definition = getModelDefinition(candidate)
     if (!definition) return
 
     if (candidate === INTRANET_LUNA_ID && intranetGatewayAvailable()) {
-      setModel(candidate)
+      select(candidate)
       return
     }
 
-    if (candidate === HOSPITAL_GEMINI_MODEL_ID) {
-      if (hospitalGeminiStatus === 'ready') setModel(candidate)
+    if (isHospitalGeminiModel(candidate)) {
+      if (hospitalGeminiStatus === 'ready') select(candidate)
       else toast.error(HOSPITAL_GEMINI_SIGN_IN_HINT)
       return
     }
@@ -201,7 +216,7 @@ export function useModelSelection(
           : t.settings.openAiCompatibleNotConfigured)
         return
       }
-      setModel(candidate)
+      select(candidate)
       return
     }
 
@@ -240,12 +255,12 @@ export function useModelSelection(
       return
     }
 
-    setModel(candidate)
+    select(candidate)
   }
 
   const getModelStatus = (definition: ModelDefinition) => {
     if (definition.id === INTRANET_LUNA_ID && intranetGatewayAvailable()) return '北榮院內 Azure；每月共用 US$200 額度'
-    if (definition.id === HOSPITAL_GEMINI_MODEL_ID) {
+    if (isHospitalGeminiModel(definition.id)) {
       return hospitalGeminiStatus === 'ready' ? '透過北榮懷爾抓抓，在您已登入的院內 Gemini 分頁回答' : HOSPITAL_GEMINI_SIGN_IN_HINT
     }
     if (definition.status === 'disabled') return t.settings.modelUnavailable
@@ -253,9 +268,11 @@ export function useModelSelection(
     if (definition.provider === 'custom') {
       const customProfile = customProfileForModel(definition.id)
       return isOpenAiCompatibleRuntimeReady(customProfile)
-        ? normalizeOpenAiCompatibleTransport(customProfile.transport) === 'mediprisma-gateway'
-          ? t.settings.openAiCompatibleGatewayStatus
-          : t.settings.openAiCompatibleDirectStatus
+        ? normalizeOpenAiCompatibleTransport(customProfile.transport) === 'intranet-ai-gateway'
+          ? '經北榮院內 AI gateway'
+          : normalizeOpenAiCompatibleTransport(customProfile.transport) === 'mediprisma-gateway'
+            ? t.settings.openAiCompatibleGatewayStatus
+            : t.settings.openAiCompatibleDirectStatus
         : t.settings.openAiCompatibleNotConfigured
     }
 

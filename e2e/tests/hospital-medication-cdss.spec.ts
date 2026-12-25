@@ -11,9 +11,18 @@ async function openCdss(page: import('@playwright/test').Page) {
   await page.getByRole('tab', { name: '顯示與關於', exact: true }).click()
   const beta = page.getByRole('switch', { name: '開啟 Beta 功能', exact: true })
   if (!(await beta.isChecked())) await beta.click()
-  await page.getByRole('tab', { name: /個人化照護指引/ }).click()
+  await page.getByRole('tab', { name: /CDSS/ }).click()
   await expect(page.getByTestId('cdss-disease-switch')).toBeVisible()
+  await openHeartFailurePage(page)
   await expect(page.getByTestId('cdss-visit-book')).toBeVisible()
+}
+
+/** Where two decision-map pages apply the panel opens on 「全部」 (#695); these checks read the heart-failure page. */
+async function openHeartFailurePage(page: import('@playwright/test').Page) {
+  const all = page.getByTestId('cdss-disease-switch-all')
+  if (await all.count() && await all.getAttribute('aria-pressed') === 'true') {
+    await page.getByTestId('cdss-disease-switch-heart-failure-cdss').click()
+  }
 }
 
 /** Re-import through the header input and wait until the app has applied it. */
@@ -77,7 +86,7 @@ test('a confirmed medication statement activates the existing ingredient rule af
   for (const width of [320, 390, 430, 768, 1024, 1440]) {
     await page.setViewportSize({ width, height: 900 })
     await openFeaturePanel(page)
-    await page.getByRole('tab', { name: /個人化照護指引/ }).click()
+    await page.getByRole('tab', { name: /CDSS/ }).click()
     await page.getByTestId('cdss-hospital-medication-review').click()
     await expect(review).toBeVisible()
     expect(await review.evaluate((element) => element.scrollWidth <= element.clientWidth + 1)).toBe(true)
@@ -137,7 +146,7 @@ test('an unconfirmed hospital MRA prescription retains the severe-hyperkalemia s
   await expect(safety).toContainText('K 6.1 mmol/L（09-30）')
   await page.setViewportSize({ width: 390, height: 900 })
   await openFeaturePanel(page)
-  await page.getByRole('tab', { name: /個人化照護指引/ }).click()
+  await page.getByRole('tab', { name: /CDSS/ }).click()
   await expect(safety).toBeVisible()
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true)
   await page.screenshot({ path: test.info().outputPath('hospital-mra-safety-390.png') })

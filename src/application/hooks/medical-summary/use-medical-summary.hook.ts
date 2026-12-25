@@ -70,6 +70,7 @@ import {
 } from './medical-summary-store'
 import { useSummaryPrefsStore } from '@/src/application/stores/medical-summary-prefs.store'
 import { useMedcloudLaunchStore } from '@/src/application/launch/medcloud-launch.store'
+import { useIntranetFallbackModel } from '@/src/application/stores/intranet-fallback.model'
 import {
   useAiSlotGeneration,
   type AiSlotDemoContext,
@@ -101,6 +102,7 @@ import { measureSummaryCardOutcomes } from './summary-result-measurement'
 import { toTraditionalChinese } from '@/src/core/utils/zh-hant-normalize.utils'
 import type { AiRunMetrics } from '@/src/application/hooks/ai-generation/run-generation-job'
 import { nowMs } from '@/src/application/telemetry/ai-outcome'
+import { sendSummaryFailureReport } from '@/src/application/telemetry/summary-report'
 import { taipeiDay } from '@/src/core/utils/calendar-day'
 
 export { useSummaryPrefsStore } from '@/src/application/stores/medical-summary-prefs.store'
@@ -144,9 +146,9 @@ class ReportsParseError extends Error {
   }
 }
 
-/** Pause before the one re-send of the `reports` request after it failed in
- *  transport. The live run (2026-10-01) lost a reports request to a provider
- *  HTTP 429; a short wait is what a rate limit asks for. */
+/** Pause before the one re-send of the `reports` request after it failed.
+ *  The live run (2026-10-01) lost a reports request to a provider HTTP 429; a
+ *  short wait is what a rate limit asks for. */
 export const REPORTS_RETRY_DELAY_MS = 2_000
 
 function abortError(): Error {
@@ -155,13 +157,16 @@ function abortError(): Error {
   return error
 }
 
-/** True for a reports REQUEST that failed (network, 429, 5xx) — worth one
- *  re-send. A stop, a context-window rejection (already shrunk inside the
- *  request), an unparseable reply and the card watchdog are not: re-sending
- *  the same prompt would not change them. */
+/** True for a reports request worth one re-send: it failed in transport
+ *  (network, 429, 5xx), or its reply held nothing usable. The second is not
+ *  stable on a small model: in the week to 2026-12-21 tvghbrain3.5 wrote 11
+ *  such replies (prose, or a block it never closed) and none was re-sent,
+ *  while the same failure on the problems lane was recovered by its retry
+ *  about two times in three. A stop, a context-window rejection (already
+ *  shrunk inside the request) and the card watchdog are not: re-sending the
+ *  same prompt would not change them. */
 function isRetryableReportsError(error: unknown): boolean {
   if (error instanceof Error && error.name === 'AbortError') return false
-  if (error instanceof ReportsParseError) return false
   if (error instanceof MedicalSummaryCardProgressTimeoutError) return false
   if (isContextOverflowError(error) || isProviderContextWindowExceededError(error)) return false
   return true
@@ -265,7 +270,7 @@ export function useMedicalSummary(): UseMedicalSummaryReturn {
   const setAutoGenerate = useSummaryPrefsStore((s) => s.setAutoGenerate)
   const persistedModelId = useSummaryPrefsStore((s) => s.modelId)
   const runtimeModelId = useMedcloudLaunchStore((s) => s.runtimeModelId)
-  const modelId = runtimeModelId ?? persistedModelId
+  const modelId = useIntranetFallbackModel(runtimeModelId ?? persistedModelId, MEDICAL_SUMMARY_MODEL_ID)
   const setModelId = useSummaryPrefsStore((s) => s.setModelId)
   const { demographicsReadyForAi } = useAiDemographicsGate()
   const { audience } = useAudience()
@@ -284,7 +289,7 @@ export function useMedicalSummary(): UseMedicalSummaryReturn {
     )
   ), [])
 
-  const run = useCallback(async (ctx: AiSlotRunContext): Promise<MedicalSummaryResult | null> => {
+  const runOnce = useCallback(async (ctx: AiSlotRunContext): Promise<MedicalSummaryResult | null> => {
     // Monotonic: the number the redesign is judged on is "how long until the
     // clinician sees the first section", which a wall-clock adjustment must
     // not be able to change.
@@ -389,7 +394,7 @@ export function useMedicalSummary(): UseMedicalSummaryReturn {
       return {
         source: 'live' as const, modelId: ctx.modelId,
         modelName: modelExecutionLabel(execution), modelExecution: execution,
-        cardModelExecutions: { ...cardModelExecutions }, generatedAt,
+        cardModelExecutions: { ...cardModelExecutions }, generatedAt, diagnosticRunId,
         ...(firstCardMs === undefined ? {} : { firstCardMs }),
       }
     }
@@ -712,17 +717,22 @@ export function useMedicalSummary(): UseMedicalSummaryReturn {
       }
 
       await runAttempt(1, laneCards)
-      if (ctx.modelId === 'gpt-6-luna') return outcomes
+      // The hospital Luna draws on a shared monthly budget. A request that
+      // failed in transport is never sent again from here: a lost response may
+      // already be billed, and the gateway resends a connection failure itself.
+      // A reply that arrived but did not parse is asked for once more, for the
+      // failed cards only; without it one malformed reply is a missing card.
+      const hospitalLuna = ctx.modelId === 'gpt-6-luna'
+      const maxAttempts = hospitalLuna ? 2 : MAX_CARD_BATCH_ATTEMPTS
       // Retry every remaining failed card in ONE progressively smaller batch.
       // Successful cards remain visible and are never regenerated. Attempts are
       // capped at three total calls per lane (initial + two combined retries).
-      for (let attempt = 2; attempt <= MAX_CARD_BATCH_ATTEMPTS; attempt += 1) {
+      for (let attempt = 2; attempt <= maxAttempts; attempt += 1) {
         const cardsToRetry = laneCards
           .filter((card) => {
             const outcome = outcomes.get(card.id)
-            return !outcome || outcome.status === 'rejected' || (
-              outcome.status === 'fulfilled' && 'error' in outcome.value
-            )
+            const parseFailed = outcome?.status === 'fulfilled' && 'error' in outcome.value
+            return hospitalLuna ? parseFailed : !outcome || outcome.status === 'rejected' || parseFailed
           })
           // Overview first on every retry too: it is the section the user is
           // looking at while the rest is still being rewritten.
@@ -822,7 +832,7 @@ export function useMedicalSummary(): UseMedicalSummaryReturn {
     /**
      * 影像與病理重點: ONE request over the whole digest (merging the same
      * finding across reports needs every report in the same prompt), with one
-     * re-send after a transport failure. A request cut off by the watchdog
+     * re-send after a transport failure or an unusable reply. A request cut off by the watchdog
      * keeps the points it finished. Only a user stop escapes; every other
      * failure is recorded on the card, and the section still lists every
      * report from the digest.
@@ -849,8 +859,10 @@ export function useMedicalSummary(): UseMedicalSummaryReturn {
         let completePoints = 0
         const { value, clinicalContext: sentReportsText } = await streamModelRequest({
           laneId: 'reports',
-          inspect: (text) => card.hasCompleteBatchBlock(text)
-            ? card.parseBatch(text, ctx.catalog) ? 'valid' : 'invalid' : 'incomplete',
+          inspect: (text) => inspectSummaryBlocks(text, [{
+            complete: (value) => card.hasCompleteBatchBlock(value),
+            parse: (value) => card.parseBatch(value, ctx.catalog),
+          }]),
           clinicalContext: digest.promptText,
           buildMessages: (reportsText) => generateMedicalSummaryUseCase.buildReportHighlightMessages({
             locale: outputLocale,
@@ -997,6 +1009,26 @@ export function useMedicalSummary(): UseMedicalSummaryReturn {
       generation: generation(generatedAt),
     }
   }, [])
+
+  // A card left in cardErrors, or a run that threw, has already been through
+  // the lanes' own retry: it failed twice. On the 北榮 entry that run is sent
+  // to the in-hospital Collector automatically (see sendSummaryFailureReport).
+  // A user stop is not a failure.
+  const run = useCallback(async (ctx: AiSlotRunContext): Promise<MedicalSummaryResult | null> => {
+    const report = () => sendSummaryFailureReport(
+      useAiExecutionDiagnosticsStore.getState().records,
+      useAiExecutionDiagnosticsStore.getState().summaryRuns[ctx.operationKey],
+    )
+    let result: MedicalSummaryResult | null
+    try {
+      result = await runOnce(ctx)
+    } catch (error) {
+      if (!ctx.signal?.aborted && !(error instanceof Error && error.name === 'AbortError')) report()
+      throw error
+    }
+    if (result?.cardErrors && !ctx.signal?.aborted) report()
+    return result
+  }, [runOnce])
 
   // Demo bundle: runs through the SAME parse → finalize pipeline as a live
   // reply, so citations verify against the real catalog.

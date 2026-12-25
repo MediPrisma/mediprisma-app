@@ -2,7 +2,7 @@
 //   1. Observation.interpretation (a FHIR array) is authoritative.
 //   2. Only when NO interpretation exists → audited source reference ranges.
 //   3. referenceRange.text is parsed only for simple safe forms.
-// The concrete bug: Bridge v1.3.13 A22259XXXX blood panel showed 9/10 red even
+// The concrete bug: Bridge v1.3.13 blood panel showed 9/10 red even
 // though every Observation.interpretation was N, because getInterpretationTag
 // couldn't read the array shape and the code fell back to parsing the garbage
 // "[4180 ~ 9380][4180 ~ 9380]" referenceRange text.

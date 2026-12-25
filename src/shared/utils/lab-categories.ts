@@ -294,9 +294,9 @@ export const LAB_CATEGORIES: LabCategory[] = [
   },
   {
     id: 'lipid',
-    preferredOrder: ['CHOL', 'TG', 'HDL', 'LDL', 'LDL(計算值)', 'RISKF', 'TC/HDL', 'VLDL', 'NON-HDL', 'APO-A1', 'APO-B', 'LP(A)'],
-    codes: ['CHOL', 'CHOL.', 'CHOLESTEROL', 'TG', 'TRIG', 'TRIGLYCERIDE', 'HDLC', 'HDL', 'HDL-C', 'HDLC.', 'LDLC', 'LDL', 'LDL-C', 'LDLC.', 'LDL(計算值)', 'RISKF', 'VLDL', 'VLDLC', 'VLDL-C', 'NON-HDLC', 'NON-HDL', 'NON-HDL-C', 'APO-A', 'APO-A1', 'APOA1', 'APO-B', 'APOB', 'LP(A)'],
-    loincCodes: ['2093-3', '14647-2', '14646-4', '2571-8', '3043-7', '2085-9', '2086-7', '14646-4', '2089-1', '13457-7', '2090-9', '13457-7', '43396-1', '13458-5', '11054-4', '2089-1', '13457-7', '18261-8', '18262-6', '10835-7',
+    preferredOrder: ['CHOL', 'TG', 'HDL', 'LDL', 'LDL(計算值)', 'RISKF', 'TC/HDL', 'VLDL', 'NON-HDL', 'APO-A1', 'APO-B', 'LP(A)', 'LP(A)-MOLAR'],
+    codes: ['CHOL', 'CHOL.', 'CHOLESTEROL', 'TG', 'TRIG', 'TRIGLYCERIDE', 'HDLC', 'HDL', 'HDL-C', 'HDLC.', 'LDLC', 'LDL', 'LDL-C', 'LDLC.', 'LDL(計算值)', 'RISKF', 'VLDL', 'VLDLC', 'VLDL-C', 'NON-HDLC', 'NON-HDL', 'NON-HDL-C', 'APO-A', 'APO-A1', 'APOA1', 'APO-B', 'APOB', 'LP(A)', 'LIPOPROTEIN A', 'LIPOPROTEIN(A)'],
+    loincCodes: ['2093-3', '14647-2', '14646-4', '2571-8', '3043-7', '2085-9', '2086-7', '14646-4', '2089-1', '13457-7', '2090-9', '13457-7', '43396-1', '13458-5', '11054-4', '2089-1', '13457-7', '18261-8', '18262-6', '10835-7', '43583-4',
       // 9830-1 = Cholesterol.total/Cholesterol in HDL [Mass Ratio] in Serum or
       // Plasma (NLM Clinical Table Search, 2026-09-27) — fell to 其他 before.
       '9830-1'],
@@ -450,6 +450,8 @@ export const LAB_CATEGORIES: LabCategory[] = [
     // via the qualitative-result text heuristic). 8247-9 is the corrected code
     // the bridge now emits for the mucus row (was panel code 24356-8).
     loincCodes: ['5778-6', '5803-2', '5774-5', '5767-9', '5797-6', '5804-0', '5802-4', '5794-3', '5811-5', '5799-2', '20454-5', '5821-4', '5808-1', '5792-7', '5818-0', '5770-3', '14957-5', '14959-1', '2161-8', '5787-7', '25145-4', '5783-6', '8247-9',
+      // loinc.org, 2026-12-24: strip creatinine, microalbumin, ACR and sediment RBC/HPF.
+      '30004-6', '11218-5', '20621-9', '13945-1',
       // 2026-09-27 (verified, NLM Clinical Table Search): test-strip glucose /
       // ketones / urobilinogen, quantitative urine protein and sediment casts
       // — real bundles carry these codes and they must categorise into 尿液
@@ -463,8 +465,8 @@ export const LAB_CATEGORIES: LabCategory[] = [
       { id: 'physical',  members: ['COLOR', 'APPEARANCE', 'TURBIDITY', 'TRANS', 'TRANSPARENT', 'GRAVIT', 'GRAVITY', 'SP.GRAVITY', 'PH'] },
       { id: 'chemical',  members: ['PROT', 'PROTEIN', 'GLUCOSE', 'SUGAR', 'KETONE', 'KETON', 'BILI', 'BILIRUBIN', 'UROBI', 'UROBILINOGEN', 'NITRITE', 'NITRIT', 'LE', 'OCCULT', 'BLOOD'] },
       { id: 'strip',     members: ['ALB-STRIP', 'MALB-STRIP', 'CREA-STRIP', 'ACR-STRIP', 'UPCR-STRIP'] },
-      { id: 'micro',     members: ['WBC', 'WBCPUS', 'WBC/HPF', 'RBC', 'RBC/HPF', 'EPITH', 'EPITH CELL', 'SQUAMOUS EPI', 'UROTHELIUM EPI', 'RTE-RENAL TUBE', 'CAST1', 'CAST2', 'CAST3', 'CASTS', 'CRYS1', 'CRYS2', 'CRYS3', 'CRYSTAL', 'BACTERIA', 'MUCUS'] },
-      { id: 'ratio',     members: ['MALB', 'MALB(U)', 'CREA', 'PROT(SPOT)', 'CALB(SPOT)', 'CR(SPOT)', 'PROT/CR RATIO', 'ALB/CR RATIO', 'ACR', 'UACR'] },
+      { id: 'micro',     members: ['WBC', 'WBCPUS', 'WBC/HPF', 'WBC-SED', 'RBC', 'RBC/HPF', 'RBC-SED', 'EPITH', 'EPITH CELL', 'SQUAMOUS EPI', 'UROTHELIUM EPI', 'RTE-RENAL TUBE', 'CAST1', 'CAST2', 'CAST3', 'CASTS', 'CRYS1', 'CRYS2', 'CRYS3', 'CRYSTAL', 'BACTERIA', 'MUCUS'] },
+      { id: 'ratio',     members: ['MALB', 'MALB(U)', 'CREA', 'PROT(SPOT)', 'CALB(SPOT)', 'CR(SPOT)', 'PROT/CR RATIO', 'ALB/CR RATIO', 'ACR', 'UACR', 'ACR-UNITLESS'] },
     ],
     // The strip ratios get a table of their own: beside the dipstick pads the
     // first table needed a horizontal scroll on a half-width panel.
@@ -621,7 +623,7 @@ export const LAB_CATEGORIES: LabCategory[] = [
  * routing. Kept as patterns rather than exact codes because lab names arrive
  * in many shapes ("Culture, Blood (Aerobic)", "痰液細菌培養", "AFB stain").
  */
-const MICROBIOLOGY_NAME_PATTERNS: RegExp[] = [
+const MICROBIOLOGY_NAME = new RegExp([
   /\bCULTURES?\b/,
   /ACID[- ]?FAST/,
   /GRAM[- ]?STAIN/,
@@ -638,7 +640,7 @@ const MICROBIOLOGY_NAME_PATTERNS: RegExp[] = [
   /黴菌|真菌/,
   /藥敏|抗生素敏感/,
   /最低抑制濃度|MINIMUM INHIBITORY CONCENTRATION|\bMIC\b/,
-]
+].map(pattern => pattern.source).join('|'))
 
 // Known NHI microbiology orders. Component rows flattened from these reports
 // may be named only "Neutrophil" or "W.B.C.-Sputum", so text matching alone
@@ -672,6 +674,12 @@ const CATEGORY_MATCHERS = LAB_CATEGORIES.map((category) => ({
   canonicalKeys: new Set([...(category.preferredOrder ?? []), ...category.codes].map(normalize)),
   nhiOrderCodes: new Set((category.nhiOrderCodes ?? []).map(normalize)),
 }))
+// A code may be listed in several panels. Preserve category order even
+// when codings on the observation itself arrive in the opposite order.
+const firstPanelByLoinc = new Map<string, number>()
+CATEGORY_MATCHERS.forEach(({ loincCodes }, index) => {
+  for (const code of loincCodes) if (!firstPanelByLoinc.has(code)) firstPanelByLoinc.set(code, index)
+})
 const MICROBIOLOGY_MATCHER = CATEGORY_MATCHERS.find(({ category }) => category.id === 'microbio')
 const NON_MICROBIOLOGY_LOINCS = new Set(CATEGORY_MATCHERS
   .filter(({ category }) => category.id !== 'microbio')
@@ -783,7 +791,17 @@ function ownNames(obs: any): string[] {
 export function isExcludedFromCumulativeReport(obs: any): boolean {
   const nhi = nhiOrderCode(obs)
   if (nhi && SPECIFIC_ALLERGEN_ORDER_SET.has(nhi)) return true
-  return ownNames(obs).some((name) => isAllergenName(name))
+  const matches = (name: unknown) => typeof name === 'string' && !!name.trim() && isAllergenName(name)
+  const text = obs?.code?.text
+  if (matches(text)) return true
+  const codings = obs?.code?.coding
+  if (!Array.isArray(codings)) return false
+  for (const coding of codings) {
+    if (isNhiOrderCodeSystem(coding?.system)) continue
+    if (coding?.code !== text && matches(coding?.code)) return true
+    if (coding?.display !== text && coding?.display !== coding?.code && matches(coding?.display)) return true
+  }
+  return false
 }
 
 /**
@@ -913,11 +931,13 @@ export function categorizeObservationWithReason(obs: any): LabCategoryResult {
   // its own (code.text or a non-NHI coding), only that name is matched as the
   // analyte; the order display stays order-level context (Pass 0's test
   // family, Pass 5's urine wording).
-  const ownCodings = codings.filter((c: any) => !isNhiOrderCodeSystem(c?.system))
-  const ownDisplayNorms = ownCodings.map((c: any) => (c?.display ? normalize(c.display) : '')).filter(Boolean)
-  const orderDisplayNorms = codings
-    .filter((c: any) => isNhiOrderCodeSystem(c?.system))
-    .map((c: any) => (c?.display ? normalize(c.display) : '')).filter(Boolean)
+  const ownDisplayNorms: string[] = []
+  const orderDisplayNorms: string[] = []
+  for (const coding of codings) {
+    if (!coding?.display) continue
+    const display = normalize(coding.display)
+    if (display) (isNhiOrderCodeSystem(coding.system) ? orderDisplayNorms : ownDisplayNorms).push(display)
+  }
   // The row's own name: code.text, an item coding display, or a bare local
   // code that names an analyte ("WBC" under 08011C "CBC"). Only an opaque
   // local identifier ("L0001", "72-001") lets the order display name the row.
@@ -930,7 +950,6 @@ export function categorizeObservationWithReason(obs: any): LabCategoryResult {
   const hasOwnName = !!nameNorm || ownDisplayNorms.length > 0
   const displayNorms = hasOwnName ? ownDisplayNorms : [...ownDisplayNorms, ...orderDisplayNorms]
 
-  const exactCandidates = [...codeNorms, textNorm, ...displayNorms].filter(Boolean)
   const fullText = [nameNorm, ...ownDisplayNorms, ...orderDisplayNorms].filter(Boolean).join(' ')
 
   // ── Early special cases ──────────────────────────────────────────────────
@@ -995,7 +1014,7 @@ export function categorizeObservationWithReason(obs: any): LabCategoryResult {
   const isMicrobiologyNhiOrder = !!nhiCode && MICROBIOLOGY_NHI_ORDER_CODES.has(nhiCode)
   const allowsMicrobiologyNameMatch = !nhiCode || nhiCode.startsWith('13')
   const isMicrobiologyName = allowsMicrobiologyNameMatch &&
-    MICROBIOLOGY_NAME_PATTERNS.some((pattern) => pattern.test(fullText) || pattern.test(nameNorm))
+    (MICROBIOLOGY_NAME.test(fullText) || MICROBIOLOGY_NAME.test(nameNorm))
   if (
     isMicrobiologyLoinc
     || (!hasKnownNonMicrobiologyLoinc && isMicrobiologyNhiOrder)
@@ -1024,11 +1043,12 @@ export function categorizeObservationWithReason(obs: any): LabCategoryResult {
   if (specimenBlocksPanels) return { category: fallbackCategory(obs), decidedBy: 'specimen-non-blood' }
 
   // ── Pass 2: LOINC against cat.loincCodes (authoritative) ───────────────
-  for (const { category: cat, loincCodes: loincSet } of CATEGORY_MATCHERS) {
-    for (const cand of codeNorms) {
-      if (loincSet.has(cand)) return { category: cat, decidedBy: 'loinc' }
-    }
+  let first = Infinity
+  for (const code of codeNorms) {
+    const index = firstPanelByLoinc.get(code)
+    if (index !== undefined && index < first) first = index
   }
+  if (first !== Infinity) return { category: CATEGORY_MATCHERS[first]!.category, decidedBy: 'loinc' }
 
   // ── Pass 2.5: NHI 醫令 order code that belongs wholly to one category ───
   // After LOINC (a bridge LOINC stays authoritative, and its mistakes stay
@@ -1108,6 +1128,7 @@ export function categorizeObservationWithReason(obs: any): LabCategoryResult {
   if (!specimenSaysBlood && isUrineAnalyteInUrine([nameNorm, ...displayNorms].join(' '))) {
     return { category: LAB_CATEGORIES.find((c) => c.id === 'urine') || null, decidedBy: 'text-urine' }
   }
+  const exactCandidates = [...codeNorms, textNorm, ...displayNorms].filter(Boolean)
   const byOwnName = matchNames(exactCandidates, [nameNorm, ...displayNorms])
   if (byOwnName) return byOwnName
 

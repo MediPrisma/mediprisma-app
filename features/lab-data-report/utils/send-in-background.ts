@@ -49,6 +49,9 @@ export interface BackgroundReport {
   /** 團隊和機構 was chosen but the institution has no Gateway set up, so it
    *  was not contacted: the outcome says so. */
   institutionSkipped?: boolean
+  /** The screenshot's masking did not finish: it goes to the institution's
+   *  own Gateway only, never to the team. */
+  screenshotInstitutionOnly?: boolean
 }
 
 /** Each destination's latest result. */
@@ -69,6 +72,8 @@ export function withRawRows(base: LabDataReportPayload, read: RawLabRead, raw: O
   }
   return read.code === 'ABORTED' ? rest : { ...rest, rawSourceError: read.code }
 }
+
+const withoutScreenshot = ({ screenshot: _, ...rest }: LabDataReportPayload): LabDataReportPayload => rest
 
 export function sendLabDataReportInBackground(
   report: BackgroundReport,
@@ -100,7 +105,10 @@ export function sendLabDataReportInBackground(
     // An update keeps the fields it does not name: drop the failed attempt's
     // 重試 so a pending retry cannot be pressed twice.
     toast.loading(strings.sending, { id, action: undefined })
-    const results = await Promise.all(pending.map((destination) => submitLabDataReport(payload, { destination })))
+    const results = await Promise.all(pending.map((destination) => submitLabDataReport(
+      report.screenshotInstitutionOnly && destination !== 'institution' ? withoutScreenshot(payload) : payload,
+      { destination },
+    )))
     pending.forEach((destination, index) => { outcome[destination] = results[index] })
 
     const receipts = destinations.flatMap((destination) => {
@@ -108,9 +116,13 @@ export function sendLabDataReportInBackground(
       return result?.ok ? [receipt(destination, result.reportId)] : []
     })
     const failed = destinations.filter((destination) => outcome[destination]?.ok === false)
-    if (failed.length === 0) {
+    // The institution holding the report is what the clinic needs: a team
+    // miss alongside it is a note on the success, not an error to retry.
+    const teamMissed = outcome.institution?.ok === true && failed.length === 1 && failed[0] === 'team'
+    if (failed.length === 0 || teamMissed) {
       const copyable = outcome.team?.ok ? outcome.team.reportId : outcome.institution?.ok ? outcome.institution.reportId : undefined
       const notes = report.institutionSkipped && strings.institutionSkipped ? [strings.institutionSkipped] : []
+      if (teamMissed) notes.push(named('team', strings.failure(outcome.team as Exclude<LabDataReportSubmitResult, { ok: true }>)))
       toast.success(strings.successTitle, {
         id,
         description: [...receipts, ...notes].join('\n'),

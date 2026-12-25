@@ -1,7 +1,8 @@
 import type { AnalyteNameMode } from '@voho0000/clinical-lab-normalization/display'
 import { isParaproteinTextKey } from '@/src/shared/utils/paraprotein-analytes'
 import { categorizeObservation } from '@/src/shared/utils/lab-categories'
-import { getLabPivotTestIdentity } from '@/src/shared/utils/lab-pivot.utils'
+import { fieldUnit, getLabPivotTestIdentity, isUrineSediment, urineSedimentUnit } from '@/src/shared/utils/lab-pivot.utils'
+import { vghtpeCkdEpiRows } from '@/src/shared/utils/vghtpe-cloud-egfr'
 import { normalizeAnalyteUnit } from '@/src/shared/utils/unit-scale'
 import { compactLabTrendUnit as compactUnit, labTrendGroupKey } from '@/src/shared/utils/lab-trend-group.utils'
 import {
@@ -158,6 +159,7 @@ function normalizeRange(
   testKey: string,
   pointUnit: string | undefined,
   pointWasNormalized: boolean,
+  sediment: boolean,
 ): LabTrendReferenceRange | undefined {
   const bounds = getAuditedReferenceRangeBounds(observation?.referenceRange)
   const range = observation?.referenceRange?.[0]
@@ -175,6 +177,7 @@ function normalizeRange(
   ): number | undefined => {
     if (value === undefined) return undefined
     const sourceUnit = boundUnit || rawPointUnit
+    if (pointUnit === '/HPF') return fieldUnit(sourceUnit) === pointUnit ? value : undefined
     const normalized = normalizeAnalyteUnit(testKey, value, sourceUnit, context)
     if (pointWasNormalized) {
       return normalized && rangeUnitKey(normalized.unit) === rangeUnitKey(pointUnit)
@@ -184,8 +187,11 @@ function normalizeRange(
     return rangeUnitKey(sourceUnit) === rangeUnitKey(pointUnit) ? value : undefined
   }
 
-  const low = normalizeBound(bounds?.low, range?.low?.unit)
-  const high = normalizeBound(bounds?.high, range?.high?.unit)
+  const boundUnit = (bound: any) => sediment || bound?.system === FHIR_SYSTEMS.UCUM
+    ? bound?.code || bound?.unit
+    : bound?.unit || bound?.code
+  const low = normalizeBound(bounds?.low, boundUnit(range?.low))
+  const high = normalizeBound(bounds?.high, boundUnit(range?.high))
   if (low === undefined && high === undefined && !range?.text) return undefined
 
   return {
@@ -251,6 +257,7 @@ export function groupLabTrendPoints(points: LabTrendPoint[], categoryId: string)
 function sourceMatchesSelection(
   observation: any,
   selection: LabTrendSelection,
+  ckdEpiRows: ReadonlySet<unknown>,
 ): boolean {
   const category = categorizeObservation(observation)
   const categoryId = category?.id ?? UNCATEGORIZED_LAB_TREND_CATEGORY
@@ -259,6 +266,7 @@ function sourceMatchesSelection(
     observation,
     category?.id,
     selection.nameMode,
+    ckdEpiRows,
   )
   return identity.mapKey === selection.mapKey
 }
@@ -284,9 +292,10 @@ export function buildLabTrendSeries(
   // A folded IEP / IFE report column mixes analytes (IgG and IgA lanes): it
   // is never a numeric series.
   const foldedReport = isParaproteinTextKey(selection.testKey)
+  const ckdEpiRows = vghtpeCkdEpiRows(observations)
   observations.forEach((observation, index) => {
     if (foldedReport) return
-    if (!sourceMatchesSelection(observation, selection)) return
+    if (!sourceMatchesSelection(observation, selection, ckdEpiRows)) return
 
     const status = normalizeStatus(observation?.status)
     if (status && INVALID_STATUSES.has(status)) {
@@ -307,8 +316,10 @@ export function buildLabTrendSeries(
       return
     }
 
-    const rawUnit = conversionUnit(observation)
-    const normalized = normalizeAnalyteUnit(
+    // WBC and RBC blood-count scaling must never rescale urine results.
+    const sediment = isUrineSediment(observation, selection.categoryId, selection.testKey)
+    const rawUnit = sediment ? urineSedimentUnit(observation) : conversionUnit(observation)
+    const normalized = sediment ? undefined : normalizeAnalyteUnit(
       selection.testKey,
       rawValue,
       rawUnit,
@@ -349,6 +360,7 @@ export function buildLabTrendSeries(
         selection.testKey,
         unit,
         !!normalized,
+        sediment,
       ),
       performer,
       specimen,

@@ -54,6 +54,21 @@ const SCENARIOS: Record<string, Scenario> = {
       statinTherapy: fact('目前用藥中：Rosuvastatin 10 mg'),
     },
   },
+  'dm-ckd': {
+    label: '糖尿病＋慢性腎臟病（高風險，LDL-C 一年前）',
+    facts: {
+      // Bilingual like the FHIR profile's own facts, so the English chart note reads as in production.
+      type2DiabetesDiagnosis: { ...fact(''), zh: '第二型糖尿病：E11.9', en: 'Type 2 diabetes mellitus: E11.9' },
+      ckdChronicity: {
+        ...fact(''),
+        zh: '至少兩次 eGFR <60，間隔達 3 個月（2017-01-25 → 2026-06-02）',
+        en: 'At least two eGFR values below 60 separated by at least 3 months (2017-01-25 to 2026-06-02)',
+        date: '2026-06-02',
+      },
+      hypertensionDiagnosis: fact('高血壓：I10'),
+      age: fact(74), LDL: { ...fact(112, 'mg/dL'), date: '2025-12-09' }, HDL: fact(37, 'mg/dL'),
+    },
+  },
   'no-ldl': {
     label: '紀錄無 LDL-C',
     facts: { hypertensionDiagnosis: fact('高血壓：I10'), age: fact(68) },
@@ -91,7 +106,9 @@ export default function Review() {
         },
       ]),
     ),
-    labSeries: SCENARIOS[scenario].facts.LDL
+    labSeries: scenario === 'dm-ckd'
+      ? { LDL: [{ date: '2025-12-09', numericValue: 112, unit: 'mg/dL', displayValue: '112 mg/dL' }] }
+      : SCENARIOS[scenario].facts.LDL
       ? {
           LDL: [
             { date: '2026-08-30', numericValue: Number(SCENARIOS[scenario].facts.LDL.numericValue), unit: 'mg/dL', displayValue: `${SCENARIOS[scenario].facts.LDL.numericValue} mg/dL` },

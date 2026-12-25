@@ -55,6 +55,7 @@ src/core  <-  src/shared  <-  src/infrastructure  <-  src/application  <-  featu
 
 - EHR launch：`launch openid fhirUser patient/*.rs online_access`
 - Standalone：`launch/patient openid fhirUser patient/*.rs online_access`
+- 伺服器的 `scopes_supported` 沒有 `patient/*.rs` 時（例如 OpenEMR），改成逐資源要求（`patient/Observation.rs`，沒有 `.rs` 就用 `.read`）；清單見 `smart-launch-config.ts` 的 `SMART_PATIENT_RESOURCE_TYPES`。
 - PKCE：`required`，S256
 - 無 client secret
 
@@ -105,7 +106,7 @@ FHIR 搜尋使用 `requestAllPages()` 跟隨 `Bundle.link[relation="next"]`，�
 ### Responsive layout
 
 - `<768px`：單欄，在臨床資料與功能間切換。
-- `>=768px`：可調寬的雙面板，可收合任一側。
+- `>=768px`：可調寬的雙面板，可收合任一側。兩側預設都開著，不因螢幕窄而自動收合；使用者調過的分隔位置與收合狀態存在瀏覽器，換病人、重新開啟都沿用。
 - Header 可收合；左側資源導航會自動切回可見面板。
 
 ## AI 架構
@@ -173,7 +174,7 @@ BYO OpenAI-compatible Gateway 另外接受 `X-Upstream-Base-URL`、`X-Upstream-P
 |---|---|---|
 | Local dev | `npm run dev` | port 3001；Firebase 與 Next API route 可用 |
 | Node build | `npm run build` | 完整 Next build；`headers()` 與 `/api/feedback` 可用 |
-| GitHub Pages | `npm run build:gh` | static export、base path `/medical-note-smart-on-fhir` |
+| GitHub Pages | `npm run build:gh` | static export、base path `/mediprisma-app` |
 | mediprisma mirror | `npm run build:mediprisma` | static export、base path `/app` |
 
 Static host 不會執行 `next.config.ts.headers()` 或 `/api/feedback`，因此正式回饋需設定 `NEXT_PUBLIC_FEEDBACK_URL` 指向外部 function。

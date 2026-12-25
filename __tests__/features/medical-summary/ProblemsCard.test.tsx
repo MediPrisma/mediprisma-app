@@ -24,7 +24,7 @@ function renderCard(problem: SummaryProblem) {
   return render(
     <ProblemsCard
       result={result}
-      title="問題清單與負責院所"
+      title="問題清單"
       subtitle=""
       metaLabel="{count} 項"
       columnLabels={{ problem: "問題與依據", metric: "關鍵指標", care: "負責院所與用藥" }}
@@ -38,6 +38,7 @@ function renderCard(problem: SummaryProblem) {
       medicationInferredLabel="用藥推定"
       singleValueLabel="單次數值"
       medicationReviewLabel="藥物分類與此問題不符，待核對"
+      medicationAlsoForLabel="待核對：此藥也用於清單上的 {problem}，不足以單獨推定"
       verifyLabel="待核對"
       legendLabel="= 待核對"
       showAllLabel="顯示全部 {count} 項"
@@ -138,6 +139,22 @@ describe('ProblemsCard', () => {
     expect(screen.getByText(/示範甲診所 · 2026-01-02（由慢箋推定）/)).toBeInTheDocument()
   })
 
+  it('shows the claim-code marker as a note under the name, not in the name', () => {
+    for (const [label, name, note] of [
+      ['Multiple myeloma (claim code only, unconfirmed)', 'Multiple myeloma', 'claim code only, unconfirmed'],
+      ['多發性骨髓瘤（僅申報碼，未確認）', '多發性骨髓瘤', '僅申報碼，未確認'],
+    ]) {
+      const { container, unmount } = renderCard({ label } as SummaryProblem)
+      const noteElement = container.querySelector('[data-claim-code-note]')
+      expect(noteElement).toHaveTextContent(note)
+      expect(noteElement?.parentElement?.firstChild).toHaveTextContent(name)
+      expect(noteElement?.parentElement?.firstChild?.textContent).not.toContain(note)
+      unmount()
+    }
+    const { container } = renderCard({ label: 'Type 2 diabetes' } as SummaryProblem)
+    expect(container.querySelector('[data-claim-code-note]')).toBeNull()
+  })
+
   it('tags a problem that rests on medicines alone', () => {
     renderCard({
       label: 'Type 2 diabetes mellitus', kind: 'medication', inferredFromMedication: true,
@@ -210,5 +227,42 @@ describe('ProblemsCard medicine review', () => {
     expect(token).toHaveAttribute('data-medication-review', 'true')
     expect(token).toHaveAttribute('title', expect.stringContaining('藥物分類與此問題不符'))
     expect(token).toHaveTextContent('Metformin 500 mg（藥物分類與此問題不符，待核對）')
+  })
+  it('puts "also given for another listed problem" on the medicine, not under the problem name', () => {
+    const { container } = renderCard({
+      label: 'Type 2 diabetes mellitus', kind: 'diagnosis', sourceKeys: ['M1'],
+      medicationSourceKeys: ['M1'],
+      medicationItems: [{ key: 'M1', name: 'Dapagliflozin 10 mg', fullName: 'Dapagliflozin 10mg' }],
+      inferredFromMedication: true,
+      medicationAlsoFor: 'Chronic kidney disease stage 3b',
+    })
+    const token = container.querySelector('[data-problem-medication]')!
+    expect(token).toHaveAttribute('data-medication-review', 'true')
+    expect(token).toHaveAttribute('title', expect.stringContaining('此藥也用於清單上的 Chronic kidney disease stage 3b'))
+    expect(screen.getAllByText(/此藥也用於清單上的/)).toHaveLength(1)
+    expect(visibleText(token)).toBe('Dapagliflozin 10 mg')
+    // The one verified source would open at once; the reason is read first.
+    const link = token.querySelector('[data-source-link]')!
+    expect(link).toHaveAttribute('data-source-link', 'trace')
+    expect(link).not.toHaveAttribute('title')
+    fireEvent.click(link)
+    expect(onNavigate).not.toHaveBeenCalled()
+    expect(document.querySelector('[data-source-review-note]'))
+      .toHaveTextContent('待核對：此藥也用於清單上的 Chronic kidney disease stage 3b，不足以單獨推定')
+    fireEvent.click(screen.getByRole('button', { name: /Metformin 500mg/ }))
+    expect(onNavigate).toHaveBeenCalledTimes(1)
+  })
+  it('gives both reasons when a medicine is off-class and also given for another problem', () => {
+    const { container } = renderCard({
+      label: 'Type 2 diabetes mellitus', kind: 'diagnosis', sourceKeys: ['M1'],
+      medicationSourceKeys: ['M1'],
+      medicationItems: [{ key: 'M1', name: 'Dapagliflozin 10 mg', fullName: 'Dapagliflozin 10mg' }],
+      medicationReviewKeys: ['M1'],
+      medicationAlsoFor: 'Chronic kidney disease stage 3b',
+    })
+    fireEvent.click(container.querySelector('[data-problem-medication] [data-source-link]')!)
+    expect(document.querySelector('[data-source-review-note]')).toHaveTextContent(
+      '藥物分類與此問題不符，待核對；待核對：此藥也用於清單上的 Chronic kidney disease stage 3b，不足以單獨推定',
+    )
   })
 })

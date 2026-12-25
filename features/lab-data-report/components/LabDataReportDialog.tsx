@@ -14,6 +14,8 @@
 // (default), 僅機構, or 僅連線測試, which sends no patient data at all. The
 // institution is the hospital's own Gateway; until a build names one, it is
 // never contacted.
+import { usePatient } from '@/src/application/hooks/patient/use-patient-query.hook'
+import { captureReportScreenshot, patientSecrets, type ReportScreenshot } from '@/features/quick-report/screenshot'
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react"
 import { AlertCircle, Check, ChevronDown, ChevronUp, Loader2 } from "lucide-react"
 import {
@@ -88,6 +90,11 @@ export interface LabDataReportDialogProps {
   panels: readonly LabDataReportPanel[]
   observations: readonly any[]
   nameMode: AnalyteNameMode
+  /** Optional attachment for the shared draft. */
+  screenshot?: LabDataReportPayload['screenshot']
+  /** Its masking did not finish: attached only when the institution's own
+   *  Gateway is a destination, and only to that copy. */
+  screenshotInstitutionOnly?: boolean
 }
 
 type Strings = Record<string, any>
@@ -146,12 +153,16 @@ function connectionError(result: Exclude<LabDataReportConnectionResult, { ok: tr
   }
 }
 
-export function LabDataReportDialog({
+/** The report's state and actions. This dialog and the header's 回報 panel
+ *  both use it, so 資料錯誤 there sends exactly what this dialog sends. */
+export function useLabDataReportDraft({
   open,
   onOpenChange,
   panels,
   observations,
   nameMode,
+  screenshot: offeredScreenshot,
+  screenshotInstitutionOnly = false,
 }: LabDataReportDialogProps) {
   const { t, locale } = useLanguage()
   const strings = ((t as any).labDataReport ?? {}) as Strings
@@ -218,14 +229,14 @@ export function LabDataReportDialog({
   const context = useMemo<LabDataReportContext>(() => ({
     appVersion: appVersion ?? 'unknown',
     dataSource: detectLabDataSource(collected.candidates.map((candidate) => candidate.observation), launchSource),
-    site: detectSite() === 'vghtpe' ? 'vghtpe' : 'unknown',
+    site: detectSite(),
     language: locale,
     nameMode: nameMode === 'original' ? 'original' : 'standardized',
   }), [appVersion, collected, launchSource, locale, nameMode])
 
   // 送給 is asked only on the 北榮 route, the one institution with a Gateway
   // of its own; everywhere else a report goes to the team, as before.
-  const deliveryOffered = context.site === 'vghtpe'
+  const deliveryOffered = context.site !== 'unknown'
   const institutionReady = useMemo(() => resolveInstitutionReportUrl() !== null, [])
   const mode: Delivery | 'team' = deliveryOffered ? delivery : 'team'
   const testingConnection = mode === 'connection-test'
@@ -236,6 +247,7 @@ export function LabDataReportDialog({
   }, [institutionReady, mode])
   const institutionSkipped = mode === 'team-and-institution' && !institutionReady
   const institutionBlocked = mode === 'institution' && !institutionReady
+  const screenshot = screenshotInstitutionOnly && !destinations.includes('institution') ? undefined : offeredScreenshot
 
   // Raw rows are offered only for a 雲端病歷 patient on a page the extension
   // serves, with the imported Bundle.id to pair the capture with. Nothing is
@@ -323,7 +335,8 @@ export function LabDataReportDialog({
     description: description.trim(),
     ...(rawSource && { rawSource }),
     ...(wantsRaw && raw.status === 'failed' && { rawSourceError: raw.code }),
-  }), [built.payload, description, problemType, raw, rawSource, wantsRaw])
+    ...(screenshot && { screenshot }),
+  }), [built.payload, description, problemType, raw, rawSource, screenshot, wantsRaw])
 
   const rowCount = payload.rows.length
   const descriptionIssues = useMemo(() => findDescriptionIdentifiers(description), [description])
@@ -387,6 +400,7 @@ export function LabDataReportDialog({
       ...(rawRead && { raw: { read: rawRead, dayZero: built.dayZero, includeValues } }),
       destinations,
       institutionSkipped,
+      screenshotInstitutionOnly,
     }, {
       sending: strings.backgroundSending,
       readingRaw: strings.backgroundReadingRaw,
@@ -411,6 +425,69 @@ export function LabDataReportDialog({
       : [...previous, id])
   }
 
+  return {
+    t, locale, strings, ids, panelLabels, reportablePanels, flagged, toggleFlagged,
+    problemType, setProblemType, description, setDescription, includeValues, setIncludeValues,
+    detailsOpen, setDetailsOpen, previewOpen, setPreviewOpen, rawOpen, setRawOpen,
+    confirmOpen, setConfirmOpen, includeRaw, setIncludeRaw, raw, readRaw, sendRef,
+    delivery, setDelivery, connection, runConnectionTest, deliveryOffered, institutionReady,
+    mode, testingConnection, destinations, institutionBlocked, rawOffered, wantsRaw,
+    built, payload, rowCount, descriptionIssues, canSend, summary, confirmDestination,
+    handleOpenChange, requestSend, send,
+  }
+}
+
+export function LabDataReportDialog(props: LabDataReportDialogProps) {
+  const { patient } = usePatient()
+  const secrets = patientSecrets(patient)
+  // Discard the whole draft, including any pending capture, on a patient switch.
+  const scope = JSON.stringify([patient?.id, props.observations[0]?.subject?.reference])
+  return props.open ? <LabReportForm key={scope} {...props} secrets={secrets} /> : null
+}
+
+function LabReportForm({ secrets, ...props }: LabDataReportDialogProps & { secrets: string[] }) {
+  const { open } = props
+  const [shot, setShot] = useState<ReportScreenshot>({ status: 'off' })
+  const captureId = useRef(0)
+  const previewUrl = useRef<string | null>(null)
+  const clearShot = useCallback(() => {
+    captureId.current++
+    if (previewUrl.current) URL.revokeObjectURL(previewUrl.current)
+    previewUrl.current = null
+  }, [])
+  useEffect(() => clearShot, [clearShot])
+
+  const attach = (checked: boolean) => {
+    clearShot()
+    setShot(checked ? { status: 'capturing' } : { status: 'off' })
+    if (!checked) return
+    const id = captureId.current
+    void captureReportScreenshot(secrets).then((result) => {
+      if (result.status === 'ready') {
+        if (id !== captureId.current || !result.masked) URL.revokeObjectURL(result.url)
+        else previewUrl.current = result.url
+      }
+      if (id !== captureId.current) return
+      setShot(result.status === 'ready' && !result.masked ? { status: 'failed', reason: 'not-masked' } : result)
+    })
+  }
+  const capturing = shot.status === 'capturing'
+  const {
+    locale, strings, ids, panelLabels, reportablePanels, flagged, toggleFlagged,
+    problemType, setProblemType, description, setDescription, includeValues, setIncludeValues,
+    detailsOpen, setDetailsOpen, previewOpen, setPreviewOpen, rawOpen, setRawOpen,
+    confirmOpen, setConfirmOpen, includeRaw, setIncludeRaw, raw, readRaw, sendRef,
+    delivery, setDelivery, connection, runConnectionTest, deliveryOffered, institutionReady,
+    mode, testingConnection, destinations, institutionBlocked, rawOffered, wantsRaw,
+    built, payload, rowCount, descriptionIssues, canSend, summary, confirmDestination,
+    handleOpenChange, requestSend: requestDraftSend, send,
+    t,
+  } = useLabDataReportDraft({ ...props, screenshot: shot.status === 'ready' ? shot.image : undefined })
+  const requestSend = () => {
+    if (!capturing) requestDraftSend()
+  }
+  const quick = (t as any).quickReport as Strings
+
   const identifierKinds = strings.identifierKinds ?? {}
   const descriptionErrorId = `${ids}-description-error`
   const detailsId = `${ids}-details`
@@ -427,6 +504,7 @@ export function LabDataReportDialog({
     <>
       <Dialog open={open} onOpenChange={handleOpenChange}>
         <DialogContent
+          data-report-exclude=""
           className={cn(
             "flex max-h-[92dvh] flex-col gap-0 overflow-hidden p-0 max-md:max-h-[calc(100dvh-1rem)] max-md:max-w-[calc(100%-1rem)]",
             previewOpen ? "sm:max-w-3xl" : "sm:max-w-lg",
@@ -552,9 +630,33 @@ export function LabDataReportDialog({
                 <Checkbox
                   id={`${ids}-values`}
                   checked={includeValues}
-                  onCheckedChange={(checked) => setIncludeValues(checked === true)}
+                  onCheckedChange={(checked) => {
+                    if (checked !== true) attach(false)
+                    setIncludeValues(checked === true)
+                  }}
                 />
                 <Label htmlFor={`${ids}-values`} className="text-sm max-md:min-h-11">{strings.includeValues}</Label>
+              </div>
+
+              <div className="space-y-1">
+                <div className="flex items-center gap-2">
+                  <Checkbox
+                    id={`${ids}-screenshot`}
+                    disabled={!includeValues}
+                    checked={capturing || shot.status === 'ready'}
+                    onCheckedChange={(checked) => attach(checked === true)}
+                  />
+                  <Label htmlFor={`${ids}-screenshot`} className="text-sm max-md:min-h-11">
+                    {includeValues ? strings.attachScreenshot : strings.screenshotNeedsValues}
+                  </Label>
+                </div>
+                {capturing && <p role="status" className="text-xs">{quick.screenshotCapturing}</p>}
+                {shot.status === 'failed' && <p role="alert" className="text-xs text-destructive">{strings.noScreenshot}</p>}
+                {shot.status === 'ready' && (
+                  <div className="max-h-60 overflow-auto rounded-md border border-border" tabIndex={0}>
+                    <img src={shot.url} alt={quick.screenshotAlt} className="w-full" />
+                  </div>
+                )}
               </div>
 
               {rawOffered && (
@@ -570,8 +672,10 @@ export function LabDataReportDialog({
 
               <div className="space-y-1 rounded-md bg-muted/40 px-3 py-2">
                 <p className="text-xs leading-relaxed text-muted-foreground">
+                  {payload.screenshot && strings.structuredOnly}
                   {fill(summary ?? '{count}', { count: rowCount })}
                   {wantsRaw && ` ${strings.summaryRaw}`}
+                  {payload.screenshot && <strong className="block">{strings.confirmScreenshot}</strong>}
                 </p>
                 <div className="flex flex-wrap gap-x-4">
                   <button type="button" onClick={() => setDetailsOpen((value) => !value)} aria-expanded={detailsOpen} aria-controls={detailsId} className={linkButton}>
@@ -657,7 +761,7 @@ export function LabDataReportDialog({
                 ref={sendRef}
                 type="button"
                 onClick={requestSend}
-                disabled={rowCount === 0 || institutionBlocked}
+                disabled={capturing || rowCount === 0 || institutionBlocked}
                 aria-disabled={!canSend || undefined}
                 className="max-md:h-11 max-md:w-full"
               >
@@ -674,6 +778,7 @@ export function LabDataReportDialog({
             <AlertDialogTitle>{strings.confirmTitle}</AlertDialogTitle>
             <AlertDialogDescription>
               {fill(includeValues ? strings.confirmWithValues : strings.confirmWithoutValues, { count: rowCount })}
+              {payload.screenshot && <span className="mt-1 block">{strings.confirmScreenshot}</span>}
               {confirmDestination && <span className="mt-1 block">{confirmDestination}</span>}
               {wantsRaw && raw.status === 'reading' && (
                 <span className="mt-1 flex items-center gap-1.5">
@@ -707,7 +812,7 @@ export function LabDataReportDialog({
   )
 }
 
-function ConnectionTest({ connection, strings }: { connection: ConnectionState; strings: Strings }) {
+export function ConnectionTest({ connection, strings }: { connection: ConnectionState; strings: Strings }) {
   const names = strings.destinations ?? {}
   return (
     <section aria-label={strings.deliveryOptions?.['connection-test']} className="space-y-2">

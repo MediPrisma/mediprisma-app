@@ -12,28 +12,27 @@
 //    Signed-in preferences are synchronized by AuthProvider; this hook reads
 //    the same local cache on every surface without adding more cloud listeners.
 //
-// 2. The unattended Medcloud hand-off is outside the Beta term entirely — that
-//    route must show no experimental tab and no opt-in switch, whatever a
-//    tester left turned on in this browser earlier. The care-pack composition
-//    root already refuses it; this keeps the tab and the switch in step.
+// 2. No route is outside the Beta term. Every Medcloud hand-off
+//    (`medcloud2=auto`, with or without `site=vghtpe`) offers and honours the
+//    switch exactly as a plain visit does (owner decision, 2026-12-04). Nothing
+//    turns on by itself: a browser that never turned the switch on sees no Beta
+//    surface on any route.
 //
-// Both facts are client-only (persisted browser state, and the current URL), so
-// they are resolved after hydration: reading them during the first render would
-// make it diverge from the prerendered HTML.
+// The stored answer is persisted browser state, so it is resolved after
+// hydration: reading it during the first render would make it diverge from the
+// prerendered HTML.
 
 import { useCallback, useEffect, useState } from 'react'
 import { useAuth } from '@/src/application/providers/auth.provider'
-import { isMedcloudLaunchRoute } from '@/src/application/launch/medcloud-launch-route'
-import { isVghtpeUnattendedLaunch } from '@/src/application/launch/medcloud-launch-context'
 import {
   resolveBetaFeaturesKey,
   useBetaFeaturesStore,
 } from '@/src/application/stores/beta-features.store'
 
 export interface BetaFeaturesPreference {
-  /** Whether Beta features are on for this visitor, on this route, right now. */
+  /** Whether Beta features are on for this visitor, right now. */
   enabled: boolean
-  /** Whether the opt-in switch may be shown at all (false on the Medcloud route). */
+  /** Whether the opt-in switch may be shown (false only before hydration). */
   offered: boolean
   /** The `enabledByUser` key this visitor's answer is stored under. */
   storageKey: string
@@ -47,21 +46,14 @@ export function useBetaFeatures(): BetaFeaturesPreference {
   const storedEnabled = useBetaFeaturesStore((state) => state.enabledByUser[storageKey] === true)
   const syncError = useBetaFeaturesStore((state) => Boolean(user && state.syncErrors[storageKey]))
   const setBetaFeaturesEnabled = useBetaFeaturesStore((state) => state.setBetaFeaturesEnabled)
-  // One state object, one commit: "the client is running" and "this route
-  // allows Beta" are decided together and are never separately true.
-  const [route, setRoute] = useState<{ resolved: boolean; allowsBeta: boolean }>({
-    resolved: false,
-    allowsBeta: false,
-  })
+  const [hydrated, setHydrated] = useState(false)
 
   useEffect(() => {
-    // Resolving client-only state after hydration is exactly what this effect
-    // is for; it cannot run during render without diverging from the server.
-    // The hospital's own unattended launch (medcloud2=auto&site=vghtpe) is
-    // the one Medcloud route where the Beta switch is offered and honoured;
-    // it still turns nothing on by itself.
+    // Marking the client as running after hydration is exactly what this
+    // effect is for; it cannot run during render without diverging from the
+    // server.
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    setRoute({ resolved: true, allowsBeta: !isMedcloudLaunchRoute() || isVghtpeUnattendedLaunch() })
+    setHydrated(true)
   }, [])
 
   const setEnabled = useCallback((enabled: boolean) => {
@@ -69,8 +61,8 @@ export function useBetaFeatures(): BetaFeaturesPreference {
   }, [setBetaFeaturesEnabled, storageKey])
 
   return {
-    enabled: route.resolved && route.allowsBeta && storedEnabled,
-    offered: route.resolved && route.allowsBeta,
+    enabled: hydrated && storedEnabled,
+    offered: hydrated,
     storageKey,
     syncError,
     setEnabled,

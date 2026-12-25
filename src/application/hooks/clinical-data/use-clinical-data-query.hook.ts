@@ -1,3 +1,4 @@
+import { localImportScopeSegment } from '@/src/infrastructure/fhir/services/local-bundle-scope'
 import { projectClinicalAggregate } from '@/src/infrastructure/fhir/mappers/clinical-aggregate-projection'
 import { isMedicationContentOnlyIncomplete } from '@/src/core/utils/clinical-query-status'
 import type { ClinicalReconciliationResult } from '@/src/core/services/clinical-reconciliation'
@@ -45,6 +46,7 @@ import {
 } from './clinical-data-fetch-plan'
 import { usePatientQuery } from '../patient/use-patient-query.hook'
 import {
+  subscribeToSettledImport,
   CLINICAL_SESSION_GC_TIME,
   CLINICAL_SESSION_STALE_TIME,
 } from './clinical-session-cache'
@@ -105,7 +107,7 @@ function buildClinicalResults(
     isFetching: boolean
     isPending: boolean
   }>,
-): ClinicalResourceAggregate {
+): ClinicalSnapshot {
   // Written through an index signature because the loop walks the unit table;
   // the map is read back at its precise per-key entity types.
   const entities = {} as ClinicalEntityMap
@@ -150,29 +152,40 @@ function buildClinicalResults(
   // search, so their readiness is that query's readiness.
   resourceReady.vitalSigns = resourceReady.observations
 
-  const projected = projectClinicalAggregate({ ...entities, vitalSigns, clinicalSource, resourceQueryStatus })
-  for (const unit of CLINICAL_RESOURCE_UNITS) writeEntities[unit.id] = projected[unit.id]
-  vitalSigns = projected.vitalSigns
+  const readClinicalSource = results.find(result => result.data?.getClinicalSource)?.data?.getClinicalSource
+  // React Query combines every per-type notification, even those superseded
+  // before React renders. Capture rows, status and source together now, but
+  // project only snapshots a consumer actually reads.
+  return new ClinicalSnapshot(() => {
+    const projected = projectClinicalAggregate({ ...entities, vitalSigns, clinicalSource, resourceQueryStatus })
+    for (const unit of CLINICAL_RESOURCE_UNITS) writeEntities[unit.id] = projected[unit.id]
+    vitalSigns = projected.vitalSigns
 
-  return {
-    entities,
-    vitalSigns,
-    sourceMetadata,
-    clinicalSource,
-    readClinicalSource: results.find(result => result.data?.getClinicalSource)?.data?.getClinicalSource,
-    resourceQueryStatus: projected.resourceQueryStatus,
-    resourceReady,
-    anyLoading,
-    anyFetching,
-    allSettled,
-    error,
-  }
+    return {
+      entities,
+      vitalSigns,
+      sourceMetadata,
+      clinicalSource,
+      readClinicalSource,
+      resourceQueryStatus: projected.resourceQueryStatus,
+      resourceReady,
+      anyLoading,
+      anyFetching,
+      allSettled,
+      error,
+    }
+  })
 }
 
 // Multiple UI/AI/CDSS subscribers read one projection for the same query snapshot.
 // A WeakMap bounds lifetime to React Query's data objects, including patient/import changes.
 class ClinicalSnapshot {
-  constructor(readonly aggregate: ClinicalResourceAggregate) {}
+  private value?: ClinicalResourceAggregate
+  constructor(private readonly project: () => ClinicalResourceAggregate) {}
+
+  get aggregate(): ClinicalResourceAggregate {
+    return this.value ??= this.project()
+  }
 }
 const sharedAggregates = new WeakMap<object, {
   signature: unknown[]
@@ -200,8 +213,7 @@ function combineClinicalResults(results: Parameters<typeof buildClinicalResults>
   const signature = results.flatMap(result => [result.data, result.error, result.isLoading, result.isFetching, result.isPending])
   const cached = key ? sharedAggregates.get(key) : undefined
   if (cached && cached.signature.every((value, index) => value === signature[index])) return cached.snapshot
-  const aggregate = buildClinicalResults(results)
-  const snapshot = new ClinicalSnapshot(aggregate)
+  const snapshot = buildClinicalResults(results)
   if (key) sharedAggregates.set(key, { signature, snapshot })
   return snapshot
 }
@@ -211,6 +223,7 @@ function useClinicalResourceAggregate() {
   const queryClient = useQueryClient()
   const patientId = patient?.id
   const captureEpoch = useSyncExternalStore(subscribeClinicalSourceCaptures, getClinicalSourceCaptureEpoch, getClinicalSourceCaptureEpoch)
+  useSyncExternalStore(subscribeToSettledImport, localImportScopeSegment, localImportScopeSegment)
   const sourceEpoch = useSyncExternalStore(subscribeClinicalSourceLifecycle, getClinicalSourceLifecycleEpoch, getClinicalSourceLifecycleEpoch)
 
   // One shared, session-stable data source per load generation. fetchQuery both collapses the

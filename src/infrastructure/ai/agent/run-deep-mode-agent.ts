@@ -140,6 +140,8 @@ export interface RunDeepModeAgentParams {
   /** When routing named no first tool, still make step zero call one, so a
    * small model reads the record instead of answering from nothing. */
   requireInitialToolCall?: boolean
+  /** 串流等不到輸出而逾時時呼叫（院內 AI 用來回報「連不上或逾時」）。 */
+  onIdleTimeout?: () => void
   onEvent?: (event: AgentRunEvent) => void
 }
 
@@ -250,7 +252,8 @@ export async function runDeepModeAgent(
   }
 
   const emit = (event: AgentRunEvent) => onEvent?.(event)
-  const onStreamIdle = () => abortController.abort()
+  // 使用者已按停止就不算逾時，不回報連線結果。
+  const onStreamIdle = () => { if (!abortController.signal.aborted) params.onIdleTimeout?.(); abortController.abort() }
   const trajectory: AgentTrajectoryStep[] = []
 
   // Token usage is summed across every streamText round below so callers (the
@@ -489,7 +492,7 @@ _${note}_` : text
         for await (const chunk of withIdleTimeout(
           followUpResult.fullStream,
           idleMs,
-          () => requestController.abort(),
+          () => { if (!abortController.signal.aborted) params.onIdleTimeout?.(); requestController.abort() },
           abortController.signal,
         )) {
           if (chunk.type === "text-delta") {

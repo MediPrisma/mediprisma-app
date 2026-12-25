@@ -18,8 +18,8 @@ it('keeps the initial demo count equal to the rendered All list after adult-exam
  const counts = calculateReportTabCounts(reports, [], observations, procedures, resources.filter(r => r.resourceType === 'Composition'))
  expect(rows.length-grouped.length).toBe(23)
  expect(counts.all).toBe(grouped.length + procedures.length)
- // the 2026-10-23 export adds AFP, CEA, CA 19-9 and a chest X-ray on 10/14
- expect(counts.all).toBe(101)
+ // the 2026-12-02 export adds an abdominal ultrasound on 11/09 and 14 lab reports on 11/17
+ expect(counts.all).toBe(116)
 })
 
 it('groups composition-linked exams by date and institution without merging ordinary results', () => {

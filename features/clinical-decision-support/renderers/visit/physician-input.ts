@@ -146,3 +146,29 @@ export function phenotypeAnswerForInput(
       return undefined
   }
 }
+
+/**
+ * Hands an action's `physicianInput` to the store that answers it: CAD DP-01
+ * the coronary phase, AF DP-01 the AF diagnosis and its type, the rest the
+ * heart-failure phenotype gate. One routing for every surface that records
+ * a decision — the map, and the 「全部」 list (#695).
+ */
+export function routePhysicianInput(input: VisitPhysicianInput, to: {
+  phenotypeAnswer?: PhenotypeAnswer
+  onCoronaryPhase?: (answer: CoronaryPhaseAnswer) => void
+  onAfAnswer?: (id: string, value: boolean | undefined) => void
+  onAnswerPhenotype?: (answer: PhenotypeAnswer) => void
+}): void {
+  const coronary = coronaryPhaseForInput(input, new Date())
+  if (coronary) {
+    to.onCoronaryPhase?.(coronary)
+    return
+  }
+  const af = afAnswersForInput(input)
+  if (af) {
+    for (const answer of af) to.onAfAnswer?.(answer.id, answer.value)
+    return
+  }
+  const next = to.onAnswerPhenotype ? phenotypeAnswerForInput(input, to.phenotypeAnswer, new Date()) : undefined
+  if (next) to.onAnswerPhenotype?.(next)
+}

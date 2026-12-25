@@ -21,10 +21,12 @@ import { useAllApiKeys } from '@/src/application/stores/ai-config.store'
 import {
   REPORT_INTERPRETATION_CUSTOM_PROMPT_MAX_LENGTH,
   defaultReportInterpretationPrompt,
+  REPORT_INTERPRETATION_DEFAULT_MODEL_ID,
   resolveReportInterpretationModel,
   resolveReportInterpretationPrompt,
   useReportInterpretationPrefsStore,
 } from '@/src/application/stores/report-interpretation-prefs.store'
+import { useIntranetFallbackModel } from '@/src/application/stores/intranet-fallback.model'
 import { getModelDefinition } from '@/src/shared/constants/ai-models.constants'
 
 interface ModelGroup {
@@ -35,7 +37,11 @@ interface ModelGroup {
 export function ReportInterpretationSettings() {
   const { t, locale } = useLanguage()
   const { apiKey, geminiKey, claudeKey } = useAllApiKeys()
-  const modelId = useReportInterpretationPrefsStore((state) => state.modelId)
+  // 院區入口上已改用雲端 Gemini 時，顯示實際執行的模型（#773）；選回院內模型即解除。
+  const modelId = useIntranetFallbackModel(
+    useReportInterpretationPrefsStore((state) => state.modelId),
+    REPORT_INTERPRETATION_DEFAULT_MODEL_ID,
+  )
   const customPrompt = useReportInterpretationPrefsStore((state) => state.customPrompt)
   const setModelId = useReportInterpretationPrefsStore((state) => state.setModelId)
   const setCustomPrompt = useReportInterpretationPrefsStore((state) => state.setCustomPrompt)

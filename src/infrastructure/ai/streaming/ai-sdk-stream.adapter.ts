@@ -12,13 +12,14 @@ import type { AiTokenUsage } from "@/src/core/entities/ai.entity"
 import { readTokenUsage } from "@/src/shared/utils/ai-token-usage"
 import { createModelExecution, reportModelExecution, markModelExecutionUnreported } from "@/src/shared/utils/ai-model-execution"
 import { Output, streamText, type ModelMessage } from "ai"
-import { INTRANET_LUNA_ID, intranetMaxRetries } from '../interceptors/intranet-fetch'
+import { INTRANET_LUNA_ID, intranetGatewayAvailable, intranetMaxRetries } from '../interceptors/intranet-fetch'
+import { isIntranetOpenAiCompatible, reportIntranetConnectionOutcome } from '@/src/shared/utils/intranet-connection'
 import { streamHospitalGemini } from '../hospital-gemini/hospital-gemini-stream'
 import { ENV_CONFIG } from "@/src/shared/config/env.config"
 import {
   getModelDefinitionOrThrow,
   gateModel,
-  HOSPITAL_GEMINI_MODEL_ID,
+  isHospitalGeminiModel,
   isProxyEligibleModel,
   isCustomOpenAiModelId,
   resolveModelTemperature,
@@ -45,6 +46,8 @@ export interface StreamConfig {
   onModelExecution?: (execution: AiModelExecution) => void
   /** Token counts the service reported for this stream; called once after it completes, if any. */
   onUsage?: (usage: AiTokenUsage) => void
+  /** Why the model stopped, as the SDK names it ('stop', 'length', …); called once after the stream completes, if known. */
+  onFinishReason?: (reason: string) => void
   temperature?: number
   maxTokens?: number
   reasoningEffort?: 'low' | 'medium' | 'high'
@@ -59,6 +62,10 @@ export interface StreamConfig {
   /** Optional per-request idle window. Slow local models need longer for the
    *  first token after evaluating a large selected clinical context. */
   idleTimeoutMs?: number
+  /** A hospital-model fallback: only the intranet Luna, never a cloud route. */
+  intranetOnly?: boolean
+  /** 0 when a fallback waits, so a failing model is not retried first. */
+  maxRetries?: 0
 }
 
 export class AiSdkStreamAdapter {
@@ -68,7 +75,7 @@ export class AiSdkStreamAdapter {
 
   async stream(config: StreamConfig): Promise<void> {
     // 院內 Gemini is a page in the clinician's browser, not an SDK provider.
-    if (config.model === HOSPITAL_GEMINI_MODEL_ID) return this.streamHospitalGemini(config)
+    if (isHospitalGeminiModel(config.model)) return this.streamHospitalGemini(config)
     // Central safety net: every AI feature streams through here. If the picked
     // model needs the user's own key but none was supplied, downgrade to the
     // provider's free, proxy-eligible base model so the call rides the proxy
@@ -79,7 +86,8 @@ export class AiSdkStreamAdapter {
     if (isCustom && !isOpenAiCompatibleRuntimeReady(config.openAiCompatible)) {
       throw new Error('OpenAI-compatible endpoint is not configured')
     }
-    const modelId = isCustom
+    // A fallback names the intranet Luna exactly; key gating must not swap it.
+    const modelId = isCustom || config.intranetOnly
       ? config.model
       : gateModel(config.model, !!config.apiKey)
     const definition = getModelDefinitionOrThrow(modelId)
@@ -100,6 +108,7 @@ export class AiSdkStreamAdapter {
       useProxy,
       openAiCompatible: config.openAiCompatible,
       hiddenReasoning: config.hiddenReasoning,
+      intranetOnly: config.intranetOnly,
     })
 
     // Drive the SDK off our OWN controller so the idle watchdog can abort a
@@ -119,7 +128,7 @@ export class AiSdkStreamAdapter {
     const temperature = resolveModelTemperature(definition, config.temperature)
     const result = streamText({
       model,
-      maxRetries: intranetMaxRetries(model),
+      maxRetries: config.maxRetries ?? intranetMaxRetries(model),
       messages: this.toSdkMessages(config.messages),
       abortSignal: controller.signal,
       ...(temperature !== undefined ? { temperature } : {}),
@@ -156,12 +165,19 @@ export class AiSdkStreamAdapter {
         ? OPENAI_COMPATIBLE_QUERY_TIMEOUT_MS
         : resolveStreamIdleTimeoutMs(definition.streamIdleTimeoutMs)
     )
+    const intranetRequest = isIntranetOpenAiCompatible(isCustom ? config.openAiCompatible : null)
+      || (modelId === INTRANET_LUNA_ID && intranetGatewayAvailable())
     let fullText = ""
     try {
       for await (const delta of withIdleTimeout(
         result.textStream,
         idleTimeoutMs,
-        () => controller.abort(),
+        () => {
+          // 院內 AI 等不到下一段輸出：算「連不上或逾時」。中止本身不帶原因，
+          // fetch 層不會再回報一次。
+          if (intranetRequest) reportIntranetConnectionOutcome('unreachable')
+          controller.abort()
+        },
         config.signal,
       )) {
         fullText += delta
@@ -197,14 +213,20 @@ export class AiSdkStreamAdapter {
         if (usage) config.onUsage(usage)
       } catch { /* usage is optional */ }
     }
+    if (config.onFinishReason && !config.signal.aborted) {
+      try {
+        const reason = await result.finishReason
+        if (typeof reason === 'string') config.onFinishReason(reason)
+      } catch { /* the finish reason is optional */ }
+    }
   }
 
   private async streamHospitalGemini(config: StreamConfig): Promise<void> {
-    const execution = createModelExecution(config.requestedModelId ?? config.model, HOSPITAL_GEMINI_MODEL_ID)
+    const execution = createModelExecution(config.requestedModelId ?? config.model, config.model)
     config.onModelExecution?.(execution)
-    await streamHospitalGemini(config)
-    // The page does not name its model version; the source itself is the provenance.
-    if (!config.signal.aborted) config.onModelExecution?.(reportModelExecution(execution, HOSPITAL_GEMINI_MODEL_ID))
+    await streamHospitalGemini({ ...config, modelId: config.model })
+    // The page does not name its model version; the picked 院內 entry is the provenance.
+    if (!config.signal.aborted) config.onModelExecution?.(reportModelExecution(execution, config.model))
   }
 
   private shouldUseProxy(apiKey: string | null, model: string): boolean {

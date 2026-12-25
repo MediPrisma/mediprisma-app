@@ -206,7 +206,7 @@ patient id / 姓名 / 病歷號 / 任何 FHIR 內容、prompt 與回覆、複製
 
 1. **新檔 `src/infrastructure/telemetry/usage-analytics.ts`**（唯一碰 `firebase/analytics` 的地方）
    - 對外只有 `trackEvent(name, params)`、`setUserProps(props)`、`markUserTrigger()`。
-   - 啟用條件全部成立才送：瀏覽器端、`measurementId` 存在、`isSupported()`、hostname ∈ {`mediprisma.tw`, `voho0000.github.io`}、非 emulator。否則 no-op（localhost、E2E、SSR 不污染資料）。
+   - 啟用條件全部成立才送：瀏覽器端、`measurementId` 存在、`isSupported()`、hostname ∈ {`mediprisma.tw`}、非 emulator。否則 no-op（localhost、E2E、SSR 不污染資料）。
    - `initializeAnalytics(app, { config: { send_page_view: false, allow_google_signals: false, allow_ad_personalization_signals: false } })`
    - 懶載入：`import('firebase/analytics')` 排在 `requestIdleCallback` 之後；就緒前事件排隊，就緒後 flush。首屏 bundle 不變。
    - **白名單防線**：event 名稱、param key 走白名單，value 只接受 ≤ 64 字元字串 / 數字 / boolean，否則丟棄並 `console.warn`（dev）。就算日後有人把 prompt 或複製文字傳進來也送不出去。三條件（模型無關、app 有特權知識、不加會無聲出錯）全中，符合 guard discipline。

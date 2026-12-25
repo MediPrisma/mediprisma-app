@@ -3,12 +3,11 @@ import {
   hasHospitalOutpatientVisit,
   isHospitalOutpatientEncounter,
   isHospitalSourcedEncounter,
-  isSameClinician,
+  clinicianCode,
+  isOwnVisit,
   lastOwnVisitBefore,
   mergeVisitDetails,
-  normalizeClinicianName,
   orderingVisitIds,
-  recentHospitalPhysicians,
   displayClinicianName,
   resultsOrderedAt,
 } from '@/features/clinical-summary/last-outpatient/utils/last-outpatient'
@@ -75,18 +74,20 @@ describe('hospital outpatient visibility', () => {
   })
 })
 
-describe('clinician name matching', () => {
-  it('folds width, spacing and a trailing title', () => {
-    expect(normalizeClinicianName(' 王 志明 醫師 ')).toBe('王志明')
-    expect(isSameClinician('王志明', '王志明醫師')).toBe(true)
-    expect(isSameClinician('Dr. Wang', 'wang')).toBe(true)
+describe('the viewing doctor, by staff code', () => {
+  it('reads the staff code HIS appends to a visit physician', () => {
+    expect(clinicianCode('王志明 (DOC1234A)')).toBe('DOC1234A')
+    expect(clinicianCode('王志明（doc1234a）')).toBe('DOC1234A')
+    expect(clinicianCode('王志明')).toBeUndefined()
+    expect(clinicianCode(undefined)).toBeUndefined()
+    expect(displayClinicianName('王志明 (DOC1234A)')).toBe('王志明')
   })
 
-  it('never matches a different or empty name', () => {
-    expect(isSameClinician('王志明', '王志銘')).toBe(false)
-    expect(isSameClinician('王志明', '王志')).toBe(false)
-    expect(isSameClinician('', '')).toBe(false)
-    expect(isSameClinician(undefined, '王志明')).toBe(false)
+  it('is the own visit only when the codes match, never by name', () => {
+    expect(isOwnVisit({ physicianId: 'DOC1234A' }, 'DOC1234A')).toBe(true)
+    expect(isOwnVisit({ physicianId: 'DOC9999Z' }, 'DOC1234A')).toBe(false)
+    expect(isOwnVisit({}, 'DOC1234A')).toBe(false)
+    expect(isOwnVisit({ physicianId: 'DOC1234A' }, null)).toBe(false)
   })
 })
 
@@ -126,6 +127,94 @@ describe('result attribution', () => {
 })
 
 describe('previous lab values', () => {
+  it.each([
+    ['Creatinine', '2160-0', '2161-8', 'mg/dL', 'mg/dL'],
+    ['RBC', '789-8', '13945-1', '10*6/uL', '/HPF'],
+    ['Albumin', '1751-7', '14957-5', 'g/dL', 'mg/L'],
+    ['Glucose', '2345-7', '5792-7', 'mg/dL', 'mg/dL'],
+  ])('never takes %s from the other specimen, even without a prior match', (name, blood, urine, bloodUnit, urineUnit) => {
+    const result = (id: string, code: string, day: string, value: number) => ({
+      id, effectiveDateTime: day,
+      code: { text: name, coding: [{ system: 'http://loinc.org', code }] },
+      valueQuantity: { value, unit: code === urine ? urineUnit : bloodUnit },
+      specimen: { display: code === urine ? 'Urine' : 'Blood' },
+    })
+    const prior = buildPriorLabValues([
+      result('blood', blood, '2026-04-01', 1),
+      result('urine', urine, '2026-05-01', 30),
+      result('blood2', blood, '2026-06-01', 2),
+      result('urine2', urine, '2026-07-01', 45),
+    ], [])
+    expect(prior.has('urine')).toBe(false)
+    expect(prior.get('blood2')).toEqual({ value: '1', date: '2026-04-01' })
+    expect(prior.get('urine2')).toEqual({ value: '30', date: '2026-05-01' })
+  })
+
+  it('does not let a glucose column fallback combine blood ketones with glucose', () => {
+    const rows = ['ketone', 'glucose', 'ketone', 'glucose'].map((name, i) => ({
+      id: String(i),
+      effectiveDateTime: '2026-05-0' + (i + 1),
+      code: {
+        text: name === 'ketone' ? 'Ketone body' : 'Glucose',
+        coding: [{ system: 'http://loinc.org', code: name === 'ketone' ? '53061-8' : '2345-7' }],
+      },
+      valueQuantity: { value: [0.6, 107, 0.4, 110][i], unit: name === 'ketone' ? 'mmol/L' : 'mg/dL' },
+    }))
+    const prior = buildPriorLabValues(rows, [])
+    expect(prior.has('1')).toBe(false)
+    expect(prior.get('2')).toEqual({ value: '0.6', date: '2026-05-01' })
+    expect(prior.get('3')).toEqual({ value: '107', date: '2026-05-02' })
+    const merged = mergeVisitDetails(rows.map(row => ({
+      tests: [row], testGroups: [{ categoryId: 'glucose', tests: [row] }], reports: [],
+    })), new Map(rows.map(row => [row.id, row])))
+    expect(merged.tests.map(row => row.id)).toEqual(['2', '3'])
+  })
+
+  const a1c = (id: string, code: string, unit = '%', value = 6.2) => ({
+    id, effectiveDateTime: '2026-03-0' + id,
+    code: { text: 'HbA1c', coding: code ? [{ system: 'http://loinc.org', code }] : [] },
+    valueQuantity: { value, unit },
+  })
+
+  it('allows verified percent methods, without crossing scales, calculations or mass concentrations', () => {
+    const prior = buildPriorLabValues([
+      a1c('1', '4548-4'), a1c('2', '17856-6', '％'), a1c('3', '4549-2'),
+      a1c('4', '59261-8', 'mmol/mol', 52), a1c('5', '41995-2', 'g/dL'),
+      a1c('6', '4548-4', 'mmol/mol', 53), a1c('7', '17855-8'), a1c('8', '4548-4'),
+    ], [])
+    expect([...prior.keys()].sort()).toEqual(['2', '3', '8'])
+    expect(prior.get('8')?.date).toBe('2026-03-03')
+  })
+
+  it('keeps conflicting and unitless HbA1c observations visible without assigning them a prior value', () => {
+    const conflict = a1c('2', '4548-4')
+    conflict.code.coding.push({ system: 'http://loinc.org', code: '59261-8' })
+    const rows = [a1c('1', '4548-4'), conflict, a1c('3', '4548-4', ''), a1c('4', '4548-4')]
+    const prior = buildPriorLabValues(rows, [])
+    expect([...prior.keys()]).toEqual(['4'])
+    expect(prior.get('4')?.date).toBe('2026-03-01')
+    const merged = mergeVisitDetails(rows.map(row => ({
+      tests: [row], testGroups: [{ categoryId: 'glucose', tests: [row] }], reports: [],
+    })), new Map(rows.map(row => [row.id, row])))
+    expect(merged.tests.map(row => row.id)).toEqual(['2', '3', '4'])
+  })
+
+  it('uses a missing code only for an unambiguous match and never bridges conflicting codes', () => {
+    const start = a1c('1', '4548-4')
+    const missing = a1c('2', '')
+    const end = a1c('3', '17855-8')
+    expect(buildPriorLabValues([start, missing], []).get('2')?.date).toBe('2026-03-01')
+    expect(buildPriorLabValues([missing, end], []).get('3')?.date).toBe('2026-03-02')
+    expect(buildPriorLabValues([end, missing, start], []).size).toBe(0)
+    const ambiguous = a1c('4', '17855-8')
+    ambiguous.code.coding.push(...start.code.coding)
+    const duplicate = a1c('5', '4548-4')
+    duplicate.code.coding.push(...start.code.coding, { system: 'urn:hospital', code: 'local' })
+    const prior = buildPriorLabValues([start, ambiguous, duplicate], [])
+    expect(prior.has('4')).toBe(false)
+    expect(prior.get('5')?.date).toBe('2026-03-01')
+  })
+
   it('uses the latest result from an earlier day, never a same-day copy', () => {
     const prior = buildPriorLabValues([
       creatinine('old', 0.94, '2026-04-02T08:00:00+08:00'),
@@ -174,44 +263,19 @@ describe('previous lab values', () => {
   })
 })
 
-describe('recent hospital physicians', () => {
-  const doctor = (id: string, date: string, name: string, department: string, meta: any = HOSPITAL_META, extra: Record<string, unknown> = {}) =>
-    encounter(id, meta, { period: { start: `${date}T09:00:00+08:00` }, participant: [{ individual: { display: name } }], serviceType: { text: department }, ...extra })
-
-  it('lists this chart\'s hospital physicians of the past year, newest first, without staff codes', () => {
-    const list = recentHospitalPhysicians([
-      doctor('a1', '2026-10-09', '陳怡君 (DOC0001A)', '心臟內科'),
-      doctor('a2', '2026-07-10', '陳怡君(DOC0001A)', '心臟內科'),
-      doctor('b1', '2026-10-20', '李建國 (DOC0002B)', '腎臟內科'),
-      doctor('old', '2025-09-01', '張舊 (DOC0003C)', '家醫科'),
-      doctor('cloud', '2026-10-25', '雲端醫師', '家醫科', CLOUD_META),
-      doctor('imp', '2026-10-01', '住院醫師', '內科', HOSPITAL_META, { class: { code: 'IMP' } }),
-    ], new Date('2026-10-28T00:00:00+08:00'))
-    expect(list).toEqual([
-      { name: '李建國', departments: ['腎臟內科'], visits: 1, lastVisit: '2026-10-20' },
-      { name: '陳怡君', departments: ['心臟內科'], visits: 2, lastVisit: '2026-10-09' },
-    ])
-  })
-
-  it('treats a staff code as part of the record, not of the name', () => {
-    expect(displayClinicianName('王志明 (DOC1234A)')).toBe('王志明')
-    expect(isSameClinician('王志明 (DOC1234A)', '王志明')).toBe(true)
-  })
-})
-
 describe('lastOwnVisitBefore', () => {
   const visits = [
-    { date: '2026-11-07T09:00:00+08:00', physician: '陳怡君' },
-    { date: '2026-10-20T09:00:00+08:00', physician: '李建國' },
-    { date: '2026-10-09T09:00:00+08:00', physician: '陳怡君 醫師' },
+    { date: '2026-11-07T09:00:00+08:00', physician: '陳怡君', physicianId: 'DOC1234A' },
+    { date: '2026-10-20T09:00:00+08:00', physician: '陳怡君', physicianId: 'DOC9999Z' },
+    { date: '2026-10-09T09:00:00+08:00', physician: '陳怡君', physicianId: 'DOC1234A' },
   ]
-  it('is the clinician’s newest visit before today', () => {
-    expect(lastOwnVisitBefore(visits, '陳怡君', '2026-11-07')).toBe(visits[2])
-    expect(lastOwnVisitBefore(visits, '陳怡君', '2026-11-08')).toBe(visits[0])
+  it('is the doctor’s newest visit before today, a namesake with another code left out', () => {
+    expect(lastOwnVisitBefore(visits, 'DOC1234A', '2026-11-07')).toBe(visits[2])
+    expect(lastOwnVisitBefore(visits, 'DOC1234A', '2026-11-08')).toBe(visits[0])
   })
-  it('is nothing without a name or an own visit', () => {
+  it('is nothing without a code or an own visit', () => {
     expect(lastOwnVisitBefore(visits, null, '2026-11-07')).toBeUndefined()
-    expect(lastOwnVisitBefore(visits, '王志明', '2026-11-07')).toBeUndefined()
+    expect(lastOwnVisitBefore(visits, 'DOC0000X', '2026-11-07')).toBeUndefined()
   })
 })
 

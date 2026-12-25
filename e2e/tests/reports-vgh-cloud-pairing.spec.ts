@@ -66,6 +66,13 @@ function reportRows(page: Page) {
     .locator('[data-tour="report-tour-row"], [data-slot="accordion-item"]').filter({ visible: true })
 }
 
+// A row's own title lives in its expand header. Matching the whole row would
+// also hit the folded 「查看來源檢查項目」 list, which names the paired cloud
+// copy once a row auto-expands — and whether it has expanded yet is timing.
+function rowsTitled(rows: ReturnType<Page['locator']>, title: string | RegExp) {
+  return rows.filter({ has: rows.page().locator('[aria-expanded]').filter({ hasText: title }) })
+}
+
 async function sourcesOf(row: ReturnType<Page['locator']>) {
   const header = row.locator('[aria-expanded]').first()
   if (await header.getAttribute('aria-expanded') !== 'true') await header.press('Enter')
@@ -90,7 +97,7 @@ test('a 北榮 report and its NHI cloud copy are one row when the request number
   const treadmill = rows.filter({ hasText: /TREADMILL EXERCISE/ })
   await expect(treadmill).toHaveCount(1)
   // The cloud copy is not a row of its own.
-  await expect(rows.filter({ hasText: '運動心電圖' })).toHaveCount(0)
+  await expect(rowsTitled(rows, '運動心電圖')).toHaveCount(0)
   const treadmillSources = await sourcesOf(treadmill)
   await expect(treadmillSources.locator('li')).toHaveCount(2)
   await expect(treadmillSources).toContainText('TREADMILL EXERCISE/GRADED EXERCI')

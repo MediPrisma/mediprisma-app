@@ -58,7 +58,9 @@ export function PatientInfoDisplay({ patientInfo, showMore = false, detailsId }:
             {i > 0 && <Dot />}
             <span className="inline-flex min-w-0 flex-wrap items-center gap-1.5">
               {fact.known ? (
-                <span className={fact.key === 'name' ? 'break-words font-semibold' : 'break-words'}>
+                // data-report-mask: name, IDs and the extended demographics are
+                // blacked out in the 回報 screenshot (#645).
+                <span data-report-mask={fact.key === 'name' || undefined} className={fact.key === 'name' ? 'break-words font-semibold' : 'break-words'}>
                   <span className="sr-only">{fact.label}{separator}</span>
                   {fact.value}
                 </span>
@@ -75,7 +77,7 @@ export function PatientInfoDisplay({ patientInfo, showMore = false, detailsId }:
         {patientInfo.id && (
           <>
             <Dot />
-            <span className="min-w-0 break-all text-muted-foreground">ID {patientInfo.id}</span>
+            <span data-report-mask className="min-w-0 break-all text-muted-foreground">ID {patientInfo.id}</span>
           </>
         )}
       </p>
@@ -85,7 +87,7 @@ export function PatientInfoDisplay({ patientInfo, showMore = false, detailsId }:
           {patientInfo.identifiers.filter(id => id.primary).map((id, i) => (
             <div key={`primary-id-${i}`} className="flex min-w-0 flex-wrap gap-x-1">
               <dt className="text-muted-foreground">{id.label}{separator}</dt>
-              <dd className="min-w-0 break-all tabular-nums">{id.value}</dd>
+              <dd data-report-mask className="min-w-0 break-all tabular-nums">{id.value}</dd>
             </div>
           ))}
         </dl>
@@ -95,6 +97,7 @@ export function PatientInfoDisplay({ patientInfo, showMore = false, detailsId }:
         <div
           id={detailsId}
           hidden={!showMore}
+          data-report-mask
           className="mt-1.5 grid grid-cols-[max-content_minmax(0,1fr)] gap-x-3 gap-y-1 text-xs"
         >
           {(patientInfo.identifiers ?? []).filter(id => !id.primary).map((id, i) => (

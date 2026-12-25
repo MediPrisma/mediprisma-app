@@ -426,7 +426,7 @@ export function MedicationHistoryDetails({
         const metadataParts: string[] = []
         const range = dateRangeOf(medication, locale, mt.dispensedOn ?? '領藥')
         const durationLabel = medication.durationDays !== undefined
-          ? (mt.durationCompact ?? (locale.startsWith('zh') ? '{n} 天' : '{n}d'))
+          ? ((medication.fillEndDateIso ? mt.durationPerFillCompact : mt.durationCompact) ?? (locale.startsWith('zh') ? '{n} 天' : '{n}d'))
             .replace('{n}', formatCompactNumber(medication.durationDays))
           : ''
         const durationSuffix = durationLabel

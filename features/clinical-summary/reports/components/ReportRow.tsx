@@ -440,6 +440,7 @@ function ReportImagingDetail({
               className="block w-full"
             >
               <img
+                data-report-mask-media
                 src={urls[i]}
                 alt={img.title || title}
                 loading="lazy"

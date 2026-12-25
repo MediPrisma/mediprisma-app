@@ -3,7 +3,7 @@
 // demo, so it carries the same fake demographics and the same fake institution
 // names (scripts/demo-institutions.cjs).
 //
-//   node scripts/build-medcloud-demo-bundle.mjs [path-to-real-medcloud-bundle.json]
+//   node scripts/build-medcloud-demo-bundle.mjs <path-to-real-medcloud-bundle.json>
 //
 // The real source NEVER enters git. Unlike the 健康存摺 builder this keeps the
 // whole export — it is small and has no images — and only de-identifies it:
@@ -30,9 +30,8 @@ const { INSTITUTION_MAP } = demoInstitutions
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const REPO = path.resolve(__dirname, '..')
 
-const DEFAULT_SRC = '/Users/kuoyihsin/Downloads/medcloud-P101XXXXXX-20261026-v0.15.14.json'
 const OUT = path.join(REPO, 'public/demo/demo-medcloud-bundle.json')
-const SRC = process.argv[2] || DEFAULT_SRC
+const SRC = process.argv[2] || ''
 
 // Must match src/shared/constants/demo-data.constants.ts and the 健康存摺 demo
 // Patient in public/demo/demo-bundle.json.
@@ -52,7 +51,7 @@ function die(msg) {
   console.error('\n❌ ' + msg)
   process.exit(1)
 }
-if (!fs.existsSync(SRC)) die(`source not found: ${SRC}\nPass the real bundle path as the first argument.`)
+if (!fs.existsSync(SRC)) die(`source not found: ${SRC || '(none given)'}\nPass the real bundle path as the first argument.`)
 
 const raw = JSON.parse(fs.readFileSync(SRC, 'utf8'))
 if (raw.resourceType !== 'Bundle' || !Array.isArray(raw.entry)) die('source is not a FHIR Bundle')

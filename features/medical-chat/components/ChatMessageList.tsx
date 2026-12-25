@@ -232,6 +232,7 @@ const MessageItem = memo(function MessageItem({
                   style={{ maxWidth: '200px', maxHeight: '200px' }}
                 >
                   <img
+                    data-report-mask-media
                     src={image.thumbnail || image.data}
                     alt={image.fileName || `Image ${idx + 1}`}
                     className="w-full h-full object-cover cursor-pointer hover:opacity-90 transition-opacity"

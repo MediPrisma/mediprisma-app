@@ -67,8 +67,9 @@ function recordScopeIdentity(node: ClinicalSourceNode, nodes: ReadonlyMap<string
 /** Evidence is deliberately separate from the clinical projection. Repeated audit
  * snapshots, identifiers, similar values and graph connectivity cannot create or
  * collapse clinical events. Unknown resource types remain available in the graph. */
-export function reconcileClinicalSources(captures: readonly ClinicalSourceCapture[]): ClinicalReconciliationResult {
-  const graph = buildClinicalSourceGraph(captures)
+export function reconcileClinicalSources(captures: readonly ClinicalSourceCapture[], digests?: ReadonlyMap<object, string>): ClinicalReconciliationResult {
+  const graph = buildClinicalSourceGraph(captures, digests)
+  selectedByGraph.set(graph, null)
   const graphNodesByKey = new Map(graph.nodes.map(node => [node.key, node]))
   const policies: Record<string, ClinicalResourcePolicy> = { ...CLINICAL_RESOURCE_POLICIES }
   const evidence: ClinicalReconciliationResult['evidence'] = { sameRecord: [], revision: [], candidate: [], conflict: [] }
@@ -120,11 +121,18 @@ export function reconcileClinicalSources(captures: readonly ClinicalSourceCaptur
   return Object.freeze(result)
 }
 
+// Intake, projection and variant resolution all ask for the same source rows.
+// Each new reconciliation builds a new immutable graph, even for the same
+// patient and source. Only the selection is shared, never the caller's array.
+const selectedByGraph = new WeakMap<ClinicalSourceGraph, readonly ClinicalSourceNode[] | null>()
+
 /** Exact transmission equality only; never merge by clinical similarity. */
 export function selectClinicalSourceNodes(result: ClinicalReconciliationResult) {
+  const cached = selectedByGraph.get(result.graph)
+  if (cached) return cached.slice()
   const seen = new Map<string, ClinicalSourceNode[]>()
   const graphNodesByKey = new Map(result.graph.nodes.map(node => [node.key, node]))
-  return result.graph.nodes.filter(node => {
+  const selected = result.graph.nodes.filter(node => {
     if (node.isContained || node.embeddedIn) return false
     if (!isClinicalSourceNodePatientEligible(node, result.graph.nodes)) return false
     if (!node.resource.id && !node.fullUrl) return true
@@ -135,6 +143,8 @@ export function selectClinicalSourceNodes(result: ClinicalReconciliationResult) 
     seen.set(identity, bucket)
     return true
   })
+  if (cached === null) selectedByGraph.set(result.graph, selected)
+  return selected.slice()
 }
 export function selectClinicalSourceResources(result: ClinicalReconciliationResult) {
   return selectClinicalSourceNodes(result).map(node => node.resource)

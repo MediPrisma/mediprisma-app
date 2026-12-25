@@ -73,7 +73,7 @@ export default function View() {
     void (async () => {
       for (let i = 0; i < 40 && !document.querySelector('[data-testid^="cdss-section-module-"], [data-testid="cdss-hf-visit-flow"], [data-testid="cdss-af-visit-flow"], [data-testid^="cdss-visit-"]'); i += 1) await sleep(500)
       await sleep(1500)
-      // Open the scenario's disease; heart failure is already on screen.
+      // Open the scenario's disease: a record with two decision maps opens on 「全部」 (#695).
       const packId = SCENARIO_PAGE_PACK[scenario?.page as keyof typeof SCENARIO_PAGE_PACK]
       if (packId) {
         document.querySelector<HTMLButtonElement>(`[data-testid="cdss-disease-switch-${packId}"]`)?.click()

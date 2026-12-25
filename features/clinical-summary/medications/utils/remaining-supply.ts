@@ -5,47 +5,13 @@ import type {
 import type { ResourceNavTarget } from '@/src/application/stores/resource-navigation.store'
 import { MEDCLOUD_SINGLE_PRESCRIPTION_REMAINING_DAYS_URL } from '@/src/shared/constants/medcloud.constants'
 
-const SOURCE_MODULE_SYSTEM =
-  'https://cloud-wildcatch.invalid/fhir/CodeSystem/source-module'
-
-export function medicationSourceModule(medication: MedicationEntity): string | undefined {
-  const tag = medication.meta?.tag?.find((candidate) =>
-    candidate.system === SOURCE_MODULE_SYSTEM,
-  )
-  const code = tag?.code?.trim().toUpperCase()
-  return code || undefined
-}
-
-/**
- * Compatibility guard for pre-0.8 bridge payloads that represented IMUE0120
- * as MedicationRequest. These records must never enter prescription views;
- * v0.8 renders only the canonical patient-level Basic summaries.
- */
-export function isLegacyRemainingSupplyMedication(
-  medication: MedicationEntity,
-): boolean {
-  return medicationSourceModule(medication) === 'IMUE0120'
-}
-
-/**
- * Keep reported IMUE0120 snapshots out of every prescription-only consumer.
- * The source module/structured extension is authoritative; dosage text such as
- * ASORDER is payload, not a safe classification signal.
- */
-export function partitionMedicationRecords(medications: MedicationEntity[]): {
-  prescriptions: MedicationEntity[]
-  legacyRemainingSupply: MedicationEntity[]
-} {
-  const prescriptions: MedicationEntity[] = []
-  const legacyRemainingSupply: MedicationEntity[] = []
-
-  for (const medication of medications) {
-    if (isLegacyRemainingSupplyMedication(medication)) legacyRemainingSupply.push(medication)
-    else prescriptions.push(medication)
-  }
-
-  return { prescriptions, legacyRemainingSupply }
-}
+// Prescriptions apart from NHI remaining-supply records: moved to
+// @mediprisma/clinical-data, shared with the outpatient assistant.
+export {
+  medicationSourceModule,
+  isLegacyRemainingSupplyMedication,
+  partitionMedicationRecords,
+} from '@mediprisma/clinical-data'
 
 export function singlePrescriptionRemainingDays(
   medication: MedicationEntity,

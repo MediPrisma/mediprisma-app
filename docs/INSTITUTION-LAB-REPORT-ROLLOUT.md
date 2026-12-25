@@ -8,6 +8,9 @@ sender 的 64 MiB wire JSON 上限與測試。不修改 UI、
 AI 呼叫、一般使用紀錄 sender、其他 workflow 或 `/app-hmc` 發布流程。
 沒有設定任何正式變數，也沒有部署或驗收 VM 收件功能。
 
+2026-12-21 更新：`/app-hmc`（`hmc-build.yml`）也帶入同一個變數。先前該建置沒有院內網址，
+在 `/app-hmc` 選「團隊和機構」只會送團隊（2026-12-17 實際發生）。
+
 提出的院內收件網址（須先由 Gateway 實作、部署並驗證，不是已可使用的端點）：
 
 ```text
@@ -41,6 +44,15 @@ workflow 沒有預設網址或 fallback；變數未設定時，既有 sender 判
   不能用 JavaScript 字串長度或只計未附 submissionKey 的原始 payload。
   等於上限仍送出；超過回 `{ok:false,status:413,reason:'payload_too_large'}`，
   不 fetch、不截斷、不改送團隊。此限制不套用到 team 流程。
+  2026-12-21 更新：team 流程另有自己的上限 **4 MiB**（Function 的
+  `REPORT_BODY_BYTES`，不計截圖的 base64）。sender 以同一算式在 fetch 前
+  檢查，超過同樣回 413、不上傳；院內那份照常送。
+  帶有原始列的回報超過時，team 那份改為拿掉原始列、標 `rawSourceError:
+  'TOO_LARGE'` 再送一次（仍超過才回 413）；院內那份永遠不裁。
+  team 那份超過 256 KiB 時以 gzip 壓縮成 `{"gzipReport": "<base64>"}` 傳送
+  （瀏覽器沒有 CompressionStream 時照舊送 JSON）：壓縮後 ≤ 4 MiB、解壓後
+  ≤ 8 MiB（不計截圖）。院內那份不壓縮。舊版 Function 對壓縮內容回 400
+  時，未壓縮放得下就改送未壓縮。
   合法 5,000 列 raw 附件可能達約 36 MiB，不能再以初版 8 MiB 拒收。
 - 「僅機構」不得送到團隊。「團隊和機構」仍依既有 UI 的目的地與揭露處理；
   院內未設定時目前只送團隊，UI 會說明。不要用這個選項替代院內連線驗證。

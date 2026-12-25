@@ -8,14 +8,18 @@ export interface SummaryDiagnosticContext {
   inspect: (text: string) => SummaryAttempt['parse_state']
 }
 
-/** A malformed complete card must not be hidden by a different missing card. */
+/** Judged on the finished reply with the same `parse` that decides whether the
+ * card is shown. A block whose end marker alone is missing still parses to the
+ * end of the reply and its card is shown (tvghbrain3.5 often omits the marker),
+ * so it is `valid`, not a format failure. A malformed complete card must not be
+ * hidden by a different missing card. */
 export function inspectSummaryBlocks(text: string, blocks: Array<{
   complete: (text: string) => boolean
   parse: (text: string) => unknown
 }>): SummaryAttempt['parse_state'] {
-  const complete = blocks.filter(block => block.complete(text))
-  if (complete.some(block => !block.parse(text))) return 'invalid'
-  return complete.length === blocks.length ? 'valid' : 'incomplete'
+  const unparsed = blocks.filter(block => !block.parse(text))
+  if (unparsed.some(block => block.complete(text))) return 'invalid'
+  return unparsed.length === 0 ? 'valid' : 'incomplete'
 }
 
 /** Correlation only, never authentication. Plain HTTP may lack randomUUID. */
@@ -39,7 +43,7 @@ export function redactDiagnosticText(text: string, secret?: string | null): stri
     .replace(/\bsk-[A-Za-z0-9_-]{12,}\b/g, '[REDACTED]')
 }
 
-export function buildSummaryReport(records: AiExecutionDiagnosticRecord[]) {
+export function buildSummaryReport(records: AiExecutionDiagnosticRecord[], source?: AiReport['source'], feedback?: AiReport['feedback']) {
   const executions = records.filter(r => r.technical).map(r => ({
     timestamp: r.timestamp, status: r.status, technical: r.technical,
     outcome: r.outcome,
@@ -49,6 +53,8 @@ export function buildSummaryReport(records: AiExecutionDiagnosticRecord[]) {
   const report = aiReportSchema.parse({
     schema_version: 1, submission_id: diagnosticUuid(), consent: true,
     created_at: new Date().toISOString(),
+    ...(source ? { source } : {}),
+    ...(feedback ? { feedback } : {}),
     executions,
   })
   const json = JSON.stringify(report, null, 2)

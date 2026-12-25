@@ -51,7 +51,7 @@ describe('rawCaptureOrigin', () => {
     expect(rawCaptureOrigin({ origin: 'https://mediprisma.tw', pathname: '/app-staging/' })).toBe('https://mediprisma.tw')
     expect(rawCaptureOrigin({ origin: 'https://mediprisma.tw', pathname: '/research' })).toBeNull()
     expect(rawCaptureOrigin({ origin: 'https://mediprisma.tw', pathname: '/App/' })).toBeNull()
-    expect(rawCaptureOrigin({ origin: 'https://voho0000.github.io', pathname: '/medical-note-smart-on-fhir/' })).toBeNull()
+    expect(rawCaptureOrigin({ origin: 'https://mediprisma.github.io', pathname: '/mediprisma-app/' })).toBeNull()
   })
 
   it('lets local development answer itself', () => {

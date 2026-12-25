@@ -913,6 +913,133 @@ describe('WHO 2019 CVD 10-year risk', () => {
   })
 })
 
+describe('Transferrin saturation (TSAT)', () => {
+  it('is serum iron over TIBC: 45 / 300 → 15%, iron deficient', () => {
+    const r = run('tsat', { iron: '45', tibc: '300' })
+    expect(r!.value).toBe('15')
+    expect(r!.unit).toBe('%')
+    expect(r!.numericValue).toBeCloseTo(15, 5)
+    expect(r!.interpretation!.zh).toContain('缺鐵')
+    expect(r!.severity).toBe('moderate')
+  })
+  it('reads 20% as not deficient and above 45% as high', () => {
+    expect(run('tsat', { iron: '60', tibc: '300' })!.severity).toBe('normal')
+    expect(run('tsat', { iron: '135', tibc: '300' })!.severity).toBe('normal')
+    const high = run('tsat', { iron: '180', tibc: '300' })
+    expect(high!.value).toBe('60')
+    expect(high!.interpretation!.zh).toContain('鐵過載')
+  })
+  // Auto-review round 1: thresholds read the unrounded value, never the displayed one.
+  it('reads a value just under 20% as deficient, and just over 45% as high', () => {
+    const low = run('tsat', { iron: '67', tibc: '335.5', ferritin: '200' })
+    expect(low!.value).toBe('19.97')
+    expect(low!.interpretation!.zh).toContain('偏低')
+    expect(low!.extra![0].value).toBe('✓ ferritin 200')
+    const high = run('tsat', { iron: '149', tibc: '331' })
+    expect(high!.value).toBe('45.02')
+    expect(high!.interpretation!.zh).toContain('偏高')
+    expect(run('tsat', { iron: '60.1', tibc: '300' })!.interpretation!.zh).toContain('一般範圍')
+  })
+  it('marks the older heart-failure definition when ferritin is given', () => {
+    const row = (values: CalcValues) => run('tsat', values)!.extra!.find((e) => e.label.en.startsWith('Older HF definition'))?.value
+    expect(row({ iron: '90', tibc: '300', ferritin: '80' })).toBe('✓ ferritin 80')
+    expect(row({ iron: '45', tibc: '300', ferritin: '250' })).toBe('✓ ferritin 250')
+    expect(row({ iron: '90', tibc: '300', ferritin: '250' })).toBe('✗ ferritin 250')
+    expect(row({ iron: '45', tibc: '300', ferritin: '300' })).toBe('✗ ferritin 300')
+    expect(row({ iron: '45', tibc: '300' })).toBeUndefined()
+  })
+  it('gives no result without iron or a binding capacity, and flags iron above TIBC', () => {
+    expect(run('tsat', { iron: '45', tibc: '' })).toBeNull()
+    expect(run('tsat', { iron: '', tibc: '300' })).toBeNull()
+    expect(run('tsat', { iron: '45', tibc: '0' })).toBeNull()
+    expect(run('tsat', { iron: '400', tibc: '300' })!.notes!.zh).toContain('核對')
+  })
+})
+
+describe('Iron deficit (Ganzoni)', () => {
+  it('70 kg, Hb 8 → target 15, stores 500: 70 × 7 × 2.4 + 500 = 1676 mg', () => {
+    const r = run('iron-deficit-ganzoni', { weight: '70', hb: '8', target: '15', stores: '500' })
+    expect(r!.value).toBe('1676')
+    expect(r!.unit).toBe('mg')
+    expect(r!.extra!.map((e) => e.value)).toEqual(['1176 mg', '500 mg'])
+  })
+  it('leaves only the stores once hemoglobin is at the target', () => {
+    expect(run('iron-deficit-ganzoni', { weight: '70', hb: '16', target: '15', stores: '500' })!.value).toBe('500')
+  })
+  it('gives no result while weight or hemoglobin is missing', () => {
+    expect(run('iron-deficit-ganzoni', { weight: '', hb: '8', target: '15', stores: '500' })).toBeNull()
+    expect(run('iron-deficit-ganzoni', { weight: '70', hb: '', target: '15', stores: '500' })).toBeNull()
+  })
+})
+
+describe('IV iron label dose', () => {
+  const dose = (product: string, weight: number, hb: number) => run('iv-iron-label-dose', { product, weight: String(weight), hb: String(hb) })!
+  // Every cell of the Ferinject SmPC 4.2 Table 1, band edges included.
+  it.each([
+    [30, 9.9, '900'], [30, 10, '450'], [30, 14, '450'],
+    [35, 9.9, '1500'], [35, 10, '1000'], [69.9, 13.9, '1000'], [35, 14, '500'],
+    [70, 9.9, '2000'], [70, 10, '1500'], [70, 13.9, '1500'], [70, 14, '500'],
+  ])('Ferinject %s kg, Hb %s → %s mg', (weight, hb, total) => {
+    expect(dose('fcm', weight, hb).value).toBe(total)
+  })
+  // Every cell of the Monofer SmPC 4.2 Table 1.
+  it.each([
+    [49.9, 9.9, '500'], [49.9, 10, '500'],
+    [50, 9.9, '1500'], [50, 10, '1000'], [69.9, 10, '1000'],
+    [70, 9.9, '2000'], [70, 10, '1500'],
+  ])('Monofer %s kg, Hb %s → %s mg', (weight, hb, total) => {
+    expect(dose('fdi', weight, hb).value).toBe(total)
+  })
+  it('caps a single Ferinject dose at 20 mg/kg by infusion, 15 mg/kg by injection, and 1000 mg', () => {
+    expect(dose('fcm', 40, 8).extra!.map((e) => e.value)).toEqual(['800 mg', '600 mg', '1000 mg'])
+    expect(dose('fcm', 80, 8).extra!.map((e) => e.value)).toEqual(['1000 mg', '1000 mg', '1000 mg'])
+  })
+  it('caps a single Monofer infusion and a week at 20 mg/kg, a bolus at 500 mg', () => {
+    expect(dose('fdi', 60, 8).extra!.map((e) => e.value)).toEqual(['1200 mg', '500 mg', '1200 mg'])
+  })
+  // A ceiling is the label's mg/kg figure with the part under 1 mg dropped: never above it (45.5 kg), and not 1 mg
+  // under it where the product is a whole number that floating point puts just below (64.6 kg × 15 = 969).
+  // Expected values are written out, worked by hand in decimal: [infusion 20 mg/kg, injection 15 mg/kg].
+  it.each([
+    [45.5, '910 mg', '682 mg'], [34.55, '691 mg', '518 mg'], [40.03, '800 mg', '600 mg'],
+    [64.6, '1000 mg', '969 mg'], [65.6, '1000 mg', '984 mg'], [66.6, '1000 mg', '999 mg'], [49.99, '999 mg', '749 mg'],
+  ])('Ferinject ceilings at %s kg read %s and %s', (weight, infusion, injection) => {
+    expect(dose('fcm', weight, 9).extra!.slice(0, 2).map((e) => e.value)).toEqual([infusion, injection])
+  })
+  it.each([
+    [45.53, '910 mg'], [61.28, '1225 mg'], [70.99, '1419 mg'], [64.65, '1293 mg'], [57.45, '1149 mg'],
+  ])('Monofer infusion and weekly ceilings at %s kg read %s', (weight, ceiling) => {
+    const extra = dose('fdi', weight, 9).extra!
+    expect([extra[0]!.value, extra[2]!.value]).toEqual([ceiling, ceiling])
+  })
+  it('gives no result while weight or hemoglobin is missing', () => {
+    expect(run('iv-iron-label-dose', { product: 'fcm', weight: '', hb: '8' })).toBeNull()
+    expect(run('iv-iron-label-dose', { product: 'fdi', weight: '70', hb: '' })).toBeNull()
+  })
+})
+
+describe('Mentzer index', () => {
+  it('MCV 65 / RBC 6.0 → 10.8, thalassemia trait more likely', () => {
+    const r = run('mentzer-index', { mcv: '65', rbc: '6.0' })
+    expect(r!.value).toBe('10.8')
+    expect(r!.interpretation!.zh).toContain('地中海型貧血')
+  })
+  it('MCV 70 / RBC 3.8 → 18.4, iron deficiency more likely', () => {
+    const r = run('mentzer-index', { mcv: '70', rbc: '3.8' })
+    expect(r!.value).toBe('18.4')
+    expect(r!.interpretation!.zh).toContain('缺鐵')
+  })
+  it('reads the unrounded index beside 13', () => {
+    const r = run('mentzer-index', { mcv: '65', rbc: '5.01' })
+    expect(r!.value).toBe('12.97')
+    expect(r!.interpretation!.zh).toContain('地中海型貧血')
+    expect(run('mentzer-index', { mcv: '65', rbc: '5' })!.interpretation!.zh).toContain('無法區分')
+  })
+  it('gives no result without both values', () => {
+    expect(run('mentzer-index', { mcv: '70', rbc: '' })).toBeNull()
+  })
+})
+
 describe('CALC_SCORING (計算說明 breakdown)', () => {
   const okL = (l?: { en: string; zh: string }) => !!(l && l.en.trim() && l.zh.trim())
 

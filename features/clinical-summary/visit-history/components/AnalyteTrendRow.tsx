@@ -32,16 +32,6 @@ function shortDate(iso?: string): string {
   return iso.slice(5, 10)
 }
 
-/** Just the numeric value from "2.8 1000/uL" → "2.8". Used to compare first
- *  vs last for the trend label. Returns null when the value isn't a leading
- *  number (qualitative results like "Negative" / "+/-"). */
-function leadingNumber(value: string): number | null {
-  const m = value.match(/^[-+]?\d+(?:\.\d+)?/)
-  if (!m) return null
-  const n = parseFloat(m[0])
-  return Number.isFinite(n) ? n : null
-}
-
 function isAbnormal(o: EncounterObservation): boolean {
   // Interpretation wins when present; the structured-range flag is only a
   // fallback for when the source shipped no interpretation (2026-07-08 policy).
@@ -58,8 +48,6 @@ function buildTrendSummary(series: EncounterTestSeries): { primary: string; flag
 
   const first = vals[0]
   const last = vals[vals.length - 1]
-  const n0 = leadingNumber(first.value)
-  const nN = leadingNumber(last.value)
   // All identical → just one value (no arrow).
   const allSame = vals.every((v) => v.value === first.value)
   const primary = allSame ? first.value : `${first.value} → ${last.value}`
@@ -68,11 +56,9 @@ function buildTrendSummary(series: EncounterTestSeries): { primary: string; flag
   // pattern with a simple value-vs-range check; falls back to a count.
   if (series.abnormalCount === 0) return { primary }
   if (series.abnormalCount === vals.length) {
-    // Direction: compare to range when we have numbers + a numeric range.
-    const range = first.referenceText
-    const dir = inferDirection(range, n0, nN)
-    if (dir === 'low') return { primary, flag: '全部偏低' }
-    if (dir === 'high') return { primary, flag: '全部偏高' }
+    const directions = vals.map((v) => inferDirection(v.referenceText, v.value))
+    if (directions.every((d) => d === 'low')) return { primary, flag: '全部偏低' }
+    if (directions.every((d) => d === 'high')) return { primary, flag: '全部偏高' }
     return { primary, flag: '全部異常' }
   }
   return { primary, flag: `${series.abnormalCount} 筆異常` }
@@ -83,18 +69,21 @@ function buildTrendSummary(series: EncounterTestSeries): { primary: string; flag
  *  the range isn't a closed numeric interval. */
 function inferDirection(
   referenceText: string | undefined,
-  firstNum: number | null,
-  lastNum: number | null,
+  value: string,
 ): 'low' | 'high' | null {
-  if (!referenceText || firstNum == null || lastNum == null) return null
+  const result = value.match(/^(<=|>=|<|>|≤|≥)?\s*([-+]?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)(?=\s|$)/)
+  if (!referenceText || !result) return null
+  const [, op, numeric] = result
+  const num = Number(numeric)
   // Match "[lo–hi <unit>]" or "[lo-hi <unit>]" — note FHIR's en-dash habit.
   const m = referenceText.match(/\[\s*([-+]?\d+(?:\.\d+)?)\s*[–-]\s*([-+]?\d+(?:\.\d+)?)/)
   if (!m) return null
   const lo = parseFloat(m[1])
   const hi = parseFloat(m[2])
-  if (!Number.isFinite(lo) || !Number.isFinite(hi)) return null
-  if (firstNum < lo && lastNum < lo) return 'low'
-  if (firstNum > hi && lastNum > hi) return 'high'
+  if (![num, lo, hi].every(Number.isFinite) || lo > hi) return null
+  // A bound establishes direction only if every possible result is outside the interval.
+  if ((!op || op.startsWith('<') || op === '≤') && (num < lo || (op === '<' && num === lo))) return 'low'
+  if ((!op || op.startsWith('>') || op === '≥') && (num > hi || (op === '>' && num === hi))) return 'high'
   return null
 }
 

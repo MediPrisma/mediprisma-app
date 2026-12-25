@@ -23,11 +23,13 @@ import {
   newEmrFormat,
   renderEmrCustomFormat,
   starterTokens,
+  usesHomeBp,
   type EmrExamDecision,
   type EmrFormatInputs,
   type EmrStarterId,
 } from '../utils/emr-custom-format'
 import { resolveLatestExams } from '../utils/emr-exam-kinds'
+import { useHomeBpForCopy } from '../hooks/useHomeBpForCopy'
 import { describeEmrNote } from './emr-format-notes'
 import { EmrFormatEditorDialog } from './EmrFormatEditorDialog'
 
@@ -55,21 +57,25 @@ export function EmrCustomFormatSection({
   const [decisions, setDecisions] = useState<Partial<Record<EmrExamKind, EmrExamDecision>>>({})
 
   const exams = useMemo(() => resolveLatestExams(diagnosticReports), [diagnosticReports])
+  const { offered: homeBpOffered, homeBp } = useHomeBpForCopy(editor !== null || prefs.formats.some(usesHomeBp))
   const inputs = useMemo<EmrFormatInputs>(() => ({
     resolveLab: (id) => resolvePinnedLab(pivots, id),
     labLabel: (id) => findPinnableLab(id)?.short ?? null,
     exams,
     examDecisions: decisions,
+    homeBp,
     unknownUnitLabel: c.unknownUnit,
-  }), [pivots, exams, decisions, c.unknownUnit])
+  }), [pivots, exams, decisions, homeBp, c.unknownUnit])
 
   // Every format is drawn and ready to copy — no picking one first.
   const rendered = useMemo(
     () => prefs.formats.map((format) => ({ format, result: renderEmrCustomFormat(format, inputs) })),
     [prefs.formats, inputs],
   )
-  // The owner tracks one "custom" copied flag; this says which format it was.
-  const [lastCopiedId, setLastCopiedId] = useState<string | null>(null)
+  // The owner tracks one "custom" copied flag; this says which format it was,
+  // and the text it copied: once the preview changes (居家血壓 arriving a
+  // moment later), "copied" would claim a line the clipboard does not have.
+  const [lastCopied, setLastCopied] = useState<{ id: string; text: string } | null>(null)
   const labLabel = useCallback((id: string) => findPinnableLab(id)?.short ?? id, [])
   const pinned = useMemo(() => (prefs.pinnedLabs ?? []).filter((id) => findPinnableLab(id)), [prefs.pinnedLabs])
 
@@ -85,7 +91,9 @@ export function EmrCustomFormatSection({
   }, [rendered])
 
   const startNew = (starter: EmrStarterId, label: string) => {
-    setEditor({ format: newEmrFormat(starter === 'blank' ? '' : label, starterTokens(starter, pinned)), isNew: true })
+    const format = newEmrFormat(starter === 'blank' ? '' : label, starterTokens(starter, pinned))
+    // 居家血壓 is a week's mean: the example dates it by month, "Dec'26".
+    setEditor({ format: starter === 'homeBp' ? { ...format, dateStyle: 'monYy' } : format, isNew: true })
   }
 
   const decide = (kind: EmrExamKind, decision: EmrExamDecision | undefined) => {
@@ -103,6 +111,7 @@ export function EmrCustomFormatSection({
       isNew={editor.isNew}
       pinnedLabIds={pinned}
       previewInputs={inputs}
+      homeBpOffered={homeBpOffered}
       onClose={() => setEditor(null)}
       onSave={(format) => {
         prefs.saveFormat(format)
@@ -128,6 +137,7 @@ export function EmrCustomFormatSection({
               ['lipid', c.starterLipid],
               ['pinnedPerLine', c.starterPinned],
               ['exams', c.starterExams],
+              ...(homeBpOffered ? [['homeBp', c.starterHomeBp]] : []),
               ['blank', c.starterBlank],
             ] as Array<[EmrStarterId, string]>).map(([starter, label]) => (
               <Button key={starter} type="button" variant="outline" size="sm" onClick={() => startNew(starter, label)}>
@@ -153,7 +163,7 @@ export function EmrCustomFormatSection({
       <ul ref={listRef} className="mt-1 divide-y divide-border">
         {rendered.map(({ format, result }) => {
           const excluded = result.lines.filter((line) => !line.included)
-          const copied = copiedKey === 'custom' && lastCopiedId === format.id
+          const copied = copiedKey === 'custom' && lastCopied?.id === format.id && lastCopied.text === result.text
           const copyLabel = copied
             ? t.ipsExport.emrHandoff.copied
             : excluded.length > 0
@@ -185,7 +195,7 @@ export function EmrCustomFormatSection({
                     aria-label={`${copyLabel} ${name}`}
                     disabled={!result.text.trim()}
                     onClick={() => {
-                      setLastCopiedId(format.id)
+                      setLastCopied({ id: format.id, text: result.text })
                       onCopy(result.text)
                     }}
                   >

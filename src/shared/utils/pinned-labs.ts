@@ -78,6 +78,7 @@ export function makePinnedLabReminder(label: string): string {
  */
 const APP_ANALYTE_NAMES: Readonly<Record<string, { zh: string; en: string }>> = {
   'LP(A)': { zh: '脂蛋白(a)', en: 'Lipoprotein(a)' },
+  'LP(A)-MOLAR': { zh: '脂蛋白(a) (莫耳濃度)', en: 'Lipoprotein(a) (molar)' },
   'APO-B': { zh: '載脂蛋白 B', en: 'Apolipoprotein B' },
   'APO-A1': { zh: '載脂蛋白 A1', en: 'Apolipoprotein A1' },
   'NON-HDL': { zh: '非高密度脂蛋白膽固醇', en: 'Non-HDL cholesterol' },
@@ -129,6 +130,7 @@ const APP_ANALYTE_NAMES: Readonly<Record<string, { zh: string; en: string }>> = 
 
 /** Short labels where the key itself is not what a clinician writes. */
 const APP_SHORT_LABELS: Readonly<Record<string, string>> = {
+  'LP(A)-MOLAR': 'Lp(a) (molar)',
   AMMONIA: 'NH3',
   '25-OH-D': '25-OH Vit D',
 }

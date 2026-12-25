@@ -6,17 +6,21 @@ import { importBundle, SYNTHETIC_BUNDLE } from '../fixtures/import'
 // 上次門診 with two physicians' visits and the reports that followed them.
 // Covers #451 (physician filter, all physicians by default), #474 (orders with
 // no report yet) and #485 (every physician's reports since the clinician's own
-// last visit). Fictional data throughout.
+// last visit), and #714 (the viewing doctor known by the staff code 北榮懷爾抓抓
+// hands over, never by name). Fictional data throughout.
 const HOSPITAL_META = { tag: [{ system: 'urn:wildcatch:source', code: 'vghtpe-outpatient-supplement' }] }
 const PATIENT = { reference: 'Patient/test-patient-1' }
 const OWN = '陳怡君'
 const OTHER = '林志明'
+// HIS writes each visit's physician with the staff code; the hand-off names the viewer's.
+const OWN_CODE = 'DOC1234A'
+const OWN_DOCTOR_TAG = { system: 'https://github.com/voho0000/EHR-FHIR-BRIDGE/CodeSystem/own-doctor-id', code: OWN_CODE }
 
 const visit = (id: string, date: string, physician: string, department: string) => ({
   resourceType: 'Encounter', id, meta: HOSPITAL_META, status: 'finished',
   class: { system: 'http://terminology.hl7.org/CodeSystem/v3-ActCode', code: 'AMB' },
   subject: PATIENT, period: { start: `${date}T09:00:00+08:00` },
-  serviceType: { text: department }, participant: [{ individual: { display: physician } }],
+  serviceType: { text: department }, participant: [{ individual: { display: `${physician} (${physician === OWN ? OWN_CODE : 'DOC5678B'})` } }],
   serviceProvider: { display: '臺北榮總' },
 })
 
@@ -38,8 +42,9 @@ const awaitingOrder = (id: string, text: string, encounter: string, appointment:
 
 // Newest first: another physician after the clinician's own last visit, the
 // own last visit, another physician before it, an older own visit.
-async function twoPhysicianBundle(outputPath: string) {
+async function twoPhysicianBundle(outputPath: string, ownDoctor = false) {
   const bundle = JSON.parse(await fs.readFile(SYNTHETIC_BUNDLE, 'utf8'))
+  if (ownDoctor) bundle.meta = { ...bundle.meta, tag: [...(bundle.meta?.tag ?? []), OWN_DOCTOR_TAG] }
   const resources = [
     visit('v-own-old', '2026-07-10', OWN, '心臟內科'),
     visit('v-other-before', '2026-08-20', OTHER, '腎臟科'),
@@ -56,20 +61,9 @@ async function twoPhysicianBundle(outputPath: string) {
   return outputPath
 }
 
-/** The clinician's own name, saved the way the settings picker saves it. */
-async function presetClinicianName(page: Page, name: string) {
-  await page.addInitScript((clinicianName) => {
-    const prefs = { clinicianName }
-    localStorage.setItem('mediprisma-outpatient-prefs', JSON.stringify({
-      state: { byUser: { 'e2e-anonymous-uid': prefs, guest: prefs }, syncMeta: {} },
-      version: 1,
-    }))
-  }, name)
-}
-
-async function openLastOutpatient(page: Page, bundlePath: string) {
+async function openLastOutpatient(page: Page, bundlePath: string, viewerHandoff = false) {
   await page.setViewportSize({ width: 1440, height: 1000 })
-  await importBundle(page, { bundlePath })
+  await importBundle(page, { bundlePath, viewerHandoff })
   const tab = page.getByRole('tab', { name: '上次門診' })
   await expect(tab).toBeVisible({ timeout: 20_000 })
   await tab.click()
@@ -92,6 +86,8 @@ test('every physician is listed by default, and picking one narrows the visits a
   await expect(visits).toHaveCount(4)
   await expect(visits.and(page.locator('[aria-pressed="true"]'))).toContainText('2026/10/09')
   await expect(row(card, 'NT-proBNP')).toContainText('612')
+  // #714: no doctor code handed over, so no visit is called the viewer's.
+  await expect(card.getByText('（您）')).toHaveCount(0)
 
   // #474: an order written at that visit with no report yet is listed.
   const awaiting = card.getByTestId('last-outpatient-awaiting')
@@ -114,15 +110,25 @@ test('every physician is listed by default, and picking one narrows the visits a
   await expect(visits).toHaveCount(4)
 })
 
-test('with the clinician named, every physician’s results since their own last visit are gathered, none from before', async ({ page }, testInfo) => {
+test('a file picked by hand names nobody as the viewer, even when it carries an earlier hand-off’s code', async ({ page }, testInfo) => {
   test.setTimeout(120_000)
-  await presetClinicianName(page, OWN)
-  const card = await openLastOutpatient(page, await twoPhysicianBundle(testInfo.outputPath('bundle.json')))
+  const card = await openLastOutpatient(page, await twoPhysicianBundle(testInfo.outputPath('bundle.json'), true))
+  const visits = card.getByRole('group', { name: '院內門診' }).getByRole('button')
+  await expect(visits.and(page.locator('[aria-pressed="true"]'))).toContainText('2026/10/09')
+  await expect(card.getByText('（您）')).toHaveCount(0)
+  await expect(card.getByRole('group', { name: '顯示範圍' })).toHaveCount(0)
+})
+
+test('with the doctor code handed over, every physician’s results since their own last visit are gathered, none from before', async ({ page }, testInfo) => {
+  test.setTimeout(120_000)
+  const card = await openLastOutpatient(page, await twoPhysicianBundle(testInfo.outputPath('bundle.json'), true), true)
   const visits = card.getByRole('group', { name: '院內門診' }).getByRole('button')
   const scope = card.getByRole('group', { name: '顯示範圍' })
 
   // #485: opens on the own last visit, gathering it and every later visit.
   await expect(visits.and(page.locator('[aria-pressed="true"]'))).toContainText('2026/09/05')
+  await expect(visits.filter({ hasText: '2026/09/05' })).toContainText(`${OWN}（您）`)
+  await expect(visits.filter({ hasText: '2026/10/09' })).not.toContainText('（您）')
   await expect(scope.getByRole('button', { name: '這次之後・全部' })).toHaveAttribute('aria-pressed', 'true')
   await expect(card.getByText('合併 2 次門診')).toBeVisible()
   await expect(row(card, 'CREA')).toContainText('1.26')

@@ -7,6 +7,7 @@
 // dates, Observation.note, report narrative, and anything that is not a
 // laboratory Observation. See PRIVACY_POLICY.md §2.10.
 import type { LabCategoryDecision } from '@/src/shared/utils/lab-categories'
+import type { SiteCode } from '@/src/shared/constants/sites.constants'
 
 export type { LabCategoryDecision }
 
@@ -33,6 +34,7 @@ export const LAB_DATA_REPORT_PROBLEM_TYPES = [
   'duplicate',
   'value-unit',
   'name',
+  'wrong-item',
   'other',
 ] as const
 export type LabDataReportProblemType = (typeof LAB_DATA_REPORT_PROBLEM_TYPES)[number] | 'unspecified'
@@ -102,7 +104,7 @@ export interface LabDataReportRow {
 export interface LabDataReportContext {
   appVersion: string
   dataSource: LabDataReportDataSource
-  site: 'vghtpe' | 'unknown'
+  site: SiteCode | 'unknown'
   language: string
   nameMode: 'standardized' | 'original'
 }
@@ -199,6 +201,9 @@ export const LAB_DATA_REPORT_RAW_ERRORS = [
   'READ_FAILED',
   'EXTENSION_UNAVAILABLE',
   'NO_LAB_SOURCE',
+  // Set by the sender, not the extension: the raw rows were left out of the
+  // team's copy because the report would not fit its body limit with them.
+  'TOO_LARGE',
 ] as const
 export type LabDataReportRawError = (typeof LAB_DATA_REPORT_RAW_ERRORS)[number]
 
@@ -225,6 +230,9 @@ export interface LabDataReportPayload {
   rawSource?: LabDataReportRawSource
   /** The reporter asked for raw rows but they could not be read. */
   rawSourceError?: LabDataReportRawError
+  /** The 回報 panel's screenshot (identity fields blacked out); left out
+   *  when there is none. Decoded ≤ 1 MB. */
+  screenshot?: { contentType: 'image/jpeg' | 'image/webp'; data: string }
 }
 
 export interface LabDataReportResponse {

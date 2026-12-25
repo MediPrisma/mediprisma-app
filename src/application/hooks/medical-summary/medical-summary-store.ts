@@ -24,7 +24,10 @@ export const SUMMARY_CACHE_MAX_AGE_MS = 12 * 60 * 60 * 1000
 // medsummary37: problem rows carry shortSpanChronic.
 // medsummary38: 影像與病理重點 lists unread reports apart (unreviewed); a
 // cached result from before would still call them unremarkable.
-export const summaryCacheKey = (scanKey: string) => aiResultCacheKey('medsummary38', scanKey)
+// medsummary39: the app marks a cancer only its codes support and takes it
+// out of the headline; a cached result from before would still assert it.
+// medsummary40: a cancer row says whether its code, its report or its organ needs checking.
+export const summaryCacheKey = (scanKey: string) => aiResultCacheKey('medsummary40', scanKey)
 
 // Module-level per-slot result cache (survives tab switches; wiped on bundle
 // import so nothing stale renders against fresh clinical data).

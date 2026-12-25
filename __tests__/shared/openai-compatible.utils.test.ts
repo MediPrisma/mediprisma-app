@@ -17,6 +17,7 @@ import {
   normalizeOpenAiCompatibleAgentCapabilityTestedAt,
   normalizeOpenAiCompatibleAgentMode,
   suggestedOpenAiCompatibleContextWindow,
+  type OpenAiCompatibleProfile,
 } from '@/src/shared/types/openai-compatible.types'
 
 describe('OpenAI-compatible context-window suggestions', () => {
@@ -240,5 +241,20 @@ describe('OpenAI-compatible URL validation', () => {
     ]
 
     expect(resolveDefaultOpenAiCompatibleProfile(profiles)).toBe(profiles[1])
+  })
+
+  it('never makes the intranet-gateway TVGHBrain the default of a feature without a picker', () => {
+    const gateway: OpenAiCompatibleProfile = {
+      profileId: 'vghtpe-tvghbrain-gateway',
+      enabled: true,
+      baseUrl: 'https://ai-vghtpe.mediprisma.tw/v1',
+      modelId: 'tvghbrain3.5',
+      apiKey: null,
+      transport: 'intranet-ai-gateway',
+      runtimeOnly: true,
+    }
+    expect(resolveDefaultOpenAiCompatibleProfile([gateway])).toBeNull()
+    const local: OpenAiCompatibleProfile = { profileId: 'local', enabled: true, baseUrl: 'http://localhost:11434/v1', modelId: 'qwen3', apiKey: null }
+    expect(resolveDefaultOpenAiCompatibleProfile([gateway, local])).toBe(local)
   })
 })

@@ -21,6 +21,7 @@ import type {
 } from '@/src/core/entities/clinical-data.entity'
 import type { IDataMapper } from '@/src/core/interfaces/data-mapper.interface'
 import { dataMapperRegistry } from '@/src/core/interfaces/data-mapper.interface'
+import { medicationRecordOf } from '@mediprisma/clinical-data'
 import type {
   Condition,
   MedicationRequest,
@@ -204,62 +205,9 @@ export class FhirMapper implements IDataMapper {
     }
   }
 
+  /** The medication record the readers take. Moved to @mediprisma/clinical-data (medicationRecordOf), shared with the outpatient assistant (mediprisma-ai-assistant#435). */
   static toMedication(fhirResource: MedicationRequest | MedicationStatement): MedicationEntity {
-    const statement = fhirResource as MedicationStatement
-    const request = fhirResource as MedicationRequest
-    const drugTerminology = (
-      fhirResource as MedicationRequest & {
-        drugTerminology?: MedicationEntity['drugTerminology']
-      }
-    ).drugTerminology
-    const atcClassification = (
-      fhirResource as MedicationRequest & {
-        atcClassification?: MedicationEntity['atcClassification']
-      }
-    ).atcClassification
-    const hospitalAtcClassification = (
-      fhirResource as MedicationRequest & {
-        hospitalAtcClassification?: MedicationEntity['hospitalAtcClassification']
-      }
-    ).hospitalAtcClassification
-    const isStatement = fhirResource.resourceType === 'MedicationStatement'
-      || request._sourceResourceType === 'MedicationStatement'
-
-    return {
-      id: fhirResource.id || '',
-      meta: request.meta,
-      identifier: request.identifier,
-      medicationCodeableConcept: fhirResource.medicationCodeableConcept,
-      medicationReference: fhirResource.medicationReference,
-      status: fhirResource.status,
-      intent: request.intent,
-      authoredOn: request.authoredOn
-        ?? statement.effectivePeriod?.start
-        ?? statement.effectiveDateTime
-        ?? statement.dateAsserted,
-      dosageInstruction: request.dosageInstruction ?? statement.dosage,
-      encounter: request.encounter ?? statement.context,
-      dispenseRequest: request.dispenseRequest,
-      courseOfTherapyType: request.courseOfTherapyType,
-      category: fhirResource.category,
-      requester: request.requester,
-      informationSource: statement.informationSource,
-      reasonCode: fhirResource.reasonCode,
-      extension: request.extension,
-      note: request.note,
-      reportedBoolean: request.reportedBoolean,
-      ...(drugTerminology ? { drugTerminology } : {}),
-      ...(atcClassification ? { atcClassification } : {}),
-      ...(hospitalAtcClassification ? { hospitalAtcClassification } : {}),
-      _sourceResourceType: isStatement ? 'MedicationStatement' : 'MedicationRequest',
-      _sourceCapturedAt: request._sourceCapturedAt,
-      _reconciledSourceReferences: request._reconciledSourceReferences,
-      _encounterInferred: request._encounterInferred,
-      _sourceRecordComparison: request._sourceRecordComparison,
-      _sourcePrescriptionRecords: request._sourcePrescriptionRecords,
-      sourceSystem: FHIR_SOURCE_SYSTEM,
-      sourceId: fhirResource.id
-    }
+    return medicationRecordOf(fhirResource) as MedicationEntity
   }
 
   static toMedicationRemainingSummary(

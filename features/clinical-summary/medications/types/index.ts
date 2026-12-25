@@ -80,8 +80,12 @@ export interface MedicationRow {
    *  are locale display strings ("10/1/2026" in en-US), so anything that
    *  compares or groups by date must use these instead. */
   startedOnIso?: string
-  /** Calendar day of `endDate` as YYYY-MM-DD (see startedOnIso). */
+  /** Calendar day of `endDate` as YYYY-MM-DD (see startedOnIso). A 慢箋's end
+   *  covers every fill it allows (28 天 × 3 = 84 天). */
   endDateIso?: string
+  /** Last day of the one fill this record dispensed, where `endDateIso` covers
+   *  the whole slip. The interaction check adds the later fills itself. */
+  fillEndDateIso?: string
   /** Days remaining until endDate (negative if already past) */
   daysRemaining?: number
   /** Primary readout: today's cloud single-prescription snapshot when fresh,

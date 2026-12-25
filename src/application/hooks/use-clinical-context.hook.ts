@@ -2,7 +2,7 @@
 "use client"
 
 import { excludeUnresolvedDecisionVariants, formatClinicalVariantExclusions } from '@/src/core/utils/clinical-variant-inputs'
-import { scopeClinicalDataForAi } from '@/src/core/utils/ai-clinical-scope.utils'
+import { scopeVariantNoticeForAi } from '@/src/core/utils/ai-clinical-scope.utils'
 import type { ClinicalRecordVariantExclusion } from '@/src/core/entities/clinical-data.entity'
 import { useCallback, useMemo } from "react"
 import {
@@ -79,6 +79,7 @@ export function useClinicalContext(
   const selectedData = profile.selection
   const firstVisitSummary = options.contextVariant === 'first-visit-summary'
   const filters = profile.filters
+  const narrowed = 'narrowed' in profile && profile.narrowed === true
   const { patient } = usePatient()
   const dayNowMs = useNow()
   const nowMs = options.nowMs ?? dayNowMs
@@ -186,8 +187,8 @@ export function useClinicalContext(
 
   const selectedDocuments = useMemo(() => {
     if (!selectedData.documents || !clinicalData) return null
-    return resolveSelectedDocuments(allDocuments, profile.documentMode, profile.documentIds)
-  }, [selectedData.documents, clinicalData, allDocuments, profile.documentMode, profile.documentIds])
+    return resolveSelectedDocuments(allDocuments, profile.documentMode, profile.documentIds, narrowed)
+  }, [selectedData.documents, clinicalData, allDocuments, profile.documentMode, profile.documentIds, narrowed])
   const documentsSection = useMemo(
     () => formatDocumentsSection(selectedDocuments ?? [], options.documentTokenBudget),
     [selectedDocuments, options.documentTokenBudget],
@@ -277,7 +278,7 @@ export function useClinicalContext(
     return () => (formatted ??= [
       formatClinicalContext(getClinicalContext()),
       formatClinicalVariantExclusions(options.preScopedVariantExclusions === undefined
-        ? scopeClinicalDataForAi(sourceClinicalData as any ?? {}, selectedData, filters, includedDocumentIds, nowMs)
+        ? scopeVariantNoticeForAi(sourceClinicalData as any ?? {}, selectedData, filters, includedDocumentIds, nowMs)
         : { clinicalRecordVariantExclusions: options.preScopedVariantExclusions }),
     ].filter(Boolean).join("\n\n"))
   }, [getClinicalContext, sourceClinicalData, selectedData, filters, includedDocumentIds, nowMs, options.preScopedVariantExclusions])

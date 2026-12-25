@@ -135,8 +135,8 @@ describe('SOURCE LIST medicine lines', () => {
   })
 })
 
-it('was built from the vendored drug master snapshot (regenerate it when the snapshot moves)', () => {
-  const dir = path.join(process.cwd(), 'vendor/nhi-fhir-bridge-nhi-drug-terminology/data')
-  const snapshot = fs.readdirSync(dir).find((name) => /^nhi-drug-terminology-\d+\.json$/.test(name))?.replace(/\.json$/, '')
+it('was built from the drug master snapshot @mediprisma/clinical-data ships (regenerate it when the snapshot moves)', () => {
+  const dir = path.join(process.cwd(), 'node_modules/@mediprisma/clinical-data/dist/vendor/nhi-drug-terminology/data')
+  const snapshot = fs.readdirSync(dir).find((name) => /^nhi-drug-terminology-\d+\.data\.json$/.test(name))?.replace(/\.data\.json$/, '')
   expect(DRUG_MECHANISM_SNAPSHOT_ID).toBe(snapshot)
 })

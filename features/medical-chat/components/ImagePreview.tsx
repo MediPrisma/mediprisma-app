@@ -26,6 +26,7 @@ export function ImagePreview({ images, onRemove, disabled }: ImagePreviewProps) 
           style={{ width: '80px', height: '80px' }}
         >
           <img
+            data-report-mask-media
             src={image.preview}
             alt={image.file.name || `Image ${index + 1}`}
             className="w-full h-full object-cover"

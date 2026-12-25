@@ -111,6 +111,27 @@ describe('OpenAiCompatibleService', () => {
     })).rejects.toMatchObject({ code: 'AI_OUTPUT_TRUNCATED' })
   })
 
+  // #782: a thinking model spent the custom summary's whole 4,096-token budget
+  // on hidden reasoning and returned no text. The query path must carry the
+  // caller's request to skip it, exactly as the streaming summary does.
+  it('asks tvghbrain3.5 to skip thinking only when the caller requests it', async () => {
+    const fetchMock = jest.spyOn(global, 'fetch').mockResolvedValue(jsonResponse({
+      choices: [{ message: { content: 'answer' } }],
+    }))
+    const service = new OpenAiCompatibleService({ ...config, modelId: 'tvghbrain3.5' })
+    const messages = [{ role: 'user' as const, content: 'generate SOAP' }]
+
+    await service.query({ modelId: 'openai-compatible-custom', messages, hiddenReasoning: 'off' })
+    await service.query({ modelId: 'openai-compatible-custom', messages })
+
+    expect(JSON.parse(String(fetchMock.mock.calls[0][1]?.body))).toMatchObject({
+      model: 'tvghbrain3.5',
+      stream: false,
+      chat_template_kwargs: { enable_thinking: false },
+    })
+    expect(JSON.parse(String(fetchMock.mock.calls[1][1]?.body))).not.toHaveProperty('chat_template_kwargs')
+  })
+
   it('omits gpt-oss reasoning controls for other endpoint models', async () => {
     const fetchMock = jest.spyOn(global, 'fetch').mockResolvedValue(jsonResponse({
       choices: [{ message: { content: 'answer' } }],

@@ -2,6 +2,7 @@
 // button. Safety alerts live in 開藥注意 after 影像與病理重點.
 "use client"
 
+import { Fragment, useMemo } from "react"
 import { Check, ClipboardList, Copy, Info, TriangleAlert } from "lucide-react"
 import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
@@ -11,6 +12,10 @@ import { trackEvent } from "@/src/application/telemetry/usage-analytics"
 import type { MedicalSummaryResult } from "@/src/core/entities/medical-summary.entity"
 import { useOptionalLanguage } from "@/src/application/providers/language.provider"
 import { localizeDemoDisplayText } from "@/src/shared/utils/demo-display"
+import { splitHeadline } from "@/src/core/utils/headline-citations.utils"
+import type { ResourceNavTarget } from "@/src/application/stores/resource-navigation.store"
+import { SourceLink } from "./SourceLink"
+import { resolveClaimSources } from "../utils/resolve-claim-sources"
 
 interface OverviewHeroCardProps {
   result: MedicalSummaryResult
@@ -26,6 +31,10 @@ interface OverviewHeroCardProps {
   reviewDescription: string
   /** Failure to generate the comparison list remains visible inline. */
   reviewUnavailable?: boolean
+  /** Cited headline phrases open their records like the other cards. */
+  typeLabel?: (resourceType?: string) => string
+  unverifiedLabel?: string
+  onNavigate?: (target: ResourceNavTarget) => void
 }
 
 export function OverviewHeroCard({
@@ -39,11 +48,26 @@ export function OverviewHeroCard({
   reviewButtonLabel,
   reviewDescription,
   reviewUnavailable = false,
+  typeLabel,
+  unverifiedLabel,
+  onNavigate,
 }: OverviewHeroCardProps) {
   const { copied, copy } = useCopyToClipboard()
   const locale = useOptionalLanguage()?.locale ?? "zh-TW"
   // An English run quotes the record's Chinese demo facility names.
   const headline = localizeDemoDisplayText(result.headline, locale)
+  // A cited phrase the shown line no longer holds simply stays plain text.
+  const segments = useMemo(() => {
+    if (!typeLabel || !unverifiedLabel || !result.headlineCitations?.length) return [{ text: headline }]
+    return splitHeadline(headline, result.headlineCitations.map((citation) => ({
+      text: localizeDemoDisplayText(citation.text, locale),
+      sourceKeys: citation.sourceKeys,
+    })))
+  }, [headline, locale, result.headlineCitations, typeLabel, unverifiedLabel])
+  const sourceByKey = useMemo(
+    () => new Map(result.sourceIndex.map((source) => [source.key, source])),
+    [result.sourceIndex],
+  )
 
   const handleCopy = async () => {
     if (!await copy(headline.trim())) {
@@ -60,9 +84,12 @@ export function OverviewHeroCard({
       className="overflow-hidden rounded-lg border border-border bg-card"
       aria-labelledby="medical-summary-overview-title"
     >
-      <div className="bg-primary/[0.035] px-3.5 py-3 dark:bg-primary/[0.055]">
+      {/* @container: title, coverage and copy share one row in a narrow panel.
+          As the card narrows the copy label, then the check label, then the
+          decorative tile give way; only below that does the row wrap. */}
+      <div className="@container bg-primary/[0.035] px-3.5 py-3 dark:bg-primary/[0.055]">
         <div className="flex flex-wrap items-center gap-2">
-          <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-primary text-primary-foreground">
+          <div className="hidden h-7 w-7 shrink-0 items-center justify-center rounded-md bg-primary text-primary-foreground @min-[max(22.5rem,360px)]:flex">
             <ClipboardList className="h-4 w-4" aria-hidden="true" />
           </div>
           <h3
@@ -78,10 +105,12 @@ export function OverviewHeroCard({
                   type="button"
                   variant="ghost"
                   size="sm"
-                  className="min-h-[44px] shrink-0 gap-1 px-1.5 text-[length:max(13px,0.8125rem)] text-muted-foreground lg:min-h-8"
+                  className="min-h-[44px] min-w-[44px] shrink-0 gap-1 px-1.5 text-[length:max(13px,0.8125rem)] text-muted-foreground lg:min-h-8 lg:min-w-8"
+                  aria-label={reviewButtonLabel}
+                  title={reviewButtonLabel}
                 >
                   <Info className="h-3.5 w-3.5" aria-hidden="true" />
-                  {reviewButtonLabel}
+                  <span className="hidden @min-[max(25.5rem,408px)]:inline">{reviewButtonLabel}</span>
                 </Button>
               </PopoverTrigger>
               <PopoverContent
@@ -102,21 +131,34 @@ export function OverviewHeroCard({
               type="button"
               size="sm"
               variant="outline"
-              className="h-[44px] shrink-0 gap-1.5 px-2 text-xs shadow-none hover:shadow-none lg:h-8"
+              className="h-[44px] min-w-[44px] shrink-0 gap-1.5 px-2 text-xs shadow-none hover:shadow-none lg:h-8 lg:min-w-8"
               onClick={handleCopy}
               aria-label={copied ? copiedLabel : copyLabel}
+              title={copied ? copiedLabel : copyLabel}
             >
               {copied ? (
                 <Check className="h-3.5 w-3.5 text-green-600 dark:text-green-300" aria-hidden="true" />
               ) : (
                 <Copy className="h-3.5 w-3.5" aria-hidden="true" />
               )}
-              <span>{copied ? copiedLabel : copyLabel}</span>
+              <span className="hidden @min-[max(27.5rem,440px)]:inline">{copied ? copiedLabel : copyLabel}</span>
             </Button>
           </span>
         </div>
         <p className="mt-1.5 text-[length:max(15px,1rem)] font-semibold leading-snug text-foreground">
-          {headline}
+          {segments.map((segment, index) => segment.sourceKeys && typeLabel && unverifiedLabel ? (
+            <SourceLink
+              key={index}
+              sources={resolveClaimSources(segment.sourceKeys, sourceByKey)}
+              typeLabel={typeLabel}
+              unverifiedLabel={unverifiedLabel}
+              onNavigate={onNavigate}
+            >
+              {segment.text}
+            </SourceLink>
+          ) : (
+            <Fragment key={index}>{segment.text}</Fragment>
+          ))}
         </p>
         {reviewLabel && reviewUnavailable ? (
           <p

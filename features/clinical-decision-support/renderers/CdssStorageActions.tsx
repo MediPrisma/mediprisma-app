@@ -21,6 +21,22 @@ import type { CarryForwardChoices } from '../telemetry/cdss-carry-forward'
 const isDeidentifiedFailure = (failure: unknown) => failure instanceof Error && failure.message === 'cdss_patient_deidentified'
 const isIdentityFailure = (failure: unknown) => failure instanceof Error && failure.message === 'cdss_identity_unavailable'
 
+// A record is brought in by itself once per browser tab: answers the clinician cleared afterwards
+// stay cleared on a reload or on coming back to the disease. Save ids only, nothing about the patient.
+const AUTO_CARRIED_KEY = 'mediprisma.cdss.autoCarried'
+const autoCarried = new Set<string>()
+const wasAutoCarried = (saveId: string) => {
+  if (autoCarried.has(saveId)) return true
+  try { return (JSON.parse(sessionStorage.getItem(AUTO_CARRIED_KEY) ?? '[]') as unknown[]).includes(saveId) } catch { return false }
+}
+const rememberAutoCarried = (saveId: string) => {
+  autoCarried.add(saveId)
+  try {
+    const stored = JSON.parse(sessionStorage.getItem(AUTO_CARRIED_KEY) ?? '[]') as unknown[]
+    sessionStorage.setItem(AUTO_CARRIED_KEY, JSON.stringify([...new Set([...stored, saveId])].slice(-200)))
+  } catch { /* Private mode: this tab's memory still holds it. */ }
+}
+
 const object = (value: unknown): Record<string, unknown> => value !== null && typeof value === 'object' && !Array.isArray(value)
   ? value as Record<string, unknown> : {}
 const text = (value: unknown) => typeof value === 'string' ? value : ''
@@ -138,6 +154,16 @@ type StorageProps = {
   /** Keep the save controller mounted when its button moves into the full-window header. */
   saveTarget?: HTMLElement | null
   onCarryForward?: (record: CdssHistoryRecord, choices: CarryForwardChoices) => number
+  /**
+   * Every answer store has been read back, so the newest record of this disease can be brought in
+   * without asking (owner request 2026-11-25). The clinician is told each time it happens.
+   */
+  autoCarryReady?: boolean
+  /**
+   * Offered the newest saved record of any disease on opening: the host brings in the weight it holds
+   * and returns it, or nothing. The carry above then leaves the weight alone (#622).
+   */
+  onCarryWeight?: (record: CdssHistoryRecord) => { value: number; measuredOn: string } | undefined
   /** Clinician-facing disease name for a stored pack id. */
   packLabel?: (packId: string) => string | undefined
   /**
@@ -149,6 +175,150 @@ type StorageProps = {
   sourceRecords: () => Parameters<typeof saveCdssSnapshot>[0]['sourceRecords']; english?: boolean
 }
 
+/**
+ * Brings in the newest saved record of one disease when its page (or 「全部」, #695) opens:
+ * once per record per tab, the clinician told each time it happens (owner request 2026-11-25).
+ */
+function useAutoCarry({ active, ownerUid, input, context, onCarryForward, onCarryWeight, english, onApplied }: {
+  active: boolean
+  ownerUid?: string
+  input: StorageProps['input']
+  context: string
+  onCarryForward?: StorageProps['onCarryForward']
+  onCarryWeight?: StorageProps['onCarryWeight']
+  english: boolean
+  onApplied?: (savedAt: string) => void
+}) {
+  const current = useRef({ input, onCarryForward, onCarryWeight, onApplied })
+  useEffect(() => { current.current = { input, onCarryForward, onCarryWeight, onApplied } })
+  useEffect(() => {
+    if (!active || !ownerUid) return
+    const request = new AbortController()
+    void (async () => {
+      try {
+        const listed = await listCdssHistory(input.patient, request.signal, ownerUid)
+        const newestFirst = [...listed.records].sort((a, b) => Date.parse(b.receivedAt) - Date.parse(a.receivedAt))
+        const item = newestFirst.find(item => item.packId === input.packId)
+        let read: CdssHistoryRecord | undefined
+        const stale = () => request.signal.aborted || !cdssGatewayStatus().enabled
+        if (item && !request.signal.aborted && !wasAutoCarried(item.saveId)) {
+          const record = read = await readCdssHistory(input.patient, item.saveId, request.signal, ownerUid)
+          const latest = current.current
+          // Another rules version is for viewing only, the same as when it is picked by hand.
+          if (!stale() && record.save.pack_id === input.packId && record.save.result.packVersion === input.result.packVersion
+            && latest.input.packId === input.packId && latest.input.result.packVersion === input.result.packVersion) {
+            // With a host that takes the weight below, it comes from there alone: the newest record's, within its limit.
+            const count = latest.onCarryForward?.(record, { inputs: true, decisions: true, ...(latest.onCarryWeight ? { weight: false } : {}) }) ?? 0
+            rememberAutoCarried(item.saveId)
+            if (count) {
+              latest.onApplied?.(record.savedAt)
+              const day = dayOf(storedTimestampForDisplay(record.savedAt), english)
+              toast.info(english ? `Brought in ${count} answer(s) from your ${day} record automatically.` : `已自動帶入您 ${day} 儲存的紀錄，共 ${count} 項。`,
+                { description: english ? 'Each is marked "Carried · date". Please check them; change any that no longer applies.' : '帶入的答案都標示「帶入 · 日期」，請核對；不適用的可直接改答。', duration: 12000 })
+            }
+          }
+        }
+        // The weight does not depend on the disease or the rules version: the newest record of any
+        // disease is asked for it, once per tab like the carry above (#622).
+        const newest = newestFirst[0]
+        if (!newest || stale() || !current.current.onCarryWeight || wasAutoCarried(`weight:${newest.saveId}`)) return
+        const holder = read?.saveId === newest.saveId ? read : await readCdssHistory(input.patient, newest.saveId, request.signal, ownerUid)
+        if (stale()) return
+        const weight = current.current.onCarryWeight?.(holder)
+        rememberAutoCarried(`weight:${newest.saveId}`)
+        if (weight) toast.info(english
+          ? `Brought in the saved weight: ${weight.value} kg, measured ${weight.measuredOn}.`
+          : `已帶入上次儲存的體重 ${weight.value} kg（${weight.measuredOn} 量測）。`)
+      } catch { /* Nothing was brought in and nothing is shown; the records button still opens them by hand. */ }
+    })()
+    return () => request.abort()
+    // The patient, disease and rules version are the context; the rest is read when the record arrives.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [active, context, ownerUid])
+}
+
+/**
+ * The automatic carry for 「全部」 (#695), which shows every decision-map page at once: each page's
+ * newest record of this rules version, read first and then brought in newest first. The carry
+ * only fills what is empty, so the newest record's answers win the fields the pages share (the
+ * NYHA grade, the visit answers), whichever record arrives first (#696 review). The weight comes
+ * from the newest record of any disease, once, as on a page. No buttons.
+ */
+export function CdssAutoCarry({ inputs, onCarryForward, onCarryWeight, autoCarryReady = false, english = false }: {
+  /** One per page, as its page would save it. */
+  inputs: readonly StorageProps['input'][]
+  onCarryForward: (packId: string, record: CdssHistoryRecord, choices: CarryForwardChoices) => number
+  onCarryWeight?: StorageProps['onCarryWeight']
+  autoCarryReady?: boolean
+  english?: boolean
+}) {
+  const { user } = useAuth()
+  const ownerUid = user?.uid
+  const enabled = useSyncExternalStore(subscribeSite, () => cdssGatewayStatus().enabled, () => false)
+  const authorized = useSyncExternalStore(subscribeFhirAuth, () => fhirAuthStatus(ownerUid), () => false)
+  const active = Boolean(enabled && autoCarryReady && ownerUid && inputs.length && (!fhirOAuthEnabled() || authorized))
+  const current = useRef({ inputs, onCarryForward, onCarryWeight })
+  useEffect(() => { current.current = { inputs, onCarryForward, onCarryWeight } })
+  const patient = inputs[0]?.patient
+  const context = JSON.stringify([patient?.name, patient?.birthDate, patient?.identifier, inputs.map((input) => [input.packId, input.result.packVersion]), ownerUid])
+  useEffect(() => {
+    if (!active || !ownerUid || !patient) return
+    const request = new AbortController()
+    const stale = () => request.signal.aborted || !cdssGatewayStatus().enabled
+    void (async () => {
+      try {
+        const listed = await listCdssHistory(patient, request.signal, ownerUid)
+        const newestFirst = [...listed.records].sort((a, b) => Date.parse(b.receivedAt) - Date.parse(a.receivedAt))
+        const read = new Map<string, CdssHistoryRecord>()
+        const readOnce = async (saveId: string) => read.get(saveId) ?? read.set(saveId, await readCdssHistory(patient, saveId, request.signal, ownerUid)).get(saveId)!
+        // Every page's newest record, read before any is brought in.
+        const records: { packId: string; record: CdssHistoryRecord; receivedAt: string }[] = []
+        // Each page's newest record of this rules version: the list names the disease only, so a newer
+        // record of another version is read and passed over for the next.
+        for (const input of current.current.inputs) {
+          for (const item of newestFirst.filter((candidate) => candidate.packId === input.packId)) {
+            if (wasAutoCarried(item.saveId)) break
+            const record = await readOnce(item.saveId)
+            if (stale()) return
+            if (record.save.pack_id !== input.packId || record.save.result.packVersion !== input.result.packVersion) continue
+            records.push({ packId: input.packId, record, receivedAt: item.receivedAt })
+            break
+          }
+        }
+        // Newest first: the carry fills only what is empty.
+        records.sort((a, b) => Date.parse(b.receivedAt) - Date.parse(a.receivedAt))
+        let count = 0
+        let latestDay: string | undefined
+        for (const { packId, record } of records) {
+          const latest = current.current.inputs.find((input) => input.packId === packId)
+          if (stale() || !latest || latest.result.packVersion !== record.save.result.packVersion) continue
+          const applied = current.current.onCarryForward(packId, record, { inputs: true, decisions: true, weight: false })
+          rememberAutoCarried(record.saveId)
+          if (applied) {
+            count += applied
+            latestDay ??= dayOf(storedTimestampForDisplay(record.savedAt), english)
+          }
+        }
+        if (count) toast.info(english ? `Brought in ${count} answer(s) from your ${latestDay} record automatically.` : `已自動帶入您 ${latestDay} 儲存的紀錄，共 ${count} 項。`,
+          { description: english ? 'Each is marked "Carried · date". Please check them; change any that no longer applies.' : '帶入的答案都標示「帶入 · 日期」，請核對；不適用的可直接改答。', duration: 12000 })
+        const newest = newestFirst[0]
+        if (!newest || stale() || !current.current.onCarryWeight || wasAutoCarried(`weight:${newest.saveId}`)) return
+        const holder = await readOnce(newest.saveId)
+        if (stale()) return
+        const weight = current.current.onCarryWeight?.(holder)
+        rememberAutoCarried(`weight:${newest.saveId}`)
+        if (weight) toast.info(english
+          ? `Brought in the saved weight: ${weight.value} kg, measured ${weight.measuredOn}.`
+          : `已帶入上次儲存的體重 ${weight.value} kg（${weight.measuredOn} 量測）。`)
+      } catch { /* Nothing was brought in and nothing is shown; each page's records button still opens them by hand. */ }
+    })()
+    return () => request.abort()
+    // The patient, pages and rules versions are the context; the rest is read when the records arrive.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [active, context, ownerUid])
+  return null
+}
+
 export function CdssStorageActions(props: StorageProps) {
   // Provider loading also includes Firestore profile writes; a known account can already authorize FHIR.
   const { user } = useAuth()
@@ -156,7 +326,7 @@ export function CdssStorageActions(props: StorageProps) {
   return <OwnedStorageActions key={JSON.stringify([props.input.patient.id, ownerUid, isDeidentifiedPatient(props.input.patient)])} {...props} ownerUid={ownerUid} />
 }
 
-function OwnedStorageActions({ input, sourceRecords, english = false, saveTarget, ownerUid, onCarryForward, packLabel, offered = true }: StorageProps & { ownerUid?: string }) {
+function OwnedStorageActions({ input, sourceRecords, english = false, saveTarget, ownerUid, onCarryForward, onCarryWeight, packLabel, offered = true, autoCarryReady = false }: StorageProps & { ownerUid?: string }) {
   const enabled = useSyncExternalStore(subscribeSite, () => cdssGatewayStatus().enabled, () => false)
   const authorized = useSyncExternalStore(subscribeFhirAuth, () => fhirAuthStatus(ownerUid), () => false)
   const [authorizing, setAuthorizing] = useState(false)
@@ -174,28 +344,32 @@ function OwnedStorageActions({ input, sourceRecords, english = false, saveTarget
   const [choices, setChoices] = useState<CarryForwardChoices>({ inputs: true, decisions: true })
   const [noLatest, setNoLatest] = useState(false)
   const [appliedFrom, setAppliedFrom] = useState<string | null>(null)
+  const [autoApplied, setAutoApplied] = useState(false)
   const [deleteAsked, setDeleteAsked] = useState(false)
   const [deleting, setDeleting] = useState(false)
   const controller = useRef<AbortController | null>(null)
   const mounted = useRef(true)
-  const current = useRef({ input, onCarryForward })
-  useEffect(() => { current.current = { input, onCarryForward } }, [input, onCarryForward])
+  const current = useRef({ input, onCarryForward, onCarryWeight })
+  useEffect(() => { current.current = { input, onCarryForward, onCarryWeight } }, [input, onCarryForward, onCarryWeight])
   const context = JSON.stringify([input.patient.name, input.patient.birthDate, input.patient.identifier, input.packId, input.result.packVersion])
   useEffect(() => {
     // Invalidate patient/pack-scoped history without disconnecting the patient-scoped FHIR grant or cancelling saves.
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    controller.current?.abort(); setOpen(false); setHistory(null); setSelected(null); setPendingId(null); setConfirming(false); setAppliedFrom(null)
+    controller.current?.abort(); setOpen(false); setHistory(null); setSelected(null); setPendingId(null); setConfirming(false); setAppliedFrom(null); setAutoApplied(false)
     setNoLatest(false); setLoading(false); setApplying(false); setError(null); setFilter(null)
   }, [context])
   useEffect(() => { mounted.current = true; return () => {
     mounted.current = false; controller.current?.abort(); cancelCdssGatewayRequests(); disconnectFhir()
   } }, [])
+  const autoCarry = Boolean(enabled && offered && autoCarryReady && ownerUid && onCarryForward && (!fhirOAuthEnabled() || authorized))
+  useAutoCarry({ active: autoCarry, ownerUid, input, context, onCarryForward, onCarryWeight, english,
+    onApplied: (savedAt) => { setAppliedFrom(savedAt); setAutoApplied(true) } })
   const deidentifiedHelp = english
     ? 'Turn off the de-identification option in the export tool, then reimport the patient data.'
     : '請取消雲抓或北榮懷爾抓抓的「去識別化」選項後，重新匯入病人資料。'
   const identityHelp = english
-    ? 'Check that the patient name retains at least two recognizable letters (unrecognized source characters may appear as *; names masked with ○ are not supported), with a valid date of birth and a supported national ID: a partially masked national ID from the cloud or a full Taiwan national ID from the TVGH bridge. Hospital resident IDs and MRN-only records are not supported yet. Then reimport the data and try again.'
-    : '請確認姓名至少保留兩個可辨識文字（來源未辨識字元可保留 *，但不支援含 ○ 的遮蔽姓名），並有有效出生日期與支援的身分證欄位：雲端部分遮蔽的身分證字號，或北榮懷爾抓抓的完整臺灣身分證字號。目前尚不支援院內居留證或僅有病歷號的資料。確認後重新匯入資料再試。'
+    ? 'Check that the patient name retains at least two recognizable letters (unrecognized source characters may appear as *; names masked with ○ are not supported), with a valid date of birth and a supported national ID: a partially masked national ID or new-format resident ID from the cloud, or a full one from the TVGH bridge. Old-format resident IDs and MRN-only records are not supported yet. Then reimport the data and try again.'
+    : '請確認姓名至少保留兩個可辨識文字（來源未辨識字元可保留 *，但不支援含 ○ 的遮蔽姓名），並有有效出生日期與支援的身分證欄位：雲端部分遮蔽的身分證或新式居留證號，或北榮懷爾抓抓的完整號碼。目前尚不支援舊式居留證或僅有病歷號的資料。確認後重新匯入資料再試。'
   /** Opens on the newest record of the disease on screen, the one a clinician most often brings back. */
   const run = async (saveId?: string, latest = false) => {
     if (!ownerUid) return
@@ -267,7 +441,7 @@ function OwnedStorageActions({ input, sourceRecords, english = false, saveTarget
       if (latest.input.packId !== input.packId || latest.input.result.packVersion !== input.result.packVersion) throw new Error('cdss_carry_forward_unavailable')
       const count = latest.onCarryForward?.(selected, choices) ?? 0
       if (!count) { setConfirming(false); toast.info(english ? 'No eligible empty fields. Current entries were kept.' : '沒有可補入的空白欄位，已保留目前內容。'); return }
-      setAppliedFrom(selected.savedAt); setOpen(false); setConfirming(false)
+      setAppliedFrom(selected.savedAt); setAutoApplied(false); setOpen(false); setConfirming(false)
       toast.success(english ? `${count} answer(s) carried forward, each marked "Carried · date". Review the recalculated guidance.` : `已帶入 ${count} 項，帶入的答案標示「帶入 · 日期」；請確認重新計算的建議。`)
     } catch {
       if (!request.signal.aborted && mounted.current) toast.error(english ? 'Could not carry forward this record. Reopen the records and try again.' : '未能帶入此紀錄，請重新開啟紀錄後再試。')
@@ -332,9 +506,10 @@ function OwnedStorageActions({ input, sourceRecords, english = false, saveTarget
       <Save className="h-3.5 w-3.5" aria-hidden="true" />
       {!ownerUid ? english ? 'Sign in' : '請先登入' : saving ? english ? 'Saving…' : '儲存中…' : english ? 'Save' : '儲存'}
     </Button>
-  const appliedDetail = appliedFrom ? `${english ? 'Carried forward from: ' : '帶入來源：'}${when(storedTimestampForDisplay(appliedFrom), english)}${english ? '. Existing entries kept; guidance recalculated.' : '；保留當次已填內容，建議已重新計算。'}` : ''
-  const sourceNotice = appliedFrom && <span role="status" title={appliedDetail} className="whitespace-nowrap text-[12px] text-muted-foreground">
-      <span aria-hidden="true">{english ? 'Carried ' : '已帶入 '}{dayOf(storedTimestampForDisplay(appliedFrom), english).replace(/^\d{4}\//, '')}{english ? ' record' : ' 紀錄'}</span>
+  const appliedDetail = appliedFrom ? `${autoApplied ? english ? 'Brought in automatically from: ' : '自動帶入來源：' : english ? 'Carried forward from: ' : '帶入來源：'}${when(storedTimestampForDisplay(appliedFrom), english)}${english ? '. Existing entries kept; guidance recalculated.' : '；保留當次已填內容，建議已重新計算。'}` : ''
+  const sourceNotice = appliedFrom && <span role="status" title={appliedDetail} data-testid="cdss-carried-notice" className={cn('whitespace-nowrap text-[12px]',
+      autoApplied ? 'rounded bg-amber-100 px-1.5 py-1 font-semibold text-amber-900 dark:bg-amber-500/10 dark:text-amber-200' : 'text-muted-foreground')}>
+      <span aria-hidden="true">{autoApplied ? english ? 'Auto-carried ' : '已自動帶入 ' : english ? 'Carried ' : '已帶入 '}{dayOf(storedTimestampForDisplay(appliedFrom), english).replace(/^\d{4}\//, '')}{english ? ' record' : ' 紀錄'}{autoApplied ? english ? ' · please check' : '，請核對' : ''}</span>
       <span className="sr-only">{appliedDetail}</span>
     </span>
   const authButton = fhirOAuthEnabled() && <Button type="button" size="sm" variant="outline" className={toolbarButton} disabled={!ownerUid || authorizing}
@@ -452,7 +627,7 @@ function OwnedStorageActions({ input, sourceRecords, english = false, saveTarget
       <h3 id="cdss-carry-title" className="text-[18px] font-semibold">
         {english ? 'Bring in ' : '帶入 '}{text(result.title) || nameOf(selected.packId)} · {when(storedTimestampForDisplay(selected.savedAt), english)}
       </h3>
-      <p className="rounded-md border border-border bg-muted/40 px-3 py-2 text-[13px] leading-relaxed">{english ? 'Confirm the previous answers still apply. Only empty fields are filled, and each carried answer is marked "Carried · date" until you change it. Measurement and decision dates stay unchanged; current record measurements take precedence. Not carried: dyspnoea and weight since last visit, dyspnoea today, and for hypertension missed doses, dizziness/syncope/falls and 「no home reading」 (answer these every visit), manually entered lab values, PREVENT values other than smoking and family history (today\'s record is used), and AI answers.' : '請確認上次回答仍適用。只補入目前空白的欄位，帶入的答案會標示「帶入 · 日期」，改答後標示消失；量測與決策保留原日期，今天病歷已有的量測優先。不帶入：喘比上次、體重比上次、今天有沒有喘，以及高血壓的漏服降壓藥、頭暈／暈厥／跌倒、居家血壓「沒有量」（每次重新填）、手動輸入的檢驗值、吸菸與家族史以外的 PREVENT 數值（改用今天病歷）與 AI 回答。'}</p>
+      <p className="rounded-md border border-border bg-muted/40 px-3 py-2 text-[13px] leading-relaxed">{english ? 'Confirm the previous answers still apply. Only empty fields are filled, and each carried answer is marked "Carried · date" until you change it. Measurement and decision dates stay unchanged; current record measurements take precedence. Symptoms and examination findings are carried too. Not carried: for hypertension missed doses and 「no home reading」 (answer these every visit), manually entered lab values, PREVENT values other than smoking and family history (today\'s record is used), and AI answers.' : '請確認上次回答仍適用。只補入目前空白的欄位，帶入的答案會標示「帶入 · 日期」，改答後標示消失；量測與決策保留原日期，今天病歷已有的量測優先。症狀與理學檢查也會帶入。不帶入：高血壓的漏服降壓藥、居家血壓「沒有量」（每次重新填）、手動輸入的檢驗值、吸菸與家族史以外的 PREVENT 數值（改用今天病歷）與 AI 回答。'}</p>
       {([['inputs', english ? 'Manual inputs (measurements, NYHA, signs, visit answers, AF, evidence selections, PREVENT smoking and family history)' : '人工輸入（量測、NYHA、徵候、本次問診、AF、證據勾選、PREVENT 吸菸與家族史）',
           savedInputs.length ? savedInputs.join(english ? ', ' : '、') : english ? 'Nothing saved' : '當時沒有填寫'],
         ['decisions', english ? 'Previous decisions, reasons and notes (original dates)' : '上次決策、理由與備註（保留原日期）',

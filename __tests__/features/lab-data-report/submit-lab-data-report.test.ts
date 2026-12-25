@@ -2,12 +2,16 @@
  * @jest-environment node
  */
 // Node environment: WebCrypto's subtle.digest is what browsers use here.
+import { gunzipSync } from 'node:zlib'
 import {
   INSTITUTION_LAB_REPORT_MAX_BODY_BYTES,
   labDataReportSubmissionKey,
   resolveInstitutionReportUrl,
   resolveLabDataReportUrl,
   submitLabDataReport,
+  TEAM_LAB_REPORT_GZIP_FROM_BYTES,
+  TEAM_LAB_REPORT_MAX_BODY_BYTES,
+  TEAM_LAB_REPORT_MAX_INFLATED_BYTES,
   testLabDataReportConnection,
 } from '@/features/lab-data-report/utils/submit-lab-data-report'
 
@@ -95,6 +99,18 @@ describe('sending to a destination', () => {
     fetchMock = jest.spyOn(globalThis, 'fetch')
   })
   afterEach(() => fetchMock.mockRestore())
+
+  /** Runs as a browser without CompressionStream: the team gets plain JSON. */
+  const withoutGzip = async (run: () => Promise<void>) => {
+    const gzip = globalThis.CompressionStream
+    // @ts-expect-error removed for the test
+    delete globalThis.CompressionStream
+    try {
+      await run()
+    } finally {
+      globalThis.CompressionStream = gzip
+    }
+  }
 
   it('sends the team the feedback headers, and the Gateway only the ID token, without cookies or referrer', async () => {
     respond(200, { success: true, reportId: 'LDR-1' })
@@ -194,22 +210,187 @@ describe('sending to a destination', () => {
   })
 
   it('does not apply the institution size limit or change headers/body for the team', async () => {
-    const size = jest.spyOn(Blob.prototype, 'size', 'get')
-      .mockReturnValue(INSTITUTION_LAB_REPORT_MAX_BODY_BYTES + 1)
     respond(200, { success: true, reportId: 'LDR-team' })
+    expect(await submitLabDataReport(payload, { url: 'https://team.example.test/submitLabDataReport' }))
+      .toEqual({ ok: true, reportId: 'LDR-team' })
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    const [url, request] = fetchMock.mock.calls[0]
+    expect(url).toBe('https://team.example.test/submitLabDataReport')
+    expect(request.headers).toEqual({
+      'Content-Type': 'application/json', Authorization: 'Bearer id-token',
+      'x-proxy-key': 'proxy-key', 'X-Firebase-AppCheck': 'app-check',
+    })
+    expect(JSON.parse(request.body)).toEqual({
+      ...payload, submissionKey: expect.stringMatching(/^[0-9a-f]{64}$/),
+    })
+  })
+
+  // The team Function answers 413 past 4 MiB (screenshot not counted). The
+  // sender must say so before uploading, with the Function's own sum.
+  it.each([-1, 0, 1])('checks the team wire body at 4 MiB with a %d-byte delta', async (delta) => withoutGzip(async () => {
+      expect(TEAM_LAB_REPORT_MAX_BODY_BYTES).toBe(4 * 1024 * 1024)
+      const size = jest.spyOn(Blob.prototype, 'size', 'get')
+        .mockReturnValue(TEAM_LAB_REPORT_MAX_BODY_BYTES + delta)
+      respond(200, { success: true, reportId: 'LDR-boundary' })
+      try {
+        const result = await submitLabDataReport(payload, { url: 'https://team.example.test/submitLabDataReport' })
+        if (delta > 0) {
+          expect(result).toEqual({ ok: false, status: 413, reason: 'payload_too_large' })
+          expect(fetchMock).not.toHaveBeenCalled()
+        } else {
+          expect(result).toEqual({ ok: true, reportId: 'LDR-boundary' })
+          expect(fetchMock).toHaveBeenCalledTimes(1)
+        }
+      } finally {
+        size.mockRestore()
+      }
+  }))
+
+  it('sends the team an over-limit report without its raw rows, and says why', async () => withoutGzip(async () => {
+      const withRaw = { ...payload, rawSource: { rows: [{ any: 'raw row' }] } } as unknown as typeof payload
+      const realSize = Object.getOwnPropertyDescriptor(Blob.prototype, 'size')!.get!
+      // Over the limit only while the raw rows are in the body.
+      const size = jest.spyOn(Blob.prototype, 'size', 'get').mockImplementation(function (this: Blob) {
+        return realSize.call(this) > rawFreeBytes ? TEAM_LAB_REPORT_MAX_BODY_BYTES + 1 : realSize.call(this)
+      })
+      const rawFreeBytes = Buffer.byteLength(JSON.stringify({
+        ...payload, rawSourceError: 'TOO_LARGE', submissionKey: 'a'.repeat(64),
+      }), 'utf8')
+      respond(200, { success: true, reportId: 'LDR-trimmed' })
+      try {
+        expect(await submitLabDataReport(withRaw, { url: 'https://team.example.test/submitLabDataReport' }))
+          .toEqual({ ok: true, reportId: 'LDR-trimmed' })
+        expect(fetchMock).toHaveBeenCalledTimes(1)
+        expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({
+          ...payload, rawSourceError: 'TOO_LARGE', submissionKey: expect.stringMatching(/^[0-9a-f]{64}$/),
+        })
+        expect(withRaw).toHaveProperty('rawSource') // The caller's payload (the institution's copy) is untouched.
+      } finally {
+        size.mockRestore()
+      }
+  }))
+
+  it('still answers 413 when the report is over the team limit without raw rows', async () => withoutGzip(async () => {
+      const withRaw = { ...payload, rawSource: { rows: [] } } as unknown as typeof payload
+      const size = jest.spyOn(Blob.prototype, 'size', 'get').mockReturnValue(TEAM_LAB_REPORT_MAX_BODY_BYTES + 1)
+      try {
+        expect(await submitLabDataReport(withRaw, { url: 'https://team.example.test/submitLabDataReport' }))
+          .toEqual({ ok: false, status: 413, reason: 'payload_too_large' })
+        expect(size).toHaveBeenCalledTimes(2)
+        expect(fetchMock).not.toHaveBeenCalled()
+      } finally {
+        size.mockRestore()
+      }
+  }))
+
+  it('never trims the institution copy', async () => {
+    const withRaw = { ...payload, rawSource: { rows: [] } } as unknown as typeof payload
+    const size = jest.spyOn(Blob.prototype, 'size', 'get').mockReturnValue(INSTITUTION_LAB_REPORT_MAX_BODY_BYTES + 1)
+    try {
+      expect(await submitLabDataReport(withRaw, { destination: 'institution', url: 'https://gateway.example.test/r' }))
+        .toEqual({ ok: false, status: 413, reason: 'payload_too_large' })
+      expect(size).toHaveBeenCalledTimes(1)
+      expect(fetchMock).not.toHaveBeenCalled()
+    } finally {
+      size.mockRestore()
+    }
+  })
+
+  it('leaves the screenshot out of the team limit, as the Function does', async () => withoutGzip(async () => {
+      const data = 'A'.repeat(1000)
+      const withShot = { ...payload, screenshot: { contentType: 'image/jpeg' as const, data } }
+      const size = jest.spyOn(Blob.prototype, 'size', 'get')
+        .mockReturnValue(TEAM_LAB_REPORT_MAX_BODY_BYTES + data.length)
+      respond(200, { success: true, reportId: 'LDR-shot' })
+      try {
+        expect(await submitLabDataReport(withShot, { url: 'https://team.example.test/submitLabDataReport' }))
+          .toEqual({ ok: true, reportId: 'LDR-shot' })
+        size.mockReturnValue(TEAM_LAB_REPORT_MAX_BODY_BYTES + data.length + 1)
+        expect(await submitLabDataReport(withShot, { url: 'https://team.example.test/submitLabDataReport' }))
+          .toEqual({ ok: false, status: 413, reason: 'payload_too_large' })
+        expect(fetchMock).toHaveBeenCalledTimes(1)
+      } finally {
+        size.mockRestore()
+      }
+  }))
+
+  const gunzipped = (body: string): unknown => {
+    const { gzipReport, ...rest } = JSON.parse(body)
+    expect(rest).toEqual({})
+    return JSON.parse(gunzipSync(Buffer.from(gzipReport, 'base64')).toString('utf8'))
+  }
+
+  it('gzips a large team report into one gzipReport field, and never the institution copy', async () => {
+    const large = { ...payload, rows: Array.from({ length: 6000 }, (_, ref) => ({ ref, display: '血紅素 Hemoglobin' })) }
+    const plainBytes = Buffer.byteLength(JSON.stringify(large), 'utf8')
+    expect(plainBytes).toBeGreaterThan(TEAM_LAB_REPORT_GZIP_FROM_BYTES)
+    fetchMock.mockImplementation(async () => new Response(JSON.stringify({ success: true, reportId: 'LDR-gz' }), { status: 200 }))
+    expect(await submitLabDataReport(large, { url: 'https://team.example.test/submitLabDataReport' }))
+      .toEqual({ ok: true, reportId: 'LDR-gz' })
+    expect(await submitLabDataReport(large, { destination: 'institution', url: 'https://gateway.example.test/r' }))
+      .toEqual({ ok: true, reportId: 'LDR-gz' })
+    const [team, institution] = fetchMock.mock.calls.map(([, init]) => init.body as string)
+    expect(team.length).toBeLessThan(plainBytes / 4)
+    expect(gunzipped(team)).toEqual({ ...large, submissionKey: expect.stringMatching(/^[0-9a-f]{64}$/) })
+    expect(JSON.parse(institution)).toEqual({ ...large, submissionKey: expect.stringMatching(/^[0-9a-f]{64}$/) })
+  })
+
+  it.each([-1, 0, 1])('checks the gzipped team report at 8 MiB inflated with a %d-byte delta', async (delta) => {
+    expect(TEAM_LAB_REPORT_MAX_INFLATED_BYTES).toBe(8 * 1024 * 1024)
+    const size = jest.spyOn(Blob.prototype, 'size', 'get')
+      .mockReturnValue(TEAM_LAB_REPORT_MAX_INFLATED_BYTES + delta)
+    respond(200, { success: true, reportId: 'LDR-inflated' })
+    try {
+      const result = await submitLabDataReport(payload, { url: 'https://team.example.test/submitLabDataReport' })
+      if (delta > 0) {
+        expect(result).toEqual({ ok: false, status: 413, reason: 'payload_too_large' })
+        expect(fetchMock).not.toHaveBeenCalled()
+      } else {
+        expect(result).toEqual({ ok: true, reportId: 'LDR-inflated' })
+        expect(gunzipped(fetchMock.mock.calls[0][1].body)).toMatchObject(payload)
+      }
+    } finally {
+      size.mockRestore()
+    }
+  })
+
+  it('resends plain JSON when a Function from before gzipReport answers 400', async () => {
+    const size = jest.spyOn(Blob.prototype, 'size', 'get').mockReturnValue(TEAM_LAB_REPORT_GZIP_FROM_BYTES + 1)
+    fetchMock
+      .mockResolvedValueOnce(new Response(JSON.stringify({ success: false, reason: 'gzipReport: unknown field' }), { status: 400 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ success: true, reportId: 'LDR-plain' }), { status: 200 }))
     try {
       expect(await submitLabDataReport(payload, { url: 'https://team.example.test/submitLabDataReport' }))
-        .toEqual({ ok: true, reportId: 'LDR-team' })
-      expect(size).not.toHaveBeenCalled()
-      expect(fetchMock).toHaveBeenCalledTimes(1)
-      const [url, request] = fetchMock.mock.calls[0]
-      expect(url).toBe('https://team.example.test/submitLabDataReport')
-      expect(request.headers).toEqual({
-        'Content-Type': 'application/json', Authorization: 'Bearer id-token',
-        'x-proxy-key': 'proxy-key', 'X-Firebase-AppCheck': 'app-check',
-      })
-      expect(JSON.parse(request.body)).toEqual({
-        ...payload, submissionKey: expect.stringMatching(/^[0-9a-f]{64}$/),
+        .toEqual({ ok: true, reportId: 'LDR-plain' })
+      expect(fetchMock).toHaveBeenCalledTimes(2)
+      expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toHaveProperty('gzipReport')
+      expect(JSON.parse(fetchMock.mock.calls[1][1].body)).toMatchObject(payload)
+    } finally {
+      size.mockRestore()
+    }
+  })
+
+  it('trims the raw rows for a Function from before gzipReport when the report only fits gzipped', async () => {
+    const withRaw = { ...payload, rawSource: { rows: [{ any: 'raw row' }] } } as unknown as typeof payload
+    const realSize = Object.getOwnPropertyDescriptor(Blob.prototype, 'size')!.get!
+    const trimmedBytes = Buffer.byteLength(JSON.stringify({
+      ...payload, rawSourceError: 'TOO_LARGE', submissionKey: 'a'.repeat(64),
+    }), 'utf8')
+    // With its raw rows the report is past 4 MiB but within 8 MiB inflated.
+    const size = jest.spyOn(Blob.prototype, 'size', 'get').mockImplementation(function (this: Blob) {
+      return realSize.call(this) > trimmedBytes ? TEAM_LAB_REPORT_MAX_BODY_BYTES + 1 : realSize.call(this)
+    })
+    fetchMock.mockImplementation(async (_url: unknown, init: { body: string }) => 'gzipReport' in JSON.parse(init.body)
+      ? new Response(JSON.stringify({ success: false }), { status: 400 })
+      : new Response(JSON.stringify({ success: true, reportId: 'LDR-old' }), { status: 200 }))
+    try {
+      expect(await submitLabDataReport(withRaw, { url: 'https://team.example.test/submitLabDataReport' }))
+        .toEqual({ ok: true, reportId: 'LDR-old' })
+      const bodies = fetchMock.mock.calls.map(([, init]) => JSON.parse(init.body))
+      expect(bodies).toHaveLength(2)
+      expect(bodies[0]).toHaveProperty('gzipReport')
+      expect(bodies[1]).toEqual({
+        ...payload, rawSourceError: 'TOO_LARGE', submissionKey: expect.stringMatching(/^[0-9a-f]{64}$/),
       })
     } finally {
       size.mockRestore()
@@ -248,5 +429,21 @@ describe('sending to a destination', () => {
     fetchMock.mockRejectedValue(new TypeError('Failed to fetch'))
     expect(await testLabDataReportConnection('institution', { url: 'https://gateway.example.test/r' }))
       .toEqual({ ok: false, status: 'network' })
+  })
+})
+
+describe('the 回報 screenshot', () => {
+  it('travels in the body and is covered by the submission key', async () => {
+    const fetchMock = jest.spyOn(globalThis, 'fetch').mockImplementation(async () =>
+      new Response(JSON.stringify({ success: true, reportId: 'LDR-1' }), { status: 200 }))
+    const base: any = { schemaVersion: 1, rows: [{ ref: 1 }] }
+    const screenshot = { contentType: 'image/jpeg', data: '/9j/SYNTHETIC' }
+    await submitLabDataReport(base, { url: 'https://team.example.test/r' })
+    await submitLabDataReport({ ...base, screenshot }, { url: 'https://team.example.test/r' })
+    const [without, withShot] = fetchMock.mock.calls.map(([, init]) => JSON.parse(String(init?.body)))
+    fetchMock.mockRestore()
+    expect(without).not.toHaveProperty('screenshot')
+    expect(withShot.screenshot).toEqual(screenshot)
+    expect(withShot.submissionKey).not.toBe(without.submissionKey)
   })
 })

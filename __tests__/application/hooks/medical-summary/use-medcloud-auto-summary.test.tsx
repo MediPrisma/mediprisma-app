@@ -6,6 +6,7 @@ import { MEDICAL_SUMMARY_MODEL_ID } from '@/src/core/use-cases/medical-summary/g
 import { stopProgressiveImport, useProgressiveImportStore } from '@/src/application/stores/progressive-import.store'
 import { LocalBundleService } from '@/src/infrastructure/fhir/services/local-bundle.service'
 import { useSummaryVersionsStore } from '@/src/application/hooks/medical-summary/summary-versions.store'
+import { useIntranetFallbackStore } from '@/src/application/stores/intranet-fallback.store'
 
 describe('useMedcloudAutoSummary', () => {
   beforeEach(() => {
@@ -89,6 +90,22 @@ describe('useMedcloudAutoSummary', () => {
       dataReady: true, isGenerating: false, isRestoring: false, generationSlotKey: 'slot', modelId: MEDICAL_SUMMARY_MODEL_ID, generate }))
     await waitFor(() => expect(useMedcloudLaunchStore.getState().pendingSummary).toBeNull())
     expect(generate).not.toHaveBeenCalled()
+  })
+
+  it('資料就緒前改用雲端 Gemini：排隊中的院內摘要改用 Gemini 執行，不卡住', async () => {
+    const generate = jest.fn(async () => undefined)
+    useMedcloudLaunchStore.getState().queueSummary({ messageId: 'message-fallback', modelId: VGTPE_TVGHBRAIN_LOGICAL_MODEL_ID })
+    useIntranetFallbackStore.getState().choose('gemini')
+    window.history.replaceState(null, '', '/app/?site=vghtpe')
+    try {
+      renderHook(() => useMedcloudAutoSummary({ authLoading: false, hasPatient: true, summaryModelId: null,
+        dataReady: true, isGenerating: false, isRestoring: false, generationSlotKey: 'slot', modelId: MEDICAL_SUMMARY_MODEL_ID, generate }))
+      await waitFor(() => expect(generate).toHaveBeenCalledTimes(1))
+      expect(useMedcloudLaunchStore.getState().pendingSummary).toBeNull()
+    } finally {
+      useIntranetFallbackStore.getState().reset()
+      window.history.replaceState(null, '', '/')
+    }
   })
 
   it('keeps the launch pending until the persisted account state is resolved', async () => {

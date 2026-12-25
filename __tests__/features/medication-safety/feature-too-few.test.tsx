@@ -5,10 +5,11 @@ import type { MedicationRow } from '@/features/clinical-summary/medications/type
 const row = (id: string, title: string): MedicationRow =>
   ({ id, title, status: 'active', isInactive: false, isChronic: false, refillCount: 1, searchHaystack: '' })
 
+jest.mock('@/src/application/hooks/patient/use-patient-query.hook', () => ({ usePatient: () => ({ patient: { id: 'p1' } }) }))
 jest.mock('@/src/application/providers/language.provider', () => ({ useLanguage: () => ({ locale: 'zh-TW' }) }))
 jest.mock('@/features/clinical-summary/medications/hooks/useInteractionCheck', () => ({
   useInteractionCheck: () => ({
-    state: { status: 'too-few', localRowIds: ['oint', 'oint-2'] },
+    state: { status: 'too-few', localRowIds: ['oint', 'oint-2'], reachable: true },
     rows: [row('oint', 'NEOMYCIN (SULFATE) 3.5 MG/GM'), row('oint-2', 'NEOMYCIN (SULFATE) 3.5 MG/GM'), row('tab', 'WARFARIN SODIUM 1 MG')],
     retry: () => {},
   }),

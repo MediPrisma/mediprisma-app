@@ -42,6 +42,7 @@ import {
 } from "@/src/shared/components/clinical-workspace"
 import { usePanelScrollMemory } from "./use-panel-scroll-memory"
 import { markUserTrigger, useTrackView } from "@/src/application/telemetry/usage-analytics"
+import { useEmbedViewStore } from "@/src/application/stores/embed-view.store"
 
 // ============================================================================
 // FEATURE COMPONENTS - lazy-loaded so each feature is its own chunk instead of
@@ -117,14 +118,14 @@ const FEATURE_COMPONENTS: Record<string, ComponentType> = {
 // PROVIDERS WRAPPER - Wrap all providers needed by right panel features
 // Contributors: Add your providers here if needed
 // ============================================================================
-function RightPanelProviders({ children }: { children: ReactNode }) {
+function RightPanelProviders({ children, hiddenInFrame }: { children: ReactNode; hiddenInFrame: boolean }) {
   return (
     <DataSelectionProvider>
       <AdaptiveDataDefaultsRunner />
       <AsrProvider>
         <ChatTemplatesProvider>
           <ClinicalInsightsConfigProvider>
-            <ClinicalInsightsRuntimeProvider>
+            <ClinicalInsightsRuntimeProvider hiddenInFrame={hiddenInFrame}>
               {children}
             </ClinicalInsightsRuntimeProvider>
           </ClinicalInsightsConfigProvider>
@@ -137,22 +138,22 @@ function RightPanelProviders({ children }: { children: ReactNode }) {
 // ============================================================================
 // MAIN EXPORT - Right Panel Feature
 // ============================================================================
-function RightPanelContent() {
+function RightPanelContent({ hiddenInFrame }: { hiddenInFrame: boolean }) {
   // RightPanelProvider lives in AppProviders now; here we only mount the
   // right-panel-specific providers (data selection, ASR, etc.). The
   // provider's defaultTab is fixed at 'medical-chat' app-wide, matching
   // what features[0]?.id resolved to previously.
   return (
-    <RightPanelProviders>
+    <RightPanelProviders hiddenInFrame={hiddenInFrame}>
       <RightPanelContentInner />
     </RightPanelProviders>
   )
 }
 
-export function RightPanelFeature() {
+export function RightPanelFeature({ hiddenInFrame = false }: { hiddenInFrame?: boolean } = {}) {
   return (
     <div className="@container flex h-full flex-col" data-tour="right-panel">
-      <RightPanelContent />
+      <RightPanelContent hiddenInFrame={hiddenInFrame} />
     </div>
   )
 }
@@ -284,6 +285,20 @@ function RightPanelContentInner() {
     ? activeTab
     : features[0]?.id ?? activeTab
 
+  // The page framing this app is told which tab is open and which it has
+  // (stores/embed-view.store.ts): 安全 is there only where the check reaches.
+  const setEmbedRightTabs = useEmbedViewStore((s) => s.setRightTabs)
+  // 精簡 (embed compact): the assistant around the frame picks the page
+  // through `mediprisma:embed-navigate`, so this panel draws no tab row of
+  // its own — one set of tabs on screen, the assistant's (#657; owner,
+  // 2026-11-29: 一律拿掉好了). 臨床對話, IPS, 複製 and 設定 have no way in
+  // while framed; that is the accepted cost.
+  const embedCompact = useEmbedViewStore((s) => s.compact)
+  const listedFeatureIds = features.map((feature) => feature.id).join()
+  useEffect(() => {
+    setEmbedRightTabs(effectiveTab, listedFeatureIds.split(','))
+  }, [effectiveTab, listedFeatureIds, setEmbedRightTabs])
+
   const { hostRef: scrollMemoryHostRef, captureBeforeSwitch } = usePanelScrollMemory(effectiveTab)
   const changeTab = (next: string) => {
     // Also reached from the overflow menu, which — unlike Radix's
@@ -344,6 +359,11 @@ function RightPanelContentInner() {
     return RIGHT_PANEL_TAB_THEMES[featureId] || RIGHT_PANEL_TAB_THEMES['settings']
   }
 
+  // A tab with live counts keeps its whole name: the equal columns give way to
+  // it, or the counts squeeze the name out.
+  const columnOf = (feature: RightPanelFeatureConfig) =>
+    tabStates[feature.id]?.suffix ? 'minmax(max-content, 1fr)' : 'minmax(4.5rem, 1fr)'
+
   const renderTrigger = (feature: RightPanelFeatureConfig) => {
     const theme = getTabTheme(feature.id)
     const Icon = theme.icon
@@ -397,8 +417,12 @@ function RightPanelContentInner() {
   }
 
   const showOverflowMenu = overflowFeatures.length > 0
-  const columnCount =
-    pinnedFeatures.length + (activeOverflowFeature ? 1 : 0) + (showOverflowMenu ? 1 : 0) + lockedFeatures.length
+  const desktopColumns = [
+    ...pinnedFeatures.map(columnOf),
+    ...(activeOverflowFeature ? [columnOf(activeOverflowFeature)] : []),
+    ...(showOverflowMenu ? ['minmax(4.5rem, 1fr)'] : []),
+    ...lockedFeatures.map(columnOf),
+  ].join(' ')
   return (
     <Tabs
       value={effectiveTab}
@@ -419,69 +443,73 @@ function RightPanelContentInner() {
           to two indistinguishable characters — with the full name only in a
           `title` a finger cannot open. Past the floor the strip scrolls, and
           `scroll-hint-x` says so. */}
-      <ClinicalTabList
-        data-tour="right-tabs"
-        className="scroll-hint-x grid gap-1 overflow-x-auto overscroll-x-contain touch-pan-x [scrollbar-width:none] [&::-webkit-scrollbar]:hidden md:hidden"
-        style={{ gridTemplateColumns: `repeat(${features.length}, minmax(4.5rem, 1fr))` }}
-      >
-        {features.map(renderTrigger)}
-      </ClinicalTabList>
+      {embedCompact ? null : (
+      <>
+        <ClinicalTabList
+          data-tour="right-tabs"
+          className="scroll-hint-x grid justify-start gap-1 overflow-x-auto overscroll-x-contain touch-pan-x [scrollbar-width:none] [&::-webkit-scrollbar]:hidden md:hidden"
+          style={{ gridTemplateColumns: features.map(columnOf).join(' ') }}
+        >
+          {features.map(renderTrigger)}
+        </ClinicalTabList>
 
-      <ClinicalTabList
-        data-tour="right-tabs"
-        className="grid gap-1 max-md:hidden"
-        style={{ gridTemplateColumns: `repeat(${columnCount}, minmax(4.5rem, 1fr))` }}
-      >
-        {pinnedFeatures.map(renderTrigger)}
-        {activeOverflowFeature && renderTrigger(activeOverflowFeature)}
-        {/* Keep the pluggable overflow/pin mechanism, but do not spend a whole
-            toolbar column on an empty menu. A future `pinned:false` feature or
-            an existing user override makes this entry reappear automatically. */}
-        {showOverflowMenu ? (
-          <DropdownMenu>
-            <DropdownMenuTrigger
-              data-tour="right-tabs-overflow"
-              className="flex min-w-0 items-center justify-center gap-1.5 rounded-none text-sm font-medium text-muted-foreground transition-colors hover:bg-muted/50 hover:text-foreground data-[state=open]:bg-muted data-[state=open]:text-foreground"
-              title={t.tabs.more}
-              aria-label={t.tabs.more}
-            >
-              <MoreHorizontal className="h-4 w-4 shrink-0" />
-              <span className="truncate">{t.tabs.more}</span>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end">
-              {overflowFeatures.map(feature => (
-                <DropdownMenuItem
-                  key={feature.id}
-                  onSelect={() => changeTab(feature.id)}
-                >
-                  {renderMenuItemContent(feature)}
-                </DropdownMenuItem>
-              ))}
-              <DropdownMenuSeparator />
-              <DropdownMenuSub>
-                <DropdownMenuSubTrigger>
-                  <SlidersHorizontal className="h-4 w-4 shrink-0" />
-                  {t.tabs.managePinned}
-                </DropdownMenuSubTrigger>
-                <DropdownMenuSubContent>
-                  {unlockedFeatures.map(feature => (
-                    <DropdownMenuCheckboxItem
-                      key={feature.id}
-                      checked={isFeaturePinned(feature, pinOverrides)}
-                      onCheckedChange={(checked) => setPinned(feature.id, checked === true)}
-                      // Keep the menu open while toggling several pins in a row
-                      onSelect={(e) => e.preventDefault()}
-                    >
-                      {renderMenuItemContent(feature)}
-                    </DropdownMenuCheckboxItem>
-                  ))}
-                </DropdownMenuSubContent>
-              </DropdownMenuSub>
-            </DropdownMenuContent>
-          </DropdownMenu>
-        ) : null}
-        {lockedFeatures.map(renderTrigger)}
-      </ClinicalTabList>
+        <ClinicalTabList
+          data-tour="right-tabs"
+          className="scroll-hint-x grid justify-start gap-1 overflow-x-auto overscroll-x-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden max-md:hidden"
+          style={{ gridTemplateColumns: desktopColumns }}
+        >
+          {pinnedFeatures.map(renderTrigger)}
+          {activeOverflowFeature && renderTrigger(activeOverflowFeature)}
+          {/* Keep the pluggable overflow/pin mechanism, but do not spend a whole
+              toolbar column on an empty menu. A future `pinned:false` feature or
+              an existing user override makes this entry reappear automatically. */}
+          {showOverflowMenu ? (
+            <DropdownMenu>
+              <DropdownMenuTrigger
+                data-tour="right-tabs-overflow"
+                className="flex min-w-0 items-center justify-center gap-1.5 rounded-none text-sm font-medium text-muted-foreground transition-colors hover:bg-muted/50 hover:text-foreground data-[state=open]:bg-muted data-[state=open]:text-foreground"
+                title={t.tabs.more}
+                aria-label={t.tabs.more}
+              >
+                <MoreHorizontal className="h-4 w-4 shrink-0" />
+                <span className="truncate">{t.tabs.more}</span>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                {overflowFeatures.map(feature => (
+                  <DropdownMenuItem
+                    key={feature.id}
+                    onSelect={() => changeTab(feature.id)}
+                  >
+                    {renderMenuItemContent(feature)}
+                  </DropdownMenuItem>
+                ))}
+                <DropdownMenuSeparator />
+                <DropdownMenuSub>
+                  <DropdownMenuSubTrigger>
+                    <SlidersHorizontal className="h-4 w-4 shrink-0" />
+                    {t.tabs.managePinned}
+                  </DropdownMenuSubTrigger>
+                  <DropdownMenuSubContent>
+                    {unlockedFeatures.map(feature => (
+                      <DropdownMenuCheckboxItem
+                        key={feature.id}
+                        checked={isFeaturePinned(feature, pinOverrides)}
+                        onCheckedChange={(checked) => setPinned(feature.id, checked === true)}
+                        // Keep the menu open while toggling several pins in a row
+                        onSelect={(e) => e.preventDefault()}
+                      >
+                        {renderMenuItemContent(feature)}
+                      </DropdownMenuCheckboxItem>
+                    ))}
+                  </DropdownMenuSubContent>
+                </DropdownMenuSub>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          ) : null}
+          {lockedFeatures.map(renderTrigger)}
+        </ClinicalTabList>
+      </>
+      )}
 
       {features.map(feature => (
         <TabsContent

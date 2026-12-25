@@ -34,6 +34,7 @@ import {
   type EmrRange,
   type EmrReportItem,
 } from '../utils/emr-plaintext'
+import { usesHomeBp } from '../utils/emr-custom-format'
 import { EmrCustomFormatSection } from './EmrCustomFormatSection'
 
 type CopyKey = 'labs' | 'reports' | 'all' | 'custom'
@@ -266,6 +267,10 @@ export function EmrHandoffPanel() {
 
   const hasAnything = hasLabData || allReports.length > 0
   const isCustom = handoffMode === 'custom'
+  // 居家血壓 is not in the chart: a format that prints it has something to
+  // offer even for a patient with no lab or report loaded.
+  const homeBpFormats = !!patient && prefs.formats.some(usesHomeBp)
+  const showCustom = isCustom && (hasAnything || homeBpFormats)
 
   const modeOptions: Array<{ id: EmrHandoffMode; label: string }> = [
     { id: 'custom', label: x.custom.modeCustom },
@@ -316,13 +321,14 @@ export function EmrHandoffPanel() {
         </div>
       )}
 
-      {!hasAnything && (
+      {!hasAnything && !isCustom && homeBpFormats && modeControl}
+      {!hasAnything && !showCustom && (
         <div className="rounded-xl border bg-card px-4 py-8 text-center text-sm text-muted-foreground">
           {x.noData}
         </div>
       )}
 
-      {hasAnything && isCustom && (
+      {showCustom && (
         <EmrCustomFormatSection
           // A new patient starts with fresh per-patient decisions and preview.
           key={patient?.id ?? 'no-patient'}

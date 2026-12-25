@@ -2,7 +2,7 @@
 // missing from the contract list by its own ID, when the name fits the contract's format.
 import { beginCollectorObservation, cancelCollectorRequests } from '@/src/application/telemetry/collector'
 import { useAiConfigStore } from '@/src/application/stores/ai-config.store'
-import { collectorEventV11Schema } from '@/src/shared/contracts/collector-event'
+import { collectorEventV12Schema } from '@/src/shared/contracts/collector-event'
 import { customOpenAiModelIdForProfile } from '@/src/shared/constants/ai-models.constants'
 import type { OpenAiCompatibleProfile } from '@/src/shared/types/openai-compatible.types'
 import { mockCollectorPermission } from '../../helpers/collector-permissions'
@@ -23,7 +23,7 @@ const send = async (modelId: string) => {
   beginCollectorObservation({ feature: 'chat', modelId, sampleKind: 'request', mode: 'stream' }).finish({ outcome: 'ok' })
   await settle()
   const payload = body()
-  expect(collectorEventV11Schema.safeParse(payload).success).toBe(true)
+  expect(collectorEventV12Schema.safeParse(payload).success).toBe(true)
   return payload
 }
 let permission: ReturnType<typeof mockCollectorPermission>
@@ -54,6 +54,15 @@ test.each(['院內模型', 'my model', 'http://synthetic-host.invalid/v1', 'some
     useAiConfigStore.setState({ openAiCompatibleProfiles: [profile('synthetic-a', name)] })
     expect(await send(customOpenAiModelIdForProfile('synthetic-a'))).toMatchObject({ model: 'custom', provider: 'custom' })
   })
+
+test('a hospital-provisioned profile is sent as the hospital model it serves, and never as a free name', async () => {
+  const hospital = customOpenAiModelIdForProfile('vghtpe-tvghbrain')
+  expect(await send(hospital)).toMatchObject({ model: 'tvghbrain3.5', provider: 'custom' })
+  useAiConfigStore.setState({ openAiCompatibleProfiles: [profile('vghtpe-tvghbrain', 'tvghbrain4')] })
+  expect(await send(hospital)).toMatchObject({ model: 'tvghbrain4', provider: 'custom' })
+  useAiConfigStore.setState({ openAiCompatibleProfiles: [profile('vghtpe-tvghbrain', 'someone-elses-model')] })
+  expect(await send(hospital)).toMatchObject({ model: 'tvghbrain3.5', provider: 'custom' })
+})
 
 test('a deleted profile is sent as custom', async () => {
   expect(await send(customOpenAiModelIdForProfile('synthetic-gone'))).toMatchObject({ model: 'custom', provider: 'custom' })

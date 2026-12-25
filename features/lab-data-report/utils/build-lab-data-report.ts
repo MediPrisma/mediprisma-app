@@ -13,8 +13,9 @@ import {
   type LabCategoryDecision,
 } from '@/src/shared/utils/lab-categories'
 import { getLabPivotTestIdentity } from '@/src/shared/utils/lab-pivot.utils'
+import { vghtpeCkdEpiRows } from '@/src/shared/utils/vghtpe-cloud-egfr'
 import type { AnalyteNameMode } from '@voho0000/clinical-lab-normalization/display'
-import { findRowIdentifier, isShortResultText } from './identifier-scan'
+import { findRowIdentifier, findStructuralIdentifier, isShortResultText } from './identifier-scan'
 import { isLaboratoryObservation } from './laboratory-scope'
 import {
   LAB_DATA_REPORT_MAX_RANGE_TEXT,
@@ -130,6 +131,7 @@ export function collectLabDataReportCandidates(
   // Same rule as the pivot: the shortest source label names the column.
   const columns = new Map<string, { testKey: string; mapKey: string; sourceName: string; displaySource: { code?: any } }>()
   let excludedNonLabRows = 0
+  const ckdEpiRows = vghtpeCkdEpiRows(observations)
 
   for (const observation of observations) {
     if (observation?.resourceType && observation.resourceType !== 'Observation') continue
@@ -142,7 +144,7 @@ export function collectLabDataReportCandidates(
       excludedNonLabRows += 1
       continue
     }
-    const identity = getLabPivotTestIdentity(observation, category.id, nameMode)
+    const identity = getLabPivotTestIdentity(observation, category.id, nameMode, ckdEpiRows)
     pending.push({
       observation,
       decidedBy,
@@ -206,6 +208,26 @@ function safeText(
     return undefined
   }
   return clipped
+}
+
+// The context strings get the same scan the two receivers apply, so neither
+// drops or refuses them where the app did not: the language as a row string,
+// the version as a structural one — the build date (2026.12.10) is a version,
+// not a clinical date, so only the date pattern is not applied to it. Limits
+// are the team Function's (it refuses a longer string outright).
+const CONTEXT_MAX_APP_VERSION = 40
+const CONTEXT_MAX_LANGUAGE = 16
+
+function safeContext(context: LabDataReportContext): LabDataReportContext {
+  const appVersion = context.appVersion.trim()
+  const language = context.language.trim()
+  return {
+    ...context,
+    appVersion: appVersion && appVersion.length <= CONTEXT_MAX_APP_VERSION && findStructuralIdentifier(appVersion) === null
+      ? appVersion
+      : 'unknown',
+    language: language.length <= CONTEXT_MAX_LANGUAGE && findRowIdentifier(language) === null ? language : '',
+  }
 }
 
 const QUANTITY_COMPARATORS = new Set(['<', '<=', '>=', '>', 'ad'])
@@ -571,7 +593,7 @@ export function buildLabDataReport(
         flaggedCategories: [...flagged].filter((id) => (collected.rowsByCategory[id] ?? 0) > 0),
         categories: [...sentByCategory.entries()].map(([categoryId, count]) => ({ categoryId, rows: count })),
       },
-      context: options.context,
+      context: safeContext(options.context),
       rows,
       truncatedRows: Math.max(0, collected.candidates.length - kept.length),
       excludedNonLabRows: collected.excludedNonLabRows,
