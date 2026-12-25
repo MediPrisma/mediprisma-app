@@ -107,10 +107,12 @@ const URINE_ANALYTE: Readonly<Record<string, string>> = {
 /** 1.7 also moves glucose rows known by name only ("GLU-AC", "Finger sugar")
  *  to the fasting and finger-stick keys. The calculators try GLUCOSE first, so
  *  a newer "GLU-AC" would lose to an older random glucose: keep those rows
- *  under GLUCOSE, where they compete by date. */
+ *  under GLUCOSE, where they compete by date. "FBS" and "Glucose-FS" had
+ *  their own keys before 1.7 and keep them. */
 function calculatorKey(key: string | null, viaLoinc: boolean, testName: string | undefined): string | null {
-  const movedGlucose = (key === 'GLUCOSE-AC' || key === 'GLUCOSE-FS') && !viaLoinc && /glu|sugar/i.test(testName ?? '')
-  return movedGlucose ? 'GLUCOSE' : key
+  if (viaLoinc || !testName) return key
+  const moved = (key === 'GLUCOSE-AC' && /glu/i.test(testName)) || (key === 'GLUCOSE-FS' && /sugar/i.test(testName))
+  return moved ? 'GLUCOSE' : key
 }
 
 /** Urine albumin concentration → mg/L (the numerator unit for ACR mg/g). */
