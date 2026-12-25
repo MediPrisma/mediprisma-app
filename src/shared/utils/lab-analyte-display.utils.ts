@@ -9,6 +9,7 @@ import {
 import { categorizeObservation, getTestDisplayName } from './lab-categories'
 import { isParaproteinTextKey, neutralParaproteinDisplay, paraproteinDisplay } from './paraprotein-analytes'
 import {
+  DIFFERENTIAL_COUNT_LABELS,
   freeTotalOfKey,
   getLabCompatibilityCanonicalDisplay,
   getLabPivotTestIdentity,
@@ -90,6 +91,9 @@ export function getLabRowDisplayParts(
   }
   const strip = urineStripDisplay(row.testKey, language === 'zh-TW' ? 'zh-TW' : 'en')
   if (strip) return { name: strip, abbr: null }
+  // Patients read the count's full name, as they do for the shared ANC column.
+  const count = audience === 'patient' ? DIFFERENTIAL_COUNT_LABELS[row.testKey] : undefined
+  if (count) return { name: language === 'zh-TW' ? count.zh : count.en, abbr: language === 'zh-TW' ? count.short : null }
   const compatibilityDisplay = getLabCompatibilityCanonicalDisplay(row.testKey)
   if (compatibilityDisplay) return { name: compatibilityDisplay, abbr: null }
   if (CANONICAL_KEYS.has(row.testKey)) {
