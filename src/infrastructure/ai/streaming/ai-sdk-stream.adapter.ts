@@ -62,6 +62,10 @@ export interface StreamConfig {
   /** Optional per-request idle window. Slow local models need longer for the
    *  first token after evaluating a large selected clinical context. */
   idleTimeoutMs?: number
+  /** A hospital-model fallback: only the intranet Luna, never a cloud route. */
+  intranetOnly?: boolean
+  /** 0 when a fallback waits, so a failing model is not retried first. */
+  maxRetries?: 0
 }
 
 export class AiSdkStreamAdapter {
@@ -82,7 +86,8 @@ export class AiSdkStreamAdapter {
     if (isCustom && !isOpenAiCompatibleRuntimeReady(config.openAiCompatible)) {
       throw new Error('OpenAI-compatible endpoint is not configured')
     }
-    const modelId = isCustom
+    // A fallback names the intranet Luna exactly; key gating must not swap it.
+    const modelId = isCustom || config.intranetOnly
       ? config.model
       : gateModel(config.model, !!config.apiKey)
     const definition = getModelDefinitionOrThrow(modelId)
@@ -103,6 +108,7 @@ export class AiSdkStreamAdapter {
       useProxy,
       openAiCompatible: config.openAiCompatible,
       hiddenReasoning: config.hiddenReasoning,
+      intranetOnly: config.intranetOnly,
     })
 
     // Drive the SDK off our OWN controller so the idle watchdog can abort a
@@ -122,7 +128,7 @@ export class AiSdkStreamAdapter {
     const temperature = resolveModelTemperature(definition, config.temperature)
     const result = streamText({
       model,
-      maxRetries: intranetMaxRetries(model),
+      maxRetries: config.maxRetries ?? intranetMaxRetries(model),
       messages: this.toSdkMessages(config.messages),
       abortSignal: controller.signal,
       ...(temperature !== undefined ? { temperature } : {}),

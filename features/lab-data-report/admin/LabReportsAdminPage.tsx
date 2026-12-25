@@ -35,6 +35,7 @@ import { isLabDataReportAdmin } from "./admin"
 import {
   deleteLabDataReport,
   getLabDataReport,
+  getReportScreenshot,
   getLabDataReportRows,
   type StoredLabDataReportRows,
   listLabDataReports,
@@ -281,6 +282,38 @@ function ReportListItem({
   )
 }
 
+function Screenshot({ report, strings }: { report: StoredLabDataReport; strings: Strings }) {
+  const [open, setOpen] = useState(false)
+  const [src, setSrc] = useState<string>()
+  const [failed, setFailed] = useState(false)
+  useEffect(() => {
+    if (!open || !report.screenshot) return
+    let active = true
+    let url: string | undefined
+    getReportScreenshot(report.id, report.screenshot).then((blob) => {
+      if (!active) return
+      url = URL.createObjectURL(blob)
+      setSrc(url)
+    }).catch(() => { if (active) setFailed(true) })
+    return () => {
+      active = false
+      if (url) URL.revokeObjectURL(url)
+    }
+  }, [open, report.id, report.screenshot])
+  return (
+    <details className="rounded-md border p-2 text-sm" onToggle={(event) => {
+      setSrc(undefined)
+      setFailed(false)
+      setOpen(event.currentTarget.open)
+    }}>
+      <summary className="cursor-pointer font-medium">{strings.screenshot}</summary>
+      {open && (failed ? <p role="alert">{strings.imageFailed}</p>
+        : src ? <img src={src} alt={strings.screenshot} className="mt-2 max-w-full" onError={() => setFailed(true)} />
+          : <Loader2 className="mt-2 h-4 w-4 animate-spin" aria-hidden="true" />)}
+    </details>
+  )
+}
+
 function ReportDetail({
   report,
   panelLabels,
@@ -330,6 +363,7 @@ function ReportDetail({
     if (!rows) return
     const body = JSON.stringify({
       ...report,
+      screenshot: undefined,
       createdAt: report.createdAt?.toISOString() ?? null,
       expireAt: report.expireAt?.toISOString() ?? null,
       rows,
@@ -413,6 +447,7 @@ function ReportDetail({
         </div>
       </div>
 
+      {report.screenshot && <Screenshot report={report} strings={strings} />}
       <dl className="grid grid-cols-1 gap-x-6 gap-y-1 text-xs sm:grid-cols-2 xl:grid-cols-3">
         {facts.map(([label, value]) => (
           <div key={label} className="flex gap-2">

@@ -14,6 +14,7 @@ jest.mock('@/features/auth', () => ({ AuthDialog: () => null }))
 jest.mock('sonner', () => ({ toast: { success: jest.fn(), error: jest.fn() } }))
 jest.mock('@/features/lab-data-report/admin/service', () => ({
   listLabDataReports: jest.fn(),
+  getReportScreenshot: jest.fn(),
   getLabDataReport: jest.fn(),
   getLabDataReportRows: jest.fn(),
   deleteLabDataReport: jest.fn(),
@@ -93,6 +94,33 @@ describe('LabReportsAdminPage', () => {
     await act(async () => { fireEvent.click(within(confirm).getByRole('button', { name: '刪除' })) })
     expect(service.deleteLabDataReport).toHaveBeenCalledWith('LDR-20260927-AAAAAAAA')
     await waitFor(() => expect(screen.queryByRole('button', { name: /LDR-20260927-AAAAAAAA/ })).not.toBeInTheDocument())
+  })
+
+  it('fetches an attachment only when expanded and releases it on collapse', async () => {
+    mockUser = admin
+    const meta = { contentType: 'image/jpeg' as const, bytes: 10, parts: 1 }
+    jest.mocked(service.listLabDataReports).mockResolvedValueOnce([{ ...report, screenshot: meta }])
+    jest.mocked(service.getReportScreenshot).mockRejectedValueOnce(new Error('missing')).mockResolvedValueOnce(new Blob())
+    const { createObjectURL, revokeObjectURL } = URL
+    URL.createObjectURL = jest.fn(() => 'blob:report')
+    URL.revokeObjectURL = jest.fn()
+    try {
+      render(<LabReportsAdminPage />)
+      fireEvent.click(await screen.findByRole('button', { name: /LDR-20260927-AAAAAAAA/ }))
+      const summary = await screen.findByText('回報截圖')
+      expect(service.getReportScreenshot).not.toHaveBeenCalled()
+      fireEvent.click(summary)
+      expect(await screen.findByRole('alert')).toHaveTextContent('無法載入截圖')
+      expect(service.getReportScreenshot).toHaveBeenCalledWith(report.id, meta)
+      fireEvent.click(summary)
+      await waitFor(() => expect(screen.queryByRole('alert')).toBeNull())
+      fireEvent.click(summary)
+      expect(await screen.findByAltText('回報截圖')).toHaveAttribute('src', 'blob:report')
+      fireEvent.click(summary)
+      await waitFor(() => expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:report'))
+    } finally {
+      Object.assign(URL, { createObjectURL, revokeObjectURL })
+    }
   })
 
   it('opens the report a mailed link points to', async () => {

@@ -1,6 +1,5 @@
 'use client'
 
-import { AlertTriangle } from 'lucide-react'
 import { useLanguage } from '@/src/application/providers/language.provider'
 import { useHospitalCaptureReasons } from '@/src/application/hooks/use-hospital-capture-reasons.hook'
 
@@ -23,7 +22,7 @@ const KIND: Record<string, [string, string]> = {
   unknown: ['原因不明', 'unknown cause'],
 }
 // Where this capture read from: the record 門診助理 prepared before the visit, or HIS for everything. It names the route only and
-// never says the capture succeeded; what is missing is HospitalCaptureReasons' to say. Shown by ProgressiveImportStatus, on its row.
+// never says the capture succeeded; what is missing is useHospitalCaptureReasonText's to say. Shown by ProgressiveImportStatus, on its row.
 export const STORED_RECORD:Record<string, [string, string]> = {
   used: ['近一年院內資料取自門診助理的預看診存檔，之後的新資料另向院內系統擷取。', 'The past year of hospital records came from the outpatient assistant’s pre-visit record; HIS was asked only for newer records.'],
   none: ['門診助理沒有這位病人的預看診存檔，這次全部改向院內系統擷取。', 'The outpatient assistant holds no pre-visit record for this patient; this capture asked HIS for all records instead.'],
@@ -37,8 +36,8 @@ const NOTES = new Set(['visit_limit', 'order_unmatched'])
 const unit = (kind: string, count: number, en: number) => kind === 'order_unmatched'
   ? (en ? `${count} orders` : `${count} 筆`) : (en ? `${count} times` : `${count} 次`)
 
-/** Names the missing 北榮 data and why, from the active Bundle's capture tags. */
-export function HospitalCaptureReasons() {
+/** Names the missing 北榮 data and why, from the active Bundle's capture tags; ProgressiveImportStatus shows it on its row. */
+export function useHospitalCaptureReasonText(): string | null {
   const { locale } = useLanguage()
   const capture = useHospitalCaptureReasons()
   if (!capture || !(capture.failures.length > 0 || capture.incompleteWithoutReason)) return null
@@ -47,13 +46,9 @@ export function HospitalCaptureReasons() {
     const detail = [f.status ? `HTTP ${f.status}` : null, f.count > 1 || NOTES.has(f.kind) ? unit(f.kind, f.count, en) : null].filter(Boolean).join(en ? ', ' : '，')
     return `${CATEGORY[f.category][en]}${en ? ': ' : '－'}${(KIND[f.kind] ?? KIND.unknown)[en]}${detail ? (en ? ` (${detail})` : `（${detail}）`) : ''}`
   })
-  const text = capture.incompleteWithoutReason
+  return capture.incompleteWithoutReason
     ? (en ? 'Some hospital records were not captured (no reason recorded). Check HIS.' : '部分院內資料未取得（未記錄原因）；請核對 HIS。')
     : capture.failures.every(f => NOTES.has(f.kind))
       ? (en ? `Hospital records incomplete: ${items.join('; ')}. Check HIS.` : `院內資料不完整：${items.join('；')}。請核對 HIS。`)
       : (en ? `Hospital records not captured: ${items.join('; ')}. Check HIS.` : `院內資料未取得：${items.join('；')}。請核對 HIS。`)
-  return <div role="status" aria-live="polite" className="flex shrink-0 items-start gap-2 border-b bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:bg-amber-950 dark:text-amber-100">
-    <AlertTriangle aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0" />
-    <span>{text}</span>
-  </div>
 }

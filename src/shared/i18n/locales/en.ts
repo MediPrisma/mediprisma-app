@@ -3388,6 +3388,8 @@ export const en = {
     },
   },
   labDataReportAdmin: {
+    screenshot: 'Report screenshot',
+    imageFailed: 'Could not load the screenshot. Close and reopen to retry.',
     title: 'Lab data problem reports',
     subtitle: 'Readable only by the developer admin account. Delete a report once its problem is handled; unhandled reports are kept 90 days at most.',
     signInPrompt: 'Sign in with the developer admin account to view reports.',

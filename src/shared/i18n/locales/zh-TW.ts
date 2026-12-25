@@ -3397,6 +3397,8 @@ export const zhTW = {
     },
   },
   labDataReportAdmin: {
+    screenshot: '回報截圖',
+    imageFailed: '無法載入截圖，請收合後再試。',
     title: '檢驗資料問題回報',
     subtitle: '只有開發團隊的管理帳號可以查看。問題處理完請刪除該筆回報；沒處理的最長保存 90 天。',
     signInPrompt: '請用開發團隊的管理帳號登入後查看。',
