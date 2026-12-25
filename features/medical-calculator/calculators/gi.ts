@@ -89,7 +89,7 @@ export const GI: CalculatorDef[] = [
       inputs: [
         AGE_INPUT,
         { key: 'wbc', type: 'number', label: { en: 'WBC (admission)', zh: '白血球（入院）' }, unit: '10⁹/L', dimension: 'wbc', normalRange: { low: 4, high: 11 }, source: { kind: 'lab', keys: ['WBC'] } },
-        { key: 'glucose', type: 'number', label: { en: 'Glucose (admission)', zh: '血糖（入院）' }, unit: 'mg/dL', dimension: 'glucose', normalRange: { low: 70, high: 100 }, source: { kind: 'lab', keys: ['GLUCOSE', 'GLUCOSE-AC'], latest: true } },
+        { key: 'glucose', type: 'number', label: { en: 'Glucose (admission)', zh: '血糖（入院）' }, unit: 'mg/dL', dimension: 'glucose', normalRange: { low: 70, high: 100 }, source: { kind: 'lab', keys: ['GLUCOSE', 'GLUCOSE-AC'] } },
         { key: 'ast', type: 'number', label: { en: 'AST (admission)', zh: 'AST（入院）' }, unit: 'U/L', dimension: 'enzyme', normalRange: { low: 10, high: 40 }, source: { kind: 'lab', keys: ['AST'] } },
         { key: 'ldh', type: 'number', label: { en: 'LDH (admission)', zh: 'LDH（入院）' }, unit: 'U/L', dimension: 'enzyme', normalRange: { low: 140, high: 280 }, source: { kind: 'lab', keys: ['LDH'] } },
         { key: 'hctFall', type: 'number', label: { en: 'Hct fall at 48h (%)', zh: '48 小時 Hct 下降 (%)' }, unit: '%', optional: true, defaultValue: '0' },

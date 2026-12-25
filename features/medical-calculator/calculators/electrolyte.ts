@@ -35,7 +35,7 @@ export const ELECTROLYTE: CalculatorDef[] = [
       blurb: { en: 'Corrects measured sodium for glucose.', zh: '依血糖校正血鈉。' },
       inputs: [
         { key: 'na', type: 'number', label: { en: 'Sodium (measured)', zh: '血鈉（實測）' }, unit: 'mmol/L', dimension: 'electrolyte', normalRange: { low: 136, high: 145 }, source: { kind: 'lab', keys: ['NA'] } },
-        { key: 'glucose', type: 'number', label: { en: 'Glucose', zh: '血糖' }, unit: 'mg/dL', dimension: 'glucose', normalRange: { low: 70, high: 100 }, source: { kind: 'lab', keys: ['GLUCOSE', 'GLUCOSE-AC'], latest: true } },
+        { key: 'glucose', type: 'number', label: { en: 'Glucose', zh: '血糖' }, unit: 'mg/dL', dimension: 'glucose', normalRange: { low: 70, high: 100 }, source: { kind: 'lab', keys: ['GLUCOSE', 'GLUCOSE-AC'] } },
       ],
       compute: (v) => {
         const na = n(v, 'na'); const glu = n(v, 'glucose')
@@ -96,7 +96,7 @@ export const ELECTROLYTE: CalculatorDef[] = [
       blurb: { en: '2×Na + glucose/18 + BUN/2.8.', zh: '2×Na + 血糖/18 + BUN/2.8。' },
       inputs: [
         { key: 'na', type: 'number', label: { en: 'Sodium', zh: '鈉' }, unit: 'mmol/L', dimension: 'electrolyte', normalRange: { low: 136, high: 145 }, source: { kind: 'lab', keys: ['NA'] } },
-        { key: 'glucose', type: 'number', label: { en: 'Glucose', zh: '血糖' }, unit: 'mg/dL', dimension: 'glucose', normalRange: { low: 70, high: 100 }, source: { kind: 'lab', keys: ['GLUCOSE', 'GLUCOSE-AC'], latest: true } },
+        { key: 'glucose', type: 'number', label: { en: 'Glucose', zh: '血糖' }, unit: 'mg/dL', dimension: 'glucose', normalRange: { low: 70, high: 100 }, source: { kind: 'lab', keys: ['GLUCOSE', 'GLUCOSE-AC'] } },
         { key: 'bun', type: 'number', label: { en: 'BUN', zh: '尿素氮 (BUN)' }, unit: 'mg/dL', dimension: 'bun', normalRange: { low: 7, high: 20 }, source: { kind: 'lab', keys: ['BUN'] } },
       ],
       compute: (v) => {
@@ -237,7 +237,7 @@ export const ELECTROLYTE: CalculatorDef[] = [
       inputs: [
         { key: 'measured', type: 'number', label: { en: 'Measured osmolality', zh: '實測滲透壓' }, unit: 'mOsm/kg', dimension: 'osmolality', normalRange: { low: 275, high: 295 }, source: { kind: 'labLoinc', loinc: ['2692-2'] } },
         { key: 'na', type: 'number', label: { en: 'Sodium', zh: '鈉' }, unit: 'mmol/L', dimension: 'electrolyte', normalRange: { low: 136, high: 145 }, source: { kind: 'lab', keys: ['NA'] } },
-        { key: 'glucose', type: 'number', label: { en: 'Glucose', zh: '血糖' }, unit: 'mg/dL', dimension: 'glucose', normalRange: { low: 70, high: 100 }, source: { kind: 'lab', keys: ['GLUCOSE', 'GLUCOSE-AC'], latest: true } },
+        { key: 'glucose', type: 'number', label: { en: 'Glucose', zh: '血糖' }, unit: 'mg/dL', dimension: 'glucose', normalRange: { low: 70, high: 100 }, source: { kind: 'lab', keys: ['GLUCOSE', 'GLUCOSE-AC'] } },
         { key: 'bun', type: 'number', label: { en: 'BUN', zh: '尿素氮 (BUN)' }, unit: 'mg/dL', dimension: 'bun', normalRange: { low: 7, high: 20 }, source: { kind: 'lab', keys: ['BUN'] } },
         { key: 'etoh', type: 'number', label: { en: 'Ethanol (optional)', zh: '乙醇（選填）' }, unit: 'mg/dL', dimension: 'ethanol', optional: true, source: { kind: 'labLoinc', loinc: ['5643-2', '5640-8'] } },
       ],
