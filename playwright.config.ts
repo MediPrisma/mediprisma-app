@@ -14,7 +14,11 @@ export default defineConfig({
   // past Playwright's 30s test timeout; two preserves parallel coverage without
   // the false failures. CI remains deliberately serial for determinism.
   workers: process.env.CI ? 1 : 2,
-  reporter: process.env.CI ? [['github'], ['html', { open: 'never' }]] : [['list']],
+  reporter: process.env.CI
+    ? process.env.PLAYWRIGHT_BLOB_REPORT
+      ? [['github'], ['blob']]
+      : [['github'], ['html', { open: 'never' }]]
+    : [['list']],
   use: {
     baseURL: 'http://localhost:3001',
     trace: 'on-first-retry',

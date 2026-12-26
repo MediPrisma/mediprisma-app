@@ -16,6 +16,8 @@
 # playwright (e2e)
 /test-results/
 /playwright-report/
+/blob-report/
+/all-blob-reports/
 /playwright/.cache/
 # local-only real FHIR bundles for E2E (never commit real patient data)
 /e2e/fixtures/local/
