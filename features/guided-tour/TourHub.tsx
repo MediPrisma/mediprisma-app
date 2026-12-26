@@ -16,8 +16,8 @@ import {
   Pill,
   Play,
   SlidersHorizontal,
-  Sparkles,
   UserRound,
+  ZoomIn,
   type LucideIcon,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -54,7 +54,7 @@ const ICONS: Record<GuidedTourIcon, LucideIcon> = {
   guide: HeartPulse,
   education: GraduationCap,
   sliders: SlidersHorizontal,
-  sparkles: Sparkles,
+  zoom: ZoomIn,
 }
 
 /** The hub's entry: the header menu, whose 導覽中心 item opens it. */

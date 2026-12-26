@@ -13,8 +13,8 @@ import {
   ChevronDown,
   ChevronRight,
   ClipboardList,
+  Lightbulb,
   Loader2,
-  Sparkles,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -115,7 +115,7 @@ export function InferredProblemsReview({
           aria-expanded={panelOpen}
         >
           {panelOpen ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
-          <Sparkles className="h-4 w-4 text-violet-500 dark:text-violet-300" />
+          <Lightbulb className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
           {p.title}
           {!panelOpen && confirmedCount > 0 && (
             <span className="ml-1 text-xs font-normal text-violet-700 dark:text-violet-300">
@@ -153,7 +153,7 @@ export function InferredProblemsReview({
             {status === 'loading' ? (
               <Loader2 className="mr-1 h-3.5 w-3.5 animate-spin" />
             ) : (
-              <Sparkles className="mr-1 h-3.5 w-3.5" />
+              <Lightbulb className="mr-1 h-3.5 w-3.5" aria-hidden="true" />
             )}
             {hasAiRows ? p.removeAiProblems : runLabel}
           </Button>

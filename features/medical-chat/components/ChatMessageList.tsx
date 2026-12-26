@@ -17,7 +17,7 @@ import { AgentStateHistory } from "./AgentStateHistory"
 import { CollapsibleMessage } from "./CollapsibleMessage"
 import { ModelExecutionInfo, ModelExecutionNotice } from '@/src/shared/components/ModelExecutionNotice'
 import { modelExecutionLabel } from '@/src/shared/utils/ai-model-execution'
-import { AlertTriangle, Check, Copy, Reply, RotateCcw, Sparkles } from "lucide-react"
+import { AlertTriangle, Check, Copy, Database, Reply, RotateCcw, Search } from "lucide-react"
 
 interface ChatMessageListProps {
   messages: ChatMessage[]
@@ -190,7 +190,9 @@ const MessageItem = memo(function MessageItem({
           <>
             <span>•</span>
             <span className="flex items-center gap-1 text-blue-500 dark:text-blue-300">
-              <Sparkles className="h-3 w-3" />
+              {message.toolCalls.includes('searchMedicalLiterature')
+                ? <Search className="h-3 w-3" aria-hidden="true" />
+                : <Database className="h-3 w-3" aria-hidden="true" />}
               <span className="font-medium">
                 {message.toolCalls.includes('searchMedicalLiterature') ? 'Perplexity' : 'FHIR'}
               </span>

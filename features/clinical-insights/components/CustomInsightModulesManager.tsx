@@ -14,11 +14,11 @@ import {
 } from "@/components/ui/select"
 import {
   Eye,
+  FileText,
   Library,
   Loader2,
   Plus,
   RotateCcw,
-  Sparkles,
   Stethoscope,
   User,
   Zap,
@@ -403,7 +403,7 @@ export function CustomInsightModulesManager({ initialPanelId, guidedPreview = fa
             />
           ) : (
             <div className="rounded-xl border border-dashed py-12 text-center text-sm text-muted-foreground">
-              <Sparkles className="mx-auto mb-2 h-5 w-5 text-violet-400" />
+              <FileText className="mx-auto mb-2 h-5 w-5 text-muted-foreground" aria-hidden="true" />
               {t.settings.moduleSelectPlaceholder}
             </div>
           )}

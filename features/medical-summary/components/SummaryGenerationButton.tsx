@@ -1,6 +1,6 @@
 "use client"
 
-import { Database, Loader2, RefreshCw, Sparkles, Square } from "lucide-react"
+import { Database, FileText, Loader2, RefreshCw, Square } from "lucide-react"
 import { Button } from "@/components/ui/button"
 
 interface SummaryGenerationButtonProps {
@@ -105,7 +105,7 @@ export function SummaryGenerationButton({
       ) : hasAnyResult ? (
         <RefreshCw aria-hidden="true" className={iconClassName} />
       ) : (
-        <Sparkles aria-hidden="true" className={iconClassName} />
+        <FileText aria-hidden="true" className={iconClassName} />
       )}
       <span className={isEmptyStateAction ? undefined : "@max-[36rem]:hidden"}>{label}</span>
     </Button>

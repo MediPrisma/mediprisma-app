@@ -1,7 +1,7 @@
 "use client"
 
 import { type ReactNode, useEffect, useMemo, useState } from 'react'
-import { Bug, Check, Copy, Database, LoaderCircle, Settings2, Sparkles } from 'lucide-react'
+import { Bug, Check, Copy, Database, FileSearch, LoaderCircle, Settings2 } from 'lucide-react'
 import { AiExecutionDiagnosticsDialog } from '@/src/shared/components/AiExecutionDiagnosticsDialog'
 import { downloadAiExecutionDiagnostics } from '@/src/shared/utils/ai-execution-diagnostics'
 import { locales } from '@/src/shared/i18n/i18n.config'
@@ -267,7 +267,7 @@ function Criterion({
         </span>
         {aiSuggestion && aiSuggestion.state !== 'unknown' && aiEvidenceCount > 0 && (manuallyChanged || aiApplied || !aiDecision) ? (
           <span className="mt-1 flex items-center gap-1 text-xs font-medium text-primary">
-            <Sparkles className="h-3 w-3" aria-hidden="true" />
+            <FileSearch className="h-3 w-3" aria-hidden="true" />
             {answerProvenance?.manualAction === 'reviewed'
               ? isEnglish ? 'Clinician reviewed this assessment' : '醫師已覆核此判讀'
               : manuallyChanged
@@ -651,7 +651,7 @@ function NhiLipidAiReview({
       <div className="flex flex-wrap items-center gap-2 px-4 py-2.5">
         <div className="mr-auto min-w-fit">
           <p className="flex items-center gap-1.5 text-sm font-semibold leading-none">
-            <Sparkles className="h-4 w-4 text-primary" aria-hidden="true" />
+            <FileSearch className="h-4 w-4 text-primary" aria-hidden="true" />
             {isEnglish ? 'AI-assisted evidence review' : 'AI 協助判讀'}
           </p>
         </div>
@@ -678,7 +678,7 @@ function NhiLipidAiReview({
           >
             {ai.isRunning
               ? <LoaderCircle className="h-4 w-4 animate-spin" aria-hidden="true" />
-              : <Sparkles className="h-4 w-4" aria-hidden="true" />}
+              : <FileSearch className="h-4 w-4" aria-hidden="true" />}
             {ai.isRunning
               ? isEnglish ? 'Reviewing…' : 'AI 判讀中…'
               : allSuggestions.length > 0
