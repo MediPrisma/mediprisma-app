@@ -509,7 +509,7 @@ export const GUIDED_TOURS: GuidedTourDefinition[] = [
   },
   {
     id: 'news-lab-trend-zoom',
-    icon: 'sparkles',
+    icon: 'zoom',
     title: { 'zh-TW': '檢驗趨勢圖可拖曳放大', en: 'Zoom the lab trend chart' },
     description: { 'zh-TW': '報告 › 累積報告 › 點檢驗名稱', en: 'Reports › Cumulative › select a lab' },
     steps: [

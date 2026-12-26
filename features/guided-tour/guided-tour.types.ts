@@ -53,7 +53,7 @@ export type GuidedTourIcon =
   | 'guide'
   | 'education'
   | 'sliders'
-  | 'sparkles'
+  | 'zoom'
 
 export type GuidedTourId =
   | 'getting-started'

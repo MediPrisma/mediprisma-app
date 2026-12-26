@@ -5,7 +5,7 @@ import { HpaRiskResults } from './HpaRiskResults'
 import { DoacDoseResults } from './DoacDoseResults'
 import { DoacPeriopResults } from './DoacPeriopResults'
 import { useEffect, useMemo, useState, useCallback, useRef } from "react"
-import { ArrowLeft, RotateCw, Sparkles, Clock, AlertTriangle, Loader2, Star, Users, Lightbulb, Copy, Check, ChevronDown, Table2, ExternalLink } from "lucide-react"
+import { ArrowLeft, RotateCw, Database, Clock, AlertTriangle, Loader2, Star, Users, Lightbulb, Copy, Check, ChevronDown, Table2, ExternalLink } from "lucide-react"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Button } from "@/components/ui/button"
@@ -526,7 +526,7 @@ export function CalculatorDetail({
                       className="flex shrink-0 items-center gap-1 text-[10px] text-emerald-600 dark:text-emerald-400"
                       title={zh ? "自病人資料自動帶入" : "Auto-filled from patient data"}
                     >
-                      <Sparkles className="h-3 w-3" />
+                      <Database className="h-3 w-3" aria-hidden="true" />
                       {fill.date ? fill.date.slice(0, 10) : (zh ? "自動" : "auto")}
                       {fill.changed && (
                         <span className="text-muted-foreground" title={zh ? "已自來源單位換算" : "converted from source unit"}>

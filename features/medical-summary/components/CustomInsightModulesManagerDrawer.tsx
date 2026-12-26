@@ -10,7 +10,7 @@ import {
 } from "@/components/ui/sheet"
 import { Button } from "@/components/ui/button"
 import { ScrollArea } from "@/components/ui/scroll-area"
-import { AlertCircle, CheckCircle2, CloudUpload, HardDrive, Loader2, Sparkles } from "lucide-react"
+import { AlertCircle, CheckCircle2, CloudUpload, FileText, HardDrive, Loader2 } from "lucide-react"
 import { useLanguage } from "@/src/application/providers/language.provider"
 import { useAuth } from "@/src/application/providers/auth.provider"
 import { useClinicalInsightsConfig } from "@/src/application/providers/clinical-insights-config.provider"
@@ -121,7 +121,7 @@ export function CustomInsightModulesManagerDrawer({
             <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between sm:gap-4">
               <div className="min-w-0">
                 <SheetTitle className="flex items-center gap-2 text-base">
-                  <Sparkles className="h-4 w-4 text-violet-500 dark:text-violet-300" />
+                  <FileText className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
                   {labels.customManagerTitle}
                 </SheetTitle>
                 <SheetDescription className="mt-1 text-xs">{labels.customManagerDescription}</SheetDescription>

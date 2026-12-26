@@ -1,7 +1,7 @@
 "use client"
 
 import { useState } from "react"
-import { AlertCircle, Check, ChevronDown, ChevronUp, Copy, Pencil, Sparkles, Square } from "lucide-react"
+import { AlertCircle, Check, ChevronDown, ChevronUp, Copy, FileText, Pencil, Square } from "lucide-react"
 import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
 import {
@@ -140,7 +140,7 @@ export function CustomInsightModulesSection({ onManage }: CustomInsightModulesSe
                         )}
                       >
                         <div className="flex min-w-0 items-center gap-1.5 @min-[38rem]:max-w-56">
-                          <Sparkles className="h-3.5 w-3.5 shrink-0 text-violet-500 dark:text-violet-300" />
+                          <FileText className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
                           <h4
                             className="min-w-0 truncate text-[0.8125rem] font-semibold text-foreground"
                             title={panel.title}
@@ -193,7 +193,7 @@ export function CustomInsightModulesSection({ onManage }: CustomInsightModulesSe
                               onClick={() => void runPanel(panel.id, { force: true })}
                               data-tour="custom-summary-generate"
                             >
-                              <Sparkles className="h-3.5 w-3.5" />
+                              <FileText className="h-3.5 w-3.5" aria-hidden="true" />
                               {hasResponse || status.error ? labels.customRegenerate : labels.customGenerate}
                             </Button>
                           )}

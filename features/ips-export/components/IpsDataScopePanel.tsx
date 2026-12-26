@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from 'react'
 import DOMPurify from 'dompurify'
-import { BadgeCheck, CalendarClock, Sparkles } from 'lucide-react'
+import { BadgeCheck, CalendarClock, Lightbulb } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Switch } from '@/components/ui/switch'
@@ -169,7 +169,7 @@ export function IpsDataScopePanel({ bundle, curatedData }: IpsDataScopePanelProp
 
       {aiInferredCount > 0 && (
         <div className="flex items-center gap-2 rounded-md border border-violet-200 bg-violet-50 px-3 py-2 text-xs text-violet-800 dark:border-violet-500/30 dark:bg-violet-500/10 dark:text-violet-300">
-          <Sparkles className="h-4 w-4 shrink-0" />
+          <Lightbulb className="h-4 w-4 shrink-0" aria-hidden="true" />
           <span>{x.aiInferred.replace('{count}', String(aiInferredCount))}</span>
         </div>
       )}
