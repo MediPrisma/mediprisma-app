@@ -172,7 +172,7 @@ supported fallback; use the attached `created`/`ready` timestamps and native
 Set `E2E_IMPORT_FIXTURE_TIMESTAMP` to an ISO timestamp when replaying identical
 merged-FHIR bytes across before/after builds; it defaults to the current time.
 
-`.github/workflows/e2e.yml` runs the main suite on pushes to `master`, installs Chromium with system dependencies, and uploads `playwright-report/` for seven days. It is currently independent of the GitHub Pages deploy gate.
+`.github/workflows/e2e.yml` runs the main suite on pushes to `master` as four Playwright shards (`--shard=i/4`) with `workers: 1` on each runner, then merges the blob reports into one `playwright-report/` artifact kept for seven days. It is currently independent of the GitHub Pages deploy gate.
 
 The normal CI workflow already runs typecheck, lint, Jest and static build. A change that affects an E2E flow should pass both workflows locally when practical.
 
