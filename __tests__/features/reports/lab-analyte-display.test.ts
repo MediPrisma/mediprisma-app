@@ -1,5 +1,5 @@
 import { getAnalyteDisplayForMode, getLabRowDisplayParts } from '@/src/shared/utils/lab-analyte-display.utils'
-import { buildLabPivots } from '@/src/shared/utils/lab-pivot.utils'
+import { buildLabPivots, DIFFERENTIAL_COUNT_LABELS } from '@/src/shared/utils/lab-pivot.utils'
 
 const observation = (text: string, loinc?: string, specimen?: string) => ({
   resourceType: 'Observation',
@@ -46,5 +46,14 @@ describe('shared report analyte names', () => {
     const obs = observation('鎂', '2601-3')
     obs.code.coding.push({ system: 'https://example.org/his-local-lab', code: 'MGL', display: 'Mg (Serum)' } as typeof obs.code.coding[number])
     expect(getAnalyteDisplayForMode(obs, 'medical', 'zh-TW', 'original')).toBe('Mg (Serum)')
+  })
+})
+
+describe('differential absolute-count columns', () => {
+  it.each(Object.entries(DIFFERENTIAL_COUNT_LABELS))('%s: patients read the full name, clinicians the abbreviation', (testKey, label) => {
+    const row = { testKey, displayName: testKey }
+    expect(getLabRowDisplayParts(row, 'patient', 'zh-TW')).toEqual({ name: label.zh, abbr: label.short })
+    expect(getLabRowDisplayParts(row, 'patient', 'en')).toEqual({ name: label.en, abbr: null })
+    expect(getLabRowDisplayParts(row, 'medical', 'zh-TW')).toEqual({ name: label.short, abbr: null })
   })
 })
