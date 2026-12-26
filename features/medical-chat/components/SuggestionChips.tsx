@@ -1,6 +1,6 @@
 "use client"
 
-import { Sparkles } from "lucide-react"
+import { Lightbulb } from "lucide-react"
 import type { FollowupSuggestion } from "@/src/core/use-cases/chat/generate-followup-suggestions.use-case"
 
 interface SuggestionChipsProps {
@@ -26,7 +26,7 @@ export function SuggestionChips({ suggestions, onPick, disabled }: SuggestionChi
           title={s.prompt}
           className="inline-flex items-center gap-1 rounded-full border border-border/60 bg-muted/40 px-2.5 py-1 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:opacity-50 disabled:cursor-not-allowed"
         >
-          <Sparkles className="h-3 w-3 shrink-0 opacity-60" />
+          <Lightbulb className="h-3 w-3 shrink-0 opacity-60" aria-hidden="true" />
           <span className="line-clamp-1 text-left">{s.label}</span>
         </button>
       ))}

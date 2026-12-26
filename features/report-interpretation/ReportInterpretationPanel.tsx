@@ -11,7 +11,7 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
-import { Languages, Sparkles, Loader2, RotateCw, AlertTriangle, Copy, Check } from 'lucide-react'
+import { Languages, BookOpen, Loader2, RotateCw, AlertTriangle, Copy, Check } from 'lucide-react'
 import { toast } from 'sonner'
 import { cn } from '@/src/shared/utils/cn.utils'
 import { useLanguage } from '@/src/application/providers/language.provider'
@@ -256,7 +256,7 @@ export function ReportInterpretationPanel(props: ReportInterpretationPanelProps)
           {/* Region 2 — plain-language interpretation, visually distinct */}
           <section className="rounded-md border border-border/60 bg-background/60 px-2.5 py-2">
             <h4 className="mb-1.5 flex items-center gap-1.5 text-xs font-semibold text-foreground/80">
-              <Sparkles className="h-3.5 w-3.5 text-primary" />
+              <BookOpen className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
               {labels.interpretHeading}
             </h4>
             <div className="space-y-2">

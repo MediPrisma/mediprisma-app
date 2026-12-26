@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   CheckCircle2,
+  ClipboardCheck,
   Cloud,
   Eye,
   EyeOff,
@@ -11,7 +12,6 @@ import {
   Plus,
   Save,
   ShieldCheck,
-  Sparkles,
   Trash2,
 } from 'lucide-react'
 import { toast } from 'sonner'
@@ -1286,7 +1286,7 @@ export function OpenAiCompatibleSettings({
           >
             {agentTesting
               ? <Loader2 className="h-3.5 w-3.5 animate-spin" />
-              : <Sparkles className="h-3.5 w-3.5" />}
+              : <ClipboardCheck className="h-3.5 w-3.5" aria-hidden="true" />}
             {agentTesting
               ? t.settings.openAiCompatibleAgentTesting
               : t.settings.openAiCompatibleAgentTest}

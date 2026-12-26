@@ -1,5 +1,5 @@
 // Chat History Item Component
-import { Clock, Trash2, Sparkles } from 'lucide-react'
+import { Clock, Loader2, MessageSquare, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { useIsTitleGenerating, useCurrentSessionId } from '@/src/application/stores/chat-history.store'
@@ -36,7 +36,7 @@ export function ChatHistoryItem({ session, onLoad, onDelete, formatDate, locale 
           <h4 className="font-medium text-sm line-clamp-2 mb-1 flex items-center gap-2">
             {isGeneratingThisTitle ? (
               <>
-                <Sparkles className="h-3.5 w-3.5 text-primary animate-pulse" />
+                <Loader2 className="h-3.5 w-3.5 animate-spin text-primary" aria-hidden="true" />
                 <span className="text-muted-foreground italic">
                   {locale === 'zh-TW' ? '生成標題中...' : 'Generating title...'}
                 </span>
@@ -44,7 +44,7 @@ export function ChatHistoryItem({ session, onLoad, onDelete, formatDate, locale 
             ) : (
               <>
                 {isDefaultTitle && currentSessionId === session.id && (
-                  <Sparkles className="h-3.5 w-3.5 text-muted-foreground/50" />
+                  <MessageSquare className="h-3.5 w-3.5 text-muted-foreground/50" aria-hidden="true" />
                 )}
                 <HighlightText text={session.title} query={query} />
               </>

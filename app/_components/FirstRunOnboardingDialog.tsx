@@ -16,7 +16,7 @@ import { useState } from 'react'
 import { useEmbedViewStore } from '@/src/application/stores/embed-view.store'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
-import { Stethoscope, User, Sparkles, LogIn, Lock } from 'lucide-react'
+import { Stethoscope, User, BadgeCheck, LogIn, Lock } from 'lucide-react'
 import { useLanguage } from '@/src/application/providers/language.provider'
 import { useAudience } from '@/src/application/providers/audience.provider'
 import { useAuth } from '@/src/application/providers/auth.provider'
@@ -162,7 +162,7 @@ export function FirstRunOnboardingDialog({ launchHref }: FirstRunOnboardingDialo
               </DialogHeader>
               <div className="rounded-lg bg-muted p-3 text-sm">
                 <p className="mb-1 flex items-center gap-1.5 font-medium">
-                  <Sparkles className="h-4 w-4 text-amber-500 dark:text-amber-300" />
+                  <BadgeCheck className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
                   {ob.signInBenefitsTitle}
                 </p>
                 <ul className="space-y-1 text-muted-foreground">
