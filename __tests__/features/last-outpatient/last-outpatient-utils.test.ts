@@ -1,5 +1,6 @@
 import {
   buildPriorLabValues,
+  buildResultDays,
   hasHospitalOutpatientVisit,
   isHospitalOutpatientEncounter,
   isHospitalSourcedEncounter,
@@ -305,5 +306,34 @@ describe('mergeVisitDetails', () => {
     ])
     expect(merged.tests.map((item) => item.id)).toEqual(['cr-new', 'shared', 'free-1', 'free-2'])
     expect(merged.reports.map((item) => item.id)).toEqual(['r1', 'r2'])
+  })
+})
+
+describe('buildResultDays', () => {
+  const day = (resource: any) => buildResultDays([{ id: 'x', ...resource }], []).get('x')
+
+  it('never takes the NHI cloud’s upload day, even for a result with no other day', () => {
+    const cloud = { meta: CLOUD_META, issued: '2026-10-28T00:00:00+08:00' }
+    expect(day(cloud)).toBeUndefined()
+    expect(day({ ...cloud, effectiveDateTime: '2026-10-12' })).toBe('2026-10-12')
+    const days = buildResultDays([], [{ id: 'r', ...cloud, _observations: [{ id: 'm', valueString: 'x' }] }])
+    expect([...days]).toEqual([])
+    expect(day({ meta: HOSPITAL_META, effectiveDateTime: '2026-10-12', issued: '2026-10-18T10:00:00+08:00' })).toBe('2026-10-18')
+  })
+
+  it('gives a panel’s member without a day of its own its report’s', () => {
+    const member = { id: 'm', valueString: 'x' }
+    expect(buildResultDays([], [{ id: 'r', effectiveDateTime: '2026-11-02', _observations: [member] }]).get('m')).toBe('2026-11-02')
+    expect(buildResultDays([], [{ id: 'r', effectivePeriod: { start: '2026-11-02T09:00:00+08:00' }, _observations: [member] }]).get('m')).toBe('2026-11-02')
+    // The member's own day wins.
+    expect(buildResultDays([], [{ id: 'r', effectiveDateTime: '2026-11-02', _observations: [{ ...member, effectiveDateTime: '2026-10-01' }] }]).get('m')).toBe('2026-10-01')
+  })
+
+  it('reads the Taiwan day whichever zone the time is written in', () => {
+    expect(day({ effectiveDateTime: '2026-10-14T23:00:00Z' })).toBe('2026-10-15')
+    expect(day({ effectiveDateTime: '2026-10-15T07:00:00+08:00' })).toBe('2026-10-15')
+    expect(day({ effectiveDateTime: '2026-10-15' })).toBe('2026-10-15')
+    expect(day({ effectiveDateTime: '2026-10-15T07:00:00' })).toBe('2026-10-15')
+    expect(day({ meta: HOSPITAL_META, issued: '2026-10-14T23:00:00Z' })).toBe('2026-10-15')
   })
 })

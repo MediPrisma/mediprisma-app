@@ -148,7 +148,7 @@ function observationWhen(observation: any): string {
 }
 
 function observationDay(observation: any): string {
-  return observationWhen(observation).slice(0, 10)
+  return recordDay(observationWhen(observation))
 }
 
 function compactValue(observation: any): string {
@@ -320,6 +320,103 @@ export function lastOwnVisitBefore<T extends { date: string; physicianId?: strin
   return visits.find((visit) => visit.date.slice(0, 10) < today && isOwnVisit(visit, ownDoctorId))
 }
 
+/** The issue time of the hospital's own record. The NHI cloud's is when the
+ *  file was uploaded, often long after the result was known: never used. */
+function hospitalIssued(resource: any): string | undefined {
+  return resource?.issued && isVghtpeSource(resource) ? resource.issued : undefined
+}
+
+/**
+ * A panel can carry the draw time its members lack. Members without one of
+ * their own (the standalone copy of a member too) take their report's, and a
+ * result with no draw time at all takes the hospital's issue time, so which
+ * result is newest, its previous value and the day shown all agree.
+ */
+export function withReportTimes(observations: readonly any[], reports: readonly any[]): { observations: any[]; reports: any[] } {
+  const start = (resource: any) => resource?.effectiveDateTime ?? resource?.effectivePeriod?.start
+  const taken = new Map<string, string>()
+  const timed = (observation: any, when: string | undefined) =>
+    observation && when && !observation.effectiveDateTime ? { ...observation, effectiveDateTime: when } : observation
+  const timedReports = reports.map((report) => {
+    if (!Array.isArray(report?._observations)) return report
+    const members = report._observations.map((member: any) => {
+      const when = start(member) ?? start(report) ?? hospitalIssued(member?.issued ? member : report)
+      if (member?.id && when && !start(member)) taken.set(member.id, when)
+      return timed(member, when)
+    })
+    return { ...report, _observations: members }
+  })
+  return {
+    observations: observations.map((observation) =>
+      timed(observation, start(observation) ?? taken.get(observation?.id) ?? hospitalIssued(observation))),
+    reports: timedReports,
+  }
+}
+
+/** A record's time on Taiwan's clock; a date, or a time that names no zone, is kept as written. */
+export function taipeiTime(when: string): string {
+  const instant = /T.*(?:Z|[+-]\d{2}:?\d{2})$/i.test(when) ? Date.parse(when) : NaN
+  return Number.isNaN(instant) ? when : new Date(instant + 8 * 60 * 60 * 1000).toISOString().replace(/Z$/, '+08:00')
+}
+
+/** The Taiwan day of a record's time. */
+export function recordDay(when: unknown): string {
+  return typeof when === 'string' ? taipeiTime(when).slice(0, 10) : ''
+}
+
+/**
+ * The latest day each result (by resource id) became known: the day it was
+ * done, or the day its report was issued when that is later — a culture or a
+ * pathology taken before a visit can be read after it. Only the hospital's own
+ * issue day counts: the NHI cloud's is the day the file was uploaded, often
+ * long after the result was known. A panel's member without a day of its own
+ * takes its report's. Days are Taiwan's, however the source writes the time.
+ */
+export function buildResultDays(
+  observations: readonly any[] | undefined,
+  reports: readonly any[] | undefined,
+): Map<string, string> {
+  const days = new Map<string, string>()
+  const doneDay = (resource: any) => recordDay(resource?.effectiveDateTime ?? resource?.effectivePeriod?.start)
+  const issuedDay = (resource: any) => recordDay(hospitalIssued(resource))
+  const add = (resource: any, done: string, issued: string) => {
+    if (typeof resource?.id !== 'string' || !resource.id) return
+    const day = issued > done ? issued : done
+    if (day > (days.get(resource.id) ?? '')) days.set(resource.id, day)
+  }
+  for (const observation of observations ?? []) add(observation, doneDay(observation), issuedDay(observation))
+  for (const report of reports ?? []) {
+    add(report, doneDay(report), issuedDay(report))
+    for (const member of report?._observations ?? []) {
+      add(member, doneDay(member) || doneDay(report), issuedDay(member?.issued ? member : report))
+    }
+  }
+  return days
+}
+
+/** One visit's results narrowed to those known on or after `from` (YYYY-MM-DD). */
+export function resultsKnownSince<T extends MergeableTest, R extends { id: string; row: { diagnosticReportIds?: string[] } }>(
+  details: MergeableDetails<T, R>,
+  resultDays: ReadonlyMap<string, string>,
+  from: string,
+): MergeableDetails<T, R> {
+  const known = (id: string) => (resultDays.get(id) ?? '') >= from
+  const testGroups = details.testGroups
+    .map((group) => ({ ...group, tests: group.tests.filter((test) => known(test.id)) }))
+    .filter((group) => group.tests.length > 0)
+  return {
+    tests: details.tests.filter((test) => known(test.id)),
+    testGroups,
+    reports: details.reports.filter((report) => (report.row.diagnosticReportIds ?? [report.id]).some(known)),
+  }
+}
+
+/** By Taiwan day, then by the clock within it: two sources may write one moment in different zones. */
+function isLater(when: string | undefined, other: string | undefined): boolean {
+  const order = recordDay(when).localeCompare(recordDay(other))
+  return order !== 0 ? order > 0 : (Date.parse(when ?? '') || 0) > (Date.parse(other ?? '') || 0)
+}
+
 type MergeableTest = { id: string; effectiveDateTime?: string }
 type MergeableDetails<T extends MergeableTest, R extends { id: string; row: { diagnosticReportIds?: string[] } }> = {
   tests: T[]
@@ -344,7 +441,7 @@ export function mergeVisitDetails<T extends MergeableTest, R extends { id: strin
     for (const test of entry.tests) {
       const key = keys.get(test.id) ?? `id:${test.id}`
       const kept = latest.get(key)
-      if (!kept || (test.effectiveDateTime ?? '') > (kept.effectiveDateTime ?? '')) latest.set(key, test)
+      if (!kept || isLater(test.effectiveDateTime, kept.effectiveDateTime)) latest.set(key, test)
     }
   }
   const keep = new Set([...latest.values()].map((test) => test.id))
