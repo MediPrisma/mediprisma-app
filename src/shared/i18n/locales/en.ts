@@ -2069,6 +2069,7 @@ export const en = {
     scopeSinceAll: 'Since this visit · all',
     scopeSinceOwn: 'Since this visit · mine',
     scopeSingle: 'This visit only',
+    orderedAt: 'Ordered {visit}',
     scopeGathered: '{count} visits combined; a repeated item shows its latest result',
   },
   visitHistory: {

@@ -320,6 +320,51 @@ export function lastOwnVisitBefore<T extends { date: string; physicianId?: strin
   return visits.find((visit) => visit.date.slice(0, 10) < today && isOwnVisit(visit, ownDoctorId))
 }
 
+/**
+ * The latest day each result (by resource id) became known: the day it was
+ * done, or the day its report was issued when that is later — a culture or a
+ * pathology taken before a visit can be read after it. Only the hospital's own
+ * issue day counts: the NHI cloud's is the day the file was uploaded, often
+ * long after the result was known. A panel's member without an issue day of
+ * its own takes its report's.
+ */
+export function buildResultDays(
+  observations: readonly any[] | undefined,
+  reports: readonly any[] | undefined,
+): Map<string, string> {
+  const days = new Map<string, string>()
+  const add = (resource: any, issuedBy: any) => {
+    if (typeof resource?.id !== 'string' || !resource.id) return
+    const issuedDay = typeof issuedBy?.issued === 'string' && isVghtpeSource(issuedBy) ? issuedBy.issued.slice(0, 10) : ''
+    const doneDay = observationDay(resource)
+    const day = issuedDay > doneDay ? issuedDay : doneDay
+    if (day > (days.get(resource.id) ?? '')) days.set(resource.id, day)
+  }
+  for (const observation of observations ?? []) add(observation, observation)
+  for (const report of reports ?? []) {
+    add(report, report)
+    for (const member of report?._observations ?? []) add(member, member?.issued ? member : report)
+  }
+  return days
+}
+
+/** One visit's results narrowed to those known on or after `from` (YYYY-MM-DD). */
+export function resultsKnownSince<T extends MergeableTest, R extends { id: string; row: { diagnosticReportIds?: string[] } }>(
+  details: MergeableDetails<T, R>,
+  resultDays: ReadonlyMap<string, string>,
+  from: string,
+): MergeableDetails<T, R> {
+  const known = (id: string) => (resultDays.get(id) ?? '') >= from
+  const testGroups = details.testGroups
+    .map((group) => ({ ...group, tests: group.tests.filter((test) => known(test.id)) }))
+    .filter((group) => group.tests.length > 0)
+  return {
+    tests: details.tests.filter((test) => known(test.id)),
+    testGroups,
+    reports: details.reports.filter((report) => (report.row.diagnosticReportIds ?? [report.id]).some(known)),
+  }
+}
+
 type MergeableTest = { id: string; effectiveDateTime?: string }
 type MergeableDetails<T extends MergeableTest, R extends { id: string; row: { diagnosticReportIds?: string[] } }> = {
   tests: T[]
