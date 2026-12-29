@@ -14,6 +14,7 @@ import { categorizeObservation } from "@/src/shared/utils/lab-categories"
 import { getLabPivotTestIdentity } from "@/src/shared/utils/lab-pivot.utils"
 import { vghtpeCkdEpiRows } from "@/src/shared/utils/vghtpe-cloud-egfr"
 import { getInterpretationTag, getReferenceRangeComparison } from "@voho0000/clinical-lab-normalization/interpretation"
+import { taipeiDay } from "@/src/core/utils/calendar-day"
 import { isVghtpeSource } from "@/src/shared/utils/clinical-source-identity"
 import { getReferenceId } from "@/features/clinical-summary/visit-history/utils/formatters"
 
@@ -320,30 +321,39 @@ export function lastOwnVisitBefore<T extends { date: string; physicianId?: strin
   return visits.find((visit) => visit.date.slice(0, 10) < today && isOwnVisit(visit, ownDoctorId))
 }
 
+/** The Taiwan day of a record's time; a date, or a time that names no zone, is kept as written. */
+export function recordDay(when: unknown): string {
+  if (typeof when !== 'string') return ''
+  const instant = /T.*(?:Z|[+-]\d{2}:?\d{2})$/i.test(when) ? Date.parse(when) : NaN
+  return Number.isNaN(instant) ? when.slice(0, 10) : taipeiDay(instant)
+}
+
 /**
  * The latest day each result (by resource id) became known: the day it was
  * done, or the day its report was issued when that is later — a culture or a
  * pathology taken before a visit can be read after it. Only the hospital's own
  * issue day counts: the NHI cloud's is the day the file was uploaded, often
- * long after the result was known. A panel's member without an issue day of
- * its own takes its report's.
+ * long after the result was known. A panel's member without a day of its own
+ * takes its report's. Days are Taiwan's, however the source writes the time.
  */
 export function buildResultDays(
   observations: readonly any[] | undefined,
   reports: readonly any[] | undefined,
 ): Map<string, string> {
   const days = new Map<string, string>()
-  const add = (resource: any, issuedBy: any) => {
+  const doneDay = (resource: any) => recordDay(resource?.effectiveDateTime ?? resource?.effectivePeriod?.start)
+  const issuedDay = (resource: any) => isVghtpeSource(resource) ? recordDay(resource?.issued) : ''
+  const add = (resource: any, done: string, issued: string) => {
     if (typeof resource?.id !== 'string' || !resource.id) return
-    const issuedDay = typeof issuedBy?.issued === 'string' && isVghtpeSource(issuedBy) ? issuedBy.issued.slice(0, 10) : ''
-    const doneDay = observationDay(resource)
-    const day = issuedDay > doneDay ? issuedDay : doneDay
+    const day = issued > done ? issued : done
     if (day > (days.get(resource.id) ?? '')) days.set(resource.id, day)
   }
-  for (const observation of observations ?? []) add(observation, observation)
+  for (const observation of observations ?? []) add(observation, doneDay(observation), issuedDay(observation))
   for (const report of reports ?? []) {
-    add(report, report)
-    for (const member of report?._observations ?? []) add(member, member?.issued ? member : report)
+    add(report, doneDay(report), issuedDay(report))
+    for (const member of report?._observations ?? []) {
+      add(member, doneDay(member) || doneDay(report), issuedDay(member?.issued ? member : report))
+    }
   }
   return days
 }

@@ -24,6 +24,7 @@ import {
   mergeVisitDetails,
   orderingVisitIds,
   physicianKey,
+  recordDay,
   resultsKnownSince,
   resultsOrderedAt,
   type PriorLabValue,
@@ -236,7 +237,7 @@ export function useLastOutpatient(selectedVisitId: string | null, physician: str
       .filter((candidate) => candidate.date.slice(0, 10) < from && (scope === 'since-all' || isOwnVisit(candidate, ownDoctorId)))
       .flatMap((candidate) => {
         const entry = details.get(candidate.id) as EncounterDetails | undefined
-        const results = entry && resultsKnownSince(entry, resultDays, from)
+        const results = entry && resultsKnownSince(entry, resultDays, recordDay(visit.date))
         return results && results.tests.length + results.reports.length > 0 ? [{ visit: candidate, results }] : []
       })
     if (sinceVisits.length < 2 && earlier.length === 0) return none
