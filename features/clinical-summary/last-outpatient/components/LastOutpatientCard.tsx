@@ -12,7 +12,7 @@ import type { EncounterObservation } from "@/features/clinical-summary/visit-his
 import { useLanguage } from "@/src/application/providers/language.provider"
 import { cn } from "@/src/shared/utils/cn.utils"
 import { useLastOutpatient, type HospitalOutpatientVisit, type VisitScope } from "../hooks/useLastOutpatient"
-import { isOwnVisit, physicianKey, recordDay, type PriorLabValue } from "../utils/last-outpatient"
+import { isOwnVisit, physicianKey, recordDay, taipeiTime, type PriorLabValue } from "../utils/last-outpatient"
 
 type LabResult = { interpretationLabel?: string; refRangeAbnormal?: boolean }
 
@@ -60,6 +60,11 @@ function clinicLabel(department: string | undefined): string {
 
 function resultDay(result: { effectiveDateTime?: string }): string {
   return recordDay(result.effectiveDateTime)
+}
+
+/** A report row dates a report as its source wrote it; a UTC time would show the day before. */
+function onTaipeiClock<R extends { effectiveDate?: string }>(row: R): R {
+  return row.effectiveDate ? { ...row, effectiveDate: taipeiTime(row.effectiveDate) } : row
 }
 
 /** The day most of these results fall on, so a column names it once in its
@@ -814,7 +819,7 @@ export function LastOutpatientCard() {
                   <div className="grid min-w-0 max-w-full gap-0 overflow-hidden">
                     {reports.map((report) => (
                       <div key={report.id} className="min-w-0 max-w-full overflow-hidden">
-                        <ReportRow row={report.row} defaultOpen={[report.row.id]} />
+                        <ReportRow row={onTaipeiClock(report.row)} defaultOpen={[report.row.id]} />
                       </div>
                     ))}
                   </div>

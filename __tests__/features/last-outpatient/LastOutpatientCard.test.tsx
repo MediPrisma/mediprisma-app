@@ -31,8 +31,8 @@ jest.mock('@/src/application/hooks/clinical-data/use-clinical-data-query.hook', 
 // The report row is the reports tab's own component; here it only has to show
 // which report landed under the visit and whether it starts open.
 jest.mock('@/features/clinical-summary/reports/components/ReportRow', () => ({
-  ReportRow: ({ row, defaultOpen }: { row: { id: string; title: string }; defaultOpen: string[] }) => (
-    <div data-testid="report-row" data-open={String(defaultOpen.includes(row.id))}>{row.title}</div>
+  ReportRow: ({ row, defaultOpen }: { row: { id: string; title: string; effectiveDate?: string }; defaultOpen: string[] }) => (
+    <div data-testid="report-row" data-date={row.effectiveDate} data-open={String(defaultOpen.includes(row.id))}>{row.title}</div>
   ),
 }))
 
@@ -862,6 +862,33 @@ describe('LastOutpatientCard', () => {
       mockClinicalData = data
       render(<LastOutpatientCard />)
       expect(rowWith('1.47')).toHaveTextContent('11/03')
+      expect(rowWith('1.47')).toHaveTextContent('1.33')
+    })
+
+    it('dates a pathology report written in UTC by its Taiwan day', () => {
+      mockOwnDoctorId = 'DOC1234A'
+      const data = interimChart()
+      data.diagnosticReports.push({
+        resourceType: 'DiagnosticReport', id: 'path-utc', meta: HOSPITAL_META, status: 'final', code: { text: 'Pathology' },
+        conclusion: 'Tubular adenoma.', effectiveDateTime: '2026-10-14T23:00:00Z', encounter: { reference: 'Encounter/h-old' },
+      } as any)
+      mockClinicalData = data
+      render(<LastOutpatientCard />)
+      expect(screen.getByText('Pathology').closest('[data-date]')?.getAttribute('data-date')).toMatch(/^2026-10-15T07:00/)
+    })
+
+    it('dates and ranks a panel that has only the hospital’s issue time by that time', () => {
+      mockOwnDoctorId = 'DOC1234A'
+      const data = interimChart()
+      data.observations.push(lab('cr-interim', '2160-0', 'Creatinine', 1.33, 'mg/dL', '2026-10-15', 'h-interim'))
+      const { encounter: _encounter, effectiveDateTime: _time, ...member } = lab('cr-panel', '2160-0', 'Creatinine', 1.47, 'mg/dL', '', 'h-old')
+      data.diagnosticReports.push({
+        resourceType: 'DiagnosticReport', id: 'panel', meta: HOSPITAL_META, status: 'final', code: { text: 'Chem' },
+        issued: '2026-11-04T09:00:00+08:00', encounter: { reference: 'Encounter/h-old' }, _observations: [member],
+      } as any)
+      mockClinicalData = data
+      render(<LastOutpatientCard />)
+      expect(rowWith('1.47')).toHaveTextContent('11/04')
       expect(rowWith('1.47')).toHaveTextContent('1.33')
     })
 

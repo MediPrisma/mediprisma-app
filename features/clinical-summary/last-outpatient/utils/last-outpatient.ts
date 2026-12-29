@@ -14,7 +14,6 @@ import { categorizeObservation } from "@/src/shared/utils/lab-categories"
 import { getLabPivotTestIdentity } from "@/src/shared/utils/lab-pivot.utils"
 import { vghtpeCkdEpiRows } from "@/src/shared/utils/vghtpe-cloud-egfr"
 import { getInterpretationTag, getReferenceRangeComparison } from "@voho0000/clinical-lab-normalization/interpretation"
-import { taipeiDay } from "@/src/core/utils/calendar-day"
 import { isVghtpeSource } from "@/src/shared/utils/clinical-source-identity"
 import { getReferenceId } from "@/features/clinical-summary/visit-history/utils/formatters"
 
@@ -321,32 +320,48 @@ export function lastOwnVisitBefore<T extends { date: string; physicianId?: strin
   return visits.find((visit) => visit.date.slice(0, 10) < today && isOwnVisit(visit, ownDoctorId))
 }
 
+/** The issue time of the hospital's own record. The NHI cloud's is when the
+ *  file was uploaded, often long after the result was known: never used. */
+function hospitalIssued(resource: any): string | undefined {
+  return resource?.issued && isVghtpeSource(resource) ? resource.issued : undefined
+}
+
 /**
  * A panel can carry the draw time its members lack. Members without one of
- * their own (the standalone copy of a member too) take their report's, so
- * which result is newest, its previous value and the day shown all agree.
+ * their own (the standalone copy of a member too) take their report's, and a
+ * result with no draw time at all takes the hospital's issue time, so which
+ * result is newest, its previous value and the day shown all agree.
  */
 export function withReportTimes(observations: readonly any[], reports: readonly any[]): { observations: any[]; reports: any[] } {
   const start = (resource: any) => resource?.effectiveDateTime ?? resource?.effectivePeriod?.start
   const taken = new Map<string, string>()
-  const timed = (observation: any, fallback: string | undefined) => {
-    const when = start(observation) ?? fallback
-    return observation && when && !observation.effectiveDateTime ? { ...observation, effectiveDateTime: when } : observation
-  }
+  const timed = (observation: any, when: string | undefined) =>
+    observation && when && !observation.effectiveDateTime ? { ...observation, effectiveDateTime: when } : observation
   const timedReports = reports.map((report) => {
-    const when = start(report)
-    if (!when || !Array.isArray(report?._observations)) return report
-    for (const member of report._observations) if (member?.id && !start(member)) taken.set(member.id, when)
-    return { ...report, _observations: report._observations.map((member: any) => timed(member, when)) }
+    if (!Array.isArray(report?._observations)) return report
+    const members = report._observations.map((member: any) => {
+      const when = start(member) ?? start(report) ?? hospitalIssued(member?.issued ? member : report)
+      if (member?.id && when && !start(member)) taken.set(member.id, when)
+      return timed(member, when)
+    })
+    return { ...report, _observations: members }
   })
-  return { observations: observations.map((observation) => timed(observation, taken.get(observation?.id))), reports: timedReports }
+  return {
+    observations: observations.map((observation) =>
+      timed(observation, start(observation) ?? taken.get(observation?.id) ?? hospitalIssued(observation))),
+    reports: timedReports,
+  }
 }
 
-/** The Taiwan day of a record's time; a date, or a time that names no zone, is kept as written. */
-export function recordDay(when: unknown): string {
-  if (typeof when !== 'string') return ''
+/** A record's time on Taiwan's clock; a date, or a time that names no zone, is kept as written. */
+export function taipeiTime(when: string): string {
   const instant = /T.*(?:Z|[+-]\d{2}:?\d{2})$/i.test(when) ? Date.parse(when) : NaN
-  return Number.isNaN(instant) ? when.slice(0, 10) : taipeiDay(instant)
+  return Number.isNaN(instant) ? when : new Date(instant + 8 * 60 * 60 * 1000).toISOString().replace(/Z$/, '+08:00')
+}
+
+/** The Taiwan day of a record's time. */
+export function recordDay(when: unknown): string {
+  return typeof when === 'string' ? taipeiTime(when).slice(0, 10) : ''
 }
 
 /**
@@ -363,7 +378,7 @@ export function buildResultDays(
 ): Map<string, string> {
   const days = new Map<string, string>()
   const doneDay = (resource: any) => recordDay(resource?.effectiveDateTime ?? resource?.effectivePeriod?.start)
-  const issuedDay = (resource: any) => isVghtpeSource(resource) ? recordDay(resource?.issued) : ''
+  const issuedDay = (resource: any) => recordDay(hospitalIssued(resource))
   const add = (resource: any, done: string, issued: string) => {
     if (typeof resource?.id !== 'string' || !resource.id) return
     const day = issued > done ? issued : done
