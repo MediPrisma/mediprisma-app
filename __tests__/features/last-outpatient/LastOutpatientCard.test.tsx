@@ -868,6 +868,19 @@ describe('LastOutpatientCard', () => {
       expect(screen.queryAllByRole('row').filter((row) => row.textContent?.includes('1.33'))).toHaveLength(1)
     })
 
+    it('dates a result written in UTC by its Taiwan day, and still finds the day before’s as previous', () => {
+      mockOwnDoctorId = 'DOC1234A'
+      const data = interimChart()
+      data.observations.push(
+        lab('cr-before', '2160-0', 'Creatinine', 1.33, 'mg/dL', '2026-11-02', 'h-old'),
+        lab('cr-utc', '2160-0', 'Creatinine', 1.47, 'mg/dL', '', 'h-old', { effectiveDateTime: '2026-11-02T23:00:00Z' }),
+      )
+      mockClinicalData = data
+      render(<LastOutpatientCard />)
+      expect(rowWith('1.47')).toHaveTextContent('11/03')
+      expect(rowWith('1.47')).toHaveTextContent('1.33')
+    })
+
     it('leaves today’s own visit out of "last": it is the one in progress', () => {
       mockOwnDoctorId = 'DOC1234A'
       const data = chart()

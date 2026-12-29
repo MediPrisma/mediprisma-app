@@ -149,7 +149,7 @@ function observationWhen(observation: any): string {
 }
 
 function observationDay(observation: any): string {
-  return observationWhen(observation).slice(0, 10)
+  return recordDay(observationWhen(observation))
 }
 
 function compactValue(observation: any): string {
@@ -396,6 +396,12 @@ export function resultsKnownSince<T extends MergeableTest, R extends { id: strin
   }
 }
 
+/** By Taiwan day, then by the clock within it: two sources may write one moment in different zones. */
+function isLater(when: string | undefined, other: string | undefined): boolean {
+  const order = recordDay(when).localeCompare(recordDay(other))
+  return order !== 0 ? order > 0 : (Date.parse(when ?? '') || 0) > (Date.parse(other ?? '') || 0)
+}
+
 type MergeableTest = { id: string; effectiveDateTime?: string }
 type MergeableDetails<T extends MergeableTest, R extends { id: string; row: { diagnosticReportIds?: string[] } }> = {
   tests: T[]
@@ -420,7 +426,7 @@ export function mergeVisitDetails<T extends MergeableTest, R extends { id: strin
     for (const test of entry.tests) {
       const key = keys.get(test.id) ?? `id:${test.id}`
       const kept = latest.get(key)
-      if (!kept || (test.effectiveDateTime ?? '') > (kept.effectiveDateTime ?? '')) latest.set(key, test)
+      if (!kept || isLater(test.effectiveDateTime, kept.effectiveDateTime)) latest.set(key, test)
     }
   }
   const keep = new Set([...latest.values()].map((test) => test.id))

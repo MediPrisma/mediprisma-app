@@ -12,7 +12,7 @@ import type { EncounterObservation } from "@/features/clinical-summary/visit-his
 import { useLanguage } from "@/src/application/providers/language.provider"
 import { cn } from "@/src/shared/utils/cn.utils"
 import { useLastOutpatient, type HospitalOutpatientVisit, type VisitScope } from "../hooks/useLastOutpatient"
-import { isOwnVisit, physicianKey, type PriorLabValue } from "../utils/last-outpatient"
+import { isOwnVisit, physicianKey, recordDay, type PriorLabValue } from "../utils/last-outpatient"
 
 type LabResult = { interpretationLabel?: string; refRangeAbnormal?: boolean }
 
@@ -59,7 +59,7 @@ function clinicLabel(department: string | undefined): string {
 }
 
 function resultDay(result: { effectiveDateTime?: string }): string {
-  return result.effectiveDateTime?.slice(0, 10) ?? ''
+  return recordDay(result.effectiveDateTime)
 }
 
 /** The day most of these results fall on, so a column names it once in its
