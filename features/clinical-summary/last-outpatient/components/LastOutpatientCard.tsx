@@ -373,15 +373,6 @@ function FlagLabel({ label }: { label?: string }) {
   )
 }
 
-/** Which earlier visit ordered a result, as quiet metadata: 「09/01 心臟內科開立」. */
-function orderedText(visit: HospitalOutpatientVisit | undefined, template: string, withClinic = true): string {
-  if (!visit) return ''
-  const day = shortDay(visit.date.slice(0, 10))
-  const clinic = withClinic ? clinicLabel(visit.department) : ''
-  // A bare day keeps its space before 開立.
-  return fill(template, { visit: clinic ? `${day} ${clinic}` : `${day} ` }).trim()
-}
-
 type ComparisonStrings = { above: string; below: string; tooltip: string }
 
 type LabColumns = { item: string; current: string; range: string; previous: string }
@@ -469,15 +460,12 @@ function LabTable({
   comparisonStrings,
   columns,
   sourceObservations,
-  orderedAt,
   mainDay,
   mainPriorDay,
   countStrings,
 }: {
   groups: Array<{ categoryId: string | null; tests: EncounterObservation[] }>
   countStrings: { items: string; abnormal: string }
-  /** Which earlier visit ordered a result, when the table mixes several; else ''. */
-  orderedAt: (testId: string, withClinic: boolean) => string
   mainDay: string
   mainPriorDay: string
   sourceObservations: Map<string, any>
@@ -547,16 +535,7 @@ function LabTable({
               <div key={test.id} className="border-b border-border/50 last:border-b-0">
                 <div role="row" className={cn(LAB_GRID, 'px-3 py-1.5')}>
                   <span role="cell" className={cn(cell, 'flex items-center gap-1 font-medium')}>
-                    <span className="min-w-0 break-words">
-                      {test.title}
-                      {orderedAt(test.id, true) && (
-                        <span className="block text-xs font-normal tabular-nums text-muted-foreground">
-                          {/* A narrow column has room for the day alone; the visit list names its clinic. */}
-                          <span className="whitespace-nowrap text-[0.6875rem] @[36rem]/labs:hidden">{orderedAt(test.id, false)}</span>
-                          <span className="hidden @[36rem]/labs:inline">{orderedAt(test.id, true)}</span>
-                        </span>
-                      )}
-                    </span>
+                    <span className="min-w-0 break-words">{test.title}</span>
                     {/* The reports tab's own trend / history pane for this result. */}
                     <ObservationLongitudinalAction
                       observation={sourceObservations.get(test.id)}
@@ -632,7 +611,7 @@ export function LastOutpatientCard() {
     rangeComparisons,
     sharedCount,
     sourceObservations,
-    orderedEarlier,
+    earlierVisits,
   } = useLastOutpatient(selectedVisitId, physician, scope)
 
   const categoryLabel = (id: string | null): string =>
@@ -650,13 +629,10 @@ export function LastOutpatientCard() {
   const physicians = useMemo(() => physicianOptions(visits, ownDoctorId), [visits, ownDoctorId])
   // Several visits' results in one list: later visits', or an earlier one's that came back since.
   const gatheredIds = useMemo(() => {
-    const ids = new Set([...sinceVisits, ...orderedEarlier.values()].map((candidate) => candidate.id))
+    const ids = new Set([...sinceVisits, ...earlierVisits].map((candidate) => candidate.id))
     return ids.size > 1 ? ids : new Set<string>()
-  }, [sinceVisits, orderedEarlier])
+  }, [sinceVisits, earlierVisits])
   const gathered = gatheredIds.size > 0
-  // One earlier visit that ordered the whole table is named once, in its heading.
-  const labVisits = new Set(tests.map((test) => orderedEarlier.get(test.id)))
-  const labsOrderedAt = labVisits.size === 1 ? orderedText([...labVisits][0], strings.orderedAt) : ''
   // Each order with the visit that wrote it, named only when several are shown.
   const awaiting = (sinceVisits.length > 1 ? sinceVisits : visit ? [visit] : []).flatMap((candidate) =>
     (awaitingOrders.get(candidate.id) ?? []).map((order) => ({
@@ -808,7 +784,6 @@ export function LastOutpatientCard() {
                 <section className="space-y-2" aria-labelledby="last-outpatient-labs">
                   <h3 id="last-outpatient-labs" className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
                     {strings.labs}
-                    {labsOrderedAt && <span className="ml-1.5 font-normal normal-case tabular-nums">{labsOrderedAt}</span>}
                   </h3>
                   {groups.length === 0 ? (
                     <p className="text-sm text-muted-foreground">{strings.noAbnormal}</p>
@@ -824,7 +799,6 @@ export function LastOutpatientCard() {
                       comparisonStrings={t.reports.referenceComparison}
                       columns={{ item: strings.labItem, current: strings.labCurrent, range: strings.labRange, previous: strings.previousLabel }}
                       sourceObservations={sourceObservations}
-                      orderedAt={(id, withClinic) => labsOrderedAt ? '' : orderedText(orderedEarlier.get(id), strings.orderedAt, withClinic)}
                       mainDay={mainDay}
                       mainPriorDay={mainPriorDay}
                     />
@@ -840,11 +814,6 @@ export function LastOutpatientCard() {
                   <div className="grid min-w-0 max-w-full gap-0 overflow-hidden">
                     {reports.map((report) => (
                       <div key={report.id} className="min-w-0 max-w-full overflow-hidden">
-                        {orderedEarlier.has(report.id) && (
-                          <p className="pt-1.5 text-xs tabular-nums text-muted-foreground">
-                            {orderedText(orderedEarlier.get(report.id), strings.orderedAt)}
-                          </p>
-                        )}
                         <ReportRow row={report.row} defaultOpen={[report.row.id]} />
                       </div>
                     ))}

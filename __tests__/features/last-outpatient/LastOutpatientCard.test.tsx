@@ -768,16 +768,16 @@ describe('LastOutpatientCard', () => {
       return data
     }
 
-    it('gathers what an earlier visit ordered but was only done since the last visit, naming that visit', () => {
+    it('gathers what an earlier visit ordered but was only done since the last visit, dated by when it was done', () => {
       mockOwnDoctorId = 'DOC1234A'
       mockClinicalData = interimChart()
       render(<LastOutpatientCard />)
       expect(shownVisit()).toHaveTextContent('2026/10/15')
-      expect(rowWith('88')).toHaveTextContent('07/10 心臟內科開立')
+      expect(rowWith('88')).toHaveTextContent('11/02')
+      // owner 2026-12-29: the day it was done matters, not the visit that ordered it.
+      expect(rowWith('88')).not.toHaveTextContent('07/10')
       // The rest of that visit's results were known before the last visit.
       expect(rowWith('1.12')).toBeUndefined()
-      // A later visit's own result names no earlier visit.
-      expect(rowWith('4.6')).not.toHaveTextContent('開立')
       expect(screen.getByText(/合併 3 次門診/)).toBeInTheDocument()
       const list = screen.getByRole('group', { name: zhTW.lastOutpatient.visitPicker })
       expect(within(list).getByRole('button', { name: /2026\/07\/10/ })).toHaveAttribute('data-gathered', 'true')
@@ -787,20 +787,6 @@ describe('LastOutpatientCard', () => {
       expect(rowWith('88')).toBeUndefined()
     })
 
-    it('names the ordering visit once when it ordered every lab shown', () => {
-      mockOwnDoctorId = 'DOC1234A'
-      const data = interimChart()
-      data.encounters = data.encounters.filter((item) => item.id !== 'h-other')
-      data.observations = data.observations.filter((item: any) => item.encounter?.reference !== 'Encounter/h-other' && !item._orderEncounterIds)
-      data.observations.push(lab('tg-late', '2571-8', 'Triglyceride', 143, 'mg/dL', '2026-11-02', 'h-old'))
-      mockClinicalData = data
-      render(<LastOutpatientCard />)
-      expect(rowWith('88')).toBeTruthy()
-      expect(rowWith('143')).toBeTruthy()
-      expect(screen.getAllByText('07/10 心臟內科開立')).toHaveLength(1)
-      expect(screen.getByRole('heading', { name: /檢驗.*07\/10 心臟內科開立/ })).toBeInTheDocument()
-    })
-
     it('gathers another physician’s earlier order under 全部 only', () => {
       mockOwnDoctorId = 'DOC1234A'
       const data = interimChart()
@@ -808,7 +794,7 @@ describe('LastOutpatientCard', () => {
       data.observations.push(lab('fer-late', '2276-4', 'Ferritin', 45, 'ng/mL', '2026-11-03', 'h-nephro'))
       mockClinicalData = data
       render(<LastOutpatientCard />)
-      expect(rowWith('45')).toHaveTextContent('08/01 腎臟內科開立')
+      expect(rowWith('45')).toHaveTextContent('11/03')
       fireEvent.click(scopeButton(zhTW.lastOutpatient.scopeSinceOwn))
       expect(rowWith('45')).toBeUndefined()
       expect(rowWith('88')).toBeTruthy()
@@ -833,8 +819,7 @@ describe('LastOutpatientCard', () => {
       expect(rowWith('143')).toBeTruthy()
       expect(rowWith('45')).toBeUndefined()
       expect(rowWith('7.7')).toBeUndefined()
-      const report = screen.getByText('Pathology')
-      expect(report.parentElement).toHaveTextContent('07/10 心臟內科開立')
+      expect(screen.getByText('Pathology')).toBeInTheDocument()
       // The 10/09 echo was read before this visit.
       expect(screen.queryByText('Echocardiography')).not.toBeInTheDocument()
     })
@@ -849,7 +834,6 @@ describe('LastOutpatientCard', () => {
       mockClinicalData = data
       render(<LastOutpatientCard />)
       expect(rowWith('1.47')).toHaveTextContent('1.33')
-      expect(rowWith('1.47')).toHaveTextContent('07/10 心臟內科開立')
       expect(screen.queryAllByRole('row').filter((row) => row.textContent?.includes('1.33'))).toHaveLength(1)
     })
 

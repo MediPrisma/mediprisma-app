@@ -2078,7 +2078,6 @@ export const zhTW = {
     scopeSinceAll: '這次之後・全部',
     scopeSinceOwn: '這次之後・自己',
     scopeSingle: '只看這次',
-    orderedAt: '{visit}開立',
     scopeGathered: '合併 {count} 次門診，重複的項目只列最新一筆',
   },
   visitHistory: {

@@ -150,7 +150,7 @@ test('with the doctor code handed over, every physician’s results since their 
   await expect(row(card, 'CREA')).toHaveCount(0)
 })
 
-test('results an earlier visit ordered but done after an unplanned own visit are gathered, naming the visit that ordered them', async ({ page }, testInfo) => {
+test('results an earlier visit ordered but done after an unplanned own visit are gathered, under the day they were done', async ({ page }, testInfo) => {
   test.setTimeout(120_000)
   // The draw 09/05 booked is done on 11/02; the clinician saw the patient unplanned on 10/15 and ordered nothing.
   const bundle = await twoPhysicianBundle(testInfo.outputPath('bundle.json'), true, [
@@ -163,7 +163,7 @@ test('results an earlier visit ordered but done after an unplanned own visit are
   await expect(visits.and(page.locator('[aria-pressed="true"]'))).toContainText('2026/10/15')
   await expect(row(card, 'LDL')).toContainText('88')
   await expect(row(card, 'CREA')).toContainText('1.31')
-  await expect(card.getByRole('heading', { name: /檢驗.*09\/05 心臟內科開立/ })).toBeVisible()
+  await expect(card.getByRole('columnheader', { name: /本次.*11\/02/ })).toBeVisible()
   // The other physician's result was known before 10/15.
   await expect(row(card, 'NT-proBNP')).toHaveCount(0)
 
