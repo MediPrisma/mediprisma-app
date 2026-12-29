@@ -42,7 +42,7 @@ const awaitingOrder = (id: string, text: string, encounter: string, appointment:
 
 // Newest first: another physician after the clinician's own last visit, the
 // own last visit, another physician before it, an older own visit.
-async function twoPhysicianBundle(outputPath: string, ownDoctor = false) {
+async function twoPhysicianBundle(outputPath: string, ownDoctor = false, extra: object[] = []) {
   const bundle = JSON.parse(await fs.readFile(SYNTHETIC_BUNDLE, 'utf8'))
   if (ownDoctor) bundle.meta = { ...bundle.meta, tag: [...(bundle.meta?.tag ?? []), OWN_DOCTOR_TAG] }
   const resources = [
@@ -55,6 +55,7 @@ async function twoPhysicianBundle(outputPath: string, ownDoctor = false) {
     lab('cr', '2160-0', 'Creatinine', 1.26, 'mg/dL', '2026-09-05', 'v-own-last'),
     lab('bnp', '33762-6', 'NT-proBNP', 612, 'pg/mL', '2026-10-09', 'v-other-after'),
     awaitingOrder('so-echo', 'Echocardiography', 'v-other-after', true),
+    ...extra,
   ]
   bundle.entry.push(...resources.map((resource) => ({ resource })))
   await fs.writeFile(outputPath, JSON.stringify(bundle))
@@ -147,4 +148,25 @@ test('with the doctor code handed over, every physician’s results since their 
   await visits.filter({ hasText: '2026/08/20' }).click()
   await expect(row(card, /ferritin/i)).toContainText('45')
   await expect(row(card, 'CREA')).toHaveCount(0)
+})
+
+test('results an earlier visit ordered but done after an unplanned own visit are gathered, under the day they were done', async ({ page }, testInfo) => {
+  test.setTimeout(120_000)
+  // The draw 09/05 booked is done on 11/02; the clinician saw the patient unplanned on 10/15 and ordered nothing.
+  const bundle = await twoPhysicianBundle(testInfo.outputPath('bundle.json'), true, [
+    visit('v-own-interim', '2026-10-15', OWN, '心臟內科'),
+    lab('ldl-late', '13457-7', 'LDL-C', 88, 'mg/dL', '2026-11-02', 'v-own-last'),
+    lab('cr-late', '2160-0', 'Creatinine', 1.31, 'mg/dL', '2026-11-02', 'v-own-last'),
+  ])
+  const card = await openLastOutpatient(page, bundle, true)
+  const visits = card.getByRole('group', { name: '院內門診' }).getByRole('button')
+  await expect(visits.and(page.locator('[aria-pressed="true"]'))).toContainText('2026/10/15')
+  await expect(row(card, 'LDL')).toContainText('88')
+  await expect(row(card, 'CREA')).toContainText('1.31')
+  await expect(card.getByRole('columnheader', { name: /本次.*11\/02/ })).toBeVisible()
+  // The other physician's result was known before 10/15.
+  await expect(row(card, 'NT-proBNP')).toHaveCount(0)
+
+  await card.getByRole('button', { name: '只看這次' }).click()
+  await expect(row(card, 'LDL')).toHaveCount(0)
 })

@@ -12,7 +12,7 @@ import type { EncounterObservation } from "@/features/clinical-summary/visit-his
 import { useLanguage } from "@/src/application/providers/language.provider"
 import { cn } from "@/src/shared/utils/cn.utils"
 import { useLastOutpatient, type HospitalOutpatientVisit, type VisitScope } from "../hooks/useLastOutpatient"
-import { isOwnVisit, physicianKey, type PriorLabValue } from "../utils/last-outpatient"
+import { isOwnVisit, physicianKey, recordDay, taipeiTime, type PriorLabValue } from "../utils/last-outpatient"
 
 type LabResult = { interpretationLabel?: string; refRangeAbnormal?: boolean }
 
@@ -59,7 +59,12 @@ function clinicLabel(department: string | undefined): string {
 }
 
 function resultDay(result: { effectiveDateTime?: string }): string {
-  return result.effectiveDateTime?.slice(0, 10) ?? ''
+  return recordDay(result.effectiveDateTime)
+}
+
+/** A report row dates a report as its source wrote it; a UTC time would show the day before. */
+function onTaipeiClock<R extends { effectiveDate?: string }>(row: R): R {
+  return row.effectiveDate ? { ...row, effectiveDate: taipeiTime(row.effectiveDate) } : row
 }
 
 /** The day most of these results fall on, so a column names it once in its
@@ -611,6 +616,7 @@ export function LastOutpatientCard() {
     rangeComparisons,
     sharedCount,
     sourceObservations,
+    earlierVisits,
   } = useLastOutpatient(selectedVisitId, physician, scope)
 
   const categoryLabel = (id: string | null): string =>
@@ -626,13 +632,17 @@ export function LastOutpatientCard() {
   const mainDay = mostCommonDay(tests.map(resultDay))
   const mainPriorDay = mostCommonDay(tests.map((test) => priorValues.get(test.id)?.date ?? ''))
   const physicians = useMemo(() => physicianOptions(visits, ownDoctorId), [visits, ownDoctorId])
-  const gathered = sinceVisits.length > 1
-  const gatheredIds = useMemo(() => new Set(gathered ? sinceVisits.map((candidate) => candidate.id) : []), [gathered, sinceVisits])
+  // Several visits' results in one list: later visits', or an earlier one's that came back since.
+  const gatheredIds = useMemo(() => {
+    const ids = new Set([...sinceVisits, ...earlierVisits].map((candidate) => candidate.id))
+    return ids.size > 1 ? ids : new Set<string>()
+  }, [sinceVisits, earlierVisits])
+  const gathered = gatheredIds.size > 0
   // Each order with the visit that wrote it, named only when several are shown.
-  const awaiting = (gathered ? sinceVisits : visit ? [visit] : []).flatMap((candidate) =>
+  const awaiting = (sinceVisits.length > 1 ? sinceVisits : visit ? [visit] : []).flatMap((candidate) =>
     (awaitingOrders.get(candidate.id) ?? []).map((order) => ({
       order,
-      from: gathered ? [clinicLabel(candidate.department), shortDay(candidate.date.slice(0, 10))].filter(Boolean).join(' · ') : '',
+      from: sinceVisits.length > 1 ? [clinicLabel(candidate.department), shortDay(candidate.date.slice(0, 10))].filter(Boolean).join(' · ') : '',
     })))
   const awaitingCounts = useMemo(
     () => new Map([...awaitingOrders].map(([id, orders]) => [id, orders.length])),
@@ -724,7 +734,7 @@ export function LastOutpatientCard() {
                   ))}
                 </div>
                 {gathered && (
-                  <span className="text-xs text-muted-foreground">{fill(strings.scopeGathered, { count: sinceVisits.length })}</span>
+                  <span className="text-xs text-muted-foreground">{fill(strings.scopeGathered, { count: gatheredIds.size })}</span>
                 )}
               </div>
             )}
@@ -809,7 +819,7 @@ export function LastOutpatientCard() {
                   <div className="grid min-w-0 max-w-full gap-0 overflow-hidden">
                     {reports.map((report) => (
                       <div key={report.id} className="min-w-0 max-w-full overflow-hidden">
-                        <ReportRow row={report.row} defaultOpen={[report.row.id]} />
+                        <ReportRow row={onTaipeiClock(report.row)} defaultOpen={[report.row.id]} />
                       </div>
                     ))}
                   </div>

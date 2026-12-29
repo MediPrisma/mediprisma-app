@@ -31,8 +31,8 @@ jest.mock('@/src/application/hooks/clinical-data/use-clinical-data-query.hook', 
 // The report row is the reports tab's own component; here it only has to show
 // which report landed under the visit and whether it starts open.
 jest.mock('@/features/clinical-summary/reports/components/ReportRow', () => ({
-  ReportRow: ({ row, defaultOpen }: { row: { id: string; title: string }; defaultOpen: string[] }) => (
-    <div data-testid="report-row" data-open={String(defaultOpen.includes(row.id))}>{row.title}</div>
+  ReportRow: ({ row, defaultOpen }: { row: { id: string; title: string; effectiveDate?: string }; defaultOpen: string[] }) => (
+    <div data-testid="report-row" data-date={row.effectiveDate} data-open={String(defaultOpen.includes(row.id))}>{row.title}</div>
   ),
 }))
 
@@ -758,6 +758,138 @@ describe('LastOutpatientCard', () => {
       expect(rowWith('1.26')).toBeTruthy()
       expect(rowWith('4.6')).toBeTruthy()
       expect(screen.getByText(/合併 3 次門診/)).toBeInTheDocument()
+    })
+
+    // A three-month draw ordered on 07/10, with an unplanned own visit on 10/15 that ordered nothing.
+    const interimChart = () => {
+      const data = chart()
+      data.encounters.push(encounter('h-interim', HOSPITAL_META, '2026-10-15', '心臟內科', '陳怡君'))
+      data.observations.push(lab('ldl-late', '13457-7', 'LDL-C', 88, 'mg/dL', '2026-11-02', 'h-old'))
+      return data
+    }
+
+    it('gathers what an earlier visit ordered but was only done since the last visit, dated by when it was done', () => {
+      mockOwnDoctorId = 'DOC1234A'
+      mockClinicalData = interimChart()
+      render(<LastOutpatientCard />)
+      expect(shownVisit()).toHaveTextContent('2026/10/15')
+      expect(rowWith('88')).toHaveTextContent('11/02')
+      // owner 2026-12-29: the day it was done matters, not the visit that ordered it.
+      expect(rowWith('88')).not.toHaveTextContent('07/10')
+      // The rest of that visit's results were known before the last visit.
+      expect(rowWith('1.12')).toBeUndefined()
+      expect(screen.getByText(/合併 3 次門診/)).toBeInTheDocument()
+      const list = screen.getByRole('group', { name: zhTW.lastOutpatient.visitPicker })
+      expect(within(list).getByRole('button', { name: /2026\/07\/10/ })).toHaveAttribute('data-gathered', 'true')
+      expect(within(list).getByRole('button', { name: /2026\/10\/09/ })).not.toHaveAttribute('data-gathered')
+
+      fireEvent.click(scopeButton(zhTW.lastOutpatient.scopeSingle))
+      expect(rowWith('88')).toBeUndefined()
+    })
+
+    it('gathers another physician’s earlier order under 全部 only', () => {
+      mockOwnDoctorId = 'DOC1234A'
+      const data = interimChart()
+      data.encounters.push(encounter('h-nephro', HOSPITAL_META, '2026-08-01', '腎臟內科', '李建國'))
+      data.observations.push(lab('fer-late', '2276-4', 'Ferritin', 45, 'ng/mL', '2026-11-03', 'h-nephro'))
+      mockClinicalData = data
+      render(<LastOutpatientCard />)
+      expect(rowWith('45')).toHaveTextContent('11/03')
+      fireEvent.click(scopeButton(zhTW.lastOutpatient.scopeSinceOwn))
+      expect(rowWith('45')).toBeUndefined()
+      expect(rowWith('88')).toBeTruthy()
+    })
+
+    it('gathers an earlier order’s result done or reported on the last visit’s day, and a report issued after it', () => {
+      mockOwnDoctorId = 'DOC1234A'
+      const data = interimChart()
+      data.observations.push(
+        lab('same-day', '2571-8', 'Triglyceride', 143, 'mg/dL', '2026-10-15', 'h-old'),
+        lab('known-before', '2276-4', 'Ferritin', 45, 'ng/mL', '2026-10-13', 'h-old', { issued: '2026-10-14T10:00:00+08:00' }),
+        // The NHI cloud's issue day is its upload day: not when the result was known.
+        lab('cloud-upload', '3084-1', 'Uric Acid', 7.7, 'mg/dL', '2026-10-12', 'h-old', { meta: CLOUD_META, issued: '2026-10-28T00:00:00+08:00' }),
+      )
+      data.diagnosticReports.push({
+        resourceType: 'DiagnosticReport', id: 'path-1', meta: HOSPITAL_META, status: 'final', code: { text: 'Pathology' },
+        conclusion: 'Tubular adenoma.', effectiveDateTime: '2026-10-12T10:00:00+08:00', issued: '2026-10-18T10:00:00+08:00',
+        encounter: { reference: 'Encounter/h-old' },
+      } as any)
+      mockClinicalData = data
+      render(<LastOutpatientCard />)
+      expect(rowWith('143')).toBeTruthy()
+      expect(rowWith('45')).toBeUndefined()
+      expect(rowWith('7.7')).toBeUndefined()
+      expect(screen.getByText('Pathology')).toBeInTheDocument()
+      // The 10/09 echo was read before this visit.
+      expect(screen.queryByText('Echocardiography')).not.toBeInTheDocument()
+    })
+
+    it('shows a repeated item once: the earlier order’s newer result, with the older one as previous', () => {
+      mockOwnDoctorId = 'DOC1234A'
+      const data = interimChart()
+      data.observations.push(
+        lab('cr-interim', '2160-0', 'Creatinine', 1.33, 'mg/dL', '2026-10-15', 'h-interim'),
+        lab('cr-late', '2160-0', 'Creatinine', 1.47, 'mg/dL', '2026-11-02', 'h-old'),
+      )
+      mockClinicalData = data
+      render(<LastOutpatientCard />)
+      expect(rowWith('1.47')).toHaveTextContent('1.33')
+      expect(screen.queryAllByRole('row').filter((row) => row.textContent?.includes('1.33'))).toHaveLength(1)
+    })
+
+    it('ranks a panel member without its own draw time by its report’s', () => {
+      mockOwnDoctorId = 'DOC1234A'
+      const data = interimChart()
+      data.observations.push(lab('cr-interim', '2160-0', 'Creatinine', 1.33, 'mg/dL', '2026-10-15', 'h-interim'))
+      const { encounter: _encounter, effectiveDateTime: _time, ...member } = lab('cr-panel', '2160-0', 'Creatinine', 1.47, 'mg/dL', '2026-11-02', 'h-old')
+      data.diagnosticReports.push({
+        resourceType: 'DiagnosticReport', id: 'panel', meta: HOSPITAL_META, status: 'final', code: { text: 'Chem' },
+        effectiveDateTime: '2026-11-02T09:40:00+08:00', encounter: { reference: 'Encounter/h-old' }, _observations: [member],
+      } as any)
+      mockClinicalData = data
+      render(<LastOutpatientCard />)
+      expect(rowWith('1.47')).toHaveTextContent('1.33')
+      expect(screen.queryAllByRole('row').filter((row) => row.textContent?.includes('1.33'))).toHaveLength(1)
+    })
+
+    it('dates a result written in UTC by its Taiwan day, and still finds the day before’s as previous', () => {
+      mockOwnDoctorId = 'DOC1234A'
+      const data = interimChart()
+      data.observations.push(
+        lab('cr-before', '2160-0', 'Creatinine', 1.33, 'mg/dL', '2026-11-02', 'h-old'),
+        lab('cr-utc', '2160-0', 'Creatinine', 1.47, 'mg/dL', '', 'h-old', { effectiveDateTime: '2026-11-02T23:00:00Z' }),
+      )
+      mockClinicalData = data
+      render(<LastOutpatientCard />)
+      expect(rowWith('1.47')).toHaveTextContent('11/03')
+      expect(rowWith('1.47')).toHaveTextContent('1.33')
+    })
+
+    it('dates a pathology report written in UTC by its Taiwan day', () => {
+      mockOwnDoctorId = 'DOC1234A'
+      const data = interimChart()
+      data.diagnosticReports.push({
+        resourceType: 'DiagnosticReport', id: 'path-utc', meta: HOSPITAL_META, status: 'final', code: { text: 'Pathology' },
+        conclusion: 'Tubular adenoma.', effectiveDateTime: '2026-10-14T23:00:00Z', encounter: { reference: 'Encounter/h-old' },
+      } as any)
+      mockClinicalData = data
+      render(<LastOutpatientCard />)
+      expect(screen.getByText('Pathology').closest('[data-date]')?.getAttribute('data-date')).toMatch(/^2026-10-15T07:00/)
+    })
+
+    it('dates and ranks a panel that has only the hospital’s issue time by that time', () => {
+      mockOwnDoctorId = 'DOC1234A'
+      const data = interimChart()
+      data.observations.push(lab('cr-interim', '2160-0', 'Creatinine', 1.33, 'mg/dL', '2026-10-15', 'h-interim'))
+      const { encounter: _encounter, effectiveDateTime: _time, ...member } = lab('cr-panel', '2160-0', 'Creatinine', 1.47, 'mg/dL', '', 'h-old')
+      data.diagnosticReports.push({
+        resourceType: 'DiagnosticReport', id: 'panel', meta: HOSPITAL_META, status: 'final', code: { text: 'Chem' },
+        issued: '2026-11-04T09:00:00+08:00', encounter: { reference: 'Encounter/h-old' }, _observations: [member],
+      } as any)
+      mockClinicalData = data
+      render(<LastOutpatientCard />)
+      expect(rowWith('1.47')).toHaveTextContent('11/04')
+      expect(rowWith('1.47')).toHaveTextContent('1.33')
     })
 
     it('leaves today’s own visit out of "last": it is the one in progress', () => {
