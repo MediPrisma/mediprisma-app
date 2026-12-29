@@ -321,6 +321,27 @@ export function lastOwnVisitBefore<T extends { date: string; physicianId?: strin
   return visits.find((visit) => visit.date.slice(0, 10) < today && isOwnVisit(visit, ownDoctorId))
 }
 
+/**
+ * A panel can carry the draw time its members lack. Members without one of
+ * their own (the standalone copy of a member too) take their report's, so
+ * which result is newest, its previous value and the day shown all agree.
+ */
+export function withReportTimes(observations: readonly any[], reports: readonly any[]): { observations: any[]; reports: any[] } {
+  const start = (resource: any) => resource?.effectiveDateTime ?? resource?.effectivePeriod?.start
+  const taken = new Map<string, string>()
+  const timed = (observation: any, fallback: string | undefined) => {
+    const when = start(observation) ?? fallback
+    return observation && when && !observation.effectiveDateTime ? { ...observation, effectiveDateTime: when } : observation
+  }
+  const timedReports = reports.map((report) => {
+    const when = start(report)
+    if (!when || !Array.isArray(report?._observations)) return report
+    for (const member of report._observations) if (member?.id && !start(member)) taken.set(member.id, when)
+    return { ...report, _observations: report._observations.map((member: any) => timed(member, when)) }
+  })
+  return { observations: observations.map((observation) => timed(observation, taken.get(observation?.id))), reports: timedReports }
+}
+
 /** The Taiwan day of a record's time; a date, or a time that names no zone, is kept as written. */
 export function recordDay(when: unknown): string {
   if (typeof when !== 'string') return ''

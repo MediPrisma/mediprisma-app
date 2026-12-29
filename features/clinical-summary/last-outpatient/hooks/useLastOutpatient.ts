@@ -27,6 +27,7 @@ import {
   recordDay,
   resultsKnownSince,
   resultsOrderedAt,
+  withReportTimes,
   type PriorLabValue,
 } from "../utils/last-outpatient"
 
@@ -102,14 +103,13 @@ export function useLastOutpatient(selectedVisitId: string | null, physician: str
   } = useClinicalData()
   // Vital signs charted at a visit are linked to it but were not ordered there:
   // dropped from the standalone results and from a report's members alike.
-  const observations = useMemo(
-    () => (everyObservation as any[]).filter((observation) => !isVitalSignObservation(observation)),
-    [everyObservation],
-  )
-  const diagnosticReports = useMemo(() => (everyReport as any[]).map((report) =>
-    Array.isArray(report?._observations) && report._observations.some(isVitalSignObservation)
-      ? { ...report, _observations: report._observations.filter((member: any) => !isVitalSignObservation(member)) }
-      : report), [everyReport])
+  const { observations, reports: diagnosticReports } = useMemo(() => withReportTimes(
+    (everyObservation as any[]).filter((observation) => !isVitalSignObservation(observation)),
+    (everyReport as any[]).map((report) =>
+      Array.isArray(report?._observations) && report._observations.some(isVitalSignObservation)
+        ? { ...report, _observations: report._observations.filter((member: any) => !isVitalSignObservation(member)) }
+        : report),
+  ), [everyObservation, everyReport])
 
   const isLoading = !resourceReady.encounters
     || !resourceReady.diagnosticReports

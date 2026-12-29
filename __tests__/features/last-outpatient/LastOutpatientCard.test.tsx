@@ -853,6 +853,21 @@ describe('LastOutpatientCard', () => {
       expect(screen.queryAllByRole('row').filter((row) => row.textContent?.includes('1.33'))).toHaveLength(1)
     })
 
+    it('ranks a panel member without its own draw time by its report’s', () => {
+      mockOwnDoctorId = 'DOC1234A'
+      const data = interimChart()
+      data.observations.push(lab('cr-interim', '2160-0', 'Creatinine', 1.33, 'mg/dL', '2026-10-15', 'h-interim'))
+      const { encounter: _encounter, effectiveDateTime: _time, ...member } = lab('cr-panel', '2160-0', 'Creatinine', 1.47, 'mg/dL', '2026-11-02', 'h-old')
+      data.diagnosticReports.push({
+        resourceType: 'DiagnosticReport', id: 'panel', meta: HOSPITAL_META, status: 'final', code: { text: 'Chem' },
+        effectiveDateTime: '2026-11-02T09:40:00+08:00', encounter: { reference: 'Encounter/h-old' }, _observations: [member],
+      } as any)
+      mockClinicalData = data
+      render(<LastOutpatientCard />)
+      expect(rowWith('1.47')).toHaveTextContent('1.33')
+      expect(screen.queryAllByRole('row').filter((row) => row.textContent?.includes('1.33'))).toHaveLength(1)
+    })
+
     it('leaves today’s own visit out of "last": it is the one in progress', () => {
       mockOwnDoctorId = 'DOC1234A'
       const data = chart()
