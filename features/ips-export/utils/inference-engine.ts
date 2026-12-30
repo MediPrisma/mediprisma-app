@@ -158,7 +158,9 @@ function pairHeaderRowTables(html: string): string {
         lines.push(values.join('\n'))
       }
     }
-    return lines.join('\n')
+    // Keep a newline around the paired table so an adjacent table's first
+    // label cannot glue onto the previous table's last value.
+    return `\n${lines.join('\n')}\n`
   })
 }
 

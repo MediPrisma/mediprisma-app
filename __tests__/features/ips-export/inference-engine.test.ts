@@ -623,4 +623,32 @@ describe('buildEvidenceDigest — excerpt identifier masking', () => {
     expect(excerpt?.text).not.toMatch(/Patient Name:\s*:/)
     expect(excerpt?.text).toContain('Sex: F')
   })
+
+  it('keeps a newline between adjacent header-row tables so a trailing name stays maskable', () => {
+    const pii = inferencePiiFromPatient({ name: [{ text: '測試病人甲' }] })
+    const data = makeData({
+      compositions: [
+        {
+          id: 'c-adjacent-tables',
+          section: [{
+            text: {
+              div:
+                '<div><table><tr><th>Sex</th><th>Patient Name</th></tr>' +
+                '<tr><td>F</td><td>Test Patient Jia</td></tr></table>' +
+                '<table><tr><th>HbA1c</th><th>LDL</th></tr>' +
+                '<tr><td>9.2%</td><td>100</td></tr></table></div>',
+            },
+          }],
+        },
+      ],
+    })
+    const digest = buildEvidenceDigest(data, new Date(), 6000, pii)
+    const prompt = buildInferencePrompt(digest, pii)[1].content
+    const excerpt = digest.dischargeExcerpts.find((item) => item.docId === 'c-adjacent-tables')
+
+    expect(prompt).not.toContain('Test Patient Jia')
+    expect(excerpt?.text).toContain('Patient Name: [已遮蔽]')
+    expect(excerpt?.text).toContain('HbA1c: 9.2%')
+    expect(excerpt?.text).toContain('LDL: 100')
+  })
 })

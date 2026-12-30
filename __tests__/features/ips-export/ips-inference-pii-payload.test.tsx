@@ -70,6 +70,12 @@ const SYNTHETIC_BOLD_HEADER_TABLE =
   '<table><tr><th><b>Patient Name:</b></th><th><span>Sex</span></th></tr>' +
   '<tr><td>Test Patient Jia</td><td>F</td></tr></table>'
 
+const SYNTHETIC_ADJACENT_TABLES =
+  '<div><table><tr><th>Sex</th><th>Patient Name</th></tr>' +
+  '<tr><td>F</td><td>Test Patient Jia</td></tr></table>' +
+  '<table><tr><th>HbA1c</th><th>LDL</th></tr>' +
+  '<tr><td>9.2%</td><td>100</td></tr></table></div>'
+
 const IDENTIFIERS = [
   '測試病人甲',
   'CHART-SYN-42',
@@ -93,6 +99,8 @@ const CLINICAL_KEPT = [
   '肺炎',
   '已退燒',
   '病程穩定',
+  'HbA1c: 9.2%',
+  'LDL: 100',
   '病程：肺炎',
   'HbA1c 9.2%',
   '病程： 肺炎',
@@ -225,6 +233,11 @@ jest.mock('@/src/application/hooks/clinical-data/use-clinical-data-query.hook', 
           id: 'comp-synth-bold-header',
           date: '2025-05-11',
           section: [{ title: 'Identity', text: { div: SYNTHETIC_BOLD_HEADER_TABLE } }],
+        },
+        {
+          id: 'comp-synth-adjacent-tables',
+          date: '2025-05-12',
+          section: [{ title: 'Identity', text: { div: SYNTHETIC_ADJACENT_TABLES } }],
         },
       ],
       immunizations: [],
