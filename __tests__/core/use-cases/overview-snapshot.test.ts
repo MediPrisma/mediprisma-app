@@ -39,6 +39,23 @@ describe('buildOverviewSnapshot', () => {
     expect(snapshot.clinicalContext).toContain('female, 67 y')
   })
 
+  it('does not compute an age from an impossible birth date', () => {
+    const input: SummaryCatalogInput = {
+      encounters: [{ id: 'e1', class: { code: 'AMB' }, period: { start: '2026-04-20' } } as never],
+    }
+    const snapshot = buildOverviewSnapshot(
+      {
+        clinicalData: input,
+        catalog: buildSourceCatalog(input),
+        patient: { gender: 'female', birthDate: '1990-02-31' },
+      },
+      options,
+    )
+    expect(snapshot.clinicalContext).toContain('## Patient')
+    expect(snapshot.clinicalContext).toContain('female')
+    expect(snapshot.clinicalContext).not.toMatch(/\d+ y/)
+  })
+
   it('lists Encounter.reasonCode diagnoses as the visits\' primary diagnosis with a count and the latest date', () => {
     const input: SummaryCatalogInput = {
       encounters: [

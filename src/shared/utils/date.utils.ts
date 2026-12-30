@@ -76,8 +76,41 @@ export function isValidDate(dateString: string | undefined): boolean {
   return !isNaN(date.getTime())
 }
 
+const DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31]
+
+function isLeapYear(year: number): boolean {
+  return year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0)
+}
+
+function isValidYearMonthDay(year: number, month: number, day: number): boolean {
+  if (month < 1 || month > 12 || day < 1) return false
+  const maxDay = month === 2 && isLeapYear(year) ? 29 : DAYS_IN_MONTH[month - 1]
+  return day <= maxDay
+}
+
+/**
+ * True when a date string names an impossible Gregorian year/month/day
+ * such as `1990-02-31` or `1990/02/31`. `Date` rolls those into the next
+ * month; age parsers must reject them instead of computing from the overflow.
+ * Strings that are not year-month or year-month-day are left to `Date`.
+ */
+export function isImpossibleCalendarDate(dateString: string): boolean {
+  const value = dateString.trim()
+  const full = /^(\d{4})([-/])(\d{1,2})\2(\d{1,2})(?:$|[T\s])/.exec(value)
+  if (full) {
+    return !isValidYearMonthDay(Number(full[1]), Number(full[3]), Number(full[4]))
+  }
+  const yearMonth = /^(\d{4})([-/])(\d{1,2})$/.exec(value)
+  if (yearMonth) {
+    const month = Number(yearMonth[3])
+    return month < 1 || month > 12
+  }
+  return false
+}
+
 export function calculateAge(birthDate?: string | null): string {
   if (!birthDate) return "Unknown"
+  if (isImpossibleCalendarDate(birthDate)) return "Unknown"
   const birth = new Date(birthDate)
   if (Number.isNaN(birth.getTime())) return "Unknown"
 

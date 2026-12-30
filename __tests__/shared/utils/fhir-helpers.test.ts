@@ -164,6 +164,28 @@ describe('FHIR Helpers', () => {
       const age = calculateAge(birthDate)
       expect(parseInt(age)).toBeGreaterThan(0)
     })
+
+    describe('impossible calendar dates', () => {
+      beforeEach(() => {
+        jest.useFakeTimers()
+        jest.setSystemTime(new Date('2026-12-30T12:00:00+08:00'))
+      })
+
+      afterEach(() => {
+        jest.useRealTimers()
+      })
+
+      it.each(['1990-02-31', '1990/02/31', '2023-02-29', '1990-13-01'])(
+        'returns N/A for impossible date %s',
+        (birthDate) => {
+          expect(calculateAge(birthDate)).toBe('N/A')
+        },
+      )
+
+      it('calculates age for the leap day 2024-02-29', () => {
+        expect(calculateAge('2024-02-29')).toBe('2')
+      })
+    })
   })
 
   describe('formatGender', () => {

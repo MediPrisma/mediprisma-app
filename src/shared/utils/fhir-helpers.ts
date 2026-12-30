@@ -2,6 +2,7 @@
 // Infrastructure layer utilities for working with FHIR resources
 
 import type { CodeableConcept, Quantity } from '../types/fhir.types'
+import { isImpossibleCalendarDate } from './date.utils'
 
 /**
  * Extract text from a CodeableConcept
@@ -126,8 +127,10 @@ export function round1(n: number): number {
  */
 export function calculateAge(birthDate?: string): string {
   if (!birthDate) return "N/A"
+  if (isImpossibleCalendarDate(birthDate)) return "N/A"
   try {
     const birth = new Date(birthDate)
+    if (Number.isNaN(birth.getTime())) return "N/A"
     const today = new Date()
     let age = today.getFullYear() - birth.getFullYear()
     const monthDiff = today.getMonth() - birth.getMonth()

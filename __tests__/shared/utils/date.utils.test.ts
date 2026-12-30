@@ -238,6 +238,28 @@ describe('Date Utilities', () => {
     })
   })
 
+  describe('calculateAge - impossible calendar dates', () => {
+    beforeEach(() => {
+      jest.useFakeTimers()
+      jest.setSystemTime(new Date('2026-12-30T12:00:00+08:00'))
+    })
+
+    afterEach(() => {
+      jest.useRealTimers()
+    })
+
+    it.each(['1990-02-31', '1990/02/31', '2023-02-29', '1990-13-01'])(
+      'returns Unknown for impossible date %s',
+      (birthDate) => {
+        expect(calculateAge(birthDate)).toBe('Unknown')
+      },
+    )
+
+    it('calculates age for the leap day 2024-02-29', () => {
+      expect(calculateAge('2024-02-29')).toBe('2')
+    })
+  })
+
   describe('calculateAge - edge cases', () => {
     it('should handle birthday today', () => {
       const today = new Date()
