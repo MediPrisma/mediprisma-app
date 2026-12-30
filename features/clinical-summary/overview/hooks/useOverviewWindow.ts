@@ -9,6 +9,8 @@
 // the chart it was made for, so the next patient starts from the remembered
 // range again.
 import { useCallback, useMemo, useState } from 'react'
+import { isDemoDataActive } from '@/src/application/hooks/ai-generation/ai-data-source'
+import { clinicalNowMs } from '@/src/shared/constants/demo-data.constants'
 import { useNow } from '@/src/shared/hooks/use-now.hook'
 import {
   DEFAULT_OVERVIEW_RANGE_MONTHS,
@@ -46,7 +48,10 @@ export function useOverviewWindow(
   const forThisChart = chartRange && chartRange.chartKey === chartKey ? chartRange : null
   const months = forThisChart?.months ?? remembered ?? DEFAULT_OVERVIEW_RANGE_MONTHS
   // Re-anchor when the calendar day rolls over on a tab left open overnight.
-  const nowMs = useNow()
+  // Demo charts stay on their as-of date so the window matches the rest of
+  // the demo; real patients keep the shared day clock.
+  const wallNowMs = useNow()
+  const nowMs = isDemoDataActive() ? clinicalNowMs(true, chartKey) : wallNowMs
   const window = useMemo(() => buildOverviewWindow(months, nowMs), [months, nowMs])
   const setMonths = useCallback(
     (next: OverviewRangeMonths) => setChartRange({ chartKey, months: next, chosen: true }),

@@ -58,12 +58,12 @@ export const vitalSignsCategory: DataCategory<Observation> = {
   
   extractData: (clinicalData) => clinicalData?.vitalSigns || [],
   
-  getCount: (data, filters) => {
+  getCount: (data, filters, _allClinicalData, nowMs) => {
     let filtered = data
     
     const timeRange = filters.vitalSignsTimeRange as string
     if (timeRange && timeRange !== 'all') {
-      filtered = filtered.filter(obs => isWithinTimeRange(obs.effectiveDateTime, timeRange))
+      filtered = filtered.filter(obs => isWithinTimeRange(obs.effectiveDateTime, timeRange, nowMs))
     }
     
     if (filters.vitalSignsVersion === 'latest') {

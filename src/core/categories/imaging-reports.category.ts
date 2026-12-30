@@ -198,7 +198,7 @@ export const imagingReportsCategory: DataCategory<ImagingReportData> = {
     return [...reportItems, ...standaloneItems]
   },
   
-  getCount: (data, filters, allClinicalData) => {
+  getCount: (data, filters, allClinicalData, nowMs) => {
     const groupingKeys = displayGroupingKeys(data)
     // Filter out reports without content (matching useReportsData logic)
     let filtered = data.filter(report => {
@@ -214,7 +214,7 @@ export const imagingReportsCategory: DataCategory<ImagingReportData> = {
     
     const timeRange = filters.imagingReportTimeRange as string
     if (timeRange && timeRange !== 'all') {
-      const inWindow = makeTimeRangeTest(timeRange, allClinicalData)
+      const inWindow = makeTimeRangeTest(timeRange, allClinicalData, nowMs)
       filtered = filtered.filter(report =>
         inWindow(getReportDate(report))
       )
