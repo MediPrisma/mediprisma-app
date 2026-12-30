@@ -10,11 +10,13 @@
 // range again.
 import { useCallback, useMemo, useState } from 'react'
 import { isDemoDataActive } from '@/src/application/hooks/ai-generation/ai-data-source'
+import { taipeiDay } from '@/src/core/utils/calendar-day'
 import { clinicalNowMs } from '@/src/shared/constants/demo-data.constants'
 import { useNow } from '@/src/shared/hooks/use-now.hook'
 import {
   DEFAULT_OVERVIEW_RANGE_MONTHS,
   buildOverviewWindow,
+  buildOverviewWindowOnDay,
   type OverviewRangeMonths,
   type OverviewWindow,
 } from '../utils/overview-selectors'
@@ -28,6 +30,8 @@ export interface UseOverviewWindowResult {
   /** The reader picked a range on this chart, so it is not widened for them. */
   chosenForChart: boolean
   window: OverviewWindow
+  /** Clinical clock used for this chart: demo as-of date, otherwise the day clock. */
+  nowMs: number
 }
 
 interface ChartRange {
@@ -51,8 +55,14 @@ export function useOverviewWindow(
   // Demo charts stay on their as-of date so the window matches the rest of
   // the demo; real patients keep the shared day clock.
   const wallNowMs = useNow()
-  const nowMs = isDemoDataActive() ? clinicalNowMs(true, chartKey) : wallNowMs
-  const window = useMemo(() => buildOverviewWindow(months, nowMs), [months, nowMs])
+  const demoActive = isDemoDataActive()
+  const nowMs = demoActive ? clinicalNowMs(true, chartKey) : wallNowMs
+  const window = useMemo(
+    () => (demoActive
+      ? buildOverviewWindowOnDay(months, taipeiDay(nowMs))
+      : buildOverviewWindow(months, nowMs)),
+    [demoActive, months, nowMs],
+  )
   const setMonths = useCallback(
     (next: OverviewRangeMonths) => setChartRange({ chartKey, months: next, chosen: true }),
     [chartKey],
@@ -61,5 +71,5 @@ export function useOverviewWindow(
     (next: OverviewRangeMonths) => setChartRange({ chartKey, months: next, chosen: false }),
     [chartKey],
   )
-  return { months, setMonths, widenTo, chosenForChart: !!forThisChart?.chosen, window }
+  return { months, setMonths, widenTo, chosenForChart: !!forThisChart?.chosen, window, nowMs }
 }

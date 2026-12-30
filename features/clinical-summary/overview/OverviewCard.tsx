@@ -64,9 +64,9 @@ export function OverviewCard() {
   const hydrated = useHydrated()
   const rememberedRange = hydrated ? prefs.overviewRange : null
   const {
-    window: overviewWindow, setMonths, widenTo, chosenForChart,
+    window: overviewWindow, setMonths, widenTo, chosenForChart, nowMs,
   } = useOverviewWindow(rememberedRange, patient?.id ?? null)
-  const data = useOverviewData(overviewWindow)
+  const data = useOverviewData(overviewWindow, nowMs)
 
   const rootRef = useRef<HTMLDivElement | null>(null)
   const cellRefs = useRef<Partial<Record<OverviewSectionId, HTMLDivElement | null>>>({})

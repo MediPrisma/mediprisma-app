@@ -1,6 +1,7 @@
 // Pure selectors behind the 總覽 tab. Runs under TZ=Asia/Taipei (npm test).
 import {
   buildOverviewWindow,
+  buildOverviewWindowOnDay,
   classifyMedicationChanges,
   fitGroupedRows,
   fitRows,
@@ -33,6 +34,19 @@ describe('buildOverviewWindow', () => {
       months: 6,
       startDay: '2025-08-15',
       endDay: '2026-02-15',
+    })
+  })
+
+  it('anchors a demo window on the Taiwan civil day, not the browser timezone', () => {
+    expect(buildOverviewWindowOnDay(3, '2026-12-02')).toEqual({
+      months: 3,
+      startDay: '2026-09-02',
+      endDay: '2026-12-02',
+    })
+    expect(buildOverviewWindowOnDay(3, '2026-10-26')).toEqual({
+      months: 3,
+      startDay: '2026-07-26',
+      endDay: '2026-10-26',
     })
   })
 

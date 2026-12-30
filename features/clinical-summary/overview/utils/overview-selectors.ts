@@ -82,6 +82,37 @@ export function buildOverviewWindow(
   return { months, startDay: dayKeyFromDate(start), endDay }
 }
 
+/**
+ * Same window arithmetic as `buildOverviewWindow`, but anchored on a civil
+ * day rather than a local projection of an instant. Demo as-of timestamps are
+ * 23:59:59+08:00, which is already the next calendar day in UTC+9; using the
+ * source's Taiwan day keeps the demo window on the chart's own dates.
+ */
+export function buildOverviewWindowOnDay(
+  months: OverviewRangeMonths,
+  endDay: string,
+): OverviewWindow {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(endDay)
+  if (!match) return buildOverviewWindow(months)
+  const year = Number(match[1])
+  const monthIndex = Number(match[2]) - 1
+  const day = Number(match[3])
+  const targetMonthFirst = new Date(Date.UTC(year, monthIndex - months, 1))
+  const daysInTargetMonth = new Date(Date.UTC(
+    targetMonthFirst.getUTCFullYear(),
+    targetMonthFirst.getUTCMonth() + 1,
+    0,
+  )).getUTCDate()
+  const start = new Date(Date.UTC(
+    targetMonthFirst.getUTCFullYear(),
+    targetMonthFirst.getUTCMonth(),
+    Math.min(day, daysInTargetMonth),
+  ))
+  const key = (date: Date) =>
+    `${date.getUTCFullYear()}-${pad2(date.getUTCMonth() + 1)}-${pad2(date.getUTCDate())}`
+  return { months, startDay: key(start), endDay }
+}
+
 /** Inclusive on both boundary days. Undated records are never in range. */
 export function isWithinOverviewWindow(value: unknown, window: OverviewWindow): boolean {
   const day = toDayKey(value)

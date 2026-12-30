@@ -53,3 +53,23 @@ it('writes the until-date from the source end day, not the rounded-up count', ()
   expect(text).toContain('10/10')
   expect(text).not.toContain('10/11')
 })
+
+it('judges demo remaining days against the overview clock, not a later wall clock', () => {
+  const demoAsOf = Date.parse('2026-12-02T23:59:59+08:00')
+  const medication = {
+    resourceType: 'MedicationRequest',
+    id: 'three-day',
+    status: 'active',
+    intent: 'order',
+    authoredOn: '2026-12-01T09:00:00+08:00',
+    medicationCodeableConcept: { text: 'BETAMETHASONE' },
+    dispenseRequest: { expectedSupplyDuration: { value: 3, unit: 'days', code: 'd' } },
+  }
+  const window = buildOverviewWindow(3, demoAsOf)
+  const { result } = renderHook(() => useOverviewMeds([medication], window, 'medical', 'zh-TW', demoAsOf))
+  const item = result.current.meds.items.find((row) => row.id === 'three-day')
+  expect(item).toBeDefined()
+  expect(item?.isInactive).toBe(false)
+  expect(item?.isCurrent).toBe(true)
+  expect(item?.daysRemaining).toBeGreaterThan(0)
+})
