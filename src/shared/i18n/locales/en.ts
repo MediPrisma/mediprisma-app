@@ -1055,6 +1055,7 @@ export const en = {
     clearUserEntered: 'Clear entered details',
     savingProfile: 'Saving…',
     invalidBirthDate: 'Enter a valid birth date that is not in the future.',
+    invalidBirthDateWarning: 'Invalid birth date',
     invalidBirthYear: 'Enter a valid four-digit birth year that is not in the future.',
     profileSaveFailed: 'The details could not be stored securely. Please try again.',
     profileSaved: 'Patient details encrypted and saved locally',

@@ -54,4 +54,35 @@ describe('ClinicalPatientContext', () => {
     expect(context).toHaveTextContent('Xiaoming Wang·42 years·Male')
     expect(context).not.toHaveTextContent('王小明')
   })
+
+  it('keeps a missing birth date looking as before, without an invalid warning', () => {
+    render(
+      <LanguageProvider>
+        <ClinicalPatientContext
+          patient={{ ...patient, age: undefined, birthDate: undefined }}
+          variant="header"
+        />
+      </LanguageProvider>,
+    )
+
+    const context = screen.getByLabelText('病人資訊 · 王小明 · 男性')
+    expect(context).toHaveTextContent('王小明·男性')
+    expect(context).not.toHaveTextContent('N/A')
+    expect(context).not.toHaveTextContent('出生日期有誤')
+  })
+
+  it('shows N/A and an invalid-birth-date warning for an impossible birth date', () => {
+    render(
+      <LanguageProvider>
+        <ClinicalPatientContext
+          patient={{ ...patient, age: undefined, birthDate: '1990-02-31' }}
+          variant="header"
+        />
+      </LanguageProvider>,
+    )
+
+    const context = screen.getByLabelText('病人資訊 · 王小明 · N/A · 出生日期有誤 · 男性')
+    expect(context).toHaveTextContent('N/A')
+    expect(screen.getByRole('status')).toHaveTextContent('出生日期有誤')
+  })
 })

@@ -6,6 +6,8 @@
 // in the DOM behind the card's 更多資料 toggle (PatientInfoCard owns it).
 import { Fragment } from 'react'
 import { useLanguage } from '@/src/application/providers/language.provider'
+import { InvalidBirthDateWarning } from '@/src/shared/components/InvalidBirthDateWarning'
+import { isPresentInvalidBirthDate } from '@/src/shared/utils/date.utils'
 import type { PatientInfo } from '../types'
 
 interface PatientInfoDisplayProps {
@@ -37,6 +39,7 @@ export function PatientInfoDisplay({ patientInfo, showMore = false, detailsId }:
   // (陳○明, 男性, 94歲) is self-explanatory.
   const unknownValues = new Set([t.patient.unknown, 'N/A'])
   const ageKnown = /^~?\d+$/.test(patientInfo.age)
+  const invalidBirthDate = isPresentInvalidBirthDate(patientInfo.birthDate)
 
   const facts: Array<{ key: string; label: string; value: string; known: boolean; userEntered: boolean }> = [
     { key: 'name', label: t.patient.name, value: patientInfo.name, known: !unknownValues.has(patientInfo.name), userEntered: isUserEntered('name') },
@@ -71,6 +74,9 @@ export function PatientInfoDisplay({ patientInfo, showMore = false, detailsId }:
                 </>
               )}
               {fact.userEntered && <UserEnteredBadge label={t.patient.userEntered} />}
+              {fact.key === 'age' && invalidBirthDate && (
+                <InvalidBirthDateWarning label={t.patient.invalidBirthDateWarning} />
+              )}
             </span>
           </Fragment>
         ))}
@@ -109,6 +115,7 @@ export function PatientInfoDisplay({ patientInfo, showMore = false, detailsId }:
               value={patientInfo.birthDate}
               userEntered={isUserEntered('birthDate')}
               userEnteredLabel={t.patient.userEntered}
+              warning={invalidBirthDate ? t.patient.invalidBirthDateWarning : undefined}
             />
           )}
           {(patientInfo.telecom ?? []).map((tel, i) => (
@@ -158,11 +165,13 @@ function FieldRow({
   value,
   userEntered = false,
   userEnteredLabel = '',
+  warning,
 }: {
   label: string
   value: string
   userEntered?: boolean
   userEnteredLabel?: string
+  warning?: string
 }) {
   return (
     <>
@@ -170,6 +179,7 @@ function FieldRow({
       <span className="flex min-w-0 flex-wrap items-center gap-1.5">
         <span className="break-words">{value}</span>
         {userEntered && <UserEnteredBadge label={userEnteredLabel} />}
+        {warning && <InvalidBirthDateWarning label={warning} />}
       </span>
     </>
   )

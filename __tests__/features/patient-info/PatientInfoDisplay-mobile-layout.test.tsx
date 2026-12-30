@@ -2,10 +2,13 @@ import { render, screen } from '@testing-library/react'
 import { PatientInfoDisplay } from '@/features/clinical-summary/patient-info/components/PatientInfoDisplay'
 import { LanguageProvider } from '@/src/application/providers/language.provider'
 
-function renderInfo(patientInfo: Parameters<typeof PatientInfoDisplay>[0]['patientInfo']) {
+function renderInfo(
+  patientInfo: Parameters<typeof PatientInfoDisplay>[0]['patientInfo'],
+  showMore = false,
+) {
   return render(
     <LanguageProvider>
-      <PatientInfoDisplay patientInfo={patientInfo} />
+      <PatientInfoDisplay patientInfo={patientInfo} showMore={showMore} />
     </LanguageProvider>,
   )
 }
@@ -30,5 +33,29 @@ describe('PatientInfoDisplay single line', () => {
     expect(screen.getByText('性別')).not.toHaveClass('sr-only')
     expect(screen.getByText('年齡')).not.toHaveClass('sr-only')
     expect(screen.getByText('N/A')).toBeInTheDocument()
+    expect(screen.queryByText('出生日期有誤')).not.toBeInTheDocument()
+  })
+
+  it('warns next to age and birth date when the birth date is invalid', () => {
+    renderInfo({
+      name: '陳○明',
+      gender: '男性',
+      age: 'N/A',
+      birthDate: '1990-02-31',
+    }, true)
+
+    expect(screen.getByText('N/A')).toBeInTheDocument()
+    expect(screen.getByText('1990-02-31')).toBeInTheDocument()
+    expect(screen.getAllByRole('status').map((node) => node.textContent)).toEqual([
+      '出生日期有誤',
+      '出生日期有誤',
+    ])
+  })
+
+  it('does not warn when the birth date is missing', () => {
+    renderInfo({ name: '陳○明', gender: '男性', age: 'N/A' })
+
+    expect(screen.getByText('N/A')).toBeInTheDocument()
+    expect(screen.queryByText('出生日期有誤')).not.toBeInTheDocument()
   })
 })

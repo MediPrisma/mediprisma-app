@@ -4,7 +4,8 @@ import {
   isWithinTimeRange, 
   formatDate,
   formatDateTime,
-  isValidDate
+  isValidDate,
+  isPresentInvalidBirthDate,
 } from '@/src/shared/utils/date.utils'
 
 describe('Date Utilities', () => {
@@ -270,6 +271,14 @@ describe('Date Utilities', () => {
 
     it('calculates age for the leap day 2024-02-29', () => {
       expect(calculateAge('2024-02-29')).toBe('2')
+    })
+
+    it('treats a present impossible birth date as invalid, not missing', () => {
+      expect(isPresentInvalidBirthDate('1990-02-31')).toBe(true)
+      expect(isPresentInvalidBirthDate('1990/02/31')).toBe(true)
+      expect(isPresentInvalidBirthDate(undefined)).toBe(false)
+      expect(isPresentInvalidBirthDate('')).toBe(false)
+      expect(isPresentInvalidBirthDate('2024-02-29')).toBe(false)
     })
   })
 

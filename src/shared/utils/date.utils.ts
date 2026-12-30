@@ -114,6 +114,16 @@ export function isImpossibleCalendarDate(dateString: unknown): boolean {
   return false
 }
 
+/** True when a birth date is present but cannot be a real calendar date. */
+export function isPresentInvalidBirthDate(birthDate: unknown): boolean {
+  if (birthDate == null || birthDate === '') return false
+  if (typeof birthDate !== 'string') return true
+  const value = birthDate.trim()
+  if (!value) return false
+  if (isImpossibleCalendarDate(value)) return true
+  return Number.isNaN(new Date(value).getTime())
+}
+
 export function calculateAge(birthDate?: string | null): string {
   if (!birthDate || typeof birthDate !== 'string') return "Unknown"
   if (isImpossibleCalendarDate(birthDate)) return "Unknown"

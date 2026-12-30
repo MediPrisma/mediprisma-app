@@ -8,7 +8,9 @@ import {
   getPatientDisplayName,
   type PatientEntity,
 } from "@/src/core/entities/patient.entity"
+import { InvalidBirthDateWarning } from "@/src/shared/components/InvalidBirthDateWarning"
 import { cn } from "@/src/shared/utils/cn.utils"
+import { isPresentInvalidBirthDate } from "@/src/shared/utils/date.utils"
 
 interface ClinicalPatientContextProps
   extends Omit<ComponentPropsWithoutRef<"div">, "children"> {
@@ -27,9 +29,11 @@ export function ClinicalPatientContext({
   if (!patient) return null
 
   const name = getPatientDisplayName(patient, locale)
+  const invalidBirthDate = isPresentInvalidBirthDate(patient.birthDate)
   const age = patient.age ?? calculateAge(patient.birthDate)
-  const ageText =
-    age === null
+  const ageText = invalidBirthDate
+    ? "N/A"
+    : age === null
       ? null
       : locale === "zh-TW"
         ? `${age}歲`
@@ -41,6 +45,7 @@ export function ClinicalPatientContext({
     t.patient.info,
     name,
     ageText,
+    invalidBirthDate ? t.patient.invalidBirthDateWarning : null,
     genderText,
   ]
     .filter(Boolean)
@@ -68,6 +73,14 @@ export function ClinicalPatientContext({
             ·
           </span>
           <span className="shrink-0 tabular-nums">{ageText}</span>
+        </>
+      )}
+      {invalidBirthDate && (
+        <>
+          <span aria-hidden="true" className="text-muted-foreground/45">
+            ·
+          </span>
+          <InvalidBirthDateWarning label={t.patient.invalidBirthDateWarning} />
         </>
       )}
       <span aria-hidden="true" className="text-muted-foreground/45">
