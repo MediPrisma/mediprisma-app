@@ -102,6 +102,25 @@ describe('PatientMapper', () => {
       expect(result?.age).toBeUndefined()
     })
 
+    it('should treat a numeric birth year as unknown age and keep a string birth year', () => {
+      jest.useFakeTimers()
+      jest.setSystemTime(new Date('2026-12-30T12:00:00+08:00'))
+      try {
+        expect(PatientMapper.toDomain({
+          resourceType: 'Patient',
+          id: 'patient-numeric-year',
+          birthDate: 1990,
+        })?.age).toBeUndefined()
+        expect(PatientMapper.toDomain({
+          resourceType: 'Patient',
+          id: 'patient-string-year',
+          birthDate: '1990',
+        })?.age).toBe(36)
+      } finally {
+        jest.useRealTimers()
+      }
+    })
+
     it('should handle missing optional fields', () => {
       const fhirPatient = {
         resourceType: 'Patient',

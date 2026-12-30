@@ -48,6 +48,10 @@ describe('Patient Entity Helper Functions', () => {
       expect(age).toBeNull()
     })
 
+    it('should return null for a non-string birth date', () => {
+      expect(calculateAge(1990 as unknown as string)).toBeNull()
+    })
+
     it('should return null for empty string', () => {
       const age = calculateAge('')
       expect(age).toBeNull()
