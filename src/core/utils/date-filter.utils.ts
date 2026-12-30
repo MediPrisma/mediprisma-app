@@ -2,6 +2,8 @@
 // Shared utilities for time range filtering across categories
 // Following DRY (Don't Repeat Yourself) principle
 
+import { taipeiDay } from '@/src/core/utils/calendar-day'
+
 /**
  * Check if a date string is within the specified time range
  * @param dateString - ISO date string to check
@@ -88,7 +90,7 @@ export function makeTimeRangeTest(
   if (range === SINCE_LAST_VISIT) {
     const cutoff = resolveSinceLastVisitCutoff(clinicalData?.encounters)
     if (!cutoff) return () => false
-    const today = new Date().toISOString().slice(0, 10)
+    const today = taipeiDay(new Date())
     return (dateString) => !!dateString && dateString.slice(0, 10) >= cutoff && dateString.slice(0, 10) <= today
   }
   return (dateString) => isWithinTimeRange(dateString, range)

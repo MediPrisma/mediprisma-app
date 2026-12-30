@@ -58,3 +58,26 @@ describe('makeTimeRangeTest — sinceLastVisit', () => {
     expect(makeTimeRangeTest('all', { encounters })('1999-01-01')).toBe(true)
   })
 })
+
+describe('makeTimeRangeTest — sinceLastVisit uses the Taipei calendar day', () => {
+  const encounters = [enc('2026-12-15'), enc('2026-11-01')]
+
+  afterEach(() => {
+    jest.useRealTimers()
+  })
+
+  // 01:00 Taipei is still the previous UTC day; 23:30 Taipei is the same UTC day.
+  // Both instants are 2027-01-01 in Taiwan, so a result dated that day stays in
+  // the window and the next calendar day is still treated as future.
+  it.each([
+    '2027-01-01T01:00:00+08:00',
+    '2027-01-01T23:30:00+08:00',
+  ])('at %s keeps Taipei today and drops the next day', (instant) => {
+    jest.useFakeTimers()
+    jest.setSystemTime(new Date(instant))
+    const test = makeTimeRangeTest(SINCE_LAST_VISIT, { encounters })
+    expect(test('2026-12-31')).toBe(true)
+    expect(test('2027-01-01')).toBe(true)
+    expect(test('2027-01-02')).toBe(false)
+  })
+})
