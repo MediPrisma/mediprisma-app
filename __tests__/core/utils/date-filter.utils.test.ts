@@ -77,6 +77,17 @@ describe('isWithinTimeRange clock injection', () => {
     expect(isWithinTimeRange(recent, '1w', Date.parse('2020-01-01T00:00:00Z'))).toBe(false)
   })
 
+  it('re-reads the clock on each default window check', () => {
+    jest.useFakeTimers()
+    jest.setSystemTime(new Date('2026-12-31T00:00:00Z'))
+    const test = makeTimeRangeTest('3m')
+    const record = '2026-10-02T00:00:00Z'
+    expect(test(record)).toBe(true)
+    jest.setSystemTime(new Date('2026-12-31T00:00:00.001Z'))
+    expect(test(record)).toBe(false)
+    jest.useRealTimers()
+  })
+
   it('honors an injected now for a 90-day window', () => {
     expect(isWithinTimeRange('2026-10-01', '3m', Date.parse('2026-10-02T00:00:00Z'))).toBe(true)
     expect(isWithinTimeRange('2026-10-01', '3m', Date.parse('2026-12-31T00:00:00Z'))).toBe(false)

@@ -100,6 +100,37 @@ describe('clock-fixture guard', () => {
     expect(findClockFixtureViolations(root).some((hit) => hit.includes('mixed.test.ts'))).toBe(true)
   })
 
+  it('flags an unpinned birthday-tomorrow case even when the same file injects now elsewhere', async () => {
+    const { findClockFixtureViolations } = await import('../../scripts/check-clock-fixtures.mjs')
+    const { execFileSync } = await import('node:child_process')
+    const root = mkdtempSync(join(tmpdir(), 'clock-age-mixed-'))
+    mkdirSync(join(root, '__tests__'), { recursive: true })
+    const head = `
+      it('injected', () => {
+        expect(calculateAge('1997-01-01', new Date('2026-12-31T12:00:00'))).toBe('29')
+      })
+    `
+    let original = ''
+    try {
+      const base = execFileSync('git', ['show', '3ba39d62:__tests__/shared/utils/date.utils.test.ts'], { encoding: 'utf8' })
+      original = base.match(/it\('should handle birthday tomorrow[\s\S]*?\n    \}\)/)?.[0] ?? ''
+    } catch {
+      original = ''
+    }
+    if (!original) {
+      original = `
+        it('should handle birthday tomorrow', () => {
+          const today = new Date()
+          const tomorrow = new Date(today)
+          tomorrow.setDate(today.getDate() + 1)
+          expect(calculateAge('1996-01-01')).toBe('29')
+        })
+      `
+    }
+    writeFileSync(join(root, '__tests__', 'date.utils.test.ts'), `${head}\n${original}`)
+    expect(findClockFixtureViolations(root).some((hit) => hit.includes('date.utils.test.ts'))).toBe(true)
+  })
+
   it('passes on the current unit suite', async () => {
     const { findClockFixtureViolations } = await import('../../scripts/check-clock-fixtures.mjs')
     expect(findClockFixtureViolations(process.cwd())).toEqual([])

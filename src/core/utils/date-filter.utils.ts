@@ -84,14 +84,18 @@ export function resolveSinceLastVisitCutoff(
 export function makeTimeRangeTest(
   range: string,
   clinicalData?: { encounters?: EncounterLike[] } | null,
-  now: Date | number = new Date(),
+  now?: Date | number,
 ): (dateString: string | undefined) => boolean {
   if (range === SINCE_LAST_VISIT) {
     const cutoff = resolveSinceLastVisitCutoff(clinicalData?.encounters)
     if (!cutoff) return () => false
-    const clock = now instanceof Date ? now : new Date(now)
+    // Master captured "today" once when the filter was built.
+    const clock = now === undefined ? new Date() : (now instanceof Date ? now : new Date(now))
     const today = clock.toISOString().slice(0, 10)
     return (dateString) => !!dateString && dateString.slice(0, 10) >= cutoff && dateString.slice(0, 10) <= today
   }
-  return (dateString) => isWithinTimeRange(dateString, range, now)
+  // Omit now so each record check reads the clock, matching master.
+  return (dateString) => (now === undefined
+    ? isWithinTimeRange(dateString, range)
+    : isWithinTimeRange(dateString, range, now))
 }

@@ -55,6 +55,21 @@ function stripComments(text) {
   return text.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:])\/\/.*$/gm, '$1')
 }
 
+function testBlocks(text) {
+  const starts = []
+  const re = /\b(?:it|test)\s*\(/g
+  let match
+  while ((match = re.exec(text))) starts.push(match.index)
+  if (starts.length === 0) return [text]
+  return starts.map((start, index) => text.slice(start, starts[index + 1] ?? text.length))
+}
+
+function ageBlockUsesRealClock(block) {
+  if (!AGE_ON_REAL_CLOCK.test(block)) return false
+  if (/calculateAge\s*\([^)]+,/.test(block)) return false
+  return /new Date\(\)/.test(block) || RELATIVE_CALENDAR.test(block)
+}
+
 const PRODUCTION_WINDOW = /(?:scope(?:ClinicalData|VariantNotice)ForAi|useClinical(?:Context|AiInput)|get(?:Count|ContextSection)|GenerateClinicalContextUseCase|filter(?:Encounter|Medication|Procedure)Records)\s*\(/
 
 function windowClockControlled(text) {
@@ -82,10 +97,10 @@ export function findClockFixtureViolations(rootDir) {
     if (ISO_DATE.test(text) && APPLIES_BOUNDED_WINDOW.test(text) && !windowClockControlled(text)) {
       reasons.push('fixed dates with a wall-clock window')
     }
-    if (AGE_ON_REAL_CLOCK.test(text) && /new Date\(\)/.test(text) && !PINNED.test(text) && !/calculateAge\([^)]+,\s*/.test(text)) {
+    if (!PINNED.test(text) && testBlocks(text).some(ageBlockUsesRealClock)) {
       reasons.push('calculateAge against the real clock')
     }
-    if (RELATIVE_CALENDAR.test(text) && /new Date\(\)/.test(text) && AGE_ON_REAL_CLOCK.test(text) && !PINNED.test(text) && !/calculateAge\([^)]+,\s*/.test(text)) {
+    if (!PINNED.test(text) && RELATIVE_CALENDAR.test(text) && testBlocks(text).some(ageBlockUsesRealClock)) {
       reasons.push('relative calendar boundary on the real clock')
     }
     if (reasons.length) hits.push(`${relative(rootDir, file)} (${reasons.join('; ')})`)
