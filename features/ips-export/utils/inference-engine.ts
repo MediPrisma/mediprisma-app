@@ -134,19 +134,27 @@ function normalizeHeaderLabel(header: string): string {
 
 function pairHeaderRowTables(html: string): string {
   return html.replace(/<table\b[\s\S]*?<\/table>/gi, (table) => {
-    const rows = [...table.matchAll(/<tr\b[^>]*>([\s\S]*?)<\/tr>/gi)].map((match) => match[1])
+    const rowMatches = [...table.matchAll(/<tr\b[^>]*>([\s\S]*?)<\/tr>/gi)]
+    if (rowMatches.length < 2) return table
+    let start = 0
+    const prefix: string[] = []
+    // A leading colspan title is not the column header; keep its text and
+    // pair the following header row with the data rows.
+    while (start < rowMatches.length && /\bcolspan\s*=/i.test(rowMatches[start][0])) {
+      prefix.push(cellInnerHtml(rowMatches[start][1]).join(' '))
+      start += 1
+    }
+    const rows = rowMatches.slice(start).map((match) => match[1])
     if (rows.length < 2) return table
     const headerRow = rows[0]
     if (!/<th\b/i.test(headerRow) || /<td\b/i.test(headerRow)) return table
-    // A colspan title is not a column header row.
-    if (/\bcolspan\s*=/i.test(headerRow)) return table
     const headers = cellInnerHtml(headerRow)
     if (headers.length === 0) return table
     const dataRows = rows.slice(1).map(cellInnerHtml)
     // A colspan title row leaves later rows with a different width; keep the
     // original table so interleaved labels and values stay intact.
     if (dataRows.every((values) => values.length !== headers.length)) return table
-    const lines: string[] = []
+    const lines: string[] = [...prefix]
     for (const values of dataRows) {
       if (values.length === headers.length) {
         headers.forEach((header, index) => {

@@ -76,6 +76,11 @@ const SYNTHETIC_ADJACENT_TABLES =
   '<table><tr><th>HbA1c</th><th>LDL</th></tr>' +
   '<tr><td>9.2%</td><td>100</td></tr></table></div>'
 
+const SYNTHETIC_TITLE_THEN_HEADER_TABLE =
+  '<table><tr><th colspan="2">出院摘要</th></tr>' +
+  '<tr><th>Patient Name</th><th>Sex</th></tr>' +
+  '<tr><td>Test Patient Jia</td><td>F</td></tr></table>'
+
 const IDENTIFIERS = [
   '測試病人甲',
   'CHART-SYN-42',
@@ -101,6 +106,7 @@ const CLINICAL_KEPT = [
   '病程穩定',
   'HbA1c: 9.2%',
   'LDL: 100',
+  '出院摘要',
   '病程：肺炎',
   'HbA1c 9.2%',
   '病程： 肺炎',
@@ -238,6 +244,11 @@ jest.mock('@/src/application/hooks/clinical-data/use-clinical-data-query.hook', 
           id: 'comp-synth-adjacent-tables',
           date: '2025-05-12',
           section: [{ title: 'Identity', text: { div: SYNTHETIC_ADJACENT_TABLES } }],
+        },
+        {
+          id: 'comp-synth-title-then-header',
+          date: '2025-05-13',
+          section: [{ title: 'Identity', text: { div: SYNTHETIC_TITLE_THEN_HEADER_TABLE } }],
         },
       ],
       immunizations: [],
