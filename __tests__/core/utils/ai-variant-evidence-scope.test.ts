@@ -12,6 +12,14 @@ function input() {
   return LocalBundleService.parse({ resourceType: 'Bundle', entry: resources.map(resource => ({ resource })) } as any)!.collection
 }
 
+beforeAll(() => {
+  jest.useFakeTimers()
+  jest.setSystemTime(new Date(2026, 9, 2, 12, 0, 0))
+})
+afterAll(() => {
+  jest.useRealTimers()
+})
+
 it('redacts out-of-window variant details and unselected documents while retaining domain uncertainty', () => {
   const result = scopeClinicalDataForAi(input(), ALL_DATA_SELECTION, { ...ALL_DATA_FILTERS, labReportTimeRange: '3m' }, [], Date.parse('2026-10-02'))
   expect(result.clinicalRecordVariantExclusions).toBeUndefined()

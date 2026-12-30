@@ -12,6 +12,14 @@ describe('filterEncounterRecords milestone floor', () => {
   ]
   const data = { encounters }
 
+  beforeAll(() => {
+    jest.useFakeTimers()
+    jest.setSystemTime(new Date(2026, 8, 1, 12, 0, 0))
+  })
+  afterAll(() => {
+    jest.useRealTimers()
+  })
+
   it('keeps admissions and ER visits within 24 months of the newest visit even outside a 6m window', () => {
     const kept = filterEncounterRecords(encounters, '6m', data).map((e) => e.id)
     expect(kept).toContain('amb-new')

@@ -8,15 +8,15 @@
  * @param range - Time range identifier ('1w', '1m', '3m', '6m', '1y', 'all')
  * @returns true if date is within range or range is 'all'
  */
-export function isWithinTimeRange(dateString: string | undefined, range: string): boolean {
+export function isWithinTimeRange(dateString: string | undefined, range: string, now: Date | number = new Date()): boolean {
   if (range === 'all') return true
   if (!dateString) return false
   
   const date = new Date(dateString)
   if (Number.isNaN(date.getTime())) return false
   
-  const now = new Date()
-  const diffInMs = now.getTime() - date.getTime()
+  const clock = now instanceof Date ? now : new Date(now)
+  const diffInMs = clock.getTime() - date.getTime()
   const diffInDays = diffInMs / (1000 * 60 * 60 * 24)
   
   switch (range) {
@@ -84,12 +84,18 @@ export function resolveSinceLastVisitCutoff(
 export function makeTimeRangeTest(
   range: string,
   clinicalData?: { encounters?: EncounterLike[] } | null,
+  now?: Date | number,
 ): (dateString: string | undefined) => boolean {
   if (range === SINCE_LAST_VISIT) {
     const cutoff = resolveSinceLastVisitCutoff(clinicalData?.encounters)
     if (!cutoff) return () => false
-    const today = new Date().toISOString().slice(0, 10)
+    // Master captured "today" once when the filter was built.
+    const clock = now === undefined ? new Date() : (now instanceof Date ? now : new Date(now))
+    const today = clock.toISOString().slice(0, 10)
     return (dateString) => !!dateString && dateString.slice(0, 10) >= cutoff && dateString.slice(0, 10) <= today
   }
-  return (dateString) => isWithinTimeRange(dateString, range)
+  // Omit now so each record check reads the clock, matching master.
+  return (dateString) => (now === undefined
+    ? isWithinTimeRange(dateString, range)
+    : isWithinTimeRange(dateString, range, now))
 }

@@ -76,12 +76,12 @@ export function isValidDate(dateString: string | undefined): boolean {
   return !isNaN(date.getTime())
 }
 
-export function calculateAge(birthDate?: string | null): string {
+export function calculateAge(birthDate?: string | null, now: Date = new Date()): string {
   if (!birthDate) return "Unknown"
   const birth = new Date(birthDate)
   if (Number.isNaN(birth.getTime())) return "Unknown"
 
-  const today = new Date()
+  const today = now
   let age = today.getFullYear() - birth.getFullYear()
   const monthDiff = today.getMonth() - birth.getMonth()
   if (monthDiff < 0 || (monthDiff === 0 && today.getDate() < birth.getDate())) {
@@ -94,7 +94,7 @@ export function calculateAge(birthDate?: string | null): string {
 
 export type TimeRange = "all" | "24h" | "3d" | "1w" | "1m" | "3m" | "6m" | "1y" | "3y" | "5y" | "sinceLastVisit"
 
-export function isWithinTimeRange(dateString: string | undefined, range: TimeRange): boolean {
+export function isWithinTimeRange(dateString: string | undefined, range: TimeRange, now: Date | number = new Date()): boolean {
   if (!dateString) return false
   const date = new Date(dateString)
   if (Number.isNaN(date.getTime())) return false
@@ -105,40 +105,40 @@ export function isWithinTimeRange(dateString: string | undefined, range: TimeRan
   // rather than dropping every row.
   if (range === "all" || range === "sinceLastVisit") return true
 
-  const now = new Date()
-  const startDate = new Date(now)
+  const clock = now instanceof Date ? now : new Date(now)
+  const startDate = new Date(clock)
 
   switch (range) {
     case "24h":
-      startDate.setDate(now.getDate() - 1)
+      startDate.setDate(clock.getDate() - 1)
       break
     case "3d":
-      startDate.setDate(now.getDate() - 3)
+      startDate.setDate(clock.getDate() - 3)
       break
     case "1w":
-      startDate.setDate(now.getDate() - 7)
+      startDate.setDate(clock.getDate() - 7)
       break
     case "1m":
-      startDate.setMonth(now.getMonth() - 1)
+      startDate.setMonth(clock.getMonth() - 1)
       break
     case "3m":
-      startDate.setMonth(now.getMonth() - 3)
+      startDate.setMonth(clock.getMonth() - 3)
       break
     case "6m":
-      startDate.setMonth(now.getMonth() - 6)
+      startDate.setMonth(clock.getMonth() - 6)
       break
     case "1y":
-      startDate.setFullYear(now.getFullYear() - 1)
+      startDate.setFullYear(clock.getFullYear() - 1)
       break
     case "3y":
-      startDate.setFullYear(now.getFullYear() - 3)
+      startDate.setFullYear(clock.getFullYear() - 3)
       break
     case "5y":
-      startDate.setFullYear(now.getFullYear() - 5)
+      startDate.setFullYear(clock.getFullYear() - 5)
       break
     default:
       return true
   }
 
-  return date >= startDate && date <= now
+  return date >= startDate && date <= clock
 }

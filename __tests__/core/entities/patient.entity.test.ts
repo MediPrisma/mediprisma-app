@@ -6,7 +6,9 @@ describe('Patient Entity Helper Functions', () => {
   describe('calculateAge', () => {
     beforeEach(() => {
       jest.useFakeTimers()
-      jest.setSystemTime(new Date('2024-06-15'))
+      // Local noon, not UTC midnight: `2024-06-15` alone is the previous
+      // calendar day in negative-offset zones such as America/Los_Angeles.
+      jest.setSystemTime(new Date(2024, 5, 15, 12, 0, 0))
     })
 
     afterEach(() => {
@@ -81,6 +83,17 @@ describe('Patient Entity Helper Functions', () => {
     it('should handle birth date at end of year', () => {
       const age = calculateAge('1989-12-31')
       expect(age).toBe(34)
+    })
+
+    it('honors an injected now across year and leap-day boundaries', () => {
+      expect(calculateAge('1997-01-01', new Date(2026, 11, 31, 12))).toBe(29)
+      expect(calculateAge('1997-01-01', new Date(2027, 0, 1, 12))).toBe(30)
+      expect(calculateAge('2000-02-29', new Date(2025, 1, 28, 12))).toBe(24)
+      expect(calculateAge('1990-01-15')).toBe(calculateAge('1990-01-15', new Date()))
+    })
+
+    it('defaults to the real clock', () => {
+      expect(calculateAge('1990-01-15')).toBe(calculateAge('1990-01-15', new Date()))
     })
   })
 

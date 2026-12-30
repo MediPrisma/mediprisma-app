@@ -184,6 +184,12 @@ jobs:
         env:
           NODE_AUTH_TOKEN: ${{ secrets.PACKAGES_TOKEN }}
 
+      - name: Clock-fixture guard
+        # Fixed calendar dates plus a wall-clock window, and calculateAge
+        # cases built from the real clock, fail months later or on Dec 31 /
+        # leap-day boundaries. Suites must pin the clock or inject now.
+        run: npm run check:clock-fixtures
+
       - name: Unit tests
         # `--testPathIgnorePatterns="worktrees"` keeps jest from picking up
         # the copies of these tests living under `.claude/worktrees/<branch>/`

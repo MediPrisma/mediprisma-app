@@ -124,11 +124,11 @@ export function round1(n: number): number {
 /**
  * Calculate age from birth date
  */
-export function calculateAge(birthDate?: string): string {
+export function calculateAge(birthDate?: string, now: Date = new Date()): string {
   if (!birthDate) return "N/A"
   try {
     const birth = new Date(birthDate)
-    const today = new Date()
+    const today = now
     let age = today.getFullYear() - birth.getFullYear()
     const monthDiff = today.getMonth() - birth.getMonth()
     if (monthDiff < 0 || (monthDiff === 0 && today.getDate() < birth.getDate())) {

@@ -148,11 +148,18 @@ describe('FHIR Helpers', () => {
 
   describe('calculateAge', () => {
     it('should calculate age correctly', () => {
-      const birthDate = '1990-01-01'
-      const age = calculateAge(birthDate)
-      const expectedAge = new Date().getFullYear() - 1990
-      expect(parseInt(age)).toBeGreaterThanOrEqual(expectedAge - 1)
-      expect(parseInt(age)).toBeLessThanOrEqual(expectedAge)
+      const now = new Date(2026, 5, 15, 12)
+      expect(calculateAge('1990-01-01', now)).toBe('36')
+      expect(calculateAge('1990-01-01')).toBe(calculateAge('1990-01-01', new Date()))
+    })
+
+    it('does not treat a Jan 1 birthday as already reached on Dec 31', () => {
+      const now = new Date(2026, 11, 31, 12)
+      const birth = new Date('1997-01-01')
+      let expected = now.getFullYear() - birth.getFullYear()
+      const monthDiff = now.getMonth() - birth.getMonth()
+      if (monthDiff < 0 || (monthDiff === 0 && now.getDate() < birth.getDate())) expected -= 1
+      expect(calculateAge('1997-01-01', now)).toBe(String(expected))
     })
 
     it('should return N/A for undefined', () => {
@@ -160,9 +167,19 @@ describe('FHIR Helpers', () => {
     })
 
     it('should handle leap year births', () => {
-      const birthDate = '2000-02-29'
-      const age = calculateAge(birthDate)
-      expect(parseInt(age)).toBeGreaterThan(0)
+      const ageOn = (now: Date) => {
+        const birth = new Date('2000-02-29')
+        let age = now.getFullYear() - birth.getFullYear()
+        const monthDiff = now.getMonth() - birth.getMonth()
+        if (monthDiff < 0 || (monthDiff === 0 && now.getDate() < birth.getDate())) age -= 1
+        return String(age)
+      }
+      expect(calculateAge('2000-02-29', new Date(2024, 1, 29, 12))).toBe(ageOn(new Date(2024, 1, 29, 12)))
+      expect(calculateAge('2000-02-29', new Date(2025, 1, 28, 12))).toBe(ageOn(new Date(2025, 1, 28, 12)))
+    })
+
+    it('defaults to the real clock', () => {
+      expect(calculateAge('1990-01-01')).toBe(calculateAge('1990-01-01', new Date()))
     })
   })
 
