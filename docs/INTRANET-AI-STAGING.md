@@ -15,6 +15,7 @@
 Gateway 仍按輸出上限先預留費用，再依實際用量結算，月額度維持 US$200。
 沿用 Firebase 匿名或登入使用者 token，直接呼叫院內 Gateway `/v1/responses`，store=false。
 Gateway 再轉送到 Azure GPT-6 Luna（GlobalStandard）；處理範圍可能在 eastus2 以外，也不限於醫院內部。
+院內模型失敗後的 Luna 備援維持開啟（owner Yi-Hsin，2026-12-30）。合規仍待 Azure 書面回覆：Global 處理地理範圍、abuse monitoring／ZDR、store／caching。
 入口的 nginx 必須限制院內來源；瀏覽器 site 參數不構成安全邊界。
 所有錯誤原路回傳，不做自動重試或 Firebase fallback，避免重複付費或繞過月額度。
 Gateway 使用同一持久 SQLite 帳本，缺價格、價格過期或餘額不足會在呼叫 Azure 前拒絕。

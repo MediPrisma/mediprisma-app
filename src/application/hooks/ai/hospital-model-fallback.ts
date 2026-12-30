@@ -10,9 +10,11 @@
 // mask is not full de-identification. IPS problem inference currently sends
 // discharge-summary excerpts without that scrub. The gateway then forwards
 // the request to Azure GPT-6 Luna, a GlobalStandard deployment, so processing
-// may occur outside eastus2 and outside the hospital. On 2026-12-10 the
-// endpoint dropped tvghbrain4 and every summary failed for four hours without
-// trying another model.
+// may occur outside eastus2 and outside the hospital. Owner Yi-Hsin chose to
+// keep this fallback (2026-12-30). Compliance still depends on Azure's written
+// replies: Global processing geography, abuse monitoring / ZDR, and
+// store/caching. On 2026-12-10 the endpoint dropped tvghbrain4 and every
+// summary failed for four hours without trying another model.
 
 import {
   VGTPE_TVGHBRAIN_GATEWAY_LOGICAL_MODEL_ID,

@@ -10,8 +10,11 @@ caller already built. Most features already apply outbound identifier masking,
 which is not full de-identification; IPS problem inference currently sends
 discharge-summary excerpts without that scrub. The gateway forwards the
 request to Azure GPT-6 Luna, a GlobalStandard deployment, so processing may
-occur outside eastus2 and outside the hospital. The Luna request is not
-retried, and a user stop or a context overflow never falls back. A model the
+occur outside eastus2 and outside the hospital. Owner Yi-Hsin chose to keep
+this fallback (2026-12-30). Compliance still depends on Azure's written
+replies: Global processing geography, abuse monitoring / ZDR, and
+store/caching. The Luna request is not retried, and a user stop or a context
+overflow never falls back. A model the
 endpoint refuses (unknown name, 401/403) is skipped for 30 minutes on that
 page. The result shows one line of small text: 「改由 GPT-6 Luna 產生（經醫院
 gateway 送至 Azure，Global 處理範圍）。」 (summary, Insights, report
