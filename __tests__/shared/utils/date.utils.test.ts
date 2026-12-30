@@ -31,6 +31,14 @@ describe('Date Utilities', () => {
       expect(age).toBe('Unknown')
     })
 
+    it('rejects invalid calendar dates and keeps slash dates', () => {
+      const now = new Date(2026, 5, 15, 12, 0, 0)
+      expect(calculateAge('1990-13-01', now)).toBe('Unknown')
+      expect(calculateAge('1990-02-31', now)).toBe('Unknown')
+      expect(calculateAge('1990-12-25xyz', now)).toBe('Unknown')
+      expect(calculateAge('1990/12/25', now)).toBe('35')
+    })
+
     it('should handle leap year births correctly', () => {
       expect(calculateAge('2000-02-29', new Date('2024-02-28T12:00:00'))).toBe('23')
       expect(calculateAge('2000-02-29', new Date('2024-02-29T12:00:00'))).toBe('24')

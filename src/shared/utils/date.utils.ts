@@ -80,15 +80,21 @@ function resolveClock(now: Date | number = new Date()): Date {
   return now instanceof Date ? now : new Date(now)
 }
 
+function validCalendarDay(year: number, month: number, day: number): boolean {
+  const probe = new Date(year, month - 1, day)
+  return probe.getFullYear() === year && probe.getMonth() === month - 1 && probe.getDate() === day
+}
+
 /** Calendar Y-M-D from a FHIR date, without treating YYYY-MM-DD as UTC midnight. */
-function calendarBirthParts(birthDate: string): { year: number; month?: number; day?: number } | null {
-  const match = /^(\d{4})(?:-(\d{2})(?:-(\d{2}))?)?/.exec(birthDate)
+export function parseBirthCalendar(birthDate: string): { year: number; month?: number; day?: number } | null {
+  const match = /^(\d{4})(?:-(\d{2})(?:-(\d{2}))?)?$/.exec(birthDate)
   if (match) {
-    return {
-      year: Number(match[1]),
-      month: match[2] ? Number(match[2]) : undefined,
-      day: match[3] ? Number(match[3]) : undefined,
-    }
+    const year = Number(match[1])
+    const month = match[2] ? Number(match[2]) : undefined
+    const day = match[3] ? Number(match[3]) : undefined
+    if (month !== undefined && (month < 1 || month > 12)) return null
+    if (day !== undefined && (month === undefined || !validCalendarDay(year, month, day))) return null
+    return { year, month, day }
   }
   const parsed = new Date(birthDate)
   if (Number.isNaN(parsed.getTime())) return null
@@ -97,7 +103,7 @@ function calendarBirthParts(birthDate: string): { year: number; month?: number; 
 
 export function calculateAge(birthDate?: string | null, now: Date | number = new Date()): string {
   if (!birthDate) return "Unknown"
-  const birth = calendarBirthParts(birthDate)
+  const birth = parseBirthCalendar(birthDate)
   if (!birth) return "Unknown"
 
   const today = resolveClock(now)

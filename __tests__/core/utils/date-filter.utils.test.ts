@@ -73,4 +73,10 @@ describe('isWithinTimeRange clock injection', () => {
     expect(isWithinTimeRange('2026-10-01', '3m', Date.parse('2026-10-02T00:00:00Z'))).toBe(true)
     expect(isWithinTimeRange('2026-10-01', '3m', Date.parse('2026-12-31T00:00:00Z'))).toBe(false)
   })
+
+  it('keeps a same-day record when the window clock is later than a morning snapshot', () => {
+    const record = '2026-12-31T10:00:00+08:00'
+    expect(isWithinTimeRange(record, '1w', Date.parse('2026-12-31T09:00:00+08:00'))).toBe(false)
+    expect(isWithinTimeRange(record, '1w', Date.parse('2026-12-31T11:00:00+08:00'))).toBe(true)
+  })
 })

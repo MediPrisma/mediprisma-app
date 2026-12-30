@@ -82,7 +82,6 @@ export function useClinicalContext(
   const narrowed = 'narrowed' in profile && profile.narrowed === true
   const { patient } = usePatient()
   const dayNowMs = useNow()
-  const nowMs = options.nowMs ?? dayNowMs
   const { locale } = useLanguage()
 
   const queriedClinicalData = (useClinicalData() as ClinicalData | null) ?? null
@@ -95,6 +94,12 @@ export function useClinicalContext(
       : null,
     [sourceClinicalData, selectedData],
   )
+  // Medication currency stays on the day clock. Time windows must not: useNow()
+  // is frozen for the calendar day, so a record written after the snapshot
+  // would look future-dated and drop out of a bounded range.
+  const dataWindowNowMs = useMemo(() => Date.now(), [clinicalData])
+  const nowMs = options.nowMs ?? dayNowMs
+  const windowNowMs = options.nowMs ?? dataWindowNowMs
 
   // Hook-driven sections (richer formatting than registry can provide)
   const patientSection = usePatientContext(selectedData.patientInfo ?? false)
@@ -106,7 +111,7 @@ export function useClinicalContext(
       includeMedications: selectedData.medications ?? false,
       includeProcedures: selectedData.procedures ?? false,
       filters,
-      nowMs,
+      nowMs: windowNowMs,
       visitMedications: firstVisitSummary ? 'count' : 'list',
     },
   )
@@ -119,30 +124,30 @@ export function useClinicalContext(
     firstVisitSummary ? 'neutral' : 'default',
   )
   const allergiesSection = useAllergiesContext(selectedData.allergies ?? false, clinicalData)
-  const proceduresSection = useProceduresContext(selectedData.procedures ?? false, clinicalData, filters, selectedData.encounters ?? false, nowMs)
+  const proceduresSection = useProceduresContext(selectedData.procedures ?? false, clinicalData, filters, selectedData.encounters ?? false, windowNowMs)
   const vitalSignsSections = useVitalSignsContext(
     selectedData.vitalSigns ?? false,
     clinicalData,
     filters,
     firstVisitSummary,
-    nowMs,
+    windowNowMs,
   )
   const immunizationsSection = useImmunizationsContext(
     selectedData.immunizations ?? false,
     clinicalData,
     filters,
-    nowMs,
+    windowNowMs,
   )
 
   const problemListSection = useProblemListContext(
     selectedData.problemList ?? false,
     clinicalData,
     filters,
-    nowMs,
+    windowNowMs,
   )
 
   // Registry-driven sections (extensible via dataCategoryRegistry)
-  const cachedRegistryContext = useRegistryContextCache(clinicalData, nowMs, locale)
+  const cachedRegistryContext = useRegistryContextCache(clinicalData, windowNowMs, locale)
 
   const labReportsSection = useMemo(() => {
     if (!selectedData.labReports || !clinicalData) return null
@@ -156,23 +161,23 @@ export function useClinicalContext(
 
   const observationsSection = useMemo(() => {
     if (!selectedData.observations || !clinicalData) return null
-    return dataCategoryRegistry.getCategoryContext('observations', clinicalData, filters, nowMs)
-  }, [selectedData.observations, clinicalData, filters, nowMs])
+    return dataCategoryRegistry.getCategoryContext('observations', clinicalData, filters, windowNowMs)
+  }, [selectedData.observations, clinicalData, filters, windowNowMs])
 
   const advanceDirectivesSection = useMemo(() => {
     if (!selectedData.advanceDirectives || !clinicalData) return null
-    return dataCategoryRegistry.getCategoryContext('advanceDirectives', clinicalData, filters, nowMs)
-  }, [selectedData.advanceDirectives, clinicalData, filters, nowMs])
+    return dataCategoryRegistry.getCategoryContext('advanceDirectives', clinicalData, filters, windowNowMs)
+  }, [selectedData.advanceDirectives, clinicalData, filters, windowNowMs])
 
   const medicalDevicesSection = useMemo(() => {
     if (!selectedData.medicalDevices || !clinicalData) return null
-    return dataCategoryRegistry.getCategoryContext('medicalDevices', clinicalData, filters, nowMs)
-  }, [selectedData.medicalDevices, clinicalData, filters, nowMs])
+    return dataCategoryRegistry.getCategoryContext('medicalDevices', clinicalData, filters, windowNowMs)
+  }, [selectedData.medicalDevices, clinicalData, filters, windowNowMs])
 
   const carePlansSection = useMemo(() => {
     if (!selectedData.carePlans || !clinicalData) return null
-    return dataCategoryRegistry.getCategoryContext('carePlans', clinicalData, filters, nowMs)
-  }, [selectedData.carePlans, clinicalData, filters, nowMs])
+    return dataCategoryRegistry.getCategoryContext('carePlans', clinicalData, filters, windowNowMs)
+  }, [selectedData.carePlans, clinicalData, filters, windowNowMs])
 
   // Decode + HTML-strip every document ONCE per clinicalData load. This is the
   // expensive step (base64 + regex strip per discharge summary). Keeping it out
@@ -206,9 +211,9 @@ export function useClinicalContext(
       filters,
       clinicalData as unknown as Parameters<typeof buildClinicalContextCoverageSection>[2],
       includedDocumentIds,
-      nowMs,
+      windowNowMs,
     ),
-    [selectedData, filters, clinicalData, includedDocumentIds, nowMs],
+    [selectedData, filters, clinicalData, includedDocumentIds, windowNowMs],
   )
 
   const pushRegistrySection = useCallback(
@@ -281,10 +286,10 @@ export function useClinicalContext(
     return () => (formatted ??= [
       formatClinicalContext(getClinicalContext()),
       formatClinicalVariantExclusions(options.preScopedVariantExclusions === undefined
-        ? scopeVariantNoticeForAi(sourceClinicalData as any ?? {}, selectedData, filters, includedDocumentIds, nowMs)
+        ? scopeVariantNoticeForAi(sourceClinicalData as any ?? {}, selectedData, filters, includedDocumentIds, windowNowMs)
         : { clinicalRecordVariantExclusions: options.preScopedVariantExclusions }),
     ].filter(Boolean).join("\n\n"))
-  }, [getClinicalContext, sourceClinicalData, selectedData, filters, includedDocumentIds, nowMs, options.preScopedVariantExclusions])
+  }, [getClinicalContext, sourceClinicalData, selectedData, filters, includedDocumentIds, windowNowMs, options.preScopedVariantExclusions])
 
   const getFullClinicalContext = useMemo(() => {
     let masked: string | undefined

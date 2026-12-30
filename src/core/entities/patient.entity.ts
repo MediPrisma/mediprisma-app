@@ -205,11 +205,11 @@ export function applyUserEnteredPatientProfile(
 }
 
 export function calculateAge(birthDate?: string | null, now: Date | number = new Date()): number | null {
-  if (!birthDate || !isValidPatientBirthDate(birthDate)) return null
+  const today = now instanceof Date ? now : new Date(now)
+  if (!birthDate || !isValidPatientBirthDate(birthDate, today)) return null
   const [yearText, monthText, dayText] = birthDate.split('-')
   const year = Number(yearText)
 
-  const today = now instanceof Date ? now : new Date(now)
   let age = today.getFullYear() - year
   if (monthText) {
     const birthMonth = Number(monthText) - 1

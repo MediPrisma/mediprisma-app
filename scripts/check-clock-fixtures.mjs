@@ -12,6 +12,10 @@ import { pathToFileURL } from 'node:url'
 
 const ISO_DATE = /['"`]20\d{2}-\d{2}-\d{2}/
 const PINNED = /setSystemTime\s*\(/
+const MOCKS_CLINICAL_NOW = /clinicalNowMs\s*:/
+const PASSES_NOW_MS = /\bnowMs\s*:/
+const USES_AI_INPUT = /useClinicalAiInput\s*\(/
+const USES_CLINICAL_CONTEXT = /useClinicalContext\s*\(/
 const INJECTED_NOW = new RegExp([
   String.raw`\bnowMs\b`,
   String.raw`\bnow:\s*(?:NOW|now|Date\.parse|new Date|Date\.now)`,
@@ -23,14 +27,13 @@ const INJECTED_NOW = new RegExp([
   String.raw`buildClinicalContextCoverageSection\([^)]*,[^)]*,[^)]*,[^)]*,`,
   String.raw`get(?:Count|ContextSection)\([\s\S]{0,200}Date\.parse\(`,
   String.raw`clinicalNowMs:\s*\(`,
-  String.raw`useNow:\s*\(\)\s*=>`,
 ].join('|'))
 const APPLIES_BOUNDED_WINDOW = new RegExp([
   String.raw`isWithinTimeRange\s*\(`,
   String.raw`makeTimeRangeTest\s*\(`,
   String.raw`filter(?:Encounter|Medication|Procedure)Records\s*\(`,
-  String.raw`(?:labReport|imagingReport|medication|encounter|vitalSigns|observation|immunization|procedure|problemList)TimeRange:\s*['"](?:24h|3d|1w|1m|3m|6m|1y|3y|5y|sinceLastVisit)['"][\s\S]{0,240}(?:scope(?:ClinicalData|VariantNotice)ForAi|get(?:Count|ContextSection)|useClinical(?:Context|AiInput)|GenerateClinicalContextUseCase)`,
-  String.raw`(?:scope(?:ClinicalData|VariantNotice)ForAi|get(?:Count|ContextSection)|useClinical(?:Context|AiInput)|GenerateClinicalContextUseCase)[\s\S]{0,240}(?:labReport|imagingReport|medication|encounter|vitalSigns|observation|immunization|procedure|problemList)TimeRange:\s*['"](?:24h|3d|1w|1m|3m|6m|1y|3y|5y|sinceLastVisit)['"]`,
+  String.raw`(?:labReport|imagingReport|medication|encounter|vitalSigns|observation|immunization|procedure|problemList)TimeRange:\s*['"](?:24h|3d|1w|1m|3m|6m|1y|3y|5y|sinceLastVisit)['"][\s\S]{0,800}(?:scope(?:ClinicalData|VariantNotice)ForAi|get(?:Count|ContextSection)|useClinical(?:Context|AiInput)|GenerateClinicalContextUseCase)`,
+  String.raw`(?:scope(?:ClinicalData|VariantNotice)ForAi|get(?:Count|ContextSection)|useClinical(?:Context|AiInput)|GenerateClinicalContextUseCase)[\s\S]{0,800}(?:labReport|imagingReport|medication|encounter|vitalSigns|observation|immunization|procedure|problemList)TimeRange:\s*['"](?:24h|3d|1w|1m|3m|6m|1y|3y|5y|sinceLastVisit)['"]`,
 ].join('|'))
 const AGE_ON_REAL_CLOCK = /calculateAge\s*\(/
 const RELATIVE_CALENDAR = /(?:setDate\([^)]*\+\s*1\)|birthday tomorrow|tomorrow\.getMonth|getFullYear\(\)\s*-\s*\d+)/
@@ -48,8 +51,22 @@ function walk(dir, files = []) {
   return files
 }
 
-function clockControlled(text) {
-  return PINNED.test(text) || INJECTED_NOW.test(text)
+function stripComments(text) {
+  return text.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:])\/\/.*$/gm, '$1')
+}
+
+function windowClockControlled(text) {
+  if (PINNED.test(text)) return true
+  // useNow() is a day-stable snapshot and does not control Date.now() windows.
+  // useClinicalAiInput reads clinicalNowMs; useClinicalContext windows default
+  // to Date.now() unless the caller passes nowMs.
+  if (USES_AI_INPUT.test(text) && !MOCKS_CLINICAL_NOW.test(text) && !PASSES_NOW_MS.test(text)) {
+    return false
+  }
+  if (USES_CLINICAL_CONTEXT.test(text) && !PASSES_NOW_MS.test(text)) {
+    return false
+  }
+  return INJECTED_NOW.test(text) || MOCKS_CLINICAL_NOW.test(text) || PASSES_NOW_MS.test(text)
 }
 
 export function findClockFixtureViolations(rootDir) {
@@ -61,15 +78,15 @@ export function findClockFixtureViolations(rootDir) {
   }
   const hits = []
   for (const file of walk(testsRoot)) {
-    const text = readFileSync(file, 'utf8')
+    const text = stripComments(readFileSync(file, 'utf8'))
     const reasons = []
-    if (ISO_DATE.test(text) && APPLIES_BOUNDED_WINDOW.test(text) && !clockControlled(text)) {
+    if (ISO_DATE.test(text) && APPLIES_BOUNDED_WINDOW.test(text) && !windowClockControlled(text)) {
       reasons.push('fixed dates with a wall-clock window')
     }
-    if (AGE_ON_REAL_CLOCK.test(text) && /new Date\(\)/.test(text) && !clockControlled(text)) {
+    if (AGE_ON_REAL_CLOCK.test(text) && /new Date\(\)/.test(text) && !PINNED.test(text) && !/calculateAge\([^)]+,\s*/.test(text)) {
       reasons.push('calculateAge against the real clock')
     }
-    if (RELATIVE_CALENDAR.test(text) && /new Date\(\)/.test(text) && AGE_ON_REAL_CLOCK.test(text) && !clockControlled(text)) {
+    if (RELATIVE_CALENDAR.test(text) && /new Date\(\)/.test(text) && AGE_ON_REAL_CLOCK.test(text) && !PINNED.test(text) && !/calculateAge\([^)]+,\s*/.test(text)) {
       reasons.push('relative calendar boundary on the real clock')
     }
     if (reasons.length) hits.push(`${relative(rootDir, file)} (${reasons.join('; ')})`)
@@ -83,7 +100,7 @@ export function assertNoClockFixtureViolations(rootDir) {
   throw new Error(
     'Tests depend on the real clock without pinning it or injecting now:\n  '
     + hits.join('\n  ')
-    + '\nPin with jest.setSystemTime, or pass now/nowMs into the time-dependent API.',
+    + '\nPin with jest.setSystemTime, mock clinicalNowMs for AI input, or pass now/nowMs into the time-dependent API.',
   )
 }
 

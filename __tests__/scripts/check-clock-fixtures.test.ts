@@ -49,6 +49,46 @@ describe('clock-fixture guard', () => {
     expect(findClockFixtureViolations(root)).toEqual([])
   })
 
+  it('flags the original record-variants suite that only mocked useNow', async () => {
+    const { findClockFixtureViolations } = await import('../../scripts/check-clock-fixtures.mjs')
+    const { execFileSync } = await import('node:child_process')
+    const root = mkdtempSync(join(tmpdir(), 'clock-original-'))
+    mkdirSync(join(root, '__tests__', 'application', 'hooks', 'ai-generation'), { recursive: true })
+    let original: string
+    try {
+      original = execFileSync(
+        'git',
+        ['show', '3ba39d62:__tests__/application/hooks/ai-generation/clinical-context-record-variants.test.tsx'],
+        { encoding: 'utf8' },
+      )
+    } catch {
+      original = `
+        jest.mock('@/src/shared/hooks/use-now.hook', () => ({ useNow: () => Date.parse('2026-10-03') }))
+        mockProfile.filters = { ...ALL_DATA_FILTERS, labReportTimeRange: '3m' }
+        const { result } = renderHook(() => useClinicalAiInput(32_768, 'insights'))
+        expect('2026-10-02').toBeTruthy()
+      `
+    }
+    writeFileSync(
+      join(root, '__tests__', 'application', 'hooks', 'ai-generation', 'clinical-context-record-variants.test.tsx'),
+      original,
+    )
+    expect(findClockFixtureViolations(root).some((hit) => hit.includes('clinical-context-record-variants.test.tsx'))).toBe(true)
+  })
+
+  it('does not let a useNow mock exempt an uninjected window in the same file', async () => {
+    const { findClockFixtureViolations } = await import('../../scripts/check-clock-fixtures.mjs')
+    const root = mkdtempSync(join(tmpdir(), 'clock-mixed-'))
+    mkdirSync(join(root, '__tests__'), { recursive: true })
+    writeFileSync(join(root, '__tests__', 'mixed.test.ts'), `
+      jest.mock('@/src/shared/hooks/use-now.hook', () => ({ useNow: () => Date.parse('2026-10-03') }))
+      scopeClinicalDataForAi(input, selection, { labReportTimeRange: '3m' }, [], Date.parse('2026-10-02'))
+      const { result } = renderHook(() => useClinicalContext('insights'))
+      expect('2026-10-01').toBeTruthy()
+    `)
+    expect(findClockFixtureViolations(root).some((hit) => hit.includes('mixed.test.ts'))).toBe(true)
+  })
+
   it('passes on the current unit suite', async () => {
     const { findClockFixtureViolations } = await import('../../scripts/check-clock-fixtures.mjs')
     expect(findClockFixtureViolations(process.cwd())).toEqual([])

@@ -165,6 +165,13 @@ describe('FHIR Helpers', () => {
       expect(calculateAge('2000-02-29', new Date('2024-02-29T12:00:00'))).toBe('24')
       expect(calculateAge('2000-02-29', new Date('2025-02-28T12:00:00'))).toBe('24')
     })
+
+    it('rejects invalid calendar dates and keeps slash dates', () => {
+      const now = new Date(2026, 5, 15, 12, 0, 0)
+      expect(calculateAge('1990-13-01', now)).toBe('N/A')
+      expect(calculateAge('1990-02-31', now)).toBe('N/A')
+      expect(calculateAge('1990/12/25', now)).toBe('35')
+    })
   })
 
   describe('formatGender', () => {

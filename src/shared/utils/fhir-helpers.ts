@@ -2,6 +2,7 @@
 // Infrastructure layer utilities for working with FHIR resources
 
 import type { CodeableConcept, Quantity } from '../types/fhir.types'
+import { parseBirthCalendar } from './date.utils'
 
 /**
  * Extract text from a CodeableConcept
@@ -127,26 +128,13 @@ export function round1(n: number): number {
 export function calculateAge(birthDate?: string, now: Date | number = new Date()): string {
   if (!birthDate) return "N/A"
   try {
-    const match = /^(\d{4})(?:-(\d{2})(?:-(\d{2}))?)?/.exec(birthDate)
+    const birth = parseBirthCalendar(birthDate)
+    if (!birth) return "N/A"
     const today = now instanceof Date ? now : new Date(now)
-    let year: number
-    let month: number | undefined
-    let day: number | undefined
-    if (match) {
-      year = Number(match[1])
-      month = match[2] ? Number(match[2]) : undefined
-      day = match[3] ? Number(match[3]) : undefined
-    } else {
-      const birth = new Date(birthDate)
-      if (Number.isNaN(birth.getTime())) return "N/A"
-      year = birth.getFullYear()
-      month = birth.getMonth() + 1
-      day = birth.getDate()
-    }
-    let age = today.getFullYear() - year
-    if (month !== undefined) {
-      const monthDiff = today.getMonth() + 1 - month
-      if (monthDiff < 0 || (day !== undefined && monthDiff === 0 && today.getDate() < day)) {
+    let age = today.getFullYear() - birth.year
+    if (birth.month !== undefined) {
+      const monthDiff = today.getMonth() + 1 - birth.month
+      if (monthDiff < 0 || (birth.day !== undefined && monthDiff === 0 && today.getDate() < birth.day)) {
         age--
       }
     }

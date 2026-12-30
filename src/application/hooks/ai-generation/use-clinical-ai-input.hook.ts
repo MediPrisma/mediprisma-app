@@ -227,7 +227,7 @@ export function useClinicalAiInput(
       patient,
       nowMs: clinicalNowMs(demoDataActive, patient?.id),
     }),
-    [demoDataActive, patient],
+    [demoDataActive, patient, activeClinicalData],
   )
   const scopeNowMs = clinicalScopeClock.nowMs
   const needsBaseScope = includeSources || fitState.tier === 'prioritized'

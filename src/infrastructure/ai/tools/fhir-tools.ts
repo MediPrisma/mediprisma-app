@@ -17,6 +17,7 @@ import { sourceComparisonNarrative } from '@/src/shared/utils/source-record-comp
 import { summarizeSourceComparisons } from '@/src/shared/utils/source-record-comparison'
 import type { z } from 'zod'
 import type { PatientEntity } from '@/src/core/entities/patient.entity'
+import { parseBirthCalendar } from '@/src/shared/utils/date.utils'
 import type {
   ClinicalDataCollection,
   ClinicalDataQueryKey,
@@ -782,28 +783,15 @@ function matchesImagingQuery(searchText: string, query?: string): boolean {
 
 function calculateAge(birthDate?: string, now: Date | number = new Date()): number | null {
   if (!birthDate) return null
-  const match = /^(\d{4})(?:-(\d{2})(?:-(\d{2}))?)?/.exec(birthDate)
+  const birth = parseBirthCalendar(birthDate)
+  if (!birth) return null
   const today = now instanceof Date ? now : new Date(now)
-  let year: number
-  let month: number | undefined
-  let day: number | undefined
-  if (match) {
-    year = Number(match[1])
-    month = match[2] ? Number(match[2]) : undefined
-    day = match[3] ? Number(match[3]) : undefined
-  } else {
-    const birth = new Date(birthDate)
-    if (Number.isNaN(birth.getTime())) return null
-    year = birth.getFullYear()
-    month = birth.getMonth() + 1
-    day = birth.getDate()
-  }
-  let age = today.getFullYear() - year
+  let age = today.getFullYear() - birth.year
   if (
     birthDate.length > 4
-    && month !== undefined
-    && ((today.getMonth() + 1 - month) < 0
-      || (birthDate.length === 10 && day !== undefined && today.getMonth() + 1 === month && today.getDate() < day))
+    && birth.month !== undefined
+    && ((today.getMonth() + 1 - birth.month) < 0
+      || (birthDate.length === 10 && birth.day !== undefined && today.getMonth() + 1 === birth.month && today.getDate() < birth.day))
   ) age--
   return age
 }

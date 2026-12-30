@@ -1,4 +1,5 @@
 import { renderHook } from '@testing-library/react'
+import { afterAll, beforeAll } from '@jest/globals'
 import { useClinicalContext } from '@/src/application/hooks/use-clinical-context.hook'
 import { LocalBundleService } from '@/src/infrastructure/fhir/services/local-bundle.service'
 import { ensureCategoriesInitialized } from '@/src/core/categories/init'
@@ -15,6 +16,14 @@ jest.mock('@/src/shared/hooks/use-now.hook', () => ({ useNow: () => Date.parse('
 jest.mock('@/src/shared/constants/demo-data.constants', () => {
   const actual = jest.requireActual('@/src/shared/constants/demo-data.constants')
   return { ...actual, clinicalNowMs: () => Date.parse('2026-10-03') }
+})
+
+beforeAll(() => {
+  jest.useFakeTimers()
+  jest.setSystemTime(new Date(2026, 9, 3, 12, 0, 0))
+})
+afterAll(() => {
+  jest.useRealTimers()
 })
 
 it('keeps unresolved report and observation payloads out of actual registry-generated AI context', () => {
