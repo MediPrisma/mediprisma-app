@@ -51,6 +51,7 @@ import {
   reportNarrative,
 } from '@/src/core/utils/report-narrative.utils'
 import { expandObservationValues } from '@/src/core/utils/observation-value.utils'
+import { isImpossibleCalendarDate } from '@/src/shared/utils/date.utils'
 import { estimateTokens } from '@/src/shared/utils/token-estimator'
 import { categorizeObservation } from '@/src/shared/utils/lab-categories'
 import {
@@ -204,14 +205,17 @@ interface DocumentItem {
 }
 
 function ageOf(patient: OverviewSnapshotPatient, referenceDay: string): number | undefined {
-  if (patient.birthDate && patient.birthDate.length >= 4) {
-    const born = new Date(`${patient.birthDate.slice(0, 10)}T00:00:00Z`)
-    const at = new Date(`${referenceDay}T00:00:00Z`)
-    if (!Number.isNaN(born.getTime()) && !Number.isNaN(at.getTime())) {
-      let age = at.getUTCFullYear() - born.getUTCFullYear()
-      const monthDelta = at.getUTCMonth() - born.getUTCMonth()
-      if (monthDelta < 0 || (monthDelta === 0 && at.getUTCDate() < born.getUTCDate())) age -= 1
-      if (age >= 0 && age < 130) return age
+  if (typeof patient.birthDate === 'string' && patient.birthDate.length >= 4) {
+    const day = patient.birthDate.slice(0, 10)
+    if (!isImpossibleCalendarDate(patient.birthDate) && !isImpossibleCalendarDate(day)) {
+      const born = new Date(`${day}T00:00:00Z`)
+      const at = new Date(`${referenceDay}T00:00:00Z`)
+      if (!Number.isNaN(born.getTime()) && !Number.isNaN(at.getTime())) {
+        let age = at.getUTCFullYear() - born.getUTCFullYear()
+        const monthDelta = at.getUTCMonth() - born.getUTCMonth()
+        if (monthDelta < 0 || (monthDelta === 0 && at.getUTCDate() < born.getUTCDate())) age -= 1
+        if (age >= 0 && age < 130) return age
+      }
     }
   }
   return typeof patient.age === 'number' && patient.age >= 0 ? patient.age : undefined

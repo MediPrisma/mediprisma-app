@@ -4,7 +4,8 @@ import {
   isWithinTimeRange, 
   formatDate,
   formatDateTime,
-  isValidDate
+  isValidDate,
+  isPresentInvalidBirthDate,
 } from '@/src/shared/utils/date.utils'
 
 describe('Date Utilities', () => {
@@ -235,6 +236,49 @@ describe('Date Utilities', () => {
     it('should return false for date outside range', () => {
       const date = new Date(now.getTime() - 10 * 24 * 60 * 60 * 1000) // 10 days ago
       expect(isWithinTimeRange(date.toISOString(), '24h')).toBe(false)
+    })
+  })
+
+  describe('calculateAge - impossible calendar dates', () => {
+    beforeEach(() => {
+      jest.useFakeTimers()
+      jest.setSystemTime(new Date('2026-12-30T12:00:00+08:00'))
+    })
+
+    afterEach(() => {
+      jest.useRealTimers()
+    })
+
+    it.each([
+      '1990-02-31',
+      '1990/02/31',
+      '2023-02-29',
+      '1990-13-01',
+      '1990-02-31Z',
+      '1990-02-31t00:00:00Z',
+      '1990.02.31',
+      '02/31/1990',
+    ])(
+      'returns Unknown for impossible date %s',
+      (birthDate) => {
+        expect(calculateAge(birthDate)).toBe('Unknown')
+      },
+    )
+
+    it('returns Unknown for a non-string birth date', () => {
+      expect(calculateAge(19900231 as unknown as string)).toBe('Unknown')
+    })
+
+    it('calculates age for the leap day 2024-02-29', () => {
+      expect(calculateAge('2024-02-29')).toBe('2')
+    })
+
+    it('treats a present impossible birth date as invalid, not missing', () => {
+      expect(isPresentInvalidBirthDate('1990-02-31')).toBe(true)
+      expect(isPresentInvalidBirthDate('1990/02/31')).toBe(true)
+      expect(isPresentInvalidBirthDate(undefined)).toBe(false)
+      expect(isPresentInvalidBirthDate('')).toBe(false)
+      expect(isPresentInvalidBirthDate('2024-02-29')).toBe(false)
     })
   })
 

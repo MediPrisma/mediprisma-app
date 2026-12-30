@@ -102,6 +102,7 @@ export function isValidPatientBirthDate(
   value: string,
   today = new Date(),
 ): boolean {
+  if (typeof value !== 'string') return false
   if (FHIR_YEAR_PATTERN.test(value)) {
     return value >= '0001' && value <= localDateString(today).slice(0, 4)
   }
@@ -118,7 +119,7 @@ export function isValidPatientBirthDate(
 /** FHIR date values may intentionally carry only year or year-month precision. */
 export function isPartialPatientBirthDate(value?: string | null): boolean {
   return Boolean(
-    value
+    typeof value === 'string'
     && (FHIR_YEAR_PATTERN.test(value) || FHIR_YEAR_MONTH_PATTERN.test(value)),
   )
 }
@@ -205,7 +206,7 @@ export function applyUserEnteredPatientProfile(
 }
 
 export function calculateAge(birthDate?: string | null): number | null {
-  if (!birthDate || !isValidPatientBirthDate(birthDate)) return null
+  if (typeof birthDate !== 'string' || !birthDate || !isValidPatientBirthDate(birthDate)) return null
   const [yearText, monthText, dayText] = birthDate.split('-')
   const year = Number(yearText)
 

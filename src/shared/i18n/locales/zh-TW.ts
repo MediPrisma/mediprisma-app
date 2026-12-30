@@ -1058,6 +1058,7 @@ export const zhTW = {
     clearUserEntered: '清除自行填寫資料',
     savingProfile: '儲存中…',
     invalidBirthDate: '請輸入有效且不晚於今天的出生日期。',
+    invalidBirthDateWarning: '出生日期有誤',
     invalidBirthYear: '請輸入有效且不晚於今年的四位數出生年。',
     profileSaveFailed: '無法安全儲存資料，請稍後再試。',
     profileSaved: '病人資料已加密保存在本機',

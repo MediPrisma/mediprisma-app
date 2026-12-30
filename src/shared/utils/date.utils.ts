@@ -76,8 +76,57 @@ export function isValidDate(dateString: string | undefined): boolean {
   return !isNaN(date.getTime())
 }
 
+const DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31]
+
+function isLeapYear(year: number): boolean {
+  return year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0)
+}
+
+function isValidYearMonthDay(year: number, month: number, day: number): boolean {
+  if (month < 1 || month > 12 || day < 1) return false
+  const maxDay = month === 2 && isLeapYear(year) ? 29 : DAYS_IN_MONTH[month - 1]
+  return day <= maxDay
+}
+
+/**
+ * True when a date value names an impossible Gregorian year/month/day
+ * such as `1990-02-31` or `1990/02/31`. `Date` rolls those into the next
+ * month; age parsers must reject them instead of computing from the overflow.
+ * Non-strings are treated as impossible. Strings that are not year-month or
+ * year-month-day are left to `Date`.
+ */
+export function isImpossibleCalendarDate(dateString: unknown): boolean {
+  if (typeof dateString !== 'string') return true
+  const value = dateString.trim()
+  const yearFirst = /^(\d{4})([-/ .])(\d{1,2})\2(\d{1,2})(?=$|[^0-9])/.exec(value)
+  if (yearFirst) {
+    return !isValidYearMonthDay(Number(yearFirst[1]), Number(yearFirst[3]), Number(yearFirst[4]))
+  }
+  const monthFirst = /^(\d{1,2})([-/ .])(\d{1,2})\2(\d{4})(?=$|[^0-9])/.exec(value)
+  if (monthFirst) {
+    return !isValidYearMonthDay(Number(monthFirst[4]), Number(monthFirst[1]), Number(monthFirst[3]))
+  }
+  const yearMonth = /^(\d{4})([-/ .])(\d{1,2})$/.exec(value)
+  if (yearMonth) {
+    const month = Number(yearMonth[3])
+    return month < 1 || month > 12
+  }
+  return false
+}
+
+/** True when a birth date is present but cannot be a real calendar date. */
+export function isPresentInvalidBirthDate(birthDate: unknown): boolean {
+  if (birthDate == null || birthDate === '') return false
+  if (typeof birthDate !== 'string') return true
+  const value = birthDate.trim()
+  if (!value) return false
+  if (isImpossibleCalendarDate(value)) return true
+  return Number.isNaN(new Date(value).getTime())
+}
+
 export function calculateAge(birthDate?: string | null): string {
-  if (!birthDate) return "Unknown"
+  if (!birthDate || typeof birthDate !== 'string') return "Unknown"
+  if (isImpossibleCalendarDate(birthDate)) return "Unknown"
   const birth = new Date(birthDate)
   if (Number.isNaN(birth.getTime())) return "Unknown"
 
