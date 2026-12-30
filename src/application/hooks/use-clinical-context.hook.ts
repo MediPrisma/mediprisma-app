@@ -29,6 +29,8 @@ import { usePatient } from "@/src/application/hooks/patient/use-patient-query.ho
 import { buildClinicalContextCoverageSection } from "@/src/core/utils/clinical-context-coverage.utils"
 import { useNow } from "@/src/shared/hooks/use-now.hook"
 import { filterAiExcludedClinicalDomains } from "@/src/core/utils/ai-clinical-domain-filter.utils"
+import { isDemoDataActive } from "@/src/application/hooks/ai-generation/ai-data-source"
+import { clinicalNowMs } from "@/src/shared/constants/demo-data.constants"
 
 import { useLanguage } from "@/src/application/providers/language.provider"
 import { useRegistryContextCache } from "./clinical-context/use-registry-context-cache"
@@ -94,11 +96,16 @@ export function useClinicalContext(
       : null,
     [sourceClinicalData, selectedData],
   )
-  // Medication currency stays on the day clock. Time windows must not: useNow()
-  // is frozen for the calendar day, so a record written after the snapshot
-  // would look future-dated and drop out of a bounded range.
-  const dataWindowNowMs = useMemo(() => Date.now(), [clinicalData])
-  const nowMs = options.nowMs ?? dayNowMs
+  // Medication currency stays on the day clock for real patients. Time windows
+  // must not: useNow() is frozen for the calendar day, so a record written
+  // after the snapshot would look future-dated and drop out of a bounded range.
+  // Demo charts use their as-of clock so export text matches the selection counts.
+  const demoDataActive = isDemoDataActive()
+  const dataWindowNowMs = useMemo(
+    () => clinicalNowMs(demoDataActive, patient?.id),
+    [clinicalData, demoDataActive, patient],
+  )
+  const nowMs = options.nowMs ?? (demoDataActive ? dataWindowNowMs : dayNowMs)
   const windowNowMs = options.nowMs ?? dataWindowNowMs
 
   // Hook-driven sections (richer formatting than registry can provide)
@@ -122,6 +129,7 @@ export function useClinicalContext(
     selectedData.encounters ?? false,
     nowMs,
     firstVisitSummary ? 'neutral' : 'default',
+    windowNowMs,
   )
   const allergiesSection = useAllergiesContext(selectedData.allergies ?? false, clinicalData)
   const proceduresSection = useProceduresContext(selectedData.procedures ?? false, clinicalData, filters, selectedData.encounters ?? false, windowNowMs)

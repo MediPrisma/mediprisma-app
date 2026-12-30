@@ -50,10 +50,11 @@ export function selectMedicationRecords(
   filters: Partial<DataFilters> | undefined,
   clinicalData: { encounters?: any[] } | null | undefined,
   nowMs: number,
+  windowNowMs: number = nowMs,
 ): MedicationSelection {
   const chronic = filters?.medicationChronic ?? 'all'
   const timeRange = filters?.medicationTimeRange ?? 'all'
-  const inWindow = makeTimeRangeTest(timeRange, clinicalData, nowMs)
+  const inWindow = makeTimeRangeTest(timeRange, clinicalData, windowNowMs)
 
   const selected = medications.filter((medication) => {
     if (chronic === 'chronic' && !isChronicMedicationRecord(medication)) return false
@@ -106,8 +107,9 @@ export function filterMedicationRecords(
   filters: Partial<DataFilters> | undefined,
   clinicalData: { encounters?: any[] } | null | undefined,
   nowMs: number,
+  windowNowMs: number = nowMs,
 ): any[] {
-  const { selected, floor } = selectMedicationRecords(medications, filters, clinicalData, nowMs)
+  const { selected, floor } = selectMedicationRecords(medications, filters, clinicalData, nowMs, windowNowMs)
   return floor.length > 0 ? [...selected, ...floor] : selected
 }
 

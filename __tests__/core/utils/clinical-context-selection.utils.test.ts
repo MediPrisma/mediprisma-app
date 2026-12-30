@@ -100,4 +100,17 @@ describe('a malformed newest date does not break context building', () => {
     ]
     expect(() => selectMedicationRecords(medications, { medicationTimeRange: '1m' } as any, null, NOW)).not.toThrow()
   })
+
+  it('keeps a same-day prescription when the window clock is later than the status clock', () => {
+    const morning = Date.parse('2026-12-31T09:00:00+08:00')
+    const later = Date.parse('2026-12-31T11:00:00+08:00')
+    const medications = [{
+      id: 'same-day',
+      status: 'active',
+      authoredOn: '2026-12-31T10:00:00+08:00',
+      medicationCodeableConcept: { text: 'Synthetic same-day medicine' },
+    }]
+    expect(selectMedicationRecords(medications, { medicationTimeRange: '6m' } as any, null, morning).selected).toHaveLength(0)
+    expect(selectMedicationRecords(medications, { medicationTimeRange: '6m' } as any, null, morning, later).selected).toHaveLength(1)
+  })
 })
