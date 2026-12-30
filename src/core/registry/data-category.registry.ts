@@ -64,13 +64,14 @@ class DataCategoryRegistryImpl {
   getCategoryContext(
     categoryId: string,
     clinicalData: any,
-    filters: DataFilters
+    filters: DataFilters,
+    nowMs?: number,
   ) {
     const category = this.categories.get(categoryId)
     if (!category) return null
     
     const data = category.extractData(clinicalData)
-    return category.getContextSection(data, filters as any, clinicalData)
+    return category.getContextSection(data, filters as any, clinicalData, nowMs)
   }
   
   // Get all context sections for selected categories

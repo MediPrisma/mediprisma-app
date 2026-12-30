@@ -36,6 +36,7 @@ export function useProblemListContext(
   includeProblemList: boolean,
   clinicalData: ClinicalData | null,
   filters?: DataFilters,
+  nowMs?: number,
 ): ClinicalContextSection | null {
   const { locale } = useLanguage()
   return useMemo(() => {
@@ -50,6 +51,7 @@ export function useProblemListContext(
     const inWindow = makeTimeRangeTest(
       filters?.problemListTimeRange ?? 'all',
       clinicalData as { encounters?: any[] },
+      nowMs,
     )
     const filtered = byStatus.filter((condition: any) =>
       inWindow(condition.recordedDate || condition.onsetDateTime),
@@ -85,5 +87,5 @@ export function useProblemListContext(
     if (items.length === 0) return null
 
     return { title: 'Problem List', items }
-  }, [includeProblemList, clinicalData, filters, locale])
+  }, [includeProblemList, clinicalData, filters, locale, nowMs])
 }

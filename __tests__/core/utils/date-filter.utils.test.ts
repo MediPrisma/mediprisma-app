@@ -58,3 +58,27 @@ describe('makeTimeRangeTest — sinceLastVisit', () => {
     expect(makeTimeRangeTest('all', { encounters })('1999-01-01')).toBe(true)
   })
 })
+
+describe('makeTimeRangeTest — injected nowMs', () => {
+  const asOf = Date.parse('2026-12-02T23:59:59+08:00')
+  const later = Date.parse('2027-06-15T12:00:00+08:00')
+
+  beforeAll(() => {
+    jest.useFakeTimers()
+    jest.setSystemTime(later)
+  })
+
+  afterAll(() => {
+    jest.useRealTimers()
+  })
+
+  it('uses the provided clock for bounded windows', () => {
+    expect(makeTimeRangeTest('6m', { encounters: [] }, asOf)('2026-11-15')).toBe(true)
+    expect(makeTimeRangeTest('6m', { encounters: [] }, later)('2026-11-15')).toBe(false)
+  })
+
+  it('matches the wall clock when nowMs is omitted', () => {
+    expect(makeTimeRangeTest('6m', { encounters: [] })('2027-06-01')).toBe(true)
+    expect(makeTimeRangeTest('6m', { encounters: [] })('2026-11-15')).toBe(false)
+  })
+})

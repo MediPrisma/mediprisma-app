@@ -119,23 +119,26 @@ export function useClinicalContext(
     firstVisitSummary ? 'neutral' : 'default',
   )
   const allergiesSection = useAllergiesContext(selectedData.allergies ?? false, clinicalData)
-  const proceduresSection = useProceduresContext(selectedData.procedures ?? false, clinicalData, filters, selectedData.encounters ?? false)
+  const proceduresSection = useProceduresContext(selectedData.procedures ?? false, clinicalData, filters, selectedData.encounters ?? false, nowMs)
   const vitalSignsSections = useVitalSignsContext(
     selectedData.vitalSigns ?? false,
     clinicalData,
     filters,
     firstVisitSummary,
+    nowMs,
   )
   const immunizationsSection = useImmunizationsContext(
     selectedData.immunizations ?? false,
     clinicalData,
-    filters
+    filters,
+    nowMs,
   )
 
   const problemListSection = useProblemListContext(
     selectedData.problemList ?? false,
     clinicalData,
-    filters
+    filters,
+    nowMs,
   )
 
   // Registry-driven sections (extensible via dataCategoryRegistry)
@@ -153,23 +156,23 @@ export function useClinicalContext(
 
   const observationsSection = useMemo(() => {
     if (!selectedData.observations || !clinicalData) return null
-    return dataCategoryRegistry.getCategoryContext('observations', clinicalData, filters)
-  }, [selectedData.observations, clinicalData, filters])
+    return dataCategoryRegistry.getCategoryContext('observations', clinicalData, filters, nowMs)
+  }, [selectedData.observations, clinicalData, filters, nowMs])
 
   const advanceDirectivesSection = useMemo(() => {
     if (!selectedData.advanceDirectives || !clinicalData) return null
-    return dataCategoryRegistry.getCategoryContext('advanceDirectives', clinicalData, filters)
-  }, [selectedData.advanceDirectives, clinicalData, filters])
+    return dataCategoryRegistry.getCategoryContext('advanceDirectives', clinicalData, filters, nowMs)
+  }, [selectedData.advanceDirectives, clinicalData, filters, nowMs])
 
   const medicalDevicesSection = useMemo(() => {
     if (!selectedData.medicalDevices || !clinicalData) return null
-    return dataCategoryRegistry.getCategoryContext('medicalDevices', clinicalData, filters)
-  }, [selectedData.medicalDevices, clinicalData, filters])
+    return dataCategoryRegistry.getCategoryContext('medicalDevices', clinicalData, filters, nowMs)
+  }, [selectedData.medicalDevices, clinicalData, filters, nowMs])
 
   const carePlansSection = useMemo(() => {
     if (!selectedData.carePlans || !clinicalData) return null
-    return dataCategoryRegistry.getCategoryContext('carePlans', clinicalData, filters)
-  }, [selectedData.carePlans, clinicalData, filters])
+    return dataCategoryRegistry.getCategoryContext('carePlans', clinicalData, filters, nowMs)
+  }, [selectedData.carePlans, clinicalData, filters, nowMs])
 
   // Decode + HTML-strip every document ONCE per clinicalData load. This is the
   // expensive step (base64 + regex strip per discharge summary). Keeping it out

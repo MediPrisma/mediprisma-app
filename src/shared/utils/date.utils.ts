@@ -94,7 +94,7 @@ export function calculateAge(birthDate?: string | null): string {
 
 export type TimeRange = "all" | "24h" | "3d" | "1w" | "1m" | "3m" | "6m" | "1y" | "3y" | "5y" | "sinceLastVisit"
 
-export function isWithinTimeRange(dateString: string | undefined, range: TimeRange): boolean {
+export function isWithinTimeRange(dateString: string | undefined, range: TimeRange, nowMs?: number): boolean {
   if (!dateString) return false
   const date = new Date(dateString)
   if (Number.isNaN(date.getTime())) return false
@@ -105,7 +105,7 @@ export function isWithinTimeRange(dateString: string | undefined, range: TimeRan
   // rather than dropping every row.
   if (range === "all" || range === "sinceLastVisit") return true
 
-  const now = new Date()
+  const now = new Date(nowMs ?? Date.now())
   const startDate = new Date(now)
 
   switch (range) {

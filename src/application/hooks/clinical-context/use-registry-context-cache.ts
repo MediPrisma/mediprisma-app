@@ -6,7 +6,7 @@ import type { DataCategory } from '@/src/core/interfaces/data-category.interface
 /** A bounded, hook-local cache of immutable source snapshots. No persistence,
  * cross-patient cache or approximate matching. Different filters/formatters
  * always recompute; returning to the same fit tier can reuse its sections. */
-export function createRegistryContextCache(clinicalData: unknown, scopeKey: string) {
+export function createRegistryContextCache(clinicalData: unknown, scopeKey: string, nowMs?: number) {
   const cache = new Map<string, {
     category: DataCategory
     extract: DataCategory['extractData']
@@ -23,7 +23,7 @@ export function createRegistryContextCache(clinicalData: unknown, scopeKey: stri
       cache.set(key, cached)
       return cached.section
     }
-    const section = dataCategoryRegistry.getCategoryContext(categoryId, clinicalData, filters)
+    const section = dataCategoryRegistry.getCategoryContext(categoryId, clinicalData, filters, nowMs)
     cache.set(key, { category, extract: category.extractData, format: category.getContextSection, section })
     // Two expensive categories x five fit tiers, bounded per mounted hook.
     if (cache.size > 10) cache.delete(cache.keys().next().value!)
@@ -32,5 +32,5 @@ export function createRegistryContextCache(clinicalData: unknown, scopeKey: stri
 }
 
 export function useRegistryContextCache(clinicalData: unknown, nowMs: number, locale: string) {
-  return useMemo(() => createRegistryContextCache(clinicalData, `${nowMs}:${locale}`), [clinicalData, nowMs, locale])
+  return useMemo(() => createRegistryContextCache(clinicalData, `${nowMs}:${locale}`, nowMs), [clinicalData, nowMs, locale])
 }

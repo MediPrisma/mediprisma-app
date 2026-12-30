@@ -23,6 +23,7 @@ export function useVitalSignsContext(
   /** 初診快覽 only: mark adult preventive check-up readings with their
    *  program and place. Other consumers keep the unlabelled lines. */
   labelCheckupReadings = false,
+  nowMs?: number,
 ): ClinicalContextSection[] {
   return useMemo(() => {
     if (!includeObservations) return []
@@ -47,6 +48,7 @@ export function useVitalSignsContext(
     const inWindow = makeTimeRangeTest(
       filters?.vitalSignsTimeRange ?? "all",
       clinicalData as { encounters?: any[] } | null,
+      nowMs,
     )
     const filteredVitalSigns = uniqueVitalSigns.filter((obs: Observation) =>
       inWindow(obs.effectiveDateTime)
@@ -131,5 +133,5 @@ export function useVitalSignsContext(
     })
 
     return sections
-  }, [includeObservations, clinicalData, filters, labelCheckupReadings])
+  }, [includeObservations, clinicalData, filters, labelCheckupReadings, nowMs])
 }
