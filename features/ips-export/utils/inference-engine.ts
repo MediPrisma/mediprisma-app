@@ -153,9 +153,10 @@ function stripHtml(html: string): string {
     .replace(/<\/\s*td(?:\s[^>]*)?\s*>/gi, '\n')
     .replace(/<[^>]+>/g, ' ')
     .replace(/&nbsp;/gi, ' ')
-    .replace(/&amp;/gi, '&')
     .replace(/&lt;/gi, '<')
     .replace(/&gt;/gi, '>')
+    // Decode `&amp;` last so `&amp;lt;` stays the literal text `&lt;`.
+    .replace(/&amp;/gi, '&')
     .replace(/[^\S\n]+/g, ' ')
     .replace(/ *\n */g, '\n')
     .replace(/\n{3,}/g, '\n\n')

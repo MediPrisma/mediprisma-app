@@ -132,6 +132,19 @@ describe('buildEvidenceDigest — discharge excerpts', () => {
     expect(digest.dischargeExcerpts[0].truncated).toBe(false)
   })
 
+  it('decodes &amp; last so an escaped entity is not double-unescaped', () => {
+    const data = makeData({
+      documentReferences: [
+        {
+          id: 'd-entity',
+          type: { coding: [{ code: '18842-5' }] },
+          content: [{ attachment: { data: b64('A&amp;lt;B and A&amp;B') } }],
+        },
+      ],
+    })
+    expect(buildEvidenceDigest(data).dischargeExcerpts[0].text).toBe('A&lt;B and A&B')
+  })
+
   it('head/tail truncates an over-long narrative', () => {
     const long = 'HEAD_' + 'x'.repeat(500) + '_TAIL'
     const data = makeData({
