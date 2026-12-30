@@ -12,17 +12,22 @@ const AFTERNOON = '2026-06-17T16:00:00+08:00'
 const AFTERNOON_RECORD = '2026-06-17T15:00:00+08:00'
 
 const mockPatient = { id: 'synthetic-same-day-patient', gender: 'female', birthDate: '1970-01-01' }
-const mockProfile = {
-  selection: { ...DEFAULT_DATA_SELECTION, documents: false },
-  filters: {
-    ...DEFAULT_DATA_FILTERS,
-    medicationStatus: 'active' as const,
-    medicationTimeRange: '6m' as const,
-    labReportTimeRange: '3m' as const,
-  },
-  documentMode: 'all' as const,
-  documentIds: [] as string[],
+
+function defaultProfile() {
+  return {
+    selection: { ...DEFAULT_DATA_SELECTION, documents: false },
+    filters: {
+      ...DEFAULT_DATA_FILTERS,
+      medicationStatus: 'active' as 'active' | 'all',
+      medicationTimeRange: '6m' as const,
+      labReportTimeRange: '3m' as const,
+    },
+    documentMode: 'all' as const,
+    documentIds: [] as string[],
+  }
 }
+
+let mockProfile = defaultProfile()
 
 function emptyChart() {
   return {
@@ -99,6 +104,7 @@ describe('same-day clinical scope clock', () => {
     jest.useFakeTimers()
     jest.setSystemTime(new Date(MORNING))
     mockData = emptyChart()
+    mockProfile = defaultProfile()
   })
 
   afterEach(() => {
@@ -157,5 +163,41 @@ describe('same-day clinical scope clock', () => {
     const text = result.current.getFullClinicalContext()
     expect(text).toMatch(/Na \(mmol\/L\)|Synthetic afternoon sodium/)
     expect(text).toContain('140')
+  })
+
+  it('refreshes the AI clock when only medication filters change after supply ends', () => {
+    const chart = {
+      ...emptyChart(),
+      medications: [{
+        id: 'morning-rx',
+        status: 'unknown',
+        authoredOn: '2026-06-17T09:00:00+08:00',
+        medicationCodeableConcept: { text: 'Synthetic morning medicine 5 mg' },
+        dispenseRequest: { expectedSupplyDuration: { value: 4, unit: 'h' } },
+      }],
+    }
+    mockData = chart
+    mockProfile = {
+      ...defaultProfile(),
+      filters: { ...defaultProfile().filters, medicationStatus: 'all' },
+    }
+
+    const { result, rerender } = renderHook(() => useClinicalAiInput(128_000, 'insights', 0.62))
+    expect(result.current.dataReady).toBe(true)
+    expect(result.current.clinicalContext).toContain('Synthetic morning medicine 5 mg')
+    expect(result.current.clinicalNowMs).toBe(Date.parse(MORNING))
+
+    jest.setSystemTime(new Date(AFTERNOON))
+    mockProfile = {
+      ...mockProfile,
+      filters: { ...mockProfile.filters, medicationStatus: 'active' },
+    }
+    rerender()
+
+    expect(mockData).toBe(chart)
+    expect(result.current.clinicalNowMs).toBe(Date.parse(AFTERNOON))
+    expect(result.current.clinicalContext).not.toMatch(/Currently in use/)
+    expect(result.current.clinicalContext).toContain('NOT currently in use')
+    expect(result.current.clinicalContext).toContain('Synthetic morning medicine 5 mg')
   })
 })
