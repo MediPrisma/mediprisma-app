@@ -1,4 +1,6 @@
 // Date Utilities
+import { parseFhirBirthDate } from './fhir-date-only'
+
 export function formatDate(dateString: string | undefined, locale: string = 'en-US'): string {
   const unknown = locale.startsWith('zh') ? '未知日期' : 'Unknown'
   const invalid = locale.startsWith('zh') ? '日期無效' : 'Invalid date'
@@ -78,7 +80,7 @@ export function isValidDate(dateString: string | undefined): boolean {
 
 export function calculateAge(birthDate?: string | null): string {
   if (!birthDate) return "Unknown"
-  const birth = new Date(birthDate)
+  const birth = parseFhirBirthDate(birthDate)
   if (Number.isNaN(birth.getTime())) return "Unknown"
 
   const today = new Date()

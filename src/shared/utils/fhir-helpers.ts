@@ -2,6 +2,7 @@
 // Infrastructure layer utilities for working with FHIR resources
 
 import type { CodeableConcept, Quantity } from '../types/fhir.types'
+import { parseFhirBirthDate } from './fhir-date-only'
 
 /**
  * Extract text from a CodeableConcept
@@ -127,7 +128,7 @@ export function round1(n: number): number {
 export function calculateAge(birthDate?: string): string {
   if (!birthDate) return "N/A"
   try {
-    const birth = new Date(birthDate)
+    const birth = parseFhirBirthDate(birthDate)
     const today = new Date()
     let age = today.getFullYear() - birth.getFullYear()
     const monthDiff = today.getMonth() - birth.getMonth()
