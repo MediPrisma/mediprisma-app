@@ -138,13 +138,20 @@ function pairHeaderRowTables(html: string): string {
     const headers = cellInnerHtml(headerRow)
     if (headers.length === 0) return table
     const dataRows = rows.slice(1).map(cellInnerHtml)
-    // Zip only when every data row lines up with the header columns.
-    if (dataRows.some((values) => values.length !== headers.length)) return table
+    // A colspan title row leaves later rows with a different width; keep the
+    // original table so interleaved labels and values stay intact.
+    if (dataRows.every((values) => values.length !== headers.length)) return table
     const lines: string[] = []
     for (const values of dataRows) {
-      headers.forEach((header, index) => {
-        lines.push(`${normalizeHeaderLabel(header)}: ${values[index]}`)
-      })
+      if (values.length === headers.length) {
+        headers.forEach((header, index) => {
+          lines.push(`${normalizeHeaderLabel(header)}: ${values[index]}`)
+        })
+      } else {
+        // Keep a colspan note or other unmatched row instead of dropping the
+        // header pairing for the rest of the table.
+        lines.push(values.join('\n'))
+      }
     }
     return lines.join('\n')
   })

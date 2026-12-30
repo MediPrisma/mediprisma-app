@@ -570,4 +570,31 @@ describe('buildEvidenceDigest — excerpt identifier masking', () => {
     expect(colspanExcerpt?.text).toContain('病程')
     expect(colspanExcerpt?.text).toContain('已退燒')
   })
+
+  it('still pairs matching data rows when a later colspan note row is present', () => {
+    const pii = inferencePiiFromPatient({ name: [{ text: '測試病人甲' }] })
+    const data = makeData({
+      compositions: [
+        {
+          id: 'c-header-note',
+          section: [{
+            text: {
+              div:
+                '<table><tr><th>Patient Name</th><th>Sex</th></tr>' +
+                '<tr><td>Test Patient Jia</td><td>F</td></tr>' +
+                '<tr><td colspan="2">病程穩定</td></tr></table>',
+            },
+          }],
+        },
+      ],
+    })
+    const digest = buildEvidenceDigest(data, new Date(), 6000, pii)
+    const prompt = buildInferencePrompt(digest, pii)[1].content
+    const excerpt = digest.dischargeExcerpts.find((item) => item.docId === 'c-header-note')
+
+    expect(prompt).not.toContain('Test Patient Jia')
+    expect(excerpt?.text).toContain('Patient Name: [已遮蔽]')
+    expect(excerpt?.text).toContain('Sex: F')
+    expect(excerpt?.text).toContain('病程穩定')
+  })
 })
