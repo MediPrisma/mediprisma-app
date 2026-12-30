@@ -138,9 +138,13 @@ function pairHeaderRowTables(html: string): string {
     if (rowMatches.length < 2) return table
     let start = 0
     const prefix: string[] = []
-    // A leading colspan title is not the column header; keep its text and
-    // pair the following header row with the data rows.
-    while (start < rowMatches.length && /\bcolspan\s*=/i.test(rowMatches[start][0])) {
+    // Only a single colspan cell is a title. A multi-cell row that happens
+    // to include colspan is an identity/value row and must keep its breaks.
+    while (
+      start < rowMatches.length &&
+      /\bcolspan\s*=/i.test(rowMatches[start][0]) &&
+      cellInnerHtml(rowMatches[start][1]).length === 1
+    ) {
       prefix.push(cellInnerHtml(rowMatches[start][1]).join(' '))
       start += 1
     }

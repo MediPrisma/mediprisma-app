@@ -678,4 +678,32 @@ describe('buildEvidenceDigest — excerpt identifier masking', () => {
     expect(excerpt?.text).toContain('Patient Name: [已遮蔽]')
     expect(excerpt?.text).toContain('Sex: F')
   })
+
+  it('does not flatten a multi-cell identity row that contains a colspan name cell', () => {
+    const pii = inferencePiiFromPatient({ name: [{ text: '測試病人甲' }] })
+    const data = makeData({
+      compositions: [
+        {
+          id: 'c-colspan-name',
+          section: [{
+            text: {
+              div:
+                '<table><tr><th>Patient Name:</th><td colspan="2">Test Patient Jia</td><td>Sex: F</td></tr>' +
+                '<tr><th>Time</th><th>Test</th><th>Result</th><th>Unit</th></tr>' +
+                '<tr><td>AM</td><td>LDL</td><td>100</td><td>mg/dL</td></tr></table>',
+            },
+          }],
+        },
+      ],
+    })
+    const digest = buildEvidenceDigest(data, new Date(), 6000, pii)
+    const prompt = buildInferencePrompt(digest, pii)[1].content
+    const excerpt = digest.dischargeExcerpts.find((item) => item.docId === 'c-colspan-name')
+
+    expect(prompt).not.toContain('Test Patient Jia')
+    expect(excerpt?.text).toContain('Patient Name: [已遮蔽]')
+    expect(excerpt?.text).toContain('Sex: F')
+    expect(excerpt?.text).toContain('LDL')
+    expect(excerpt?.text).toContain('100')
+  })
 })

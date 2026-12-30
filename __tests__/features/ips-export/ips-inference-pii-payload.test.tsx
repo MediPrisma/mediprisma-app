@@ -81,6 +81,11 @@ const SYNTHETIC_TITLE_THEN_HEADER_TABLE =
   '<tr><th>Patient Name</th><th>Sex</th></tr>' +
   '<tr><td>Test Patient Jia</td><td>F</td></tr></table>'
 
+const SYNTHETIC_COLSPAN_NAME_TABLE =
+  '<table><tr><th>Patient Name:</th><td colspan="2">Test Patient Jia</td><td>Sex: F</td></tr>' +
+  '<tr><th>Time</th><th>Test</th><th>Result</th><th>Unit</th></tr>' +
+  '<tr><td>AM</td><td>LDL</td><td>100</td><td>mg/dL</td></tr></table>'
+
 const IDENTIFIERS = [
   '測試病人甲',
   'CHART-SYN-42',
@@ -107,6 +112,8 @@ const CLINICAL_KEPT = [
   'HbA1c: 9.2%',
   'LDL: 100',
   '出院摘要',
+  'LDL',
+  'mg/dL',
   '病程：肺炎',
   'HbA1c 9.2%',
   '病程： 肺炎',
@@ -249,6 +256,11 @@ jest.mock('@/src/application/hooks/clinical-data/use-clinical-data-query.hook', 
           id: 'comp-synth-title-then-header',
           date: '2025-05-13',
           section: [{ title: 'Identity', text: { div: SYNTHETIC_TITLE_THEN_HEADER_TABLE } }],
+        },
+        {
+          id: 'comp-synth-colspan-name',
+          date: '2025-05-14',
+          section: [{ title: 'Identity', text: { div: SYNTHETIC_COLSPAN_NAME_TABLE } }],
         },
       ],
       immunizations: [],
