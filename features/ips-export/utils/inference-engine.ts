@@ -120,8 +120,8 @@ function stripHtml(html: string): string {
   return html
     .replace(/<style[\s\S]*?<\/style>/gi, ' ')
     .replace(/<script[\s\S]*?<\/script>/gi, ' ')
-    .replace(/<\s*br\s*\/?\s*>/gi, '\n')
-    .replace(/<\/\s*(?:p|div|tr|li|h[1-6]|section|article|header|footer|blockquote|pre|table|thead|tbody)\s*>/gi, '\n')
+    .replace(/<\s*br(?:\s[^>]*)?\s*\/?\s*>/gi, '\n')
+    .replace(/<\/?\s*(?:p|div|tr|li|h[1-6]|section|article|header|footer|blockquote|pre|table|thead|tbody)(?:\s[^>]*)?\s*\/?\s*>/gi, '\n')
     .replace(/<[^>]+>/g, ' ')
     .replace(/&nbsp;/gi, ' ')
     .replace(/&amp;/gi, '&')

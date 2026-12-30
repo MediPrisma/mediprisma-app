@@ -436,4 +436,29 @@ describe('buildEvidenceDigest — excerpt identifier masking', () => {
       expect(excerpt.text).toContain('HbA1c 9.2%')
     }
   })
+
+  it('treats opening block tags as field boundaries when outer text is followed by a child block', () => {
+    const pii = inferencePiiFromPatient({ name: [{ text: '測試病人甲' }] })
+    const data = makeData({
+      compositions: [
+        {
+          id: 'c-nested-name',
+          section: [{ text: { div: '<div class="note">Patient Name: Test Patient Jia<div>Sex: F</div></div>' } }],
+        },
+        {
+          id: 'c-nested-address',
+          section: [{ text: { div: '<div>地址：合成路甲號<p>病程：肺炎</p></div>' } }],
+        },
+      ],
+    })
+    const digest = buildEvidenceDigest(data, new Date(), 6000, pii)
+    const prompt = buildInferencePrompt(digest, pii)[1].content
+    const nameExcerpt = digest.dischargeExcerpts.find((excerpt) => excerpt.docId === 'c-nested-name')
+    const addressExcerpt = digest.dischargeExcerpts.find((excerpt) => excerpt.docId === 'c-nested-address')
+
+    expect(prompt).not.toContain('Test Patient Jia')
+    expect(prompt).not.toContain('合成路甲號')
+    expect(nameExcerpt?.text).toBe('Patient Name: [已遮蔽]\nSex: F')
+    expect(addressExcerpt?.text).toBe('地址：[已遮蔽]\n病程：肺炎')
+  })
 })

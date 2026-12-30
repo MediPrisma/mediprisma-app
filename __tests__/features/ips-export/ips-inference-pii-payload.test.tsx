@@ -38,6 +38,12 @@ const SYNTHETIC_SHORT_ADDRESS =
 const SYNTHETIC_LONG_ADDRESS =
   `${SYNTHETIC_SHORT_ADDRESS}<br/>${'病程文字'.repeat(45)}`
 
+const SYNTHETIC_NESTED_NAME =
+  '<div class="note">Patient Name: Test Patient Jia<div>Sex: F</div></div>'
+
+const SYNTHETIC_NESTED_ADDRESS =
+  '<div>地址：合成路甲號<p>病程：肺炎</p></div>'
+
 const IDENTIFIERS = [
   '測試病人甲',
   'CHART-SYN-42',
@@ -147,6 +153,16 @@ jest.mock('@/src/application/hooks/clinical-data/use-clinical-data-query.hook', 
           id: 'comp-synth-long-address',
           date: '2025-05-03',
           section: [{ title: 'Course', text: { div: SYNTHETIC_LONG_ADDRESS } }],
+        },
+        {
+          id: 'comp-synth-nested-name',
+          date: '2025-05-04',
+          section: [{ title: 'Identity', text: { div: SYNTHETIC_NESTED_NAME } }],
+        },
+        {
+          id: 'comp-synth-nested-address',
+          date: '2025-05-05',
+          section: [{ title: 'Course', text: { div: SYNTHETIC_NESTED_ADDRESS } }],
         },
       ],
       immunizations: [],
