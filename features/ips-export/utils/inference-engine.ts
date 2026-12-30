@@ -110,17 +110,26 @@ export interface EvidenceDigest {
   abnormalLabs: DigestAbnormalLab[]
 }
 
-/** Strip HTML tags + collapse whitespace from a decoded narrative. */
+/**
+ * Decode a narrative for outbound masking. Block tags and `<br>` become
+ * newlines so scrubFreeText can stop at field boundaries; collapsing those
+ * breaks into spaces would hide unlabeled following lines (e.g. Sex) from
+ * the Latin-name rule and let a labeled address swallow later clinical text.
+ */
 function stripHtml(html: string): string {
   return html
     .replace(/<style[\s\S]*?<\/style>/gi, ' ')
     .replace(/<script[\s\S]*?<\/script>/gi, ' ')
+    .replace(/<\s*br\s*\/?\s*>/gi, '\n')
+    .replace(/<\/\s*(?:p|div|tr|li|h[1-6]|section|article|header|footer|blockquote|pre|table|thead|tbody)\s*>/gi, '\n')
     .replace(/<[^>]+>/g, ' ')
     .replace(/&nbsp;/gi, ' ')
     .replace(/&amp;/gi, '&')
     .replace(/&lt;/gi, '<')
     .replace(/&gt;/gi, '>')
-    .replace(/\s+/g, ' ')
+    .replace(/[^\S\n]+/g, ' ')
+    .replace(/ *\n */g, '\n')
+    .replace(/\n{3,}/g, '\n\n')
     .trim()
 }
 

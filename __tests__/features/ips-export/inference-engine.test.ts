@@ -392,4 +392,48 @@ describe('buildEvidenceDigest — excerpt identifier masking', () => {
     expect(text).not.toMatch(/測試病人甲|CHART-SYN-42|A123456789|0912-000-111/)
     expect(text).toContain('慢性腎臟病 第三期')
   })
+
+  it('keeps line boundaries so a Latin name before Sex is masked and addresses do not swallow later findings', () => {
+    const chineseOnlyPatient = {
+      id: 'synthetic-patient-zh',
+      name: [{ text: '測試病人甲' }],
+    }
+    const longCourse = `地址：合成路甲號<br/>病程：肺炎<br/>HbA1c 9.2%<br/>${'病程文字'.repeat(45)}`
+    const data = makeData({
+      documentReferences: [
+        {
+          id: 'd-latin',
+          type: { coding: [{ code: '18842-5' }] },
+          content: [{ attachment: { data: b64('Patient Name: Test Patient Jia\nSex: F\nAssessment: CKD') } }],
+        },
+      ],
+      compositions: [
+        {
+          id: 'c-short',
+          section: [{ text: { div: '地址：合成路甲號<br/>病程：肺炎<br/>HbA1c 9.2%' } }],
+        },
+        {
+          id: 'c-long',
+          section: [{ text: { div: longCourse } }],
+        },
+      ],
+    })
+    const pii = inferencePiiFromPatient(chineseOnlyPatient)
+    const digest = buildEvidenceDigest(data, new Date(), 6000, pii)
+    const prompt = buildInferencePrompt(digest, pii)[1].content
+
+    expect(prompt).not.toContain('Test Patient Jia')
+    expect(prompt).not.toContain('合成路甲號')
+    expect(prompt).toContain('Patient Name: [已遮蔽]')
+    expect(prompt).toContain('Sex: F')
+    expect(prompt).toContain('Assessment: CKD')
+    expect(prompt).toContain('病程：肺炎')
+    expect(prompt).toContain('HbA1c 9.2%')
+    expect(digest.dischargeExcerpts.filter((excerpt) => excerpt.kind === 'composition')).toHaveLength(2)
+    for (const excerpt of digest.dischargeExcerpts.filter((item) => item.kind === 'composition')) {
+      expect(excerpt.text).toContain('地址：[已遮蔽]')
+      expect(excerpt.text).toContain('病程：肺炎')
+      expect(excerpt.text).toContain('HbA1c 9.2%')
+    }
+  })
 })

@@ -29,6 +29,15 @@ const SYNTHETIC_COMPOSITION =
   'Patient Name: Test Patient Jia Chart No: SYN-7788 ' +
   'Diagnosis: type 2 diabetes. Continue metformin.'
 
+const SYNTHETIC_LATIN_NAME_LINES =
+  'Patient Name: Test Patient Jia\nSex: F\nAssessment: CKD'
+
+const SYNTHETIC_SHORT_ADDRESS =
+  '地址：合成路甲號<br/>病程：肺炎<br/>HbA1c 9.2%'
+
+const SYNTHETIC_LONG_ADDRESS =
+  `${SYNTHETIC_SHORT_ADDRESS}<br/>${'病程文字'.repeat(45)}`
+
 const IDENTIFIERS = [
   '測試病人甲',
   'CHART-SYN-42',
@@ -37,6 +46,7 @@ const IDENTIFIERS = [
   '0912-000-111',
   'Test Patient Jia',
   'SYN-7788',
+  '合成路甲號',
 ]
 
 const CLINICAL_KEPT = [
@@ -44,6 +54,10 @@ const CLINICAL_KEPT = [
   '2025-11-20 採檢 HbA1c 9.2%',
   'Diagnosis: type 2 diabetes',
   'Continue metformin',
+  'Sex: F',
+  'Assessment: CKD',
+  '病程：肺炎',
+  'HbA1c 9.2%',
 ]
 
 function b64(s: string): string {
@@ -111,12 +125,28 @@ jest.mock('@/src/application/hooks/clinical-data/use-clinical-data-query.hook', 
           type: { coding: [{ code: '18842-5', display: 'Discharge summary' }] },
           content: [{ attachment: { contentType: 'text/plain', data: b64(SYNTHETIC_DISCHARGE) } }],
         },
+        {
+          id: 'doc-synth-latin',
+          date: '2025-04-02',
+          type: { coding: [{ code: '18842-5', display: 'Discharge summary' }] },
+          content: [{ attachment: { contentType: 'text/plain', data: b64(SYNTHETIC_LATIN_NAME_LINES) } }],
+        },
       ],
       compositions: [
         {
           id: 'comp-synth-1',
           date: '2025-05-01',
           section: [{ title: 'Diagnosis', text: { div: `<div>${SYNTHETIC_COMPOSITION}</div>` } }],
+        },
+        {
+          id: 'comp-synth-short-address',
+          date: '2025-05-02',
+          section: [{ title: 'Course', text: { div: SYNTHETIC_SHORT_ADDRESS } }],
+        },
+        {
+          id: 'comp-synth-long-address',
+          date: '2025-05-03',
+          section: [{ title: 'Course', text: { div: SYNTHETIC_LONG_ADDRESS } }],
         },
       ],
       immunizations: [],
