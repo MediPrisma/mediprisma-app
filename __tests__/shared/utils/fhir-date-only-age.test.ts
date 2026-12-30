@@ -7,7 +7,7 @@
  */
 import { calculateAge as calculateAgeFromDateUtils } from '@/src/shared/utils/date.utils'
 import { calculateAge as calculateAgeFromFhirHelpers } from '@/src/shared/utils/fhir-helpers'
-import { parseFhirDateOnly } from '@/src/shared/utils/fhir-date-only'
+import { fhirDateOnlyCalendar } from '@/src/shared/utils/fhir-date-only'
 
 function pinLocalNoon(year: number, monthIndex: number, day: number) {
   jest.useFakeTimers()
@@ -19,29 +19,44 @@ describe('FHIR date-only age (timezone-independent)', () => {
     jest.useRealTimers()
   })
 
-  describe('parseFhirDateOnly', () => {
+  describe('fhirDateOnlyCalendar', () => {
     it('keeps the written calendar day', () => {
-      const parsed = parseFhirDateOnly('1990-01-01')
-      expect(parsed).not.toBeNull()
-      expect(parsed!.getFullYear()).toBe(1990)
-      expect(parsed!.getMonth()).toBe(0)
-      expect(parsed!.getDate()).toBe(1)
+      expect(fhirDateOnlyCalendar('1990-01-01')).toEqual({
+        year: 1990,
+        monthIndex: 0,
+        day: 1,
+      })
     })
 
-    it('reads year and year-month on the local calendar', () => {
-      const yearOnly = parseFhirDateOnly('1990')
-      expect(yearOnly!.getFullYear()).toBe(1990)
-      expect(yearOnly!.getMonth()).toBe(0)
-      expect(yearOnly!.getDate()).toBe(1)
-
-      const yearMonth = parseFhirDateOnly('1990-06')
-      expect(yearMonth!.getFullYear()).toBe(1990)
-      expect(yearMonth!.getMonth()).toBe(5)
-      expect(yearMonth!.getDate()).toBe(1)
+    it('reads year and year-month without inventing a later day', () => {
+      expect(fhirDateOnlyCalendar('1990')).toEqual({
+        year: 1990,
+        monthIndex: 0,
+        day: 1,
+      })
+      expect(fhirDateOnlyCalendar('1990-06')).toEqual({
+        year: 1990,
+        monthIndex: 5,
+        day: 1,
+      })
     })
 
-    it('leaves date-times to the existing Date parser', () => {
-      expect(parseFhirDateOnly('1990-01-01T00:00:00Z')).toBeNull()
+    it('keeps years below 0100 and skipped local calendar days', () => {
+      expect(fhirDateOnlyCalendar('0099-06-15')).toEqual({
+        year: 99,
+        monthIndex: 5,
+        day: 15,
+      })
+      expect(fhirDateOnlyCalendar('1994-12-31')).toEqual({
+        year: 1994,
+        monthIndex: 11,
+        day: 31,
+      })
+    })
+
+    it('leaves date-times and rolled invalid days to the existing Date parser', () => {
+      expect(fhirDateOnlyCalendar('1990-01-01T00:00:00Z')).toBeNull()
+      expect(fhirDateOnlyCalendar('1990-02-31')).toBeNull()
     })
   })
 
@@ -88,6 +103,20 @@ describe('FHIR date-only age (timezone-independent)', () => {
 
       it('counts a birthday yesterday', () => {
         expect(calculateAge('1996-06-14')).toBe('30')
+      })
+    })
+
+    describe('pinned to 2026-12-31 local noon', () => {
+      beforeEach(() => {
+        pinLocalNoon(2026, 11, 31)
+      })
+
+      it('counts a birthday on a day Pacific/Kiritimati skipped in 1994', () => {
+        expect(calculateAge('1994-12-31')).toBe('32')
+      })
+
+      it('keeps a year-0099 birthday in year 0099', () => {
+        expect(calculateAge('0099-06-15')).toBe('1927')
       })
     })
 

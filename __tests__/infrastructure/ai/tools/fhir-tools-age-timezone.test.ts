@@ -61,4 +61,18 @@ describe('queryPatientInfo age from FHIR date-only birthDate', () => {
       expect(await ageFor('1996-06-14')).toBe(30)
     })
   })
+
+  describe('pinned to 2026-12-31 local noon', () => {
+    beforeEach(() => {
+      pinLocalNoon(2026, 11, 31)
+    })
+
+    it('counts a birthday on a day Pacific/Kiritimati skipped in 1994', async () => {
+      expect(await ageFor('1994-12-31')).toBe(32)
+    })
+
+    it('keeps a year-0099 birthday in year 0099', async () => {
+      expect(await ageFor('0099-06-15')).toBe(1927)
+    })
+  })
 })
