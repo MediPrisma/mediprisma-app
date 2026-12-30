@@ -10,7 +10,7 @@ export interface AiModelExecution {
   /** Immutable custom endpoint model name captured before sending the request. */
   customModelId?: string
   /** The hospital model that failed, when this result came from its automatic
-   *  fallback (the intranet Luna). */
+   *  fallback (GPT-6 Luna through the hospital gateway to Azure). */
   fallbackFrom?: string
   /** Merged content where only some parts came from that fallback. */
   fallbackPartial?: boolean

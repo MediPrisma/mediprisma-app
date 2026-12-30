@@ -2,16 +2,25 @@
 
 2026-12-10 owner decision, issue #755: when a 北榮 hospital-model request
 (`vghtpe-tvghbrain` or its VM-gateway copy) fails before any text arrives, the
-same request is sent once to GPT-6 Luna（院內） through the hospital gateway, on
+same request is sent once to GPT-6 Luna through the hospital gateway, on
 `/app`, `/app-staging` and `/app-hmc` with `?site=vghtpe`. Production `/app`
-reaches the intranet Luna only this way; its picker still does not offer it.
-The fallback never goes to a cloud model, the Luna request is not retried, and
-a user stop or a context overflow never falls back. A model the endpoint
-refuses (unknown name, 401/403) is skipped for 30 minutes on that page. The
-result shows one line of small text: 「改由 GPT-6 Luna（院內）產生。」 (summary,
-Insights, report interpretation, IPS inferred problems; 「部分內容…」 when only
-some summary cards fell back). Follow-up suggestion chips fall back too but show
-no line: they are suggested questions, not clinical content, and a chosen one is
+reaches this gateway Luna only this way; its picker still does not offer it.
+The fallback adds no de-identification of its own: it resends the messages the
+caller already built. Most features already apply outbound identifier masking,
+which is not full de-identification; IPS problem inference currently sends
+discharge-summary excerpts without that scrub. The gateway forwards the
+request to Azure GPT-6 Luna, a GlobalStandard deployment, so processing may
+occur outside eastus2 and outside the hospital. Owner Yi-Hsin chose to keep
+this fallback (2026-12-30). Compliance still depends on Azure's written
+replies: Global processing geography, abuse monitoring / ZDR, and
+store/caching. The Luna request is not retried, and a user stop or a context
+overflow never falls back. A model the
+endpoint refuses (unknown name, 401/403) is skipped for 30 minutes on that
+page. The result shows one line of small text: 「改由 GPT-6 Luna 產生（經醫院
+gateway 送至 Azure，Global 處理範圍）。」 (summary, Insights, report
+interpretation, IPS inferred problems; 「部分內容…」 when only some summary
+cards fell back). Follow-up suggestion chips fall back too but show no line:
+they are suggested questions, not clinical content, and a chosen one is
 answered by the chat model.
 
 2026-12-10 owner decision (supersedes 2026-12-07 below): `/app-hmc` launches

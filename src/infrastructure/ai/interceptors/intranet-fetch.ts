@@ -31,9 +31,10 @@ export function intranetGatewayAvailable(href = currentHref()): boolean {
   return vghtpeLaunchOn(['/app-staging', '/app-hmc'], href)
 }
 
-/** Where a failed hospital-model request may be resent on the intranet Luna
- * (owner, 2026-12-10). Production /app gets the fallback only; its picker does
- * not offer the model. */
+/** Where a failed hospital-model request may be resent to GPT-6 Luna through
+ * the hospital gateway (owner, 2026-12-10). The gateway forwards to Azure
+ * GlobalStandard processing. Production /app gets the fallback only; its
+ * picker does not offer the model. */
 export function intranetLunaFallbackAvailable(href = currentHref()): boolean {
   return vghtpeLaunchOn(['/app', '/app-staging', '/app-hmc'], href)
 }

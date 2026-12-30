@@ -50,7 +50,7 @@ function render() {
   return { ...hook, onError }
 }
 
-test('a refused hospital model streams the same request once on the intranet Luna and says so', async () => {
+test('a refused hospital model streams the same request once on GPT-6 Luna through the hospital gateway and says so', async () => {
   mockStream
     .mockImplementationOnce(async () => { throw refused() })
     .mockImplementationOnce(async config => {
@@ -71,7 +71,7 @@ test('a refused hospital model streams the same request once on the intranet Lun
   expect(result.current.error).toBeNull()
   const last = executions.at(-1)!
   expect(last).toMatchObject({ requestedModelId: hospital, routedModelId: 'gpt-6-luna', fallbackFrom: 'tvghbrain3.5' })
-  expect(modelExecutionNotice(last, 'zh-TW')).toBe('改由 GPT-6 Luna（院內）產生。')
+  expect(modelExecutionNotice(last, 'zh-TW')).toBe('改由 GPT-6 Luna 產生（經醫院 gateway 送至 Azure，Global 處理範圍）。')
 })
 
 test('after a refusal the page sends that model straight to the fallback; a passing failure does not', async () => {

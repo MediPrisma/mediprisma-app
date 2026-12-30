@@ -64,7 +64,8 @@ interface InferredProblemsReviewProps {
   onRemoveAiProblems?: () => void
   /** Count of importable recent visit ICD codes — 0 hides the ICD button. */
   encounterIcdCount?: number
-  /** Set when GPT-6 Luna（院內） inferred the AI rows after the hospital model failed. */
+  /** Set when GPT-6 Luna inferred the AI rows after the hospital model failed,
+   *  through the hospital gateway to Azure. */
   aiFallbackFrom?: string | null
 }
 

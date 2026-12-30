@@ -101,7 +101,8 @@ interface TransportAttempt {
   quiet?: boolean
   /** The SDK must not retry: a fallback is waiting. */
   noRetries?: boolean
-  /** A hospital-model fallback: only the intranet Luna, never a cloud route. */
+  /** A hospital-model fallback: GPT-6 Luna only through the hospital gateway,
+   *  which forwards to Azure GlobalStandard. Not the public cloud proxy. */
   intranetOnly?: boolean
   /** The hospital model this fallback replaces, as the clinician knows it. */
   fallbackFrom?: string
@@ -477,8 +478,9 @@ export function useUnifiedAi(options: UseUnifiedAiOptions = {}) {
   )
 
   /** Runs a request, and when a 北榮 hospital model fails before answering,
-   *  sends it once more to the intranet Luna (issue #755). Only the final
-   *  failure reaches the hook's error state. */
+   *  sends it once more to GPT-6 Luna through the hospital gateway (issue
+   *  #755). Azure GlobalStandard processing may occur outside the hospital.
+   *  Only the final failure reaches the hook's error state. */
   const withHospitalFallback = useCallback(
     async <T extends QueryOptions>(
       run: (options: T | undefined, attempt: TransportAttempt) => Promise<string>,

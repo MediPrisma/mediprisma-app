@@ -1,9 +1,19 @@
 'use client'
 
 // When a 北榮 hospital-model request fails before any text arrives, the same
-// request is sent once to the intranet GPT-6 Luna (owner, 2026-12-10, issue
-// #755). The fallback never reaches a cloud model: patient data stays inside
-// the hospital. On 2026-12-10 the endpoint dropped tvghbrain4 and every
+// request is sent once to GPT-6 Luna through the hospital gateway (owner,
+// 2026-12-10, issue #755). The fallback adds no de-identification of its own:
+// it resends the messages the caller already built. Most features already
+// apply outbound identifier masking (`scrubFreeText` / `getFullClinicalContext`:
+// Taiwan national-ID shapes, emails, labeled chart numbers, names, phones,
+// addresses and birth dates, plus the loaded patient's own literals). That
+// mask is not full de-identification. IPS problem inference currently sends
+// discharge-summary excerpts without that scrub. The gateway then forwards
+// the request to Azure GPT-6 Luna, a GlobalStandard deployment, so processing
+// may occur outside eastus2 and outside the hospital. Owner Yi-Hsin chose to
+// keep this fallback (2026-12-30). Compliance still depends on Azure's written
+// replies: Global processing geography, abuse monitoring / ZDR, and
+// store/caching. On 2026-12-10 the endpoint dropped tvghbrain4 and every
 // summary failed for four hours without trying another model.
 
 import {
@@ -25,7 +35,8 @@ const HOSPITAL_MODEL_IDS: ReadonlySet<string> = new Set([
  *  skip it. `failed`: anything else the model did not answer. */
 export type HospitalModelFailure = 'unavailable' | 'failed'
 
-/** The intranet Luna to resend to, or null when this model has no fallback here. */
+/** GPT-6 Luna through the hospital gateway, or null when this model has no
+ *  fallback here. The gateway forwards to Azure GlobalStandard processing. */
 export function hospitalModelFallbackFor(modelId: string, href?: string): string | null {
   return HOSPITAL_MODEL_IDS.has(modelId) && intranetLunaFallbackAvailable(href)
     ? HOSPITAL_MODEL_FALLBACK_ID

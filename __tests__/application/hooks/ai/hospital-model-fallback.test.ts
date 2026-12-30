@@ -23,7 +23,7 @@ const apiError = (statusCode: number, responseBody: string) => new APICallError(
 // The response the hospital endpoint gave for the retired model on 2026-12-10.
 const retiredModel = '{"error":{"message":"/chat/completions: Invalid model name passed in model=tvghbrain4. Call `/v1/models` to view available models for your key.","code":"400"}}'
 
-test('only the 北榮 hospital models fall back, to the intranet Luna, on every 北榮 entry', () => {
+test('only the 北榮 hospital models fall back, to GPT-6 Luna through the hospital gateway, on every 北榮 entry', () => {
   for (const path of ['/app/', '/app-staging/', '/app-hmc/']) {
     const href = `https://mediprisma.tw${path}?site=vghtpe`
     expect(hospitalModelFallbackFor(VGTPE_TVGHBRAIN_LOGICAL_MODEL_ID, href)).toBe('gpt-6-luna')
