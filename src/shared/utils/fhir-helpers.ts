@@ -126,7 +126,7 @@ export function round1(n: number): number {
  * Calculate age from birth date
  */
 export function calculateAge(birthDate?: string): string {
-  if (!birthDate) return "N/A"
+  if (!birthDate || typeof birthDate !== 'string') return "N/A"
   if (isImpossibleCalendarDate(birthDate)) return "N/A"
   try {
     const birth = new Date(birthDate)

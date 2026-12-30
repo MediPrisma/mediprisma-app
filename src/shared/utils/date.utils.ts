@@ -89,18 +89,24 @@ function isValidYearMonthDay(year: number, month: number, day: number): boolean 
 }
 
 /**
- * True when a date string names an impossible Gregorian year/month/day
+ * True when a date value names an impossible Gregorian year/month/day
  * such as `1990-02-31` or `1990/02/31`. `Date` rolls those into the next
  * month; age parsers must reject them instead of computing from the overflow.
- * Strings that are not year-month or year-month-day are left to `Date`.
+ * Non-strings are treated as impossible. Strings that are not year-month or
+ * year-month-day are left to `Date`.
  */
-export function isImpossibleCalendarDate(dateString: string): boolean {
+export function isImpossibleCalendarDate(dateString: unknown): boolean {
+  if (typeof dateString !== 'string') return true
   const value = dateString.trim()
-  const full = /^(\d{4})([-/])(\d{1,2})\2(\d{1,2})(?:$|[T\s])/.exec(value)
-  if (full) {
-    return !isValidYearMonthDay(Number(full[1]), Number(full[3]), Number(full[4]))
+  const yearFirst = /^(\d{4})([-/ .])(\d{1,2})\2(\d{1,2})(?=$|[^0-9])/.exec(value)
+  if (yearFirst) {
+    return !isValidYearMonthDay(Number(yearFirst[1]), Number(yearFirst[3]), Number(yearFirst[4]))
   }
-  const yearMonth = /^(\d{4})([-/])(\d{1,2})$/.exec(value)
+  const monthFirst = /^(\d{1,2})([-/ .])(\d{1,2})\2(\d{4})(?=$|[^0-9])/.exec(value)
+  if (monthFirst) {
+    return !isValidYearMonthDay(Number(monthFirst[4]), Number(monthFirst[1]), Number(monthFirst[3]))
+  }
+  const yearMonth = /^(\d{4})([-/ .])(\d{1,2})$/.exec(value)
   if (yearMonth) {
     const month = Number(yearMonth[3])
     return month < 1 || month > 12
@@ -109,7 +115,7 @@ export function isImpossibleCalendarDate(dateString: string): boolean {
 }
 
 export function calculateAge(birthDate?: string | null): string {
-  if (!birthDate) return "Unknown"
+  if (!birthDate || typeof birthDate !== 'string') return "Unknown"
   if (isImpossibleCalendarDate(birthDate)) return "Unknown"
   const birth = new Date(birthDate)
   if (Number.isNaN(birth.getTime())) return "Unknown"

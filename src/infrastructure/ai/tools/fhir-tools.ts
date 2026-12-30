@@ -782,7 +782,7 @@ function matchesImagingQuery(searchText: string, query?: string): boolean {
 }
 
 function calculateAge(birthDate?: string): number | null {
-  if (!birthDate) return null
+  if (!birthDate || typeof birthDate !== 'string') return null
   if (isImpossibleCalendarDate(birthDate)) return null
   const birth = new Date(birthDate)
   if (Number.isNaN(birth.getTime())) return null

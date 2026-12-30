@@ -205,7 +205,7 @@ interface DocumentItem {
 }
 
 function ageOf(patient: OverviewSnapshotPatient, referenceDay: string): number | undefined {
-  if (patient.birthDate && patient.birthDate.length >= 4) {
+  if (typeof patient.birthDate === 'string' && patient.birthDate.length >= 4) {
     const day = patient.birthDate.slice(0, 10)
     if (!isImpossibleCalendarDate(patient.birthDate) && !isImpossibleCalendarDate(day)) {
       const born = new Date(`${day}T00:00:00Z`)

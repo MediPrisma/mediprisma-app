@@ -88,6 +88,20 @@ describe('PatientMapper', () => {
       expect(result?.age).toBeUndefined()
     })
 
+    it('should treat a non-string birthDate as unknown age', () => {
+      const fhirPatient = {
+        resourceType: 'Patient',
+        id: 'patient-numeric-birth',
+        name: [{ given: ['Alice'], family: 'Williams' }],
+        gender: 'female',
+        birthDate: 19900231,
+      }
+
+      const result = PatientMapper.toDomain(fhirPatient)
+
+      expect(result?.age).toBeUndefined()
+    })
+
     it('should handle missing optional fields', () => {
       const fhirPatient = {
         resourceType: 'Patient',

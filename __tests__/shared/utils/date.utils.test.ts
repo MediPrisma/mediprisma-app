@@ -248,12 +248,25 @@ describe('Date Utilities', () => {
       jest.useRealTimers()
     })
 
-    it.each(['1990-02-31', '1990/02/31', '2023-02-29', '1990-13-01'])(
+    it.each([
+      '1990-02-31',
+      '1990/02/31',
+      '2023-02-29',
+      '1990-13-01',
+      '1990-02-31Z',
+      '1990-02-31t00:00:00Z',
+      '1990.02.31',
+      '02/31/1990',
+    ])(
       'returns Unknown for impossible date %s',
       (birthDate) => {
         expect(calculateAge(birthDate)).toBe('Unknown')
       },
     )
+
+    it('returns Unknown for a non-string birth date', () => {
+      expect(calculateAge(19900231 as unknown as string)).toBe('Unknown')
+    })
 
     it('calculates age for the leap day 2024-02-29', () => {
       expect(calculateAge('2024-02-29')).toBe('2')
