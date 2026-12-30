@@ -489,4 +489,30 @@ describe('buildEvidenceDigest — excerpt identifier masking', () => {
     expect(excerpt?.text).toContain('地址： [已遮蔽]')
     expect(excerpt?.text).toContain('病程： 肺炎')
   })
+
+  it('pairs a header-only table row with the following data row before masking', () => {
+    const pii = inferencePiiFromPatient({ name: [{ text: '測試病人甲' }] })
+    const data = makeData({
+      compositions: [
+        {
+          id: 'c-header-row',
+          section: [{
+            text: {
+              div:
+                '<table><thead><tr><th>Patient Name</th><th>Sex</th><th>Diagnosis</th></tr></thead>' +
+                '<tbody><tr><td>Test Patient Jia</td><td>F</td><td>CKD</td></tr></tbody></table>',
+            },
+          }],
+        },
+      ],
+    })
+    const digest = buildEvidenceDigest(data, new Date(), 6000, pii)
+    const prompt = buildInferencePrompt(digest, pii)[1].content
+    const excerpt = digest.dischargeExcerpts.find((item) => item.docId === 'c-header-row')
+
+    expect(prompt).not.toContain('Test Patient Jia')
+    expect(excerpt?.text).toContain('Patient Name: [已遮蔽]')
+    expect(excerpt?.text).toContain('Sex: F')
+    expect(excerpt?.text).toContain('Diagnosis: CKD')
+  })
 })

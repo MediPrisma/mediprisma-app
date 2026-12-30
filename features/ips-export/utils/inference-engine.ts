@@ -117,9 +117,33 @@ export interface EvidenceDigest {
  * the Latin-name rule and let a labeled address swallow later clinical text.
  * Table header cells stay on the same line as the following value so a
  * label and its value remain paired; each data cell then ends the field.
+ * A header-only first row is zipped with later data rows by column index.
  */
+function cellInnerHtml(rowHtml: string): string[] {
+  return [...rowHtml.matchAll(/<t[hd]\b[^>]*>([\s\S]*?)<\/t[hd]>/gi)].map((match) => match[1])
+}
+
+function pairHeaderRowTables(html: string): string {
+  return html.replace(/<table\b[\s\S]*?<\/table>/gi, (table) => {
+    const rows = [...table.matchAll(/<tr\b[^>]*>([\s\S]*?)<\/tr>/gi)].map((match) => match[1])
+    if (rows.length < 2) return table
+    const headerRow = rows[0]
+    if (!/<th\b/i.test(headerRow) || /<td\b/i.test(headerRow)) return table
+    const headers = cellInnerHtml(headerRow)
+    if (headers.length === 0) return table
+    const lines: string[] = []
+    for (const row of rows.slice(1)) {
+      const values = cellInnerHtml(row)
+      headers.forEach((header, index) => {
+        lines.push(`${header}: ${values[index] ?? ''}`)
+      })
+    }
+    return lines.join('\n')
+  })
+}
+
 function stripHtml(html: string): string {
-  return html
+  return pairHeaderRowTables(html)
     .replace(/<style[\s\S]*?<\/style>/gi, ' ')
     .replace(/<script[\s\S]*?<\/script>/gi, ' ')
     .replace(/<\s*br(?:\s[^>]*)?\s*\/?\s*>/gi, '\n')

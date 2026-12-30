@@ -48,6 +48,10 @@ const SYNTHETIC_TABLE_FIELDS =
   '<table><tr><th>Patient Name:</th><td>Test Patient Jia</td><th>Sex:</th><td>F</td></tr>' +
   '<tr><th>地址：</th><td>合成路甲號</td><th>病程：</th><td>肺炎</td></tr></table>'
 
+const SYNTHETIC_HEADER_ROW_TABLE =
+  '<table><thead><tr><th>Patient Name</th><th>Sex</th><th>Diagnosis</th></tr></thead>' +
+  '<tbody><tr><td>Test Patient Jia</td><td>F</td><td>CKD</td></tr></tbody></table>'
+
 const IDENTIFIERS = [
   '測試病人甲',
   'CHART-SYN-42',
@@ -65,6 +69,7 @@ const CLINICAL_KEPT = [
   'Diagnosis: type 2 diabetes',
   'Continue metformin',
   'Sex: F',
+  'Diagnosis: CKD',
   'Assessment: CKD',
   '病程：肺炎',
   'HbA1c 9.2%',
@@ -173,6 +178,11 @@ jest.mock('@/src/application/hooks/clinical-data/use-clinical-data-query.hook', 
           id: 'comp-synth-table',
           date: '2025-05-06',
           section: [{ title: 'Identity', text: { div: SYNTHETIC_TABLE_FIELDS } }],
+        },
+        {
+          id: 'comp-synth-header-row',
+          date: '2025-05-07',
+          section: [{ title: 'Identity', text: { div: SYNTHETIC_HEADER_ROW_TABLE } }],
         },
       ],
       immunizations: [],
