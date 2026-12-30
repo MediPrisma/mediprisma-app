@@ -28,6 +28,7 @@ import { buildPatientTextLiterals, scrubFreeText } from "@/src/shared/utils/pii-
 import { usePatient } from "@/src/application/hooks/patient/use-patient-query.hook"
 import { buildClinicalContextCoverageSection } from "@/src/core/utils/clinical-context-coverage.utils"
 import { useNow } from "@/src/shared/hooks/use-now.hook"
+import { clinicalNowMs } from "@/src/shared/constants/demo-data.constants"
 import { filterAiExcludedClinicalDomains } from "@/src/core/utils/ai-clinical-domain-filter.utils"
 
 import { useLanguage } from "@/src/application/providers/language.provider"
@@ -62,7 +63,8 @@ export interface UseClinicalContextOptions {
   contextVariant?: 'default' | 'first-visit-summary'
   /** Reference "now" for medication currency and time filters. A caller that
    *  scopes the source catalog with its own clock (the demo's as-of date) passes
-   *  the same value so the text and the catalog agree; otherwise the day clock. */
+   *  the same value so the text and the catalog agree; otherwise the clock is
+   *  read when the chart or selection is computed. */
   nowMs?: number
 }
 
@@ -81,14 +83,27 @@ export function useClinicalContext(
   const filters = profile.filters
   const narrowed = 'narrowed' in profile && profile.narrowed === true
   const { patient } = usePatient()
-  const dayNowMs = useNow()
-  const nowMs = options.nowMs ?? dayNowMs
   const { locale } = useLanguage()
 
   const queriedClinicalData = (useClinicalData() as ClinicalData | null) ?? null
   const sourceClinicalData = options.clinicalDataOverride === undefined
     ? queriedClinicalData
     : options.clinicalDataOverride
+  // Day snapshot stays subscribed so a chart left open overnight still rolls
+  // over at midnight. The scoping clock itself is read at computation time:
+  // the day snapshot is the first timestamp of the local day, and a record
+  // written later that day must still fall inside bounded windows.
+  const dayNowMs = useNow()
+  const computationNowMs = useMemo(() => {
+    // Cache key only: a later same-day chart or a midnight rollover must read
+    // the clock again. These values are not part of the timestamp itself.
+    void dayNowMs
+    void sourceClinicalData
+    void selectedData
+    void filters
+    return clinicalNowMs(false)
+  }, [dayNowMs, sourceClinicalData, selectedData, filters])
+  const nowMs = options.nowMs ?? computationNowMs
   const clinicalData = useMemo(
     () => sourceClinicalData
       ? excludeUnresolvedDecisionVariants(filterAiExcludedClinicalDomains(sourceClinicalData as any), selectedData) as ClinicalData
