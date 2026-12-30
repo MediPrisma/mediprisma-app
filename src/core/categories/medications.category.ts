@@ -16,8 +16,7 @@ const isChronicMedication = (med: any): boolean => {
 
 const applyMedicationFilters = (
   meds: MedicationRequest[],
-  filters: Record<string, any>,
-  nowMs?: number,
+  filters: Record<string, any>
 ): MedicationRequest[] => {
   let filtered = meds
 
@@ -34,7 +33,7 @@ const applyMedicationFilters = (
 
   const timeRange = (filters?.medicationTimeRange as string) || 'all'
   if (timeRange !== 'all') {
-    filtered = filtered.filter((m: any) => isWithinTimeRange(m.authoredOn, timeRange, nowMs))
+    filtered = filtered.filter((m: any) => isWithinTimeRange(m.authoredOn, timeRange))
   }
 
   return filtered
@@ -92,12 +91,12 @@ export const medicationsCategory: DataCategory<MedicationRequest> = {
 
   extractData: (clinicalData) => clinicalData?.medications || [],
 
-  getCount: (data, filters, _allClinicalData, nowMs) => applyMedicationFilters(data, filters, nowMs).length,
+  getCount: (data, filters) => applyMedicationFilters(data, filters).length,
 
-  getContextSection: (data, filters, _allClinicalData, nowMs): ClinicalContextSection | null => {
+  getContextSection: (data, filters): ClinicalContextSection | null => {
     if (data.length === 0) return null
 
-    const filtered = applyMedicationFilters(data, filters, nowMs)
+    const filtered = applyMedicationFilters(data, filters)
     if (filtered.length === 0) return null
 
     const activeMeds = filtered.filter(isActiveMedication)

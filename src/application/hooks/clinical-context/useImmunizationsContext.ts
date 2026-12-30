@@ -12,7 +12,6 @@ export function useImmunizationsContext(
   includeImmunizations: boolean,
   clinicalData: ClinicalData | null,
   filters?: DataFilters,
-  nowMs?: number,
 ): ClinicalContextSection | null {
   const { audience } = useAudience()
   const { locale } = useLanguage()
@@ -23,7 +22,7 @@ export function useImmunizationsContext(
     const timeRange = (filters?.immunizationTimeRange as any) || 'all'
     const filtered = timeRange === 'all'
       ? data
-      : data.filter((imm: any) => isWithinTimeRange(imm.occurrenceDateTime, timeRange, nowMs))
+      : data.filter((imm: any) => isWithinTimeRange(imm.occurrenceDateTime, timeRange))
 
     if (filtered.length === 0) return null
 
@@ -51,5 +50,5 @@ export function useImmunizationsContext(
 
     if (items.length === 0) return null
     return { title: 'Immunizations', items }
-  }, [includeImmunizations, clinicalData, filters, audience, locale, nowMs])
+  }, [includeImmunizations, clinicalData, filters, audience, locale])
 }

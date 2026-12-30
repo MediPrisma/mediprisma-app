@@ -85,6 +85,4 @@ export interface DataFilters {
 export interface ClinicalContextOptions {
   selection: DataSelection
   filters: DataFilters
-  /** Optional clock for time-range windows; omitted means the real clock. */
-  nowMs?: number
 }

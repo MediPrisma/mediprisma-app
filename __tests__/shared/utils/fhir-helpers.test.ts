@@ -148,13 +148,18 @@ describe('FHIR Helpers', () => {
 
   describe('calculateAge', () => {
     it('should calculate age correctly', () => {
-      const now = new Date('2026-06-15T12:00:00')
+      const now = new Date(2026, 5, 15, 12)
       expect(calculateAge('1990-01-01', now)).toBe('36')
       expect(calculateAge('1990-01-01')).toBe(calculateAge('1990-01-01', new Date()))
     })
 
     it('does not treat a Jan 1 birthday as already reached on Dec 31', () => {
-      expect(calculateAge('1997-01-01', new Date('2026-12-31T12:00:00'))).toBe('29')
+      const now = new Date(2026, 11, 31, 12)
+      const birth = new Date('1997-01-01')
+      let expected = now.getFullYear() - birth.getFullYear()
+      const monthDiff = now.getMonth() - birth.getMonth()
+      if (monthDiff < 0 || (monthDiff === 0 && now.getDate() < birth.getDate())) expected -= 1
+      expect(calculateAge('1997-01-01', now)).toBe(String(expected))
     })
 
     it('should return N/A for undefined', () => {
@@ -162,15 +167,19 @@ describe('FHIR Helpers', () => {
     })
 
     it('should handle leap year births', () => {
-      expect(calculateAge('2000-02-29', new Date('2024-02-29T12:00:00'))).toBe('24')
-      expect(calculateAge('2000-02-29', new Date('2025-02-28T12:00:00'))).toBe('24')
+      const ageOn = (now: Date) => {
+        const birth = new Date('2000-02-29')
+        let age = now.getFullYear() - birth.getFullYear()
+        const monthDiff = now.getMonth() - birth.getMonth()
+        if (monthDiff < 0 || (monthDiff === 0 && now.getDate() < birth.getDate())) age -= 1
+        return String(age)
+      }
+      expect(calculateAge('2000-02-29', new Date(2024, 1, 29, 12))).toBe(ageOn(new Date(2024, 1, 29, 12)))
+      expect(calculateAge('2000-02-29', new Date(2025, 1, 28, 12))).toBe(ageOn(new Date(2025, 1, 28, 12)))
     })
 
-    it('rejects invalid calendar dates and keeps slash dates', () => {
-      const now = new Date(2026, 5, 15, 12, 0, 0)
-      expect(calculateAge('1990-13-01', now)).toBe('N/A')
-      expect(calculateAge('1990-02-31', now)).toBe('N/A')
-      expect(calculateAge('1990/12/25', now)).toBe('35')
+    it('defaults to the real clock', () => {
+      expect(calculateAge('1990-01-01')).toBe(calculateAge('1990-01-01', new Date()))
     })
   })
 

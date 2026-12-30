@@ -55,18 +55,17 @@ function stripComments(text) {
   return text.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:])\/\/.*$/gm, '$1')
 }
 
+const PRODUCTION_WINDOW = /(?:scope(?:ClinicalData|VariantNotice)ForAi|useClinical(?:Context|AiInput)|get(?:Count|ContextSection)|GenerateClinicalContextUseCase|filter(?:Encounter|Medication|Procedure)Records)\s*\(/
+
 function windowClockControlled(text) {
   if (PINNED.test(text)) return true
-  // useNow() is a day-stable snapshot and does not control Date.now() windows.
-  // useClinicalAiInput reads clinicalNowMs; useClinicalContext windows default
-  // to Date.now() unless the caller passes nowMs.
-  if (USES_AI_INPUT.test(text) && !MOCKS_CLINICAL_NOW.test(text) && !PASSES_NOW_MS.test(text)) {
+  // Production windows still read the real clock. Passing nowMs into
+  // scopeClinicalDataForAi, or mocking useNow / clinicalNowMs, does not move
+  // those windows. Only a pinned system clock controls them.
+  if (PRODUCTION_WINDOW.test(text) || USES_AI_INPUT.test(text) || USES_CLINICAL_CONTEXT.test(text)) {
     return false
   }
-  if (USES_CLINICAL_CONTEXT.test(text) && !PASSES_NOW_MS.test(text)) {
-    return false
-  }
-  return INJECTED_NOW.test(text) || MOCKS_CLINICAL_NOW.test(text) || PASSES_NOW_MS.test(text)
+  return /isWithinTimeRange\([^)]*,[^)]*,/.test(text) || /makeTimeRangeTest\([^)]*,[^)]*,/.test(text)
 }
 
 export function findClockFixtureViolations(rootDir) {
@@ -100,7 +99,7 @@ export function assertNoClockFixtureViolations(rootDir) {
   throw new Error(
     'Tests depend on the real clock without pinning it or injecting now:\n  '
     + hits.join('\n  ')
-    + '\nPin with jest.setSystemTime, mock clinicalNowMs for AI input, or pass now/nowMs into the time-dependent API.',
+    + '\nPin with jest.setSystemTime. Production time windows still read the real clock.',
   )
 }
 

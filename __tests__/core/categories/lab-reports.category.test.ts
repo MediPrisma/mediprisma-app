@@ -191,8 +191,15 @@ describe('labReportsCategory — pivot rendering (full-history mode)', () => {
 })
 
 describe('labReportsCategory — window fallback (empty range)', () => {
-  // Readings are from 2020; a '1w' window against the injected 2026-06-01 clock
+  // Readings are from 2020; a '1w' window against a pinned 2026-06-01 clock
   // is empty, forcing the recent-sampling-day fallback.
+  beforeAll(() => {
+    jest.useFakeTimers()
+    jest.setSystemTime(new Date(2026, 5, 1, 12, 0, 0))
+  })
+  afterAll(() => {
+    jest.useRealTimers()
+  })
   const oldData = [
     { resourceType: 'Observation', code: { text: 'Creatinine' }, valueQuantity: { value: 1.2, unit: 'mg/dL' }, effectiveDateTime: '2020-01-10' },
     { resourceType: 'Observation', code: { text: 'Creatinine' }, valueQuantity: { value: 1.5, unit: 'mg/dL' }, effectiveDateTime: '2020-02-10' },
@@ -204,7 +211,6 @@ describe('labReportsCategory — window fallback (empty range)', () => {
       oldData,
       { labDepth: '8', labReportTimeRange: '1w' } as any,
       allOld,
-      Date.parse('2026-06-01T00:00:00Z'),
     )
     const items = Array.isArray(s) ? [] : s?.items ?? []
     expect(items.some((i) => i.includes('no labs fell within the selected time range'))).toBe(true)
@@ -218,7 +224,6 @@ describe('labReportsCategory — window fallback (empty range)', () => {
       oldData,
       { labDepth: '8', labReportTimeRange: '1w' } as any,
       allOld,
-      Date.parse('2026-06-01T00:00:00Z'),
     )
     expect(count).toBeGreaterThan(0)
   })

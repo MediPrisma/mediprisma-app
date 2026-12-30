@@ -32,6 +32,14 @@ describe('makeTimeRangeTest — sinceLastVisit', () => {
   const encounters = [enc('2026-06-01'), enc('2026-03-15'), enc('2025-01-01')]
   const now = Date.parse('2026-06-15T00:00:00Z')
 
+  beforeAll(() => {
+    jest.useFakeTimers()
+    jest.setSystemTime(now)
+  })
+  afterAll(() => {
+    jest.useRealTimers()
+  })
+
   it('keeps data on/after the previous visit day, drops older', () => {
     const test = makeTimeRangeTest(SINCE_LAST_VISIT, { encounters }, now)
     expect(test('2026-06-10')).toBe(true) // after latest visit

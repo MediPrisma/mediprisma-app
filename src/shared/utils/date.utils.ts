@@ -76,43 +76,16 @@ export function isValidDate(dateString: string | undefined): boolean {
   return !isNaN(date.getTime())
 }
 
-function resolveClock(now: Date | number = new Date()): Date {
-  return now instanceof Date ? now : new Date(now)
-}
-
-function validCalendarDay(year: number, month: number, day: number): boolean {
-  const probe = new Date(year, month - 1, day)
-  return probe.getFullYear() === year && probe.getMonth() === month - 1 && probe.getDate() === day
-}
-
-/** Calendar Y-M-D from a FHIR date, without treating YYYY-MM-DD as UTC midnight. */
-export function parseBirthCalendar(birthDate: string): { year: number; month?: number; day?: number } | null {
-  const match = /^(\d{4})(?:-(\d{2})(?:-(\d{2}))?)?$/.exec(birthDate)
-  if (match) {
-    const year = Number(match[1])
-    const month = match[2] ? Number(match[2]) : undefined
-    const day = match[3] ? Number(match[3]) : undefined
-    if (month !== undefined && (month < 1 || month > 12)) return null
-    if (day !== undefined && (month === undefined || !validCalendarDay(year, month, day))) return null
-    return { year, month, day }
-  }
-  const parsed = new Date(birthDate)
-  if (Number.isNaN(parsed.getTime())) return null
-  return { year: parsed.getFullYear(), month: parsed.getMonth() + 1, day: parsed.getDate() }
-}
-
-export function calculateAge(birthDate?: string | null, now: Date | number = new Date()): string {
+export function calculateAge(birthDate?: string | null, now: Date = new Date()): string {
   if (!birthDate) return "Unknown"
-  const birth = parseBirthCalendar(birthDate)
-  if (!birth) return "Unknown"
+  const birth = new Date(birthDate)
+  if (Number.isNaN(birth.getTime())) return "Unknown"
 
-  const today = resolveClock(now)
-  let age = today.getFullYear() - birth.year
-  if (birth.month !== undefined) {
-    const monthDiff = today.getMonth() + 1 - birth.month
-    if (monthDiff < 0 || (birth.day !== undefined && monthDiff === 0 && today.getDate() < birth.day)) {
-      age -= 1
-    }
+  const today = now
+  let age = today.getFullYear() - birth.getFullYear()
+  const monthDiff = today.getMonth() - birth.getMonth()
+  if (monthDiff < 0 || (monthDiff === 0 && today.getDate() < birth.getDate())) {
+    age -= 1
   }
   return age >= 0
     ? `${birthDate.length < 10 ? '~' : ''}${age}`
@@ -132,7 +105,7 @@ export function isWithinTimeRange(dateString: string | undefined, range: TimeRan
   // rather than dropping every row.
   if (range === "all" || range === "sinceLastVisit") return true
 
-  const clock = resolveClock(now)
+  const clock = now instanceof Date ? now : new Date(now)
   const startDate = new Date(clock)
 
   switch (range) {

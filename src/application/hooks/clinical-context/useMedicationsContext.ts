@@ -226,7 +226,6 @@ export function useMedicationsContext(
    *  medicine was last dispensed and when its supply was estimated to run out
    *  — never that it is "NOT currently in use". */
   supplyWording: 'default' | 'neutral' = 'default',
-  windowNowMs?: number,
 ): ClinicalContextSection | null {
   // The production clinical-context owner passes the shared day clock. Direct
   // experiment/test consumers keep one mount-time snapshot instead of adding
@@ -234,7 +233,6 @@ export function useMedicationsContext(
   const [fallbackNowMs] = useState(Date.now)
   const neutral = supplyWording === 'neutral'
   const nowMs = sharedNowMs ?? fallbackNowMs
-  const rangeNowMs = windowNowMs ?? nowMs
   return useMemo(() => {
     if (!includeMedications || !clinicalData?.medications?.length) return null
 
@@ -252,7 +250,6 @@ export function useMedicationsContext(
       filters,
       clinicalData as { encounters?: any[] },
       nowMs,
-      rangeNowMs,
     )
     if (meds.length === 0 && floor.length === 0) return null
 
@@ -346,5 +343,5 @@ export function useMedicationsContext(
         : []),
     )
     return { title: "Patient's Medications", items }
-  }, [includeMedications, clinicalData, filters, nowMs, rangeNowMs, neutral])
+  }, [includeMedications, clinicalData, filters, nowMs, neutral])
 }

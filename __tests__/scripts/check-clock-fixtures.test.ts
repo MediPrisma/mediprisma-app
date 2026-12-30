@@ -31,7 +31,7 @@ describe('clock-fixture guard', () => {
     expect(findClockFixtureViolations(root).some((hit) => hit.includes('age.test.ts'))).toBe(true)
   })
 
-  it('accepts a pinned clock or an injected now', async () => {
+  it('accepts a pinned clock, or an injected now on a leaf date helper', async () => {
     const { findClockFixtureViolations } = await import('../../scripts/check-clock-fixtures.mjs')
     const root = mkdtempSync(join(tmpdir(), 'clock-fixtures-ok-'))
     mkdirSync(join(root, '__tests__'), { recursive: true })
@@ -40,7 +40,7 @@ describe('clock-fixture guard', () => {
       scopeClinicalDataForAi(input, selection, { labReportTimeRange: '3m' }, [])
     `)
     writeFileSync(join(root, '__tests__', 'injected.test.ts'), `
-      scopeClinicalDataForAi(input, selection, { labReportTimeRange: '3m' }, [], Date.parse('2026-10-02'))
+      isWithinTimeRange('2026-10-01', '3m', Date.parse('2026-10-02'))
       expect('2026-10-01').toBeTruthy()
     `)
     writeFileSync(join(root, '__tests__', 'age-injected.test.ts'), `

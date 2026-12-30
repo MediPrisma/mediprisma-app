@@ -4,9 +4,6 @@ import type { DataSelection, DataFilters } from "@/src/core/entities/clinical-co
 import type { ClinicalDataCollection } from "@/src/core/entities/clinical-data.entity"
 import { dataCategoryRegistry } from "@/src/core/registry/data-category.registry"
 import { TranslationService } from "@/src/core/services/translation.service"
-import { usePatient } from "@/src/application/hooks/patient/use-patient-query.hook"
-import { isDemoDataActive } from "@/src/application/hooks/ai-generation/ai-data-source"
-import { clinicalNowMs } from "@/src/shared/constants/demo-data.constants"
 
 export type DataType = keyof DataSelection
 
@@ -24,14 +21,6 @@ export function useDataCategories(
   filters?: Partial<DataFilters>
 ) {
   const { t } = useLanguage()
-  const { patient } = usePatient()
-  const demoDataActive = isDemoDataActive()
-  // Same clock as AI scope: demo as-of for the demo chart, and a snapshot that
-  // refreshes when the loaded collection changes for real patients.
-  const nowMs = useMemo(
-    () => clinicalNowMs(demoDataActive, patient?.id),
-    [demoDataActive, patient, clinicalData, filterKey],
-  )
   
   // A structural key keeps the calculation stable when callers recreate an
   // equivalent filter object. Rebuild the object from the key so the memo does
@@ -78,8 +67,7 @@ export function useDataCategories(
       const count = dataCategoryRegistry.getCategoryCount(
         category.id,
         clinicalData,
-        safeFilters as DataFilters,
-        nowMs,
+        safeFilters as DataFilters
       )
       
       return {
@@ -94,7 +82,6 @@ export function useDataCategories(
     t.dataSelection,
     clinicalData,
     filterKey,
-    filtersHash,
-    nowMs,
+    filtersHash
   ])
 }

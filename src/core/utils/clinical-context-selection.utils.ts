@@ -50,11 +50,10 @@ export function selectMedicationRecords(
   filters: Partial<DataFilters> | undefined,
   clinicalData: { encounters?: any[] } | null | undefined,
   nowMs: number,
-  windowNowMs: number = nowMs,
 ): MedicationSelection {
   const chronic = filters?.medicationChronic ?? 'all'
   const timeRange = filters?.medicationTimeRange ?? 'all'
-  const inWindow = makeTimeRangeTest(timeRange, clinicalData, windowNowMs)
+  const inWindow = makeTimeRangeTest(timeRange, clinicalData)
 
   const selected = medications.filter((medication) => {
     if (chronic === 'chronic' && !isChronicMedicationRecord(medication)) return false
@@ -107,9 +106,8 @@ export function filterMedicationRecords(
   filters: Partial<DataFilters> | undefined,
   clinicalData: { encounters?: any[] } | null | undefined,
   nowMs: number,
-  windowNowMs: number = nowMs,
 ): any[] {
-  const { selected, floor } = selectMedicationRecords(medications, filters, clinicalData, nowMs, windowNowMs)
+  const { selected, floor } = selectMedicationRecords(medications, filters, clinicalData, nowMs)
   return floor.length > 0 ? [...selected, ...floor] : selected
 }
 
@@ -134,9 +132,8 @@ export function filterProcedureRecords(
   procedures: any[],
   filters: Partial<DataFilters> | undefined,
   clinicalData: { encounters?: any[] } | null | undefined,
-  nowMs?: number,
 ): any[] {
-  const inWindow = makeTimeRangeTest(filters?.procedureTimeRange ?? 'all', clinicalData, nowMs)
+  const inWindow = makeTimeRangeTest(filters?.procedureTimeRange ?? 'all', clinicalData)
   let filtered = procedures.filter((procedure) => inWindow(procedureDate(procedure)))
   if (filters?.procedureVersion !== 'latest') return filtered
 
@@ -170,10 +167,9 @@ export function filterEncounterRecords(
   encounters: any[],
   range: TimeRange,
   clinicalData: { encounters?: any[] } | null | undefined,
-  nowMs?: number,
 ): any[] {
-  const inWindow = makeTimeRangeTest(range, clinicalData, nowMs)
-  const inMilestoneFloor = makeTimeRangeTest('all', clinicalData, nowMs)
+  const inWindow = makeTimeRangeTest(range, clinicalData)
+  const inMilestoneFloor = makeTimeRangeTest('all', clinicalData)
   const newest = [...(clinicalData?.encounters ?? encounters)]
     .map((encounter) => String(encounter?.period?.start ?? ''))
     .filter(isParsableDay)

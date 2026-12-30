@@ -153,7 +153,6 @@ function selectLabScope(
   input: Partial<ClinicalDataCollection>,
   reports: any[],
   filters: DataFilters,
-  nowMs: number,
 ): SelectedLabScope {
   const observationsById = new Map<string, any>()
   const ambiguousIds = new Set<string>()
@@ -186,7 +185,7 @@ function selectLabScope(
     report?.conclusion && (reportMembers.get(report) ?? []).flatMap(expandObservationValues).length === 0,
   )
 
-  const inWindow = makeTimeRangeTest(filters.labReportTimeRange, input, nowMs)
+  const inWindow = makeTimeRangeTest(filters.labReportTimeRange, input)
   let dateSelected = (date?: string): boolean => filters.labReportTimeRange === 'all' || inWindow(date)
   const hasInWindowEvidence = expanded.some(({ value }) => dateSelected(observationDate(value)))
     || conclusionReports.some((report) => dateSelected(report.effectiveDateTime || report.issued))
@@ -329,16 +328,16 @@ function scopeClinicalDataView(
   if (mode === 'notice' && !input.clinicalRecordVariantExclusions?.length) return {}
 
   const encounters = selection.encounters
-    ? filterEncounterRecords(input.encounters ?? [], filters.encounterTimeRange, input, nowMs)
+    ? filterEncounterRecords(input.encounters ?? [], filters.encounterTimeRange, input)
     : []
   const medications = selection.medications
     ? filterMedicationRecords(input.medications ?? [], filters, input, nowMs)
     : []
   const procedures = selection.procedures
-    ? filterProcedureRecords(input.procedures ?? [], filters, input, nowMs)
+    ? filterProcedureRecords(input.procedures ?? [], filters, input)
     : []
 
-  const conditionWindow = makeTimeRangeTest(filters.problemListTimeRange, input, nowMs)
+  const conditionWindow = makeTimeRangeTest(filters.problemListTimeRange, input)
   const conditions = selection.problemList
     ? (input.conditions ?? [])
         .filter(problemListCandidate)
@@ -347,14 +346,14 @@ function scopeClinicalDataView(
     : []
 
   const reportStatusOk = (report: any) => normalizeClinicalStatus(report?.status) !== 'entered-in-error'
-  const imagingWindow = makeTimeRangeTest(filters.imagingReportTimeRange, input, nowMs)
+  const imagingWindow = makeTimeRangeTest(filters.imagingReportTimeRange, input)
   const availableLabReports = selection.labReports
     ? (input.diagnosticReports ?? []).filter((report) =>
         reportStatusOk(report) && inferGroupFromCategory(report.category) === 'lab',
       )
     : []
   const labScope = selection.labReports
-    ? selectLabScope(input, availableLabReports, filters, nowMs)
+    ? selectLabScope(input, availableLabReports, filters)
     : { reports: [], observations: [] }
   const labReports = labScope.reports
   // Pathology reports ride on the imaging selection: they were reaching no AI
@@ -440,7 +439,7 @@ function scopeClinicalDataView(
   const selectedObservations: any[] = []
   let selectedVitalSigns: any[] = []
   if (selection.vitalSigns) {
-    const inWindow = makeTimeRangeTest(filters.vitalSignsTimeRange, input, nowMs)
+    const inWindow = makeTimeRangeTest(filters.vitalSignsTimeRange, input)
     let vitals = (input.vitalSigns ?? []).filter((obs) =>
       normalizeClinicalStatus(obs.status) !== 'entered-in-error'
       && inWindow(obs.effectiveDateTime),
@@ -458,7 +457,7 @@ function scopeClinicalDataView(
     selectedObservations.push(...labScope.observations)
   }
   if (selection.observations) {
-    const inWindow = makeTimeRangeTest(filters.observationTimeRange, input, nowMs)
+    const inWindow = makeTimeRangeTest(filters.observationTimeRange, input)
     let others = selectOtherObservations(input).filter((obs) => inWindow(obs.effectiveDateTime))
     if (filters.observationVersion === 'latest') {
       others = latestByName(others, (obs) => codeText(obs.code), (obs) => obs.effectiveDateTime)
@@ -474,7 +473,7 @@ function scopeClinicalDataView(
     return true
   })
 
-  const immunizationWindow = makeTimeRangeTest(filters.immunizationTimeRange, input, nowMs)
+  const immunizationWindow = makeTimeRangeTest(filters.immunizationTimeRange, input)
   const documentIds = new Set(includedDocumentIds)
 
   const scoped: Partial<ClinicalDataCollection> = {

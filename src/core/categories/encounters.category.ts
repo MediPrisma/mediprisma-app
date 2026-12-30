@@ -39,12 +39,12 @@ export const encountersCategory: DataCategory<any> = {
   // the hook's graceful fallback: if NOTHING is in range, report the full count
   // so the badge matches what the context will actually show (the hook falls
   // back to the most-recent visits rather than rendering an empty section).
-  getCount: (data, filters, _allClinicalData, nowMs) => {
+  getCount: (data, filters) => {
     const range = (filters?.encounterTimeRange as string) || 'all'
     if (!range || range === 'all') return data.length
     // data IS the encounters array, so it doubles as the visit-cadence source
     // for the 'sinceLastVisit' window.
-    const inWindow = makeTimeRangeTest(range, { encounters: data }, nowMs)
+    const inWindow = makeTimeRangeTest(range, { encounters: data })
     const inRange = data.filter((e: any) =>
       e?.period?.start ? inWindow(e.period.start) : false
     )

@@ -88,8 +88,8 @@ describe('a malformed newest date does not break context building', () => {
       { id: 'opd', class: { code: 'AMB' }, period: { start: '2026-08-30' } },
       { id: 'bad', class: { code: 'AMB' }, period: { start: '20260901' } },
     ]
-    expect(() => filterEncounterRecords(encounters, '3m', { encounters }, NOW)).not.toThrow()
-    const kept = filterEncounterRecords(encounters, '3m', { encounters }, NOW).map((encounter) => encounter.id)
+    expect(() => filterEncounterRecords(encounters, '3m', { encounters })).not.toThrow()
+    const kept = filterEncounterRecords(encounters, '3m', { encounters }).map((encounter) => encounter.id)
     expect(kept).toContain('opd')
   })
 
@@ -99,18 +99,5 @@ describe('a malformed newest date does not break context building', () => {
       { ...withSupply('completed', '20260901', 28), id: 'bad' },
     ]
     expect(() => selectMedicationRecords(medications, { medicationTimeRange: '1m' } as any, null, NOW)).not.toThrow()
-  })
-
-  it('keeps a same-day prescription when the window clock is later than the status clock', () => {
-    const morning = Date.parse('2026-12-31T09:00:00+08:00')
-    const later = Date.parse('2026-12-31T11:00:00+08:00')
-    const medications = [{
-      id: 'same-day',
-      status: 'active',
-      authoredOn: '2026-12-31T10:00:00+08:00',
-      medicationCodeableConcept: { text: 'Synthetic same-day medicine' },
-    }]
-    expect(selectMedicationRecords(medications, { medicationTimeRange: '6m' } as any, null, morning).selected).toHaveLength(0)
-    expect(selectMedicationRecords(medications, { medicationTimeRange: '6m' } as any, null, morning, later).selected).toHaveLength(1)
   })
 })

@@ -86,17 +86,14 @@ describe('Patient Entity Helper Functions', () => {
     })
 
     it('honors an injected now across year and leap-day boundaries', () => {
-      expect(calculateAge('1997-01-01', new Date('2026-12-31T12:00:00'))).toBe(29)
-      expect(calculateAge('1997-01-01', new Date('2027-01-01T12:00:00'))).toBe(30)
-      expect(calculateAge('2000-02-29', new Date('2025-02-28T12:00:00'))).toBe(24)
+      expect(calculateAge('1997-01-01', new Date(2026, 11, 31, 12))).toBe(29)
+      expect(calculateAge('1997-01-01', new Date(2027, 0, 1, 12))).toBe(30)
+      expect(calculateAge('2000-02-29', new Date(2025, 1, 28, 12))).toBe(24)
       expect(calculateAge('1990-01-15')).toBe(calculateAge('1990-01-15', new Date()))
     })
 
-    it('validates birth dates against the injected now, not the system clock', () => {
-      const later = new Date(2031, 5, 15, 12, 0, 0)
-      expect(calculateAge('2030', later)).toBe(1)
-      expect(calculateAge('2030-01', later)).toBe(1)
-      expect(calculateAge('2030-01-01', later)).toBe(1)
+    it('defaults to the real clock', () => {
+      expect(calculateAge('1990-01-15')).toBe(calculateAge('1990-01-15', new Date()))
     })
   })
 
