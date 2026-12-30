@@ -17,7 +17,7 @@ async function ageFor(birthDate: string): Promise<number | null> {
     patient: { ...samplePatient, birthDate },
     collection: sampleCollection,
   }))
-  const result = await (tools.queryPatientInfo as { execute: (input: unknown) => Promise<{ data: { age: number | null } }> }).execute({})
+  const result = await (tools.queryPatientInfo as any).execute({})
   return result.data.age
 }
 
