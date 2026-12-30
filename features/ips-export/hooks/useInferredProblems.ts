@@ -237,7 +237,7 @@ export function useInferredProblems(): UseInferredProblemsResult {
     }
 
     try {
-      const result = await runProblemInference({ data, llm })
+      const result = await runProblemInference({ data, llm, patient })
       if (runId !== runIdRef.current) return
       if (llmError) {
         setError(getUserErrorMessage(llmError))
@@ -252,7 +252,7 @@ export function useInferredProblems(): UseInferredProblemsResult {
       setError(getUserErrorMessage(e))
       setStatus('error')
     }
-  }, [available, customModelId, data, query, replaceOriginRows])
+  }, [available, customModelId, data, patient, query, replaceOriginRows])
 
   const run = useCallback(async () => {
     if (summaryProblemCount > 0) return runFromSummary()

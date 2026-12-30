@@ -1,7 +1,7 @@
 // IPS Phase 2.2 — multi-source LLM problem-list inference engine.
 //
 // The pipeline (all pure except the injected `llm`):
-//   buildEvidenceDigest(data)  → compact, de-identified evidence bundle
+//   buildEvidenceDigest(data)  → compact evidence bundle; excerpts pass scrubFreeText
 //   buildInferencePrompt(...)  → house-style messages
 //   llm(messages)              → JSON (injected; unit tests pass a canned fn)
 //   parseInferenceResponse     → validated candidate rows (llm-json.ts)
@@ -24,6 +24,11 @@ import type { AiMessage } from '@/src/core/entities/ai.entity'
 import { decodeBase64Utf8 } from '@/src/shared/utils/base64.utils'
 import { checkReferenceRangeAbnormal } from '@voho0000/clinical-lab-normalization/interpretation'
 import { isChronicPrescription } from '@/src/shared/utils/fhir-display-helpers'
+import {
+  buildPatientNamePatterns,
+  buildPatientTextLiterals,
+  scrubFreeText,
+} from '@/src/shared/utils/pii-text-scrub'
 import { parseInferenceResponse, type InferredProblemRaw } from './llm-json'
 import { PROBLEM_INFERENCE_SYNTHESIS_RULE } from '@/src/core/use-cases/problem-inference/problem-inference-principles'
 import type {
@@ -97,7 +102,7 @@ export interface DigestAbnormalLab {
   obsId: string
 }
 
-/** The compact, de-identified evidence bundle handed to the prompt builder. */
+/** The compact evidence bundle handed to the prompt builder. Excerpt text is identifier-masked. */
 export interface EvidenceDigest {
   encounterIcds: DigestEncounterIcd[]
   chronicMeds: DigestChronicMed[]
@@ -162,15 +167,36 @@ function obsName(obs: ObservationEntity): string {
   return obs.code?.text || obs.code?.coding?.[0]?.display || obs.code?.coding?.[0]?.code || ''
 }
 
+/** Patient-derived literals and name patterns for outbound excerpt masking. */
+export interface InferencePiiContext {
+  literals: string[]
+  namePatterns: RegExp[]
+}
+
+/** Build the scrubFreeText context from the loaded Patient (or []). */
+export function inferencePiiFromPatient(patient: unknown): InferencePiiContext {
+  return {
+    literals: buildPatientTextLiterals(patient),
+    namePatterns: buildPatientNamePatterns(patient),
+  }
+}
+
+function scrubExcerptText(text: string, pii?: InferencePiiContext): string {
+  return scrubFreeText(text, pii?.literals ?? [], pii?.namePatterns ?? [])
+}
+
 /**
  * Build the compact evidence digest from the full clinical collection. Pure.
  *  - `now` lets tests pin recency sorting (defaults to wall-clock).
  *  - `maxDischargeChars` caps each narrative (token-budget guard).
+ *  - `pii` masks identifiers in discharge-summary / composition excerpts
+ *    before truncation, so a split identifier cannot survive the clip.
  */
 export function buildEvidenceDigest(
   data: ClinicalDataCollection,
   now: Date = new Date(),
   maxDischargeChars = 6000,
+  pii?: InferencePiiContext,
 ): EvidenceDigest {
   // 1. Group Encounter.reasonCode ICDs by normalized code.
   const icdMap = new Map<string, DigestEncounterIcd>()
@@ -230,7 +256,7 @@ export function buildEvidenceDigest(
     if (!isDischargeSummary(doc)) continue
     const base64 = doc.content?.find((c) => c.attachment?.data)?.attachment?.data
     const decoded = decodeBase64Utf8(base64)
-    const text = stripHtml(decoded)
+    const text = scrubExcerptText(stripHtml(decoded), pii)
     if (!text) continue
     const { text: clipped, truncated } = headTailTruncate(text, maxDischargeChars)
     dischargeExcerpts.push({
@@ -242,10 +268,13 @@ export function buildEvidenceDigest(
     })
   }
   for (const comp of data.compositions ?? []) {
-    const sectionText = (comp.section ?? [])
-      .map((s) => stripHtml(s.text?.div ?? ''))
-      .filter(Boolean)
-      .join('\n')
+    const sectionText = scrubExcerptText(
+      (comp.section ?? [])
+        .map((s) => stripHtml(s.text?.div ?? ''))
+        .filter(Boolean)
+        .join('\n'),
+      pii,
+    )
     if (!sectionText) continue
     const { text: clipped, truncated } = headTailTruncate(sectionText, maxDischargeChars)
     dischargeExcerpts.push({
@@ -316,7 +345,7 @@ Output: a SINGLE JSON object, no prose, no markdown fences. Do not include patie
  * Build the chat messages for one inference run. Pure. The model returns
  * text-only diagnosis names (no codes are requested or trusted).
  */
-export function buildInferencePrompt(digest: EvidenceDigest): AiMessage[] {
+export function buildInferencePrompt(digest: EvidenceDigest, pii?: InferencePiiContext): AiMessage[] {
   const icdLines = digest.encounterIcds.length
     ? digest.encounterIcds
         .map(
@@ -385,7 +414,9 @@ ${contract}`
 
   return [
     { role: 'system', content: SYSTEM_PROMPT },
-    { role: 'user', content: userContent },
+    // Final outbound mask: excerpts are already scrubbed in the digest, and
+    // this covers any remaining free text in the assembled user payload.
+    { role: 'user', content: scrubExcerptText(userContent, pii) },
   ]
 }
 
@@ -414,6 +445,8 @@ export interface RunProblemInferenceArgs {
   llm: InferenceLlm
   now?: Date
   maxDischargeChars?: number
+  /** Loaded Patient; used to mask name / chart / contact literals in excerpts. */
+  patient?: unknown
 }
 
 /**
@@ -424,11 +457,12 @@ export interface RunProblemInferenceArgs {
 export async function runProblemInference(
   args: RunProblemInferenceArgs,
 ): Promise<InferredProblem[]> {
-  const { data, llm, now, maxDischargeChars } = args
-  const digest = buildEvidenceDigest(data, now, maxDischargeChars)
+  const { data, llm, now, maxDischargeChars, patient } = args
+  const pii = inferencePiiFromPatient(patient)
+  const digest = buildEvidenceDigest(data, now, maxDischargeChars, pii)
   if (!hasPrimaryEvidence(digest)) return []
 
-  const messages = buildInferencePrompt(digest)
+  const messages = buildInferencePrompt(digest, pii)
 
   let rawText: string
   try {

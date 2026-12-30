@@ -1,0 +1,222 @@
+// IPS problem inference must mask identifiers in the exact request payload
+// sent to the model, on both the primary hospital-model path and the Luna
+// fallback that resends the same messages (issue #755).
+
+import { act, renderHook } from '@testing-library/react'
+import { APICallError } from 'ai'
+import { useInferredProblems } from '@/features/ips-export/hooks/useInferredProblems'
+import { resetHospitalModelAvailability } from '@/src/application/hooks/ai/hospital-model-fallback'
+import { createVghtpeTvghbrainRuntimeProfile } from '@/src/application/launch/medcloud-launch-context'
+
+const mockQuery = jest.fn()
+
+const SYNTHETIC_PATIENT = {
+  id: 'synthetic-patient-1',
+  resourceType: 'Patient' as const,
+  name: [{ text: '測試病人甲', family: '測試', given: ['病人甲'] }],
+  identifier: [{ value: 'CHART-SYN-42' }],
+  birthDate: '1962-04-15',
+  telecom: [{ value: '0912-000-111' }],
+}
+
+const SYNTHETIC_DISCHARGE =
+  '姓名：測試病人甲 病歷號：CHART-SYN-42 身分證：A123456789 ' +
+  '出生日期：1962-04-15 電話：0912-000-111 ' +
+  '測試病人甲因慢性腎臟病第三期入院。出院診斷：慢性腎臟病 第三期。' +
+  '2025-11-20 採檢 HbA1c 9.2%'
+
+const SYNTHETIC_COMPOSITION =
+  'Patient Name: Test Patient Jia Chart No: SYN-7788 ' +
+  'Diagnosis: type 2 diabetes. Continue metformin.'
+
+const IDENTIFIERS = [
+  '測試病人甲',
+  'CHART-SYN-42',
+  'A123456789',
+  '1962-04-15',
+  '0912-000-111',
+  'Test Patient Jia',
+  'SYN-7788',
+]
+
+const CLINICAL_KEPT = [
+  '出院診斷：慢性腎臟病 第三期',
+  '2025-11-20 採檢 HbA1c 9.2%',
+  'Diagnosis: type 2 diabetes',
+  'Continue metformin',
+]
+
+function b64(s: string): string {
+  const bytes = new TextEncoder().encode(s)
+  let bin = ''
+  bytes.forEach((b) => {
+    bin += String.fromCharCode(b)
+  })
+  return btoa(bin)
+}
+
+const CANNED_LLM_RESPONSE = JSON.stringify({
+  problems: [
+    {
+      labelZh: '慢性腎臟病',
+      labelEn: 'Chronic kidney disease',
+      inferenceConfidence: 'high',
+    },
+  ],
+})
+
+const hospitalProfile = createVghtpeTvghbrainRuntimeProfile('synthetic-key')
+
+const mockAiConfigState = {
+  apiKey: 'test-key',
+  geminiKey: null as string | null,
+  claudeKey: '',
+  perplexityKey: null as string | null,
+  openAiCompatible: null,
+  openAiCompatibleProfiles: [hospitalProfile],
+}
+
+jest.mock('@/src/application/hooks/medical-summary/medical-summary-peek', () => ({
+  useMedicalSummaryPeek: () => null,
+}))
+
+jest.mock('@/src/application/providers/language.provider', () => ({
+  useLanguage: () => ({
+    locale: 'zh-TW',
+    t: { ipsExport: { inferredProblems: { summaryImported: '已帶入（{count} 項）' } } },
+  }),
+}))
+
+jest.mock('sonner', () => ({ toast: { success: jest.fn(), info: jest.fn(), warning: jest.fn(), error: jest.fn() } }))
+
+jest.mock('@/src/application/hooks/patient/use-patient-query.hook', () => ({
+  usePatientQuery: () => ({ data: SYNTHETIC_PATIENT }),
+}))
+
+jest.mock('@/src/application/hooks/clinical-data/use-clinical-data-query.hook', () => ({
+  useClinicalDataQuery: () => ({
+    data: {
+      conditions: [],
+      medications: [],
+      allergies: [],
+      observations: [],
+      vitalSigns: [],
+      diagnosticReports: [],
+      procedures: [],
+      encounters: [],
+      documentReferences: [
+        {
+          id: 'doc-synth-1',
+          date: '2025-04-01',
+          type: { coding: [{ code: '18842-5', display: 'Discharge summary' }] },
+          content: [{ attachment: { contentType: 'text/plain', data: b64(SYNTHETIC_DISCHARGE) } }],
+        },
+      ],
+      compositions: [
+        {
+          id: 'comp-synth-1',
+          date: '2025-05-01',
+          section: [{ title: 'Diagnosis', text: { div: `<div>${SYNTHETIC_COMPOSITION}</div>` } }],
+        },
+      ],
+      immunizations: [],
+      consents: [],
+      devices: [],
+      carePlans: [],
+    },
+  }),
+}))
+
+jest.mock('@/src/application/stores/ai-config.store', () => ({
+  useAiConfigStore: Object.assign(jest.fn(), {
+    getState: () => mockAiConfigState,
+    subscribe: () => () => undefined,
+  }),
+  useAllApiKeys: () => mockAiConfigState,
+}))
+
+jest.mock('@/src/infrastructure/ai/services/ai.service', () => ({
+  AiService: jest.fn().mockImplementation(() => ({})),
+}))
+jest.mock('@/src/core/use-cases/ai/query-ai.use-case', () => ({
+  QueryAiUseCase: jest.fn().mockImplementation(() => ({ execute: mockQuery })),
+}))
+jest.mock('@/src/infrastructure/ai/streaming/stream-orchestrator', () => ({
+  StreamOrchestrator: jest.fn().mockImplementation(() => ({ stream: jest.fn() })),
+}))
+
+function payloadText(callIndex: number): string {
+  const request = mockQuery.mock.calls[callIndex][0] as {
+    messages: Array<{ role: string; content: string }>
+  }
+  return request.messages.map((m) => m.content).join('\n')
+}
+
+function expectMaskedPayload(text: string) {
+  for (const identifier of IDENTIFIERS) {
+    expect(text).not.toContain(identifier)
+  }
+  expect(text).toContain('[已遮蔽]')
+  for (const clinical of CLINICAL_KEPT) {
+    expect(text).toContain(clinical)
+  }
+}
+
+const unavailableService = () =>
+  new APICallError({
+    message: 'Service Unavailable',
+    url: 'https://whisper.example/v1/chat/completions',
+    requestBodyValues: {},
+    statusCode: 503,
+    responseBody: '{}',
+  })
+
+const originalEnv = { ...process.env }
+
+beforeEach(() => {
+  process.env.NEXT_PUBLIC_INTRANET_AI_ORIGIN = 'https://ai-vghtpe.mediprisma.tw'
+  window.history.replaceState({}, '', '/app/?site=vghtpe')
+  mockQuery.mockReset()
+  resetHospitalModelAvailability()
+})
+
+afterEach(() => {
+  process.env = { ...originalEnv }
+  window.history.replaceState({}, '', '/')
+})
+
+describe('IPS problem inference — outbound identifier masking', () => {
+  it('masks identifiers in the primary model request and keeps clinical text', async () => {
+    mockQuery.mockResolvedValue({ text: CANNED_LLM_RESPONSE, metadata: {} })
+    const { result } = renderHook(() => useInferredProblems())
+
+    await act(async () => {
+      await result.current.run()
+    })
+
+    expect(result.current.status).toBe('ready')
+    expect(mockQuery).toHaveBeenCalledTimes(1)
+    expectMaskedPayload(payloadText(0))
+  })
+
+  it('masks identifiers in the Luna fallback request after the hospital model fails', async () => {
+    mockQuery
+      .mockRejectedValueOnce(unavailableService())
+      .mockResolvedValueOnce({ text: CANNED_LLM_RESPONSE, metadata: {} })
+    const { result } = renderHook(() => useInferredProblems())
+
+    await act(async () => {
+      await result.current.run()
+    })
+
+    expect(result.current.status).toBe('ready')
+    expect(mockQuery).toHaveBeenCalledTimes(2)
+    expect(mockQuery.mock.calls[0][0].intranetOnly).toBeUndefined()
+    expect(mockQuery.mock.calls[1][0]).toMatchObject({
+      modelId: 'gpt-6-luna',
+      intranetOnly: true,
+    })
+    expectMaskedPayload(payloadText(0))
+    expectMaskedPayload(payloadText(1))
+  })
+})

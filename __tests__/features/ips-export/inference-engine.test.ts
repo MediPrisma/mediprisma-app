@@ -3,6 +3,7 @@ import {
   buildInferencePrompt,
   runProblemInference,
   hasPrimaryEvidence,
+  inferencePiiFromPatient,
   type EvidenceDigest,
 } from '@/features/ips-export/utils/inference-engine'
 import type { ClinicalDataCollection } from '@/src/core/entities/clinical-data.entity'
@@ -338,5 +339,57 @@ describe('buildInferencePrompt', () => {
     // system prompt asks for names only, no codes
     expect(system.content.toLowerCase()).not.toContain('snomed ct concept')
     expect(system.content.toLowerCase()).toContain('text-only')
+  })
+})
+
+describe('buildEvidenceDigest — excerpt identifier masking', () => {
+  const SYNTHETIC_EXCERPT =
+    '姓名：測試病人甲 病歷號：CHART-SYN-42 身分證：A123456789 ' +
+    '出生日期：1962-04-15 電話：0912-000-111 ' +
+    '測試病人甲因慢性腎臟病第三期入院。出院診斷：慢性腎臟病 第三期。' +
+    '2025-11-20 採檢 HbA1c 9.2%'
+
+  const patient = {
+    id: 'synthetic-patient-1',
+    resourceType: 'Patient',
+    name: [{ text: '測試病人甲', family: '測試', given: ['病人甲'] }],
+    identifier: [{ value: 'CHART-SYN-42' }],
+    birthDate: '1962-04-15',
+    telecom: [{ value: '0912-000-111' }],
+  }
+
+  it('masks names, chart numbers, IDs, phones, and labeled birth dates in discharge excerpts', () => {
+    const data = makeData({
+      documentReferences: [
+        {
+          id: 'd1',
+          date: '2025-04-01',
+          type: { coding: [{ code: '18842-5' }] },
+          content: [{ attachment: { data: b64(SYNTHETIC_EXCERPT) } }],
+        },
+      ],
+    })
+    const digest = buildEvidenceDigest(data, new Date(), 6000, inferencePiiFromPatient(patient))
+    const text = digest.dischargeExcerpts[0].text
+    expect(text).not.toMatch(/測試病人甲|CHART-SYN-42|A123456789|1962-04-15|0912-000-111/)
+    expect(text).toContain('[已遮蔽]')
+    expect(text).toContain('出院診斷：慢性腎臟病 第三期')
+    expect(text).toContain('2025-11-20 採檢 HbA1c 9.2%')
+  })
+
+  it('masks composition narratives the same way', () => {
+    const data = makeData({
+      compositions: [
+        {
+          id: 'c1',
+          date: '2025-05-01',
+          section: [{ title: 'Diagnosis', text: { div: `<div>${SYNTHETIC_EXCERPT}</div>` } }],
+        },
+      ],
+    })
+    const digest = buildEvidenceDigest(data, new Date(), 6000, inferencePiiFromPatient(patient))
+    const text = digest.dischargeExcerpts[0].text
+    expect(text).not.toMatch(/測試病人甲|CHART-SYN-42|A123456789|0912-000-111/)
+    expect(text).toContain('慢性腎臟病 第三期')
   })
 })
