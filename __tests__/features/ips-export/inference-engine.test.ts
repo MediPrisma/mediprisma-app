@@ -528,4 +528,46 @@ describe('buildEvidenceDigest — excerpt identifier masking', () => {
     expect(excerpt?.text).toContain('Sex: F')
     expect(excerpt?.text).toContain('Diagnosis: CKD')
   })
+
+  it('does not double a header colon, and keeps colspan title tables intact', () => {
+    const pii = inferencePiiFromPatient({ name: [{ text: '測試病人甲' }] })
+    const data = makeData({
+      compositions: [
+        {
+          id: 'c-header-colon',
+          section: [{
+            text: {
+              div:
+                '<table><tr><th>Patient Name:</th><th>Sex:</th></tr>' +
+                '<tr><td>Test Patient Jia</td><td>F</td></tr></table>',
+            },
+          }],
+        },
+        {
+          id: 'c-colspan-title',
+          section: [{
+            text: {
+              div:
+                '<table><tr><th colspan="2">出院摘要</th></tr>' +
+                '<tr><th>出院診斷</th><td>肺炎</td></tr>' +
+                '<tr><th>病程</th><td>已退燒</td></tr></table>',
+            },
+          }],
+        },
+      ],
+    })
+    const digest = buildEvidenceDigest(data, new Date(), 6000, pii)
+    const prompt = buildInferencePrompt(digest, pii)[1].content
+    const colonExcerpt = digest.dischargeExcerpts.find((item) => item.docId === 'c-header-colon')
+    const colspanExcerpt = digest.dischargeExcerpts.find((item) => item.docId === 'c-colspan-title')
+
+    expect(prompt).not.toContain('Test Patient Jia')
+    expect(colonExcerpt?.text).toContain('Patient Name: [已遮蔽]')
+    expect(colonExcerpt?.text).not.toContain('Patient Name::')
+    expect(colonExcerpt?.text).toContain('Sex: F')
+    expect(colspanExcerpt?.text).toContain('出院診斷')
+    expect(colspanExcerpt?.text).toContain('肺炎')
+    expect(colspanExcerpt?.text).toContain('病程')
+    expect(colspanExcerpt?.text).toContain('已退燒')
+  })
 })

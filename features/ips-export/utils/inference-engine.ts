@@ -123,19 +123,27 @@ function cellInnerHtml(rowHtml: string): string[] {
   return [...rowHtml.matchAll(/<t[hd]\b[^>]*>([\s\S]*?)<\/t[hd]>/gi)].map((match) => match[1])
 }
 
+function normalizeHeaderLabel(header: string): string {
+  return header.replace(/[:：]\s*$/u, '').trim()
+}
+
 function pairHeaderRowTables(html: string): string {
   return html.replace(/<table\b[\s\S]*?<\/table>/gi, (table) => {
     const rows = [...table.matchAll(/<tr\b[^>]*>([\s\S]*?)<\/tr>/gi)].map((match) => match[1])
     if (rows.length < 2) return table
     const headerRow = rows[0]
     if (!/<th\b/i.test(headerRow) || /<td\b/i.test(headerRow)) return table
+    // A colspan title is not a column header row.
+    if (/\bcolspan\s*=/i.test(headerRow)) return table
     const headers = cellInnerHtml(headerRow)
     if (headers.length === 0) return table
+    const dataRows = rows.slice(1).map(cellInnerHtml)
+    // Zip only when every data row lines up with the header columns.
+    if (dataRows.some((values) => values.length !== headers.length)) return table
     const lines: string[] = []
-    for (const row of rows.slice(1)) {
-      const values = cellInnerHtml(row)
+    for (const values of dataRows) {
       headers.forEach((header, index) => {
-        lines.push(`${header}: ${values[index] ?? ''}`)
+        lines.push(`${normalizeHeaderLabel(header)}: ${values[index]}`)
       })
     }
     return lines.join('\n')

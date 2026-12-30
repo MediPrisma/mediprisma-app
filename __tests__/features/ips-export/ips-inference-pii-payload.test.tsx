@@ -52,6 +52,15 @@ const SYNTHETIC_HEADER_ROW_TABLE =
   '<table><thead><tr><th>Patient Name</th><th>Sex</th><th>Diagnosis</th></tr></thead>' +
   '<tbody><tr><td>Test Patient Jia</td><td>F</td><td>CKD</td></tr></tbody></table>'
 
+const SYNTHETIC_HEADER_COLON_TABLE =
+  '<table><tr><th>Patient Name:</th><th>Sex:</th></tr>' +
+  '<tr><td>Test Patient Jia</td><td>F</td></tr></table>'
+
+const SYNTHETIC_COLSPAN_TITLE_TABLE =
+  '<table><tr><th colspan="2">出院摘要</th></tr>' +
+  '<tr><th>出院診斷</th><td>肺炎</td></tr>' +
+  '<tr><th>病程</th><td>已退燒</td></tr></table>'
+
 const IDENTIFIERS = [
   '測試病人甲',
   'CHART-SYN-42',
@@ -71,6 +80,9 @@ const CLINICAL_KEPT = [
   'Sex: F',
   'Diagnosis: CKD',
   'Assessment: CKD',
+  '出院診斷',
+  '肺炎',
+  '已退燒',
   '病程：肺炎',
   'HbA1c 9.2%',
   '病程： 肺炎',
@@ -183,6 +195,16 @@ jest.mock('@/src/application/hooks/clinical-data/use-clinical-data-query.hook', 
           id: 'comp-synth-header-row',
           date: '2025-05-07',
           section: [{ title: 'Identity', text: { div: SYNTHETIC_HEADER_ROW_TABLE } }],
+        },
+        {
+          id: 'comp-synth-header-colon',
+          date: '2025-05-08',
+          section: [{ title: 'Identity', text: { div: SYNTHETIC_HEADER_COLON_TABLE } }],
+        },
+        {
+          id: 'comp-synth-colspan-title',
+          date: '2025-05-09',
+          section: [{ title: 'Summary', text: { div: SYNTHETIC_COLSPAN_TITLE_TABLE } }],
         },
       ],
       immunizations: [],
