@@ -217,17 +217,19 @@ export function useClinicalAiInput(
 
   // The demo chart is judged against its own as-of date, not the wall clock —
   // otherwise its medications age out of scope and the pre-generated citations
-  // stop resolving. For real data, snapshot "now" for the currently loaded
-  // patient instead of calling Date.now() on every render: a millisecond-level
+  // stop resolving. For real data, snapshot "now" when the loaded chart
+  // changes instead of calling Date.now() on every render: a millisecond-level
   // dependency invalidated every clinical-data memo whenever unrelated UI
-  // state (notably the display language) changed.
+  // state (notably the display language) changed. Keying only on `patient`
+  // kept the morning snapshot after later same-day records arrived.
   const demoDataActive = isDemoDataActive()
   const clinicalScopeClock = useMemo(
     () => ({
       patient,
+      clinicalData,
       nowMs: clinicalNowMs(demoDataActive, patient?.id),
     }),
-    [demoDataActive, patient],
+    [demoDataActive, patient, clinicalData],
   )
   const scopeNowMs = clinicalScopeClock.nowMs
   const needsBaseScope = includeSources || fitState.tier === 'prioritized'
