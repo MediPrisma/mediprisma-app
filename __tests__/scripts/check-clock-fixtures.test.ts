@@ -76,6 +76,17 @@ describe('clock-fixture guard', () => {
     expect(findClockFixtureViolations(root).some((hit) => hit.includes('clinical-context-record-variants.test.tsx'))).toBe(true)
   })
 
+  it('flags a scoped window whose filter object contains commas and no pinned clock', async () => {
+    const { findClockFixtureViolations } = await import('../../scripts/check-clock-fixtures.mjs')
+    const root = mkdtempSync(join(tmpdir(), 'clock-comma-'))
+    mkdirSync(join(root, '__tests__'), { recursive: true })
+    writeFileSync(join(root, '__tests__', 'scope.test.ts'), `
+      const input = { observations: [{ effectiveDateTime: '2026-10-01' }] }
+      scopeClinicalDataForAi(input, selection, { ...ALL_DATA_FILTERS, labReportTimeRange: '3m' }, [])
+    `)
+    expect(findClockFixtureViolations(root).some((hit) => hit.includes('scope.test.ts'))).toBe(true)
+  })
+
   it('does not let a useNow mock exempt an uninjected window in the same file', async () => {
     const { findClockFixtureViolations } = await import('../../scripts/check-clock-fixtures.mjs')
     const root = mkdtempSync(join(tmpdir(), 'clock-mixed-'))
