@@ -148,11 +148,13 @@ describe('FHIR Helpers', () => {
 
   describe('calculateAge', () => {
     it('should calculate age correctly', () => {
-      const birthDate = '1990-01-01'
-      const age = calculateAge(birthDate)
-      const expectedAge = new Date().getFullYear() - 1990
-      expect(parseInt(age)).toBeGreaterThanOrEqual(expectedAge - 1)
-      expect(parseInt(age)).toBeLessThanOrEqual(expectedAge)
+      const now = new Date('2026-06-15T12:00:00')
+      expect(calculateAge('1990-01-01', now)).toBe('36')
+      expect(calculateAge('1990-01-01')).toBe(calculateAge('1990-01-01', new Date()))
+    })
+
+    it('does not treat a Jan 1 birthday as already reached on Dec 31', () => {
+      expect(calculateAge('1997-01-01', new Date('2026-12-31T12:00:00'))).toBe('29')
     })
 
     it('should return N/A for undefined', () => {
@@ -160,9 +162,8 @@ describe('FHIR Helpers', () => {
     })
 
     it('should handle leap year births', () => {
-      const birthDate = '2000-02-29'
-      const age = calculateAge(birthDate)
-      expect(parseInt(age)).toBeGreaterThan(0)
+      expect(calculateAge('2000-02-29', new Date('2024-02-29T12:00:00'))).toBe('24')
+      expect(calculateAge('2000-02-29', new Date('2025-02-28T12:00:00'))).toBe('24')
     })
   })
 

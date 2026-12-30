@@ -191,8 +191,8 @@ describe('labReportsCategory — pivot rendering (full-history mode)', () => {
 })
 
 describe('labReportsCategory — window fallback (empty range)', () => {
-  // All readings are from 2026; a '1w' window relative to test-run "now" will
-  // usually be empty, forcing the recent-sampling-day fallback.
+  // Readings are from 2020; a '1w' window against the injected 2026-06-01 clock
+  // is empty, forcing the recent-sampling-day fallback.
   const oldData = [
     { resourceType: 'Observation', code: { text: 'Creatinine' }, valueQuantity: { value: 1.2, unit: 'mg/dL' }, effectiveDateTime: '2020-01-10' },
     { resourceType: 'Observation', code: { text: 'Creatinine' }, valueQuantity: { value: 1.5, unit: 'mg/dL' }, effectiveDateTime: '2020-02-10' },
@@ -204,6 +204,7 @@ describe('labReportsCategory — window fallback (empty range)', () => {
       oldData,
       { labDepth: '8', labReportTimeRange: '1w' } as any,
       allOld,
+      Date.parse('2026-06-01T00:00:00Z'),
     )
     const items = Array.isArray(s) ? [] : s?.items ?? []
     expect(items.some((i) => i.includes('no labs fell within the selected time range'))).toBe(true)
@@ -217,6 +218,7 @@ describe('labReportsCategory — window fallback (empty range)', () => {
       oldData,
       { labDepth: '8', labReportTimeRange: '1w' } as any,
       allOld,
+      Date.parse('2026-06-01T00:00:00Z'),
     )
     expect(count).toBeGreaterThan(0)
   })

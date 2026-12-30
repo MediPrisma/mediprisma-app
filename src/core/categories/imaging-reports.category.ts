@@ -198,7 +198,7 @@ export const imagingReportsCategory: DataCategory<ImagingReportData> = {
     return [...reportItems, ...standaloneItems]
   },
   
-  getCount: (data, filters, allClinicalData) => {
+  getCount: (data, filters, allClinicalData, nowMs) => {
     const groupingKeys = displayGroupingKeys(data)
     // Filter out reports without content (matching useReportsData logic)
     let filtered = data.filter(report => {
@@ -214,7 +214,7 @@ export const imagingReportsCategory: DataCategory<ImagingReportData> = {
     
     const timeRange = filters.imagingReportTimeRange as string
     if (timeRange && timeRange !== 'all') {
-      const inWindow = makeTimeRangeTest(timeRange, allClinicalData)
+      const inWindow = makeTimeRangeTest(timeRange, allClinicalData, nowMs)
       filtered = filtered.filter(report =>
         inWindow(getReportDate(report))
       )
@@ -227,7 +227,7 @@ export const imagingReportsCategory: DataCategory<ImagingReportData> = {
     return groupedReportCount(filtered, visibleReportGroupingKeys(filtered, groupingKeys))
   },
   
-  getContextSection: (data, filters, allClinicalData): ClinicalContextSection | null => {
+  getContextSection: (data, filters, allClinicalData, nowMs): ClinicalContextSection | null => {
     if (data.length === 0) return null
     // Establish ambiguity on the complete source set, before latest/time filters
     // can remove an otherwise conflicting copy of an exam.
@@ -237,7 +237,7 @@ export const imagingReportsCategory: DataCategory<ImagingReportData> = {
 
     const timeRange = filters.imagingReportTimeRange as string
     if (timeRange && timeRange !== 'all') {
-      const inWindow = makeTimeRangeTest(timeRange, allClinicalData)
+      const inWindow = makeTimeRangeTest(timeRange, allClinicalData, nowMs)
       filtered = filtered.filter(report =>
         inWindow(getReportDate(report))
       )

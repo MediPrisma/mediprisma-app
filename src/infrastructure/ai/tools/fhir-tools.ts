@@ -780,16 +780,30 @@ function matchesImagingQuery(searchText: string, query?: string): boolean {
   return aliases.some(alias => matchSubstring(searchText, alias))
 }
 
-function calculateAge(birthDate?: string): number | null {
+function calculateAge(birthDate?: string, now: Date | number = new Date()): number | null {
   if (!birthDate) return null
-  const birth = new Date(birthDate)
-  if (Number.isNaN(birth.getTime())) return null
-  const today = new Date()
-  let age = today.getFullYear() - birth.getFullYear()
-  const m = today.getMonth() - birth.getMonth()
+  const match = /^(\d{4})(?:-(\d{2})(?:-(\d{2}))?)?/.exec(birthDate)
+  const today = now instanceof Date ? now : new Date(now)
+  let year: number
+  let month: number | undefined
+  let day: number | undefined
+  if (match) {
+    year = Number(match[1])
+    month = match[2] ? Number(match[2]) : undefined
+    day = match[3] ? Number(match[3]) : undefined
+  } else {
+    const birth = new Date(birthDate)
+    if (Number.isNaN(birth.getTime())) return null
+    year = birth.getFullYear()
+    month = birth.getMonth() + 1
+    day = birth.getDate()
+  }
+  let age = today.getFullYear() - year
   if (
     birthDate.length > 4
-    && (m < 0 || (birthDate.length === 10 && m === 0 && today.getDate() < birth.getDate()))
+    && month !== undefined
+    && ((today.getMonth() + 1 - month) < 0
+      || (birthDate.length === 10 && day !== undefined && today.getMonth() + 1 === month && today.getDate() < day))
   ) age--
   return age
 }

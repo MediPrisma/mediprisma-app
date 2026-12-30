@@ -12,6 +12,10 @@ jest.mock('@/src/application/hooks/patient/use-patient-query.hook', () => ({ use
 jest.mock('@/src/application/providers/data-selection.provider', () => ({ useDataSelection: () => ({ getProfile: () => mockProfile }) }))
 jest.mock('@/src/application/providers/language.provider', () => ({ useLanguage: () => ({ locale: 'en' }) }))
 jest.mock('@/src/shared/hooks/use-now.hook', () => ({ useNow: () => Date.parse('2026-10-03') }))
+jest.mock('@/src/shared/constants/demo-data.constants', () => {
+  const actual = jest.requireActual('@/src/shared/constants/demo-data.constants')
+  return { ...actual, clinicalNowMs: () => Date.parse('2026-10-03') }
+})
 
 it('keeps unresolved report and observation payloads out of actual registry-generated AI context', () => {
   ensureCategoriesInitialized()

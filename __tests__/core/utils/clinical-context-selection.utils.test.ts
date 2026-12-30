@@ -88,8 +88,8 @@ describe('a malformed newest date does not break context building', () => {
       { id: 'opd', class: { code: 'AMB' }, period: { start: '2026-08-30' } },
       { id: 'bad', class: { code: 'AMB' }, period: { start: '20260901' } },
     ]
-    expect(() => filterEncounterRecords(encounters, '3m', { encounters })).not.toThrow()
-    const kept = filterEncounterRecords(encounters, '3m', { encounters }).map((encounter) => encounter.id)
+    expect(() => filterEncounterRecords(encounters, '3m', { encounters }, NOW)).not.toThrow()
+    const kept = filterEncounterRecords(encounters, '3m', { encounters }, NOW).map((encounter) => encounter.id)
     expect(kept).toContain('opd')
   })
 

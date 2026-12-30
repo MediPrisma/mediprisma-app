@@ -10,17 +10,9 @@ import {
 describe('Date Utilities', () => {
   describe('calculateAge', () => {
     it('should calculate age correctly', () => {
-      // Arrange
-      const birthDate = '1990-01-01'
-      const today = new Date()
-      const expectedAge = today.getFullYear() - 1990
-
-      // Act
-      const age = calculateAge(birthDate)
-
-      // Assert
-      expect(parseInt(age)).toBeGreaterThanOrEqual(expectedAge - 1)
-      expect(parseInt(age)).toBeLessThanOrEqual(expectedAge)
+      const now = new Date('2026-06-15T12:00:00')
+      expect(calculateAge('1990-01-01', now)).toBe('36')
+      expect(calculateAge('1990-01-01')).toBe(calculateAge('1990-01-01', new Date()))
     })
 
     it('should return Unknown for undefined birth date', () => {
@@ -40,15 +32,10 @@ describe('Date Utilities', () => {
     })
 
     it('should handle leap year births correctly', () => {
-      // Arrange
-      const birthDate = '2000-02-29'
-
-      // Act
-      const age = calculateAge(birthDate)
-
-      // Assert
-      expect(age).toBeDefined()
-      expect(age).not.toBe('N/A')
+      expect(calculateAge('2000-02-29', new Date('2024-02-28T12:00:00'))).toBe('23')
+      expect(calculateAge('2000-02-29', new Date('2024-02-29T12:00:00'))).toBe('24')
+      expect(calculateAge('2000-02-29', new Date('2025-02-28T12:00:00'))).toBe('24')
+      expect(calculateAge('2000-02-29', new Date('2025-03-01T12:00:00'))).toBe('25')
     })
   })
 
@@ -236,25 +223,28 @@ describe('Date Utilities', () => {
       const date = new Date(now.getTime() - 10 * 24 * 60 * 60 * 1000) // 10 days ago
       expect(isWithinTimeRange(date.toISOString(), '24h')).toBe(false)
     })
+
+    it('defaults to the real clock and honors an injected now', () => {
+      const recent = new Date(Date.now() - 2 * 24 * 60 * 60 * 1000).toISOString()
+      expect(isWithinTimeRange(recent, '1w')).toBe(true)
+      expect(isWithinTimeRange(recent, '1w', Date.now())).toBe(true)
+      expect(isWithinTimeRange(recent, '1w', Date.parse('2020-01-01T00:00:00Z'))).toBe(false)
+    })
   })
 
   describe('calculateAge - edge cases', () => {
     it('should handle birthday today', () => {
-      const today = new Date()
-      const birthYear = today.getFullYear() - 30
-      const birthDate = `${birthYear}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`
-      const age = calculateAge(birthDate)
-      expect(parseInt(age)).toBe(30)
+      expect(calculateAge('1996-06-15', new Date('2026-06-15T12:00:00'))).toBe('30')
     })
 
     it('should handle birthday tomorrow (not yet birthday this year)', () => {
-      const today = new Date()
-      const tomorrow = new Date(today)
-      tomorrow.setDate(today.getDate() + 1)
-      const birthYear = today.getFullYear() - 30
-      const birthDate = `${birthYear}-${String(tomorrow.getMonth() + 1).padStart(2, '0')}-${String(tomorrow.getDate()).padStart(2, '0')}`
-      const age = calculateAge(birthDate)
-      expect(parseInt(age)).toBe(29)
+      expect(calculateAge('1996-06-16', new Date('2026-06-15T12:00:00'))).toBe('29')
+    })
+
+    it('keeps the pre-birthday age on Dec 31 and turns over on Jan 1', () => {
+      expect(calculateAge('1997-01-01', new Date('2026-12-31T12:00:00'))).toBe('29')
+      expect(calculateAge('1997-01-01', new Date('2027-01-01T12:00:00'))).toBe('30')
+      expect(calculateAge('1996-12-31', new Date('2026-12-31T12:00:00'))).toBe('30')
     })
 
     it('should return Unknown for null', () => {

@@ -129,6 +129,7 @@ export function useEncountersContext(
           (clinicalData.procedures as any[]) ?? [],
           options?.filters,
           clinicalData as { encounters?: any[] },
+          nowMs,
         )
       : []
 
@@ -167,6 +168,7 @@ export function useEncountersContext(
       encounters,
       timeRange,
       clinicalData as { encounters?: any[] },
+      nowMs,
     )
 
     const items: string[] = []

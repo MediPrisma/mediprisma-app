@@ -98,7 +98,7 @@ describe('buildClinicalContextCoverageSection', () => {
     const items = buildClinicalContextCoverageSection(ALL_DATA_SELECTION, ALL_DATA_FILTERS, data, ['d2'], NOW)!.items
     expect(items).toContain('Documents: status=included; source_records=2; included_records=1; query=local/imported-or-not-reported; included_dates=2025-05-22')
     // A study counts toward included_records, so its day is listed with the reports'.
-    // The imaging window is read off the wall clock, so the days are relative to it.
+    // Days stay relative to the injected nowMs so the 1-year imaging window does not age out.
     const daysAgo = (n: number) => new Date(Date.now() - n * 86_400_000).toISOString().slice(0, 10)
     const mixed = {
       diagnosticReports: [

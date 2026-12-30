@@ -25,6 +25,7 @@
     "check:auth-domains": "node scripts/check-auth-domains.mjs",
     "prepare": "git config core.hooksPath .githooks || true",
     "check:lockfile": "node scripts/check-lockfile.mjs",
+    "check:clock-fixtures": "node scripts/check-clock-fixtures.mjs",
     "fix:lockfile": "node scripts/check-lockfile.mjs --fix",
     "validate:ips": "node scripts/validate-ips.mjs",
     "generate:ips-validation-fixture": "node scripts/generate-ips-validation-fixture.cjs",

@@ -42,22 +42,22 @@ export const immunizationsCategory: DataCategory<ImmunizationEntity> = {
 
   extractData: (clinicalData) => clinicalData?.immunizations || [],
 
-  getCount: (data, filters) => {
+  getCount: (data, filters, _allClinicalData, nowMs) => {
     const timeRange = (filters?.immunizationTimeRange as string) || 'all'
     if (timeRange === 'all') return data.length
     const filtered = data.filter((imm: any) =>
-      isWithinTimeRange(imm.occurrenceDateTime, timeRange)
+      isWithinTimeRange(imm.occurrenceDateTime, timeRange, nowMs)
     )
     return filtered.length
   },
 
-  getContextSection: (data, filters): ClinicalContextSection | null => {
+  getContextSection: (data, filters, _allClinicalData, nowMs): ClinicalContextSection | null => {
     if (!Array.isArray(data) || data.length === 0) return null
 
     const timeRange = (filters?.immunizationTimeRange as string) || 'all'
     const filtered = timeRange === 'all'
       ? data
-      : data.filter((imm: any) => isWithinTimeRange(imm.occurrenceDateTime, timeRange))
+      : data.filter((imm: any) => isWithinTimeRange(imm.occurrenceDateTime, timeRange, nowMs))
 
     if (filtered.length === 0) return null
 

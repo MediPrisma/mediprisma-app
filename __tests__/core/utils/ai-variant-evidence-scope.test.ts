@@ -28,9 +28,9 @@ it('retains selected value-free uncertainty but removes disabled domains entirel
 
 it('applies the same uncertainty selection to the direct context use case', () => {
   const useCase = new GenerateClinicalContextUseCase()
-  const text = JSON.stringify(useCase.execute(null, input(), { selection: ALL_DATA_SELECTION, filters: { ...ALL_DATA_FILTERS, labReportTimeRange: '3m' } }))
+  const text = JSON.stringify(useCase.execute(null, input(), { selection: ALL_DATA_SELECTION, filters: { ...ALL_DATA_FILTERS, labReportTimeRange: '3m' }, nowMs: Date.parse('2026-10-02') }))
   expect(text).not.toContain('outside the selected evidence')
   expect(text).not.toMatch(/Excluded historical measurement|2021-10-01|2823-3/)
-  const disabled = useCase.execute(null, input(), { selection: { ...ALL_DATA_SELECTION, labReports: false, vitalSigns: false, observations: false, documents: false }, filters: ALL_DATA_FILTERS })
+  const disabled = useCase.execute(null, input(), { selection: { ...ALL_DATA_SELECTION, labReports: false, vitalSigns: false, observations: false, documents: false }, filters: ALL_DATA_FILTERS, nowMs: Date.parse('2026-10-02') })
   expect(disabled.some(section => section.title === 'Unresolved source-record variants')).toBe(false)
 })

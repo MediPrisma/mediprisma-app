@@ -52,39 +52,41 @@ class DataCategoryRegistryImpl {
   }
   
   // Get count for a specific category
-  getCategoryCount(categoryId: string, clinicalData: any, filters: DataFilters): number {
+  getCategoryCount(categoryId: string, clinicalData: any, filters: DataFilters, nowMs?: number): number {
     const category = this.categories.get(categoryId)
     if (!category) return 0
     
     const data = category.extractData(clinicalData)
-    return category.getCount(data, filters as any, clinicalData)
+    return category.getCount(data, filters as any, clinicalData, nowMs)
   }
   
   // Get context section for a specific category
   getCategoryContext(
     categoryId: string,
     clinicalData: any,
-    filters: DataFilters
+    filters: DataFilters,
+    nowMs?: number,
   ) {
     const category = this.categories.get(categoryId)
     if (!category) return null
     
     const data = category.extractData(clinicalData)
-    return category.getContextSection(data, filters as any, clinicalData)
+    return category.getContextSection(data, filters as any, clinicalData, nowMs)
   }
   
   // Get all context sections for selected categories
   getAllContextSections(
     selection: DataSelection,
     clinicalData: any,
-    filters: DataFilters
+    filters: DataFilters,
+    nowMs?: number,
   ) {
     const sections: any[] = []
     
     this.getAll().forEach((category) => {
       if (!(selection as any)[category.id]) return
       
-      const context = this.getCategoryContext(category.id, clinicalData, filters)
+      const context = this.getCategoryContext(category.id, clinicalData, filters, nowMs)
       if (context) {
         if (Array.isArray(context)) {
           sections.push(...context)

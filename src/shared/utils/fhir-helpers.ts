@@ -124,15 +124,31 @@ export function round1(n: number): number {
 /**
  * Calculate age from birth date
  */
-export function calculateAge(birthDate?: string): string {
+export function calculateAge(birthDate?: string, now: Date | number = new Date()): string {
   if (!birthDate) return "N/A"
   try {
-    const birth = new Date(birthDate)
-    const today = new Date()
-    let age = today.getFullYear() - birth.getFullYear()
-    const monthDiff = today.getMonth() - birth.getMonth()
-    if (monthDiff < 0 || (monthDiff === 0 && today.getDate() < birth.getDate())) {
-      age--
+    const match = /^(\d{4})(?:-(\d{2})(?:-(\d{2}))?)?/.exec(birthDate)
+    const today = now instanceof Date ? now : new Date(now)
+    let year: number
+    let month: number | undefined
+    let day: number | undefined
+    if (match) {
+      year = Number(match[1])
+      month = match[2] ? Number(match[2]) : undefined
+      day = match[3] ? Number(match[3]) : undefined
+    } else {
+      const birth = new Date(birthDate)
+      if (Number.isNaN(birth.getTime())) return "N/A"
+      year = birth.getFullYear()
+      month = birth.getMonth() + 1
+      day = birth.getDate()
+    }
+    let age = today.getFullYear() - year
+    if (month !== undefined) {
+      const monthDiff = today.getMonth() + 1 - month
+      if (monthDiff < 0 || (day !== undefined && monthDiff === 0 && today.getDate() < day)) {
+        age--
+      }
     }
     return `${birthDate.length < 10 ? '~' : ''}${age}`
   } catch (error) {

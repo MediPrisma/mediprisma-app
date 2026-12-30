@@ -21,7 +21,8 @@ export class GenerateClinicalContextUseCase {
     options: ClinicalContextOptions
   ): ClinicalContextSection[] {
     const { selection, filters } = options
-    const uncertainty = scopeVariantNoticeForAi(clinicalData, selection, filters, [])
+    const nowMs = options.nowMs ?? Date.now()
+    const uncertainty = scopeVariantNoticeForAi(clinicalData, selection, filters, [], nowMs)
     clinicalData = excludeUnresolvedDecisionVariants(clinicalData, selection)
     const context: ClinicalContextSection[] = []
 
@@ -108,7 +109,8 @@ export class GenerateClinicalContextUseCase {
       const filtered = this.filterByTimeRange(
         clinicalData.diagnosticReports,
         filters.labReportTimeRange,
-        r => r.effectiveDateTime
+        r => r.effectiveDateTime,
+        nowMs,
       )
 
       if (filtered.length === 0) {
@@ -145,7 +147,8 @@ export class GenerateClinicalContextUseCase {
     if (selection.vitalSigns) {
       const vitalItems = this.formatVitalSigns(
         clinicalData.vitalSigns,
-        filters.vitalSignsTimeRange
+        filters.vitalSignsTimeRange,
+        nowMs,
       )
       context.push(...vitalItems)
     }
@@ -174,11 +177,12 @@ export class GenerateClinicalContextUseCase {
   private filterByTimeRange<T>(
     items: T[],
     range: TimeRange,
-    getDate: (item: T) => string | undefined
+    getDate: (item: T) => string | undefined,
+    nowMs: number,
   ): T[] {
     if (range === 'all') return items
 
-    const now = new Date()
+    const now = new Date(nowMs)
     const startDate = new Date(now)
 
     switch (range) {
@@ -260,13 +264,14 @@ export class GenerateClinicalContextUseCase {
 
   private formatVitalSigns(
     vitalSigns: ObservationEntity[],
-    timeRange: TimeRange
+    timeRange: TimeRange,
+    nowMs: number,
   ): ClinicalContextSection[] {
     if (vitalSigns.length === 0) {
       return []
     }
 
-    const filtered = this.filterByTimeRange(vitalSigns, timeRange, v => v.effectiveDateTime)
+    const filtered = this.filterByTimeRange(vitalSigns, timeRange, v => v.effectiveDateTime, nowMs)
 
     if (filtered.length === 0) {
       return [{ title: 'Vital Signs', items: ['No vital signs found within the selected time range.'] }]

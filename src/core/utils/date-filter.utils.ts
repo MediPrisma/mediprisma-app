@@ -2,21 +2,30 @@
 // Shared utilities for time range filtering across categories
 // Following DRY (Don't Repeat Yourself) principle
 
+/** Instant used by wall-clock windows. Omitted means the real clock. */
+export type ClockNow = Date | number
+
+export function resolveClock(now?: ClockNow): Date {
+  if (now === undefined) return new Date()
+  return now instanceof Date ? now : new Date(now)
+}
+
 /**
  * Check if a date string is within the specified time range
  * @param dateString - ISO date string to check
  * @param range - Time range identifier ('1w', '1m', '3m', '6m', '1y', 'all')
+ * @param now - Optional clock; defaults to the real current time
  * @returns true if date is within range or range is 'all'
  */
-export function isWithinTimeRange(dateString: string | undefined, range: string): boolean {
+export function isWithinTimeRange(dateString: string | undefined, range: string, now?: ClockNow): boolean {
   if (range === 'all') return true
   if (!dateString) return false
   
   const date = new Date(dateString)
   if (Number.isNaN(date.getTime())) return false
   
-  const now = new Date()
-  const diffInMs = now.getTime() - date.getTime()
+  const clock = resolveClock(now)
+  const diffInMs = clock.getTime() - date.getTime()
   const diffInDays = diffInMs / (1000 * 60 * 60 * 24)
   
   switch (range) {
@@ -84,12 +93,13 @@ export function resolveSinceLastVisitCutoff(
 export function makeTimeRangeTest(
   range: string,
   clinicalData?: { encounters?: EncounterLike[] } | null,
+  now?: ClockNow,
 ): (dateString: string | undefined) => boolean {
   if (range === SINCE_LAST_VISIT) {
     const cutoff = resolveSinceLastVisitCutoff(clinicalData?.encounters)
     if (!cutoff) return () => false
-    const today = new Date().toISOString().slice(0, 10)
+    const today = resolveClock(now).toISOString().slice(0, 10)
     return (dateString) => !!dateString && dateString.slice(0, 10) >= cutoff && dateString.slice(0, 10) <= today
   }
-  return (dateString) => isWithinTimeRange(dateString, range)
+  return (dateString) => isWithinTimeRange(dateString, range, now)
 }

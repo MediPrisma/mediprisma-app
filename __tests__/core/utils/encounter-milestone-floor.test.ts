@@ -11,9 +11,10 @@ describe('filterEncounterRecords milestone floor', () => {
     enc('imp-ancient', '2022-08-08', 'IMP'),
   ]
   const data = { encounters }
+  const nowMs = Date.parse('2026-09-01T00:00:00Z')
 
   it('keeps admissions and ER visits within 24 months of the newest visit even outside a 6m window', () => {
-    const kept = filterEncounterRecords(encounters, '6m', data).map((e) => e.id)
+    const kept = filterEncounterRecords(encounters, '6m', data, nowMs).map((e) => e.id)
     expect(kept).toContain('amb-new')
     expect(kept).toContain('imp-old')
     expect(kept).toContain('emer-old')
@@ -22,6 +23,6 @@ describe('filterEncounterRecords milestone floor', () => {
   })
 
   it('leaves the all-time window untouched', () => {
-    expect(filterEncounterRecords(encounters, 'all', data)).toHaveLength(5)
+    expect(filterEncounterRecords(encounters, 'all', data, nowMs)).toHaveLength(5)
   })
 })
