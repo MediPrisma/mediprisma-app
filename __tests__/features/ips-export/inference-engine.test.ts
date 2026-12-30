@@ -461,4 +461,32 @@ describe('buildEvidenceDigest — excerpt identifier masking', () => {
     expect(nameExcerpt?.text).toBe('Patient Name: [已遮蔽]\nSex: F')
     expect(addressExcerpt?.text).toBe('地址：[已遮蔽]\n病程：肺炎')
   })
+
+  it('keeps table label/value pairs and masks identifiers in multi-column XHTML rows', () => {
+    const pii = inferencePiiFromPatient({ name: [{ text: '測試病人甲' }] })
+    const data = makeData({
+      compositions: [
+        {
+          id: 'c-table',
+          section: [{
+            text: {
+              div:
+                '<table><tr><th>Patient Name:</th><td>Test Patient Jia</td><th>Sex:</th><td>F</td></tr>' +
+                '<tr><th>地址：</th><td>合成路甲號</td><th>病程：</th><td>肺炎</td></tr></table>',
+            },
+          }],
+        },
+      ],
+    })
+    const digest = buildEvidenceDigest(data, new Date(), 6000, pii)
+    const prompt = buildInferencePrompt(digest, pii)[1].content
+    const excerpt = digest.dischargeExcerpts.find((item) => item.docId === 'c-table')
+
+    expect(prompt).not.toContain('Test Patient Jia')
+    expect(prompt).not.toContain('合成路甲號')
+    expect(excerpt?.text).toContain('Patient Name: [已遮蔽]')
+    expect(excerpt?.text).toContain('Sex: F')
+    expect(excerpt?.text).toContain('地址： [已遮蔽]')
+    expect(excerpt?.text).toContain('病程： 肺炎')
+  })
 })

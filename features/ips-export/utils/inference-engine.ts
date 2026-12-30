@@ -115,6 +115,8 @@ export interface EvidenceDigest {
  * newlines so scrubFreeText can stop at field boundaries; collapsing those
  * breaks into spaces would hide unlabeled following lines (e.g. Sex) from
  * the Latin-name rule and let a labeled address swallow later clinical text.
+ * Table header cells stay on the same line as the following value so a
+ * label and its value remain paired; each data cell then ends the field.
  */
 function stripHtml(html: string): string {
   return html
@@ -122,6 +124,9 @@ function stripHtml(html: string): string {
     .replace(/<script[\s\S]*?<\/script>/gi, ' ')
     .replace(/<\s*br(?:\s[^>]*)?\s*\/?\s*>/gi, '\n')
     .replace(/<\/?\s*(?:p|div|tr|li|h[1-6]|section|article|header|footer|blockquote|pre|table|thead|tbody)(?:\s[^>]*)?\s*\/?\s*>/gi, '\n')
+    .replace(/<\/?\s*th(?:\s[^>]*)?\s*\/?\s*>/gi, ' ')
+    .replace(/<\s*td(?:\s[^>]*)?\s*\/?\s*>/gi, ' ')
+    .replace(/<\/\s*td(?:\s[^>]*)?\s*>/gi, '\n')
     .replace(/<[^>]+>/g, ' ')
     .replace(/&nbsp;/gi, ' ')
     .replace(/&amp;/gi, '&')

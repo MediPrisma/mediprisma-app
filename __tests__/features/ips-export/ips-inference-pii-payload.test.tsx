@@ -44,6 +44,10 @@ const SYNTHETIC_NESTED_NAME =
 const SYNTHETIC_NESTED_ADDRESS =
   '<div>地址：合成路甲號<p>病程：肺炎</p></div>'
 
+const SYNTHETIC_TABLE_FIELDS =
+  '<table><tr><th>Patient Name:</th><td>Test Patient Jia</td><th>Sex:</th><td>F</td></tr>' +
+  '<tr><th>地址：</th><td>合成路甲號</td><th>病程：</th><td>肺炎</td></tr></table>'
+
 const IDENTIFIERS = [
   '測試病人甲',
   'CHART-SYN-42',
@@ -64,6 +68,7 @@ const CLINICAL_KEPT = [
   'Assessment: CKD',
   '病程：肺炎',
   'HbA1c 9.2%',
+  '病程： 肺炎',
 ]
 
 function b64(s: string): string {
@@ -163,6 +168,11 @@ jest.mock('@/src/application/hooks/clinical-data/use-clinical-data-query.hook', 
           id: 'comp-synth-nested-address',
           date: '2025-05-05',
           section: [{ title: 'Course', text: { div: SYNTHETIC_NESTED_ADDRESS } }],
+        },
+        {
+          id: 'comp-synth-table',
+          date: '2025-05-06',
+          section: [{ title: 'Identity', text: { div: SYNTHETIC_TABLE_FIELDS } }],
         },
       ],
       immunizations: [],
