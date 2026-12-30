@@ -124,7 +124,12 @@ function cellInnerHtml(rowHtml: string): string[] {
 }
 
 function normalizeHeaderLabel(header: string): string {
-  return header.replace(/[:：]\s*$/u, '').trim()
+  return header
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .replace(/[:：]\s*$/u, '')
+    .trim()
 }
 
 function pairHeaderRowTables(html: string): string {

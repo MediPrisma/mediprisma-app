@@ -66,6 +66,10 @@ const SYNTHETIC_HEADER_NOTE_TABLE =
   '<tr><td>Test Patient Jia</td><td>F</td></tr>' +
   '<tr><td colspan="2">病程穩定</td></tr></table>'
 
+const SYNTHETIC_BOLD_HEADER_TABLE =
+  '<table><tr><th><b>Patient Name:</b></th><th><span>Sex</span></th></tr>' +
+  '<tr><td>Test Patient Jia</td><td>F</td></tr></table>'
+
 const IDENTIFIERS = [
   '測試病人甲',
   'CHART-SYN-42',
@@ -216,6 +220,11 @@ jest.mock('@/src/application/hooks/clinical-data/use-clinical-data-query.hook', 
           id: 'comp-synth-header-note',
           date: '2025-05-10',
           section: [{ title: 'Identity', text: { div: SYNTHETIC_HEADER_NOTE_TABLE } }],
+        },
+        {
+          id: 'comp-synth-bold-header',
+          date: '2025-05-11',
+          section: [{ title: 'Identity', text: { div: SYNTHETIC_BOLD_HEADER_TABLE } }],
         },
       ],
       immunizations: [],

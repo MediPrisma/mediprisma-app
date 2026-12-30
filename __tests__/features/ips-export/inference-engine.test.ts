@@ -597,4 +597,30 @@ describe('buildEvidenceDigest — excerpt identifier masking', () => {
     expect(excerpt?.text).toContain('Sex: F')
     expect(excerpt?.text).toContain('病程穩定')
   })
+
+  it('strips formatting tags from a header before normalizing its trailing colon', () => {
+    const pii = inferencePiiFromPatient({ name: [{ text: '測試病人甲' }] })
+    const data = makeData({
+      compositions: [
+        {
+          id: 'c-bold-header',
+          section: [{
+            text: {
+              div:
+                '<table><tr><th><b>Patient Name:</b></th><th><span>Sex</span></th></tr>' +
+                '<tr><td>Test Patient Jia</td><td>F</td></tr></table>',
+            },
+          }],
+        },
+      ],
+    })
+    const digest = buildEvidenceDigest(data, new Date(), 6000, pii)
+    const prompt = buildInferencePrompt(digest, pii)[1].content
+    const excerpt = digest.dischargeExcerpts.find((item) => item.docId === 'c-bold-header')
+
+    expect(prompt).not.toContain('Test Patient Jia')
+    expect(excerpt?.text).toContain('Patient Name: [已遮蔽]')
+    expect(excerpt?.text).not.toMatch(/Patient Name:\s*:/)
+    expect(excerpt?.text).toContain('Sex: F')
+  })
 })
