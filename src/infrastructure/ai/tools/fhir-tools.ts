@@ -12,6 +12,7 @@ import { clinicalSourceNodesEqualWithContext } from '@/src/core/services/clinica
 // Every tool response goes through `scrubPii()` so cloud LLMs never see
 // patient ID, DOB, or provider names.
 import { tool } from 'ai'
+import { birthCalendarForAge } from '@/src/shared/utils/fhir-date-only'
 import { sourceSelfPurchase } from '@/src/shared/utils/medication-source-markers'
 import { sourceComparisonNarrative } from '@/src/shared/utils/source-record-comparison'
 import { summarizeSourceComparisons } from '@/src/shared/utils/source-record-comparison'
@@ -782,14 +783,14 @@ function matchesImagingQuery(searchText: string, query?: string): boolean {
 
 function calculateAge(birthDate?: string): number | null {
   if (!birthDate) return null
-  const birth = new Date(birthDate)
-  if (Number.isNaN(birth.getTime())) return null
+  const birth = birthCalendarForAge(birthDate)
+  if (Number.isNaN(birth.time) || Number.isNaN(birth.year)) return null
   const today = new Date()
-  let age = today.getFullYear() - birth.getFullYear()
-  const m = today.getMonth() - birth.getMonth()
+  let age = today.getFullYear() - birth.year
+  const m = today.getMonth() - birth.monthIndex
   if (
     birthDate.length > 4
-    && (m < 0 || (birthDate.length === 10 && m === 0 && today.getDate() < birth.getDate()))
+    && (m < 0 || (birthDate.length === 10 && m === 0 && today.getDate() < birth.day))
   ) age--
   return age
 }
