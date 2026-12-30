@@ -45,7 +45,8 @@ export interface AiQueryRequest {
    * drop the flag, so callers must still defensively parse the returned text.
    */
   responseFormat?: 'json'
-  /** A hospital-model fallback: only the intranet Luna, never a cloud route. */
+  /** A hospital-model fallback: GPT-6 Luna only through the hospital gateway,
+   *  which forwards to Azure GlobalStandard. Not the public cloud proxy. */
   intranetOnly?: boolean
 }
 

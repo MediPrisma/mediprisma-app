@@ -62,7 +62,8 @@ export interface StreamConfig {
   /** Optional per-request idle window. Slow local models need longer for the
    *  first token after evaluating a large selected clinical context. */
   idleTimeoutMs?: number
-  /** A hospital-model fallback: only the intranet Luna, never a cloud route. */
+  /** A hospital-model fallback: GPT-6 Luna only through the hospital gateway,
+   *  which forwards to Azure GlobalStandard. Not the public cloud proxy. */
   intranetOnly?: boolean
   /** 0 when a fallback waits, so a failing model is not retried first. */
   maxRetries?: 0

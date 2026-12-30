@@ -71,8 +71,8 @@ export interface UseInferredProblemsResult {
    *  — run() will import those instead of running a fresh inference, and the
    *  trigger button should say so. */
   summaryProblemCount: number
-  /** The hospital model whose failure made GPT-6 Luna（院內） infer the current
-   *  AI rows (issue #755); null otherwise. */
+  /** The hospital model whose failure made GPT-6 Luna infer the current
+   *  AI rows, through the hospital gateway to Azure (issue #755); null otherwise. */
   aiFallbackFrom: string | null
 }
 

@@ -30,7 +30,7 @@ afterEach(() => localStorage.clear())
 
 test('a fallback result shows the one-line source', () => {
   show('tvghbrain3.5')
-  expect(screen.getByRole('status')).toHaveTextContent('改由 GPT-6 Luna（院內）產生。')
+  expect(screen.getByRole('status')).toHaveTextContent('改由 GPT-6 Luna 產生（經醫院 gateway 送至 Azure，Global 處理範圍）。')
 })
 
 test('an ordinary result shows no source line', () => {
@@ -41,6 +41,6 @@ test('an ordinary result shows no source line', () => {
 test('a summary where only some cards fell back says only part of it did', () => {
   const hospital = { requestedModelId: 'h', routedModelId: 'h', actualModelId: 'tvghbrain3.5', actualModelIds: ['tvghbrain3.5'] }
   const luna = { requestedModelId: 'h', routedModelId: 'gpt-6-luna', actualModelId: 'gpt-6-luna', actualModelIds: ['gpt-6-luna'], fallbackFrom: 'tvghbrain3.5' }
-  expect(modelExecutionNotice(mergeModelExecutions([hospital, luna], hospital), 'zh-TW')).toBe('部分內容改由 GPT-6 Luna（院內）產生。')
-  expect(modelExecutionNotice(mergeModelExecutions([luna, luna], hospital), 'zh-TW')).toBe('改由 GPT-6 Luna（院內）產生。')
+  expect(modelExecutionNotice(mergeModelExecutions([hospital, luna], hospital), 'zh-TW')).toBe('部分內容改由 GPT-6 Luna 產生（經醫院 gateway 送至 Azure，Global 處理範圍）。')
+  expect(modelExecutionNotice(mergeModelExecutions([luna, luna], hospital), 'zh-TW')).toBe('改由 GPT-6 Luna 產生（經醫院 gateway 送至 Azure，Global 處理範圍）。')
 })

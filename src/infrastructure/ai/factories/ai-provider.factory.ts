@@ -37,7 +37,8 @@ export interface ProviderConfig {
   openAiCompatible?: OpenAiCompatibleConfig | null
   /** Per-request: turn the endpoint's hidden reasoning off (custom only). */
   hiddenReasoning?: 'off'
-  /** A hospital-model fallback: only the intranet Luna, never a cloud route. */
+  /** A hospital-model fallback: GPT-6 Luna only through the hospital gateway,
+   *  which forwards to Azure GlobalStandard. Not the public cloud proxy. */
   intranetOnly?: boolean
 }
 
