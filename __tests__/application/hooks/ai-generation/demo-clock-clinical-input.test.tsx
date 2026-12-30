@@ -1,5 +1,6 @@
 import { renderHook } from '@testing-library/react'
 import { useClinicalAiInput } from '@/src/application/hooks/ai-generation/use-clinical-ai-input.hook'
+import { useClinicalContext } from '@/src/application/hooks/use-clinical-context.hook'
 import { ensureCategoriesInitialized } from '@/src/core/categories/init'
 import { ALL_DATA_FILTERS, ALL_DATA_SELECTION } from '@/src/shared/constants/data-selection.constants'
 import {
@@ -73,5 +74,15 @@ describe('demo clinical AI input clock', () => {
     expect(later.clinicalContext).toBe(onAsOf.clinicalContext)
     const keys = (catalog: typeof later.catalog) => catalog.map(({ key, resourceId }) => `${key}:${resourceId}`)
     expect(keys(later.catalog)).toEqual(keys(onAsOf.catalog))
+  })
+
+  it('keeps demo AI export context on the same as-of clock as the data-selection preview', () => {
+    mockNowMs = Date.parse('2027-03-01T12:00:00+08:00')
+    mockProfile.filters = { ...ALL_DATA_FILTERS, encounterTimeRange: '6m' }
+    const preview = renderHook(() => useClinicalAiInput(128_000, 'insights', 0.62)).result.current
+    const exported = renderHook(() => useClinicalContext('aiExport')).result.current
+    expect(preview.clinicalContext).toContain('Recent visits (showing 1 of 1)')
+    expect(exported.getFormattedClinicalContext()).toContain('Recent visits (showing 1 of 1)')
+    mockProfile.filters = { ...ALL_DATA_FILTERS }
   })
 })

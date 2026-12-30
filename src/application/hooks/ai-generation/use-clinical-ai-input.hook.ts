@@ -43,6 +43,7 @@ import { prioritizeClinicalDataForTokenBudget } from '@/src/core/utils/prioritiz
 import type { ClinicalData } from '@/src/application/hooks/clinical-context/types'
 import { isDemoDataActive } from '@/src/application/hooks/ai-generation/ai-data-source'
 import { clinicalNowMs } from '@/src/shared/constants/demo-data.constants'
+import { useNow } from '@/src/shared/hooks/use-now.hook'
 
 const EMPTY_VARIANT_EXCLUSIONS = Object.freeze([])
 
@@ -217,17 +218,23 @@ export function useClinicalAiInput(
 
   // The demo chart is judged against its own as-of date, not the wall clock —
   // otherwise its medications age out of scope and the pre-generated citations
-  // stop resolving. For real data, snapshot "now" for the currently loaded
-  // patient instead of calling Date.now() on every render: a millisecond-level
-  // dependency invalidated every clinical-data memo whenever unrelated UI
-  // state (notably the display language) changed.
+  // stop resolving. For real data, follow the shared day clock so a chart left
+  // open overnight does not keep yesterday's windows. The day clock itself
+  // stays stable within one local calendar day, so unrelated UI state does
+  // not rebuild the clinical-data memos.
   const demoDataActive = isDemoDataActive()
+  // Real-patient windows now follow this clock, so it has to advance with the
+  // shared day clock. Demo charts stay frozen on their as-of date.
+  const dayNowMs = useNow()
+  const realPatientDayClock = demoDataActive ? 0 : dayNowMs
   const clinicalScopeClock = useMemo(
     () => ({
       patient,
-      nowMs: clinicalNowMs(demoDataActive, patient?.id),
+      // Demo stays on the as-of date. Real patients follow the shared day
+      // clock so an overnight session does not keep yesterday's windows.
+      nowMs: demoDataActive ? clinicalNowMs(true, patient?.id) : realPatientDayClock,
     }),
-    [demoDataActive, patient],
+    [demoDataActive, patient, realPatientDayClock],
   )
   const scopeNowMs = clinicalScopeClock.nowMs
   const needsBaseScope = includeSources || fitState.tier === 'prioritized'

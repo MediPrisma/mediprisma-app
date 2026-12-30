@@ -29,6 +29,8 @@ import { usePatient } from "@/src/application/hooks/patient/use-patient-query.ho
 import { buildClinicalContextCoverageSection } from "@/src/core/utils/clinical-context-coverage.utils"
 import { useNow } from "@/src/shared/hooks/use-now.hook"
 import { filterAiExcludedClinicalDomains } from "@/src/core/utils/ai-clinical-domain-filter.utils"
+import { isDemoDataActive } from "@/src/application/hooks/ai-generation/ai-data-source"
+import { clinicalNowMs } from "@/src/shared/constants/demo-data.constants"
 
 import { useLanguage } from "@/src/application/providers/language.provider"
 import { useRegistryContextCache } from "./clinical-context/use-registry-context-cache"
@@ -82,7 +84,10 @@ export function useClinicalContext(
   const narrowed = 'narrowed' in profile && profile.narrowed === true
   const { patient } = usePatient()
   const dayNowMs = useNow()
-  const nowMs = options.nowMs ?? dayNowMs
+  // Callers that already scoped with a clock pass it through. Demo export and
+  // other AI context consumers that omit nowMs still have to judge windows
+  // against the demo as-of date, not the wall clock.
+  const nowMs = options.nowMs ?? (isDemoDataActive() ? clinicalNowMs(true, patient?.id) : dayNowMs)
   const { locale } = useLanguage()
 
   const queriedClinicalData = (useClinicalData() as ClinicalData | null) ?? null
