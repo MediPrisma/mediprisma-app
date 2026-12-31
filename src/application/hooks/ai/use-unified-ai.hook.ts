@@ -31,6 +31,7 @@ import {
 import type { OpenAiCompatibleProfile } from '@/src/shared/types/openai-compatible.types'
 import {
   useAiExecutionDiagnosticsStore,
+  type AiExecutionDiagnosticRecord,
   type AiExecutionStatus,
 } from '@/src/application/stores/ai-execution-diagnostics.store'
 
@@ -341,7 +342,7 @@ export function useUnifiedAi(options: UseUnifiedAiOptions = {}) {
       const record = (status: AiExecutionStatus, errorMessage: string | null = null, outcome: AiReport['executions'][number]['outcome'] = status === 'completed' ? null : status === 'aborted' ? abortOutcome() : 'error') => {
         if (recorded) return
         recorded = true
-        useAiExecutionDiagnosticsStore.getState().addRecord({
+        const finished: AiExecutionDiagnosticRecord = {
           version: 1,
           id: `${timestamp}:${Math.random().toString(36).slice(2, 10)}`,
           feature: streamOptions?.diagnosticFeature || 'ai',
@@ -364,7 +365,9 @@ export function useUnifiedAi(options: UseUnifiedAiOptions = {}) {
           hasError: status === 'error',
           errorMessage: errorMessage ? redactDiagnosticText(errorMessage, apiKey) : null,
           status,
-        })
+        }
+        useAiExecutionDiagnosticsStore.getState().addRecord(finished)
+        streamOptions?.summaryDiagnostics?.onRecord?.(finished)
       }
 
       try {
