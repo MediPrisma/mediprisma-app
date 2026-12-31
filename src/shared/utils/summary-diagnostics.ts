@@ -6,6 +6,8 @@ export interface SummaryDiagnosticContext {
   attempt: number
   lane: SummaryAttempt['lane']
   inspect: (text: string) => SummaryAttempt['parse_state']
+  /** The run's own copy of each finished request, kept even when the shared store has moved on to another scope. */
+  onRecord?: (record: AiExecutionDiagnosticRecord) => void
 }
 
 /** Judged on the finished reply with the same `parse` that decides whether the

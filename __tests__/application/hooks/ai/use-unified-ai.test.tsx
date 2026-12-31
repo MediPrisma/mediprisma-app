@@ -70,6 +70,18 @@ describe('useUnifiedAi cancellation', () => {
     const report=JSON.parse(buildSummaryReport(useAiExecutionDiagnosticsStore.getState().records))
     expect(report.executions[0].outcome).toBe(outcome)
   })
+  it('hands a finished summary request to its run even when the store no longer holds that run', async () => {
+    useAiExecutionDiagnosticsStore.getState().clearAll()
+    mockStream.mockImplementationOnce(async options=>options.onChunk('SYNTHETIC INVALID'))
+    const onRecord = jest.fn()
+    const {result}=renderHook(()=>useUnifiedAi())
+    await act(async()=>{await result.current.stream([{role:'user',content:'synthetic'}],{
+      modelId:'gpt-5.4-nano',operationKey:'synthetic-summary',diagnosticFeature:'medical-summary',summaryDiagnostics:{runId:'10000000-0000-4000-8000-000000000001',attempt:1,lane:'full',inspect:()=> 'invalid',onRecord},
+    })})
+    expect(useAiExecutionDiagnosticsStore.getState().records).toEqual([])
+    expect(onRecord).toHaveBeenCalledTimes(1)
+    expect(onRecord.mock.calls[0][0]).toMatchObject({status:'error',outcome:'parse_failed',outputData:'SYNTHETIC INVALID',technical:{attempt:1,parse_state:'invalid'}})
+  })
   it('classifies a completed unparseable response as parse phase', async () => {
     const permission = mockCollectorPermission()
     window.history.replaceState({}, '', '/?site=vghtpe')
