@@ -218,23 +218,25 @@ export function useClinicalAiInput(
 
   // The demo chart is judged against its own as-of date, not the wall clock —
   // otherwise its medications age out of scope and the pre-generated citations
-  // stop resolving. For real data, follow the shared day clock so a chart left
-  // open overnight does not keep yesterday's windows. The day clock itself
-  // stays stable within one local calendar day, so unrelated UI state does
-  // not rebuild the clinical-data memos.
+  // stop resolving. Real patients re-read the wall clock when the chart,
+  // filters, or local day change. The shared day clock stays a same-day
+  // snapshot, so it is only the overnight rebuild trigger here.
   const demoDataActive = isDemoDataActive()
-  // Real-patient windows now follow this clock, so it has to advance with the
-  // shared day clock. Demo charts stay frozen on their as-of date.
   const dayNowMs = useNow()
-  const realPatientDayClock = demoDataActive ? 0 : dayNowMs
   const clinicalScopeClock = useMemo(
-    () => ({
-      patient,
-      // Demo stays on the as-of date. Real patients follow the shared day
-      // clock so an overnight session does not keep yesterday's windows.
-      nowMs: demoDataActive ? clinicalNowMs(true, patient?.id) : realPatientDayClock,
-    }),
-    [demoDataActive, patient, realPatientDayClock],
+    () => {
+      // These values are rebuild triggers. Real patients still read the wall
+      // clock so a same-day data refresh is not judged against morning.
+      void dayNowMs
+      void activeClinicalData
+      void activeProfile.selection
+      void activeProfile.filters
+      return {
+        patient,
+        nowMs: clinicalNowMs(demoDataActive, patient?.id),
+      }
+    },
+    [demoDataActive, patient, dayNowMs, activeClinicalData, activeProfile.selection, activeProfile.filters],
   )
   const scopeNowMs = clinicalScopeClock.nowMs
   const needsBaseScope = includeSources || fitState.tier === 'prioritized'

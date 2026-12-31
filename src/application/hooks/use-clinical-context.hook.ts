@@ -84,10 +84,6 @@ export function useClinicalContext(
   const narrowed = 'narrowed' in profile && profile.narrowed === true
   const { patient } = usePatient()
   const dayNowMs = useNow()
-  // Callers that already scoped with a clock pass it through. Demo export and
-  // other AI context consumers that omit nowMs still have to judge windows
-  // against the demo as-of date, not the wall clock.
-  const nowMs = options.nowMs ?? (isDemoDataActive() ? clinicalNowMs(true, patient?.id) : dayNowMs)
   const { locale } = useLanguage()
 
   const queriedClinicalData = (useClinicalData() as ClinicalData | null) ?? null
@@ -100,6 +96,22 @@ export function useClinicalContext(
       : null,
     [sourceClinicalData, selectedData],
   )
+  const demoDataActive = isDemoDataActive()
+  // Callers that already scoped with a clock pass it through. Demo export and
+  // other AI context consumers that omit nowMs still judge windows against the
+  // demo as-of date. Real patients re-read the wall clock when the chart,
+  // filters, or local day change; useNow itself stays a same-day snapshot.
+  const fallbackNowMs = useMemo(
+    () => {
+      void dayNowMs
+      void sourceClinicalData
+      void filters
+      void selectedData
+      return clinicalNowMs(demoDataActive, patient?.id)
+    },
+    [demoDataActive, patient?.id, dayNowMs, sourceClinicalData, filters, selectedData],
+  )
+  const nowMs = options.nowMs ?? fallbackNowMs
 
   // Hook-driven sections (richer formatting than registry can provide)
   const patientSection = usePatientContext(selectedData.patientInfo ?? false)
