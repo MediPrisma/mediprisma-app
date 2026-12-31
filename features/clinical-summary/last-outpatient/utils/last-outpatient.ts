@@ -434,8 +434,9 @@ export function stayOn(stays: readonly InpatientStay[], day: string): InpatientS
 
 /**
  * The hospital's own results that no listed visit ordered, as far as HIS says: an order it could not match to a
- * request, an emergency visit's, a stay's. `stay` are those done while the patient was admitted. A panel and its
- * members go together, and a panel with one linked member is that visit's. The NHI cloud's copies are not included.
+ * request, an emergency visit's, a stay's. `stay` are those done while the patient was admitted. A panel's members go
+ * with it, except those a visit already lists: a linked panel's, or ones linked on their own. A panel with no day of
+ * its own or its members' takes the hospital's issue day. The NHI cloud's copies are not included.
  */
 export function resultsWithoutVisit(
   observations: readonly any[],
@@ -446,20 +447,24 @@ export function resultsWithoutVisit(
   const found = { outside: { observations: [] as any[], reports: [] as any[] }, stay: { observations: [] as any[], reports: [] as any[] } }
   const linked = (resource: any) => orderingVisitIds(resource).some((id) => visitIds.has(id))
   const doneDay = (resource: any) => recordDay(resource?.effectiveDateTime ?? resource?.effectivePeriod?.start)
-  const placed = new Map<string, 'outside' | 'stay' | null>()
-  const byId = new Map(observations.map((observation) => [observation?.id, observation]))
+  const membersOf = (report: any): any[] => (Array.isArray(report?._observations) ? report._observations : [])
+  // What a visit lists by itself: a linked panel's members, and every result with a link of its own.
+  const listed = new Set<string | undefined>(observations.filter(linked).map((observation) => observation?.id))
+  for (const report of reports) if (linked(report)) for (const member of membersOf(report)) listed.add(member?.id)
+  listed.delete(undefined)
+  const placed = new Map<string, 'outside' | 'stay'>()
   for (const report of reports) {
-    const members: any[] = Array.isArray(report?._observations) ? report._observations : []
-    const isLinked = linked(report) || members.some((member) => linked(member) || linked(byId.get(member?.id)))
-    const day = doneDay(report) || members.map(doneDay).find(Boolean) || ''
-    const place = isLinked || !isVghtpeSource(report) ? null : stayOn(stays, day) ? 'stay' as const : 'outside' as const
-    for (const member of members) if (member?.id && placed.get(member.id) !== null) placed.set(member.id, place)
-    if (place) found[place].reports.push(report)
+    if (linked(report) || !isVghtpeSource(report)) continue
+    const day = doneDay(report) || membersOf(report).map(doneDay).find(Boolean) || recordDay(hospitalIssued(report))
+    const place = stayOn(stays, day) ? 'stay' as const : 'outside' as const
+    const members = membersOf(report).filter((member) => !listed.has(member?.id))
+    for (const member of members) if (member?.id) placed.set(member.id, place)
+    found[place].reports.push(members.length < membersOf(report).length ? { ...report, _observations: members } : report)
   }
   for (const observation of observations) {
-    const place = placed.has(observation?.id) ? placed.get(observation.id)
-      : linked(observation) || !isVghtpeSource(observation) ? null
-        : stayOn(stays, doneDay(observation)) ? 'stay' as const : 'outside' as const
+    const place = linked(observation) || listed.has(observation?.id) ? null
+      : placed.get(observation?.id) ?? (!isVghtpeSource(observation) ? null
+        : stayOn(stays, doneDay(observation)) ? 'stay' as const : 'outside' as const)
     if (place) found[place].observations.push(observation)
   }
   return found

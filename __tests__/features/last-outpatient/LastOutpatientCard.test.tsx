@@ -1008,5 +1008,40 @@ describe('LastOutpatientCard', () => {
       expect(screen.getAllByRole('row').filter((row) => row.textContent?.includes('101.3'))).toHaveLength(1)
       expect(screen.getAllByRole('row').filter((row) => row.textContent?.includes('9.17'))).toHaveLength(1)
     })
+
+    it('lists the rest of a panel, and its text, when a visit ordered only some of its members', () => {
+      mockOwnDoctorId = 'DOC1234A'
+      const data = interimChart()
+      const free = unlinked('cl-free', 'Chloride', '2075-0', 101.3, '2026-11-02')
+      const linked = lab('ca-linked', '17861-6', 'Calcium', 9.17, 'mg/dL', '2026-11-02', 'h-old')
+      data.observations.push(free as any, linked)
+      data.diagnosticReports.push({
+        resourceType: 'DiagnosticReport', id: 'p-part', meta: HOSPITAL_META, status: 'final', code: { text: 'Chem' },
+        conclusion: 'Specimen slightly haemolysed.', effectiveDateTime: '2026-11-02T09:40:00+08:00', _observations: [free, linked],
+      } as any)
+      mockClinicalData = data
+      render(<LastOutpatientCard />)
+      for (const value of ['101.3', '9.17']) {
+        expect(screen.getAllByRole('row').filter((row) => row.textContent?.includes(value))).toHaveLength(1)
+      }
+      expect(screen.getByText('Chem')).toBeInTheDocument()
+    })
+
+    it('places a report dated only by its issue time in or out of the stay by that day', () => {
+      mockOwnDoctorId = 'DOC1234A'
+      const data = interimChart()
+      data.encounters.push(stay('2026-10-28', '2026-11-03') as any)
+      const report = (id: string, text: string, issued: string) => ({
+        resourceType: 'DiagnosticReport', id, meta: HOSPITAL_META, status: 'final', code: { text }, conclusion: 'No growth.', issued,
+      }) as any
+      data.diagnosticReports.push(report('r-in', 'Blood culture', '2026-11-02T09:00:00+08:00'), report('r-out', 'Urine culture', '2026-11-05T09:00:00+08:00'))
+      mockClinicalData = data
+      render(<LastOutpatientCard />)
+      expect(screen.getByText('Urine culture')).toBeInTheDocument()
+      expect(screen.queryByText('Blood culture')).toBeNull()
+      expect(stayLine()).toHaveTextContent('10/28–11/03 · 1 項')
+      fireEvent.click(stayLine())
+      expect(within(screen.getByTestId('last-outpatient-stay')).getByText('Blood culture')).toBeInTheDocument()
+    })
   })
 })
