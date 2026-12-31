@@ -286,3 +286,34 @@ describe('buildAutofill — a serum input never takes a urine row', () => {
     expect(af.resolve({ kind: 'labSpecimen', keys: ['ACR'], loinc: ['9318-7', '14959-1'], specimen: 'urine' })?.value).toBe(30)
   })
 })
+
+describe('buildAutofill — a differential count never stands in for its percentage', () => {
+  const retic = { kind: 'lab' as const, keys: ['RETIC'] }
+  // Only a UCUM code, no unit text: the unit gate downstream sees no unit.
+  const codeOnly = (loinc: string, value: number, code: string, date: string) => ({
+    effectiveDateTime: date,
+    code: { coding: [{ system: 'http://loinc.org', code: loinc }], text: 'Reticulocyte' },
+    valueQuantity: { value, system: 'http://unitsofmeasure.org', code },
+  })
+
+  it('does not offer a reticulocyte count (14196-0, UCUM code only) as the RPI percentage', () => {
+    const af = buildAutofill([codeOnly('14196-0', 85, '10*3/uL', '2026-01-02')], {})
+    expect(af.resolve(retic)).toBeUndefined()
+  })
+
+  it('keeps an older reticulocyte percentage when a newer count exists', () => {
+    const af = buildAutofill([
+      labLoinc('17849-1', 1.8, '%', '2026-01-01'),
+      codeOnly('14196-0', 85, '10*3/uL', '2026-01-02'),
+    ], {})
+    expect(af.resolve(retic)).toMatchObject({ value: 1.8, unit: '%' })
+  })
+
+  it('keeps an older neutrophil percentage when a newer same-named count exists', () => {
+    const af = buildAutofill([
+      named('Neutrophil', 62, '%', '2026-01-01'),
+      named('Neutrophil', 4.1, '10^3/uL', '2026-01-02'),
+    ], {})
+    expect(af.resolve({ kind: 'lab', keys: ['NEU'] })).toMatchObject({ value: 62, unit: '%' })
+  })
+})

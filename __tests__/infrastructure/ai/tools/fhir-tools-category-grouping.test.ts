@@ -15,9 +15,11 @@ import {
   createFhirTools,
   declaredLoincAnalyteKey,
   declaredLoincScale,
+  labCategoryAnalyte,
   labCategoryAnalyteKey,
   labValueFamily,
 } from '@/src/infrastructure/ai/tools/fhir-tools'
+import { DIFFERENTIAL_COUNT_KEYS, DIFFERENTIAL_LOINC_TO_KEY, getLabPivotTestIdentity } from '@/src/shared/utils/lab-pivot.utils'
 import { LAB_CATEGORIES, categorizeObservation } from '@/src/shared/utils/lab-categories'
 import { expandObservationValues } from '@/src/core/utils/observation-value.utils'
 import { samplePatient, sampleCollection } from './fixtures'
@@ -294,9 +296,70 @@ describe('percent written as text is a percentage', () => {
       { ...lab('Neutrophil', undefined, 0), valueQuantity: undefined, valueString: '60%' },
       { ...lab('Neutrophil', undefined, 0), valueQuantity: undefined, valueString: '58 ％' },
       lab('Neutrophil', undefined, 4.1, '10^3/uL'),
-      { ...lab('Neutrophil', undefined, 0), valueQuantity: undefined, valueString: '3.9' },
+      lab('Neutrophil', undefined, 3900, '/uL'),
     ]).queryLabResultsByCategory as any).execute({ category: 'cbc', withTrend: true })
     expect(result.analyteCount).toBe(2)
     expect(result.data.map((g: any) => g.observationCount).sort()).toEqual([2, 3])
+  })
+
+  // A white-cell differential value with no unit at all: above 100 it cannot
+  // be a percentage (the count); 100 or less is read as the percentage.
+  it('files a unitless differential value by its size', async () => {
+    const result = await (toolsFor([
+      lab('Neutrophil', undefined, 62, '%'),
+      { ...lab('Neutrophil', undefined, 0), valueQuantity: undefined, valueString: '3.9' },
+      lab('Neutrophil', undefined, 3900, '/uL'),
+      { ...lab('Neutrophil', undefined, 0), valueQuantity: undefined, valueString: '4100' },
+    ]).queryLabResultsByCategory as any).execute({ category: 'cbc', withTrend: true })
+    expect(result.analyteCount).toBe(2)
+    const byKey = Object.fromEntries(result.data.map((g: any) => [g.canonicalKey, g.observationCount]))
+    expect(byKey).toEqual({ NEU: 2, ANC: 2 })
+  })
+})
+
+describe('getHealthSummarySnapshot keeps a differential count apart from its percentage', () => {
+  it.each([
+    ['same day', '2026-10-09'],
+    ['count drawn later', '2026-10-10'],
+  ])('lists both abnormal rows that share one name and carry no LOINC (%s)', async (_name, countDate) => {
+    const high = { interpretation: [{ coding: [{ code: 'H' }] }] }
+    const result = await (toolsFor([
+      { ...lab('Neutrophil', undefined, 88, '%'), ...high },
+      { ...lab('Neutrophil', undefined, 15.2, '10^3/uL', countDate), ...high },
+    ]).getHealthSummarySnapshot as any).execute({})
+    expect(result.counts.abnormalLabs).toBe(2)
+    expect(JSON.stringify(result)).toContain('15.2')
+    expect(JSON.stringify(result)).toContain('88')
+  })
+})
+
+describe('differential LOINCs carry one identity in the AI tool and the cumulative report', () => {
+  it.each(Object.entries(DIFFERENTIAL_LOINC_TO_KEY))('%s → %s', (loinc, key) => {
+    const row = lab('Differential', loinc, 2, DIFFERENTIAL_COUNT_KEYS.has(key) ? '10^3/uL' : '%')
+    expect(getLabPivotTestIdentity(row, 'cbc').testKey).toBe(key)
+    expect(labCategoryAnalyte(row, 'cbc').canonicalKey).toBe(key)
+  })
+
+  it('returns eosinophil counts (711-2, 712-0) as AEC and the percentage (713-8) as EOS', async () => {
+    const result = await (toolsFor([
+      lab('Eosinophil', '711-2', 0.19, '10^3/uL'), lab('Eosinophil', '712-0', 0.2, '10^3/uL', '2026-10-08'),
+      lab('Eosinophil', '713-8', 3, '%'),
+    ]).queryLabResultsByCategory as any).execute({ category: 'cbc' })
+    expect(result.data.map((g: any) => [g.canonicalKey, g.observationCount]).sort()).toEqual([['AEC', 2], ['EOS', 1]])
+  })
+
+  it.each([false, true])('names each result by its own LOINC when a group mixes codes (withTrend: %s)', async (withTrend) => {
+    const result = await (toolsFor([
+      lab('Eosinophil', '711-2', 0.19, '10^3/uL', '2026-01-01'),
+      lab('Eosinophil', '712-0', 0.2, '10^3/uL', '2026-01-02'),
+      lab('Neutrophil', '751-8', 4.1, '10^3/uL', '2026-01-02'),
+    ]).queryLabResultsByCategory as any).execute({ category: 'cbc', withTrend })
+    const group = (key: string) => result.data.find((g: any) => g.canonicalKey === key)
+    expect(group('AEC')).not.toHaveProperty('loinc')
+    expect(group('AEC').results.map((r: any) => [r.value, r.loinc]))
+      .toEqual(withTrend ? [[0.2, '712-0'], [0.19, '711-2']] : [[0.2, '712-0']])
+    // One code throughout: it stays on the group, once.
+    expect(group('ANC').loinc).toBe('751-8')
+    expect(group('ANC').results[0]).not.toHaveProperty('loinc')
   })
 })
