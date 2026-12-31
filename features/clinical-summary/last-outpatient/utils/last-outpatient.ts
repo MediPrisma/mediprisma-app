@@ -251,10 +251,44 @@ function allObservations(observations: readonly any[], reports: readonly any[]):
 }
 
 /**
+ * The cumulative report's rule (buildLabPivots, preferInstitutionEgfr): an
+ * eGFR 雲端病歷 calculated is not shown when a hospital reported that eGFR the
+ * same day. A day only 雲端病歷 has keeps its value.
+ */
+export function withoutCalculatedEgfr(observations: readonly any[], reports: readonly any[]): { observations: any[]; reports: any[] } {
+  const all = allObservations(observations, reports)
+  const calculated = all.filter(isNhiCalculated)
+  if (calculated.length === 0) return { observations: [...observations], reports: [...reports] }
+  const ckdEpiRows = vghtpeCkdEpiRows(all)
+  const key = (observation: any): string | undefined => {
+    const day = observationDay(observation)
+    const categoryId = categorizeObservation(observation)?.id
+    if (!day || !categoryId) return undefined
+    const { mapKey, testKey } = getLabPivotTestIdentity(observation, categoryId, 'standardized', ckdEpiRows)
+    return /^EGFR(?:\(|$)/.test(testKey) ? `${day}|${mapKey}` : undefined
+  }
+  const reported = new Set<string>()
+  for (const observation of all) {
+    if (isNhiCalculated(observation) || !Number.isFinite(observation.valueQuantity?.value)
+      || observation.status === 'entered-in-error' || observation.status === 'cancelled') continue
+    const reportedKey = key(observation)
+    if (reportedKey) reported.add(reportedKey)
+  }
+  const dropped = new Set(calculated.filter((observation) => reported.has(key(observation) ?? '')))
+  const ids = new Set([...dropped].map((observation) => observation.id).filter(Boolean))
+  const shown = (observation: any) => !dropped.has(observation) && !(observation?.id && ids.has(observation.id))
+  return {
+    observations: observations.filter(shown),
+    reports: reports.map((report) => Array.isArray(report?._observations) && !report._observations.every(shown)
+      ? { ...report, _observations: report._observations.filter(shown) }
+      : report),
+  }
+}
+
+/**
  * For each observation id, the same analyte's most recent result from an
  * EARLIER day, from any source. A same-day result is not "previous": it is a
- * repeat draw or the other source's copy of this one. Of an earlier day's
- * results, one 雲端病歷 calculated counts only when no hospital reported one.
+ * repeat draw or the other source's copy of this one.
  */
 export function buildPriorLabValues(
   observations: readonly any[] | undefined,
@@ -295,8 +329,7 @@ export function buildPriorLabValues(
           }
         }
       }
-      const reported = sameDay.filter((observation) => !isNhiCalculated(observation))
-      earlier = { day, observation: (reported.length > 0 ? reported : sameDay).at(-1) }
+      earlier = { day, observation: sameDay[sameDay.length - 1] }
     }
   }
   return prior
@@ -447,8 +480,7 @@ type MergeableDetails<T extends MergeableTest, R extends { id: string; row: { di
 /**
  * Several visits' results as one list. An analyte ordered at more than one
  * visit shows once, as its most recent result (the earlier ones are its
- * "previous" value and its trend), and on one day a hospital's own result
- * before the one 雲端病歷 calculated from it; a combined draw listed under two visits
+ * "previous" value and its trend); a combined draw listed under two visits
  * shows once. Results with no analyte identity are all kept. `details` are
  * newest visit first, and categories keep their first-seen order.
  */
@@ -458,16 +490,11 @@ export function mergeVisitDetails<T extends MergeableTest, R extends { id: strin
 ): MergeableDetails<T, R> {
   const keys = comparisonKeys([...sourceObservations.values()])
   const latest = new Map<string, T>()
-  const calculated = (test: T) => isNhiCalculated(sourceObservations.get(test.id))
-  const replaces = (test: T, kept: T) =>
-    recordDay(test.effectiveDateTime) === recordDay(kept.effectiveDateTime) && calculated(test) !== calculated(kept)
-      ? calculated(kept)
-      : isLater(test.effectiveDateTime, kept.effectiveDateTime)
   for (const entry of details) {
     for (const test of entry.tests) {
       const key = keys.get(test.id) ?? `id:${test.id}`
       const kept = latest.get(key)
-      if (!kept || replaces(test, kept)) latest.set(key, test)
+      if (!kept || isLater(test.effectiveDateTime, kept.effectiveDateTime)) latest.set(key, test)
     }
   }
   const keep = new Set([...latest.values()].map((test) => test.id))

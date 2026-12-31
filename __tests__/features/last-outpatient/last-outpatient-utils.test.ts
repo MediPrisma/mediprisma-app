@@ -11,6 +11,7 @@ import {
   orderingVisitIds,
   displayClinicianName,
   resultsOrderedAt,
+  withoutCalculatedEgfr,
 } from '@/features/clinical-summary/last-outpatient/utils/last-outpatient'
 
 const HOSPITAL_META = {
@@ -329,23 +330,39 @@ describe('CKD-EPI eGFR from the hospital and from 雲端病歷', () => {
     const tests = observations.map(({ id, effectiveDateTime }) => ({ id, effectiveDateTime }))
     return { tests, testGroups: [{ categoryId: 'chem', tests }], reports: [] }
   }
-  const merged = (...observations: any[]) => mergeVisitDetails(
-    observations.map((observation) => visit(observation)),
-    new Map(all.map((observation) => [observation.id, observation])),
-  ).tests.map((item) => item.id)
+  const shown = withoutCalculatedEgfr(all, []).observations
+  const ids = (observations: any[]) => observations.map(({ id }) => id)
 
-  it('is one row, the newest result; the calculation never stands as a second, older one', () => {
-    expect(merged(today, beforeCalculated, before, oldestCalculated)).toEqual(['hospital-new'])
+  it('drops the calculation on a day the hospital reported its own, and keeps it on any other day', () => {
+    expect(ids(shown)).toEqual(['hospital-new', 'hospital-old', 'calculated-oldest'])
   })
 
-  it('takes the hospital’s own result over the same day’s calculation, whichever comes first', () => {
-    expect(merged(beforeCalculated, before)).toEqual(['hospital-old'])
-    expect(merged(before, beforeCalculated)).toEqual(['hospital-old'])
-    expect(merged(beforeCalculated, oldestCalculated)).toEqual(['calculated-old'])
+  it('drops it from a panel too, wherever the hospital’s result sits', () => {
+    const panel = { id: 'panel', _observations: [beforeCalculated, creatinine('crea', 1.5, '2026-10-01')] }
+    const other = { id: 'other', _observations: [oldestCalculated] }
+    const result = withoutCalculatedEgfr([before, beforeCalculated], [panel, other])
+    expect(ids(result.observations)).toEqual(['hospital-old'])
+    expect(ids(result.reports[0]._observations)).toEqual(['crea'])
+    expect(result.reports[1]).toBe(other)
+  })
+
+  it('keeps it beside the hospital’s MDRD eGFR(M), a cancelled result, or one without a value', () => {
+    const mdrd = { ...before, code: { coding: [{ system: 'http://loinc.org', code: '77147-7' }], text: 'eGFR(M)' } }
+    for (const other of [mdrd, { ...before, status: 'cancelled' }, { ...before, valueQuantity: undefined }]) {
+      expect(ids(withoutCalculatedEgfr([other, beforeCalculated], []).observations)).toContain('calculated-old')
+    }
+  })
+
+  it('is one row, the newest result; the calculation never stands as a second, older one', () => {
+    const merged = mergeVisitDetails(
+      shown.map((observation) => visit(observation)),
+      new Map(shown.map((observation) => [observation.id, observation])),
+    )
+    expect(ids(merged.tests)).toEqual(['hospital-new'])
   })
 
   it('compares with the last day’s hospital result, or its calculation when that is all there is', () => {
-    const prior = buildPriorLabValues(all, [])
+    const prior = buildPriorLabValues(shown, [])
     expect(prior.get('hospital-new')).toEqual({ value: '32', date: '2026-10-01' })
     expect(prior.get('hospital-old')).toEqual({ value: '42', date: '2026-07-02' })
   })

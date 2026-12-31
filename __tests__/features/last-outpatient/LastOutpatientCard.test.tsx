@@ -215,6 +215,28 @@ describe('LastOutpatientCard', () => {
     check('urine', '100', '50')
   })
 
+  // LDR-20261231-78186855, synthetic values.
+  it('shows the hospital’s eGFR alone on a visit 雲端病歷 also calculated one for, and the calculation where it is all there is', () => {
+    const calculated = (id: string, value: number, date: string, visit: string) =>
+      lab(id, '62238-1', '腎絲球過濾率(新) ;(eGFR-CKD-EPI)', value, 'ml/min/1.73m²', date, visit, { method: { text: '健保署計算' } })
+    const base = chart()
+    mockClinicalData = {
+      ...base,
+      observations: [
+        lab('egfr-hospital', '98979-8', 'eGFR(EPI)', 51.2, 'mL/min/{1.73_m2}', '2026-10-09', 'h-mine'),
+        calculated('egfr-nhi', 51.7, '2026-10-09', 'h-mine'),
+        calculated('egfr-nhi-old', 44.4, '2026-07-10', 'h-old'),
+      ],
+      diagnosticReports: [],
+    }
+    render(<LastOutpatientCard />)
+    openVisit('10/09')
+    expect(rowWith('51.2')).toHaveTextContent('44.4')
+    expect(rowWith('51.7')).toBeUndefined()
+    openVisit('07/10')
+    expect(rowWith('44.4')).toBeDefined()
+  })
+
   it('skips an incompatible HbA1c result and keeps both scales in the visit summary', () => {
     mockOwnDoctorId = 'DOC1234A'
     const data = comparisonChart()
