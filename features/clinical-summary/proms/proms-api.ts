@@ -96,6 +96,7 @@ export function promsItemScores(score: unknown, schemaVersion: unknown): Map<str
 }
 
 const recordBase = z.object({
+  assignmentId: z.string().regex(/^[a-f0-9]{64}$/).optional(),
   submissionId: z.string(), receivedAt: z.string(), authored: z.string(),
   questionnaire: z.object({ url: z.string(), version: z.string() }),
   questionnaireResponse: z.object({
@@ -170,7 +171,7 @@ async function post(path: string, body: unknown, signal: AbortSignal, ownerUid: 
 
 /**
  * This patient's stored responses the signed-in physician may read, newest
- * received first. Only the first page: the POC keeps a handful per patient.
+ * received first. Follow receipt cursors under the same account and time budget.
  * With the viewer's HIS doctor code, the request carries it as
  * `physician_code`; without one the field is left out (the request is as before).
  * A record naming another chart number is dropped rather than shown.
@@ -178,8 +179,19 @@ async function post(path: string, body: unknown, signal: AbortSignal, ownerUid: 
 export async function listPromsResponses(mrn: string, signal: AbortSignal, ownerUid: string, physicianCode: string | null = null): Promise<PromsRecord[]> {
   const code = promsPhysicianCode(physicianCode)
   const body = { site: SITE, mrn, page_size: PAGE_SIZE, ...(code ? { physician_code: code } : {}) }
-  const data = listing.parse(await post('/proms/v1/responses/list', body, signal, ownerUid))
-  return data.records.flatMap(({ score, schemaVersion, ...item }) => {
+  const deadline = AbortSignal.any([signal, AbortSignal.timeout(15000)])
+  const records: z.infer<typeof record>[] = []
+  const seen = new Set<string>()
+  let before: string | undefined
+  for (;;) {
+    const page = listing.parse(await post('/proms/v1/responses/list', { ...body, before }, deadline, ownerUid))
+    records.push(...page.records)
+    if (page.nextBefore === null) break
+    if (!page.nextBefore || seen.has(page.nextBefore)) throw new Error('proms_unavailable')
+    before = page.nextBefore
+    seen.add(before)
+  }
+  return records.flatMap(({ score, schemaVersion, ...item }) => {
     const subject = item.questionnaireResponse.subject?.identifier
     const scales = promsScales(score, schemaVersion)
     // Another chart number, or a score shape this panel cannot read: left out, not guessed at.

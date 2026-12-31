@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { PromsCard, promsDay, promsRowDay } from '@/features/clinical-summary/proms/PromsCard'
-import { promsAnswerRows, promsChartNumber, promsItemScores, promsSameAnswer, promsScales } from '@/features/clinical-summary/proms/proms-api'
+import { listPromsResponses, promsAnswerRows, promsChartNumber, promsItemScores, promsSameAnswer, promsScales } from '@/features/clinical-summary/proms/proms-api'
 
 // Synthetic patients, questionnaire and answers only.
 let mockPatient: any
@@ -86,6 +86,45 @@ beforeEach(() => {
 })
 
 describe('PromsCard', () => {
+  it('reloads the active list without retaining an assignment voided by the clinic', async () => {
+    const current = { ...latest, assignmentId: 'a'.repeat(64) }
+    listBody = { records: [current, older], nextBefore: null }
+    const first = render(<PromsCard />)
+    await screen.findByText('合成示範量表')
+    expect(first.container.querySelector('summary')?.textContent).toContain('12/10')
+    first.unmount()
+    // FHIR listing excludes every submission of the voided assignment.
+    listBody = { records: [older], nextBefore: null }
+    const again = render(<PromsCard />)
+    await screen.findByText('合成示範量表')
+    expect(again.container.querySelector('summary')?.textContent).toContain('10/05')
+    expect(again.container.querySelector('[data-proms-trend]')).toBeNull()
+  })
+
+  it('discards a partial list if a receipt cursor repeats', async () => {
+    listBody = { records: [latest], nextBefore: '2026-12-10T02:00:00Z' }
+    await expect(listPromsResponses(MRN, new AbortController().signal, mockUser.uid)).rejects.toThrow('proms_unavailable')
+    expect(requests).toHaveLength(2)
+  })
+
+  it('keeps two assignments on a day, removing the cross-version revision even across pages', async () => {
+    const assignmentId = 'a'.repeat(64)
+    const cursor = '2026-12-10T02:00:00Z'
+    mockOwnDoctorId = 'DOC0000X'
+    const draft = { ...older, assignmentId, questionnaire: { ...older.questionnaire, version: '0' } }
+    const sameDay = { ...notScored, authored: '2026-12-10T08:00:00+08:00', assignmentId: 'b'.repeat(64) }
+    listBody = { records: [sameDay, draft], nextBefore: null }
+    ;(global.fetch as jest.Mock).mockImplementationOnce(async () => ({
+      status: 200, text: async () => JSON.stringify({ records: [{ ...latest, assignmentId }], nextBefore: cursor }),
+    }))
+    render(<PromsCard />)
+    await screen.findByText('合成示範量表')
+    expect(requests[0]?.body).toEqual({ site: 'vghtpe', mrn: MRN, page_size: 50, physician_code: 'DOC0000X', before: cursor })
+    const trend = document.querySelector('[data-proms-trend-scale="total"]')?.textContent
+    expect(trend).toContain('12/10 不計分')
+    expect(trend).toContain('→ 12/10 12')
+    expect(trend).not.toContain('14')
+  })
 afterEach(() => jest.restoreAllMocks())
 
   it('shows the stored score, the date filled in and the trend, asking by the hospital 病歷號', async () => {
