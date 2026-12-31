@@ -73,6 +73,7 @@ const reportsModule = (keys: string[]) => ({
 const reportsReply = (keys: string[]) => block('reports', reportsModule(keys))
 
 let mockSlotOptions: any
+let mockScopeKey: string | undefined
 let mockResult: any
 let mockAudience: 'medical' | 'patient' = 'medical'
 let contextLimit = 120_000
@@ -103,6 +104,7 @@ jest.mock('@/src/application/hooks/ai-generation/use-ai-slot-generation.hook', (
     mockSlotOptions = options
     return {
       slotKey: SLOT,
+      scopeKey: mockScopeKey,
       catalog: CATALOG,
       clinicalData: CLINICAL_DATA,
       dataReady: true,
@@ -120,6 +122,7 @@ jest.mock('@/src/application/providers/ai-demographics-gate.provider', () => ({ 
 
 beforeEach(() => {
   mockResult = undefined
+  mockScopeKey = undefined
   mockAudience = 'medical'
   contextLimit = 120_000
   mockStream.mockReset()
@@ -620,6 +623,41 @@ test('a run whose lanes all fail is reported; a success or a recovered retry is 
   mockStream.mockReset().mockRejectedValue(new Error('Network error'))
   await act(async () => runGeneration())
   expect(mockSendFailureReport).toHaveBeenCalledTimes(1)
+})
+
+test('a run that fails after hospital data arrived mid-run is still reported, from its own requests', async () => {
+  mockScopeKey = 'cloud'
+  const { rerender } = renderHook(() => useMedicalSummary())
+  const { useAiExecutionDiagnosticsStore } = await import('@/src/application/stores/ai-execution-diagnostics.store')
+  answerEverything()
+  const answer = mockStream.getMockImplementation()!
+  const release: Array<() => void> = []
+  mockStream.mockImplementation(async (messages: any[], options: any) => {
+    if (release.length < 3) await new Promise<void>((resolve) => release.push(resolve))
+    const failing = !isReportsRequest(messages) && !isFastLaneRequest(messages)
+    const reply = failing ? 'SYNTHETIC-NOT-A-MODULE' : await answer(messages, options)
+    // As useUnifiedAi does when a request ends.
+    const { runId, attempt, lane, inspect, onRecord } = options.summaryDiagnostics
+    const record = { operationKey: SLOT, status: failing ? 'error' : 'completed', technical: { run_id: runId, attempt, lane, parse_state: inspect(reply) } } as any
+    useAiExecutionDiagnosticsStore.getState().addRecord(record)
+    onRecord?.(record)
+    return reply
+  })
+  const generation = runGeneration()
+  await waitFor(() => expect(release).toHaveLength(3))
+  const runId = mockStream.mock.calls[0][1].summaryDiagnostics.runId
+  mockScopeKey = 'cloud+hospital'
+  rerender()
+  release.forEach((resolve) => resolve())
+  await generation
+
+  expect(mockResult.cardErrors).toEqual({ problems: 'PARSE_FAILED', safety: 'PARSE_FAILED' })
+  // The page's store dropped the run with the old scope.
+  expect(useAiExecutionDiagnosticsStore.getState().records).toEqual([])
+  expect(failureReportRun()).toEqual([runId])
+  const [records] = mockSendFailureReport.mock.calls[0]
+  expect(records).toHaveLength(mockStream.mock.calls.length)
+  expect(records.filter((record: any) => record.status === 'error').map((record: any) => record.technical.lane)).toEqual(['full', 'full', 'full'])
 })
 
 test('a user stop is never reported', async () => {

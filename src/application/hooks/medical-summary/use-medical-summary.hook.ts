@@ -104,6 +104,7 @@ import type { AiRunMetrics } from '@/src/application/hooks/ai-generation/run-gen
 import { nowMs } from '@/src/application/telemetry/ai-outcome'
 import { sendSummaryFailureReport } from '@/src/application/telemetry/summary-report'
 import { taipeiDay } from '@/src/core/utils/calendar-day'
+import type { AiExecutionDiagnosticRecord } from '@/src/shared/utils/ai-execution-diagnostics'
 
 export { useSummaryPrefsStore } from '@/src/application/stores/medical-summary-prefs.store'
 
@@ -190,6 +191,12 @@ function waitUnlessAborted(ms: number, signals: Array<AbortSignal | undefined>):
     }
     live.forEach((signal) => signal.addEventListener('abort', onAbort, { once: true }))
   })
+}
+
+/** What one run sent and received, independent of the page's diagnostics store. */
+interface OwnRunDiagnostics {
+  runId?: string
+  records: AiExecutionDiagnosticRecord[]
 }
 
 export interface UseMedicalSummaryReturn {
@@ -289,7 +296,7 @@ export function useMedicalSummary(): UseMedicalSummaryReturn {
     )
   ), [])
 
-  const runOnce = useCallback(async (ctx: AiSlotRunContext): Promise<MedicalSummaryResult | null> => {
+  const runOnce = useCallback(async (ctx: AiSlotRunContext, own: OwnRunDiagnostics): Promise<MedicalSummaryResult | null> => {
     // Monotonic: the number the redesign is judged on is "how long until the
     // clinician sees the first section", which a wall-clock adjustment must
     // not be able to change.
@@ -299,6 +306,7 @@ export function useMedicalSummary(): UseMedicalSummaryReturn {
     const previousAttempts = retryRequest ? useAiExecutionDiagnosticsStore.getState().records
       .filter(r => r.operationKey === ctx.operationKey && r.technical).map(r => r.technical!) : []
     const diagnosticRunId = previousAttempts.at(-1)?.run_id ?? diagnosticUuid()
+    own.runId = diagnosticRunId
     let diagnosticAttempt = Math.max(0, ...previousAttempts.map(r => r.attempt))
 
     moduleRetryRequestsRef.current.delete(ctx.operationKey)
@@ -500,6 +508,7 @@ export function useMedicalSummary(): UseMedicalSummaryReturn {
             summaryDiagnostics: {
               runId: diagnosticRunId, attempt: ++diagnosticAttempt,
               lane: request.laneId, inspect: request.inspect,
+              onRecord: (record) => { own.records.push(record) },
             },
             requestedModelId: ctx.requestedModelId,
             onModelExecution: request.onModelExecution,
@@ -1015,13 +1024,18 @@ export function useMedicalSummary(): UseMedicalSummaryReturn {
   // to the in-hospital Collector automatically (see sendSummaryFailureReport).
   // A user stop is not a failure.
   const run = useCallback(async (ctx: AiSlotRunContext): Promise<MedicalSummaryResult | null> => {
-    const report = () => sendSummaryFailureReport(
-      useAiExecutionDiagnosticsStore.getState().records,
-      useAiExecutionDiagnosticsStore.getState().summaryRuns[ctx.operationKey],
-    )
+    const own: OwnRunDiagnostics = { records: [] }
+    const report = () => {
+      // The store holds the complete run, earlier module retries included. It is cleared when the
+      // clinical input changes while this run continues (院內資料 arriving during a cloud summary),
+      // so a failure after that is reported from the run's own requests.
+      const { records } = useAiExecutionDiagnosticsStore.getState()
+      const stored = records.some((record) => record.technical && record.technical.run_id === own.runId)
+      sendSummaryFailureReport(stored ? records : own.records, own.runId)
+    }
     let result: MedicalSummaryResult | null
     try {
-      result = await runOnce(ctx)
+      result = await runOnce(ctx, own)
     } catch (error) {
       if (!ctx.signal?.aborted && !(error instanceof Error && error.name === 'AbortError')) report()
       throw error
