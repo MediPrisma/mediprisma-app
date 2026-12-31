@@ -6,16 +6,23 @@
  * Check if a date string is within the specified time range
  * @param dateString - ISO date string to check
  * @param range - Time range identifier ('1w', '1m', '3m', '6m', '1y', 'all')
+ * @param nowMs - Reference "now" in epoch ms. Selection counts pass the
+ *   clinical clock (demo as-of date, otherwise the real clock). Other callers
+ *   omit it and keep the wall clock.
  * @returns true if date is within range or range is 'all'
  */
-export function isWithinTimeRange(dateString: string | undefined, range: string): boolean {
+export function isWithinTimeRange(
+  dateString: string | undefined,
+  range: string,
+  nowMs: number = Date.now(),
+): boolean {
   if (range === 'all') return true
   if (!dateString) return false
   
   const date = new Date(dateString)
   if (Number.isNaN(date.getTime())) return false
   
-  const now = new Date()
+  const now = new Date(nowMs)
   const diffInMs = now.getTime() - date.getTime()
   const diffInDays = diffInMs / (1000 * 60 * 60 * 24)
   
@@ -84,6 +91,7 @@ export function resolveSinceLastVisitCutoff(
 export function makeTimeRangeTest(
   range: string,
   clinicalData?: { encounters?: EncounterLike[] } | null,
+  nowMs?: number,
 ): (dateString: string | undefined) => boolean {
   if (range === SINCE_LAST_VISIT) {
     const cutoff = resolveSinceLastVisitCutoff(clinicalData?.encounters)
@@ -91,5 +99,5 @@ export function makeTimeRangeTest(
     const today = new Date().toISOString().slice(0, 10)
     return (dateString) => !!dateString && dateString.slice(0, 10) >= cutoff && dateString.slice(0, 10) <= today
   }
-  return (dateString) => isWithinTimeRange(dateString, range)
+  return (dateString) => isWithinTimeRange(dateString, range, nowMs)
 }

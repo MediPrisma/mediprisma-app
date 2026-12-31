@@ -144,6 +144,7 @@ export function useOverviewMeds(
   window: OverviewWindow,
   audience: 'medical' | 'patient',
   locale: string,
+  nowMs?: number,
 ): OverviewMedsResult {
   // Every record gets an explicit id FIRST. `useMedicationRows` falls back to
   // the array position for an id-less record, so the fact list below could
@@ -175,7 +176,7 @@ export function useOverviewMeds(
 
   // 慢箋 is a property of the drug across its whole history, not of the
   // refills that happen to fall inside the window.
-  const medicationRows = useMedicationRows(displayMedications, audience, locale, identifiedMedications)
+  const medicationRows = useMedicationRows(displayMedications, audience, locale, identifiedMedications, nowMs)
   const { activeMedications, inactiveMedicationGroups } = useGroupedMedications(medicationRows)
 
   // Change detection reads the RAW prescriptions (every refill, including those

@@ -1,4 +1,5 @@
 import {
+  isWithinTimeRange,
   resolveSinceLastVisitCutoff,
   makeTimeRangeTest,
   SINCE_LAST_VISIT,
@@ -56,5 +57,34 @@ describe('makeTimeRangeTest — sinceLastVisit', () => {
   it('falls through to wall-clock ranges for non-event values', () => {
     // 'all' always true; a bogus range defaults to true (lenient)
     expect(makeTimeRangeTest('all', { encounters })('1999-01-01')).toBe(true)
+  })
+})
+
+describe('isWithinTimeRange — pinned clinical clock', () => {
+  const DEMO_AS_OF = Date.parse('2026-12-02T23:59:59+08:00')
+  const WALL_CLOCK = Date.parse('2026-12-31T12:00:00+08:00')
+
+  beforeEach(() => {
+    jest.useFakeTimers()
+    jest.setSystemTime(WALL_CLOCK)
+  })
+
+  afterEach(() => {
+    jest.useRealTimers()
+  })
+
+  it('uses the supplied now instead of the wall clock', () => {
+    // 2026-06-10 is inside 6 months of the demo as-of date, but outside 6
+    // months of 2026-12-31 (180 days before 2026-12-31 is 2026-07-04).
+    expect(isWithinTimeRange('2026-06-10', '6m', DEMO_AS_OF)).toBe(true)
+    expect(isWithinTimeRange('2026-06-10', '6m', WALL_CLOCK)).toBe(false)
+    expect(isWithinTimeRange('2026-06-10', '6m')).toBe(false)
+  })
+
+  it('lets makeTimeRangeTest honour the same pinned now for calendar ranges', () => {
+    const demoWindow = makeTimeRangeTest('6m', null, DEMO_AS_OF)
+    const wallWindow = makeTimeRangeTest('6m', null, WALL_CLOCK)
+    expect(demoWindow('2026-06-10')).toBe(true)
+    expect(wallWindow('2026-06-10')).toBe(false)
   })
 })

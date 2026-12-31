@@ -1,9 +1,12 @@
 import { useMemo } from "react"
 import { useLanguage } from "@/src/application/providers/language.provider"
+import { isDemoDataActive } from "@/src/application/hooks/ai-generation/ai-data-source"
+import { usePatient } from "@/src/application/hooks/patient/use-patient-query.hook"
 import type { DataSelection, DataFilters } from "@/src/core/entities/clinical-context.entity"
 import type { ClinicalDataCollection } from "@/src/core/entities/clinical-data.entity"
 import { dataCategoryRegistry } from "@/src/core/registry/data-category.registry"
 import { TranslationService } from "@/src/core/services/translation.service"
+import { clinicalNowMs } from "@/src/shared/constants/demo-data.constants"
 
 export type DataType = keyof DataSelection
 
@@ -21,6 +24,12 @@ export function useDataCategories(
   filters?: Partial<DataFilters>
 ) {
   const { t } = useLanguage()
+  const { patient } = usePatient()
+  // Demo charts are judged against their as-of date; real patients keep the
+  // real clock. Read inside the memo so a millisecond tick does not rebuild
+  // every count on an unrelated render.
+  const demoDataActive = isDemoDataActive()
+  const patientId = patient?.id ?? null
   
   // A structural key keeps the calculation stable when callers recreate an
   // equivalent filter object. Rebuild the object from the key so the memo does
@@ -67,7 +76,8 @@ export function useDataCategories(
       const count = dataCategoryRegistry.getCategoryCount(
         category.id,
         clinicalData,
-        safeFilters as DataFilters
+        safeFilters as DataFilters,
+        clinicalNowMs(demoDataActive, patientId),
       )
       
       return {
@@ -82,6 +92,8 @@ export function useDataCategories(
     t.dataSelection,
     clinicalData,
     filterKey,
-    filtersHash
+    filtersHash,
+    demoDataActive,
+    patientId,
   ])
 }

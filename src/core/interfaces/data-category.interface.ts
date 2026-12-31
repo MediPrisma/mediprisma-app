@@ -67,8 +67,9 @@ export interface DataCategory<TData = any> {
   // Extract relevant data from clinical data
   extractData: (clinicalData: any) => TData[]
   
-  // Calculate count based on data and filters
-  getCount: (data: TData[], filters: Record<string, FilterValue>, allClinicalData?: any) => number
+  // Calculate count based on data and filters. `nowMs` is the clinical clock
+  // used by time-range filters (demo as-of date, otherwise the real clock).
+  getCount: (data: TData[], filters: Record<string, FilterValue>, allClinicalData?: any, nowMs?: number) => number
   
   // Generate clinical context section for AI
   getContextSection: (

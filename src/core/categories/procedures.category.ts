@@ -51,12 +51,12 @@ export const proceduresCategory: DataCategory<Procedure> = {
   
   extractData: (clinicalData) => clinicalData?.procedures || [],
   
-  getCount: (data, filters) => {
+  getCount: (data, filters, _allClinicalData, nowMs) => {
     let filtered = data
     
     const timeRange = filters.procedureTimeRange as string
     if (timeRange && timeRange !== 'all') {
-      filtered = filtered.filter(p => isWithinTimeRange(getPerformedDate(p), timeRange))
+      filtered = filtered.filter(p => isWithinTimeRange(getPerformedDate(p), timeRange, nowMs))
     }
     
     if (filters.procedureVersion === 'latest') {

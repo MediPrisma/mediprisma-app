@@ -137,10 +137,13 @@ export function useMedicationRows(
   /** Full chart when the view only supplies a subset. Used for refill counts;
    *  prescription type is always taken from this individual order. */
   chronicHistory?: readonly any[],
+  /** When set, remaining days and currentness use this clock instead of useNow(). */
+  nowMsOverride?: number,
 ) {
   // Re-run when the calendar day rolls over (tab left open) so "days left" /
   // active-vs-inactive don't freeze on the mount-time snapshot.
-  const nowMs = useNow()
+  const wallNowMs = useNow()
+  const nowMs = nowMsOverride ?? wallNowMs
   return useMemo<MedicationRow[]>(() => {
     if (!Array.isArray(medications)) return []
 

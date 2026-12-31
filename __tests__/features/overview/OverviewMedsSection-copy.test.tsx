@@ -29,6 +29,9 @@ jest.mock('@/src/application/providers/right-panel.provider', () => ({
 jest.mock('@/src/shared/hooks/use-now.hook', () => ({
   useNow: () => Date.parse('2026-10-03T09:00:00+08:00'),
 }))
+jest.mock('@/src/application/hooks/patient/use-patient-query.hook', () => ({
+  usePatient: () => ({ patient: { id: 'synthetic' } }),
+}))
 const mockTrack = jest.fn()
 jest.mock('@/src/application/telemetry/usage-analytics', () => ({
   trackEvent: (...args: unknown[]) => mockTrack(...args),

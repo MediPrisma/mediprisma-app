@@ -189,7 +189,7 @@ function reportNarrative(row: Row): string {
  */
 const REPORT_GROUPS_SHOWN = new Set<ReportGroup>(['imaging', 'pathology'])
 
-export function useOverviewData(window: OverviewWindow): OverviewData {
+export function useOverviewData(window: OverviewWindow, nowMs?: number): OverviewData {
   const { t, locale } = useLanguage()
   const { audience } = useAudience()
   const {
@@ -442,7 +442,7 @@ export function useOverviewData(window: OverviewWindow): OverviewData {
 
   // ── 用藥 ────────────────────────────────────────────────────────────────
   // Self-contained, so it lives in its own hook (useOverviewMeds).
-  const { meds, medicationRows } = useOverviewMeds(medications, window, audience, locale)
+  const { meds, medicationRows } = useOverviewMeds(medications, window, audience, locale, nowMs)
 
   // ── 就診 ────────────────────────────────────────────────────────────────
   const clinicalNotes = useClinicalNotes(documentReferences, compositions)

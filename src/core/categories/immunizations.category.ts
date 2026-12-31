@@ -42,11 +42,11 @@ export const immunizationsCategory: DataCategory<ImmunizationEntity> = {
 
   extractData: (clinicalData) => clinicalData?.immunizations || [],
 
-  getCount: (data, filters) => {
+  getCount: (data, filters, _allClinicalData, nowMs) => {
     const timeRange = (filters?.immunizationTimeRange as string) || 'all'
     if (timeRange === 'all') return data.length
     const filtered = data.filter((imm: any) =>
-      isWithinTimeRange(imm.occurrenceDateTime, timeRange)
+      isWithinTimeRange(imm.occurrenceDateTime, timeRange, nowMs)
     )
     return filtered.length
   },

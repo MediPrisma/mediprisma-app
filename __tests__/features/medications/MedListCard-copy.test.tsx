@@ -64,6 +64,9 @@ const MEDICATIONS = [
   prescription('m4', 'METFORMIN 500 MG', '2026-05-01', 28, 'BID'),
 ]
 
+jest.mock('@/src/application/hooks/patient/use-patient-query.hook', () => ({
+  usePatient: () => ({ patient: { id: 'synthetic' } }),
+}))
 jest.mock('@/src/application/hooks/clinical-data/use-clinical-data-query.hook', () => ({
   useClinicalData: () => ({
     medications: MEDICATIONS,
