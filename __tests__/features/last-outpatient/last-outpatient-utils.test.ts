@@ -11,7 +11,7 @@ import {
   orderingVisitIds,
   displayClinicianName,
   resultsOrderedAt,
-  withoutCalculatedEgfr,
+  preferHospitalEgfr,
 } from '@/features/clinical-summary/last-outpatient/utils/last-outpatient'
 
 const HOSPITAL_META = {
@@ -330,7 +330,7 @@ describe('CKD-EPI eGFR from the hospital and from 雲端病歷', () => {
     const tests = observations.map(({ id, effectiveDateTime }) => ({ id, effectiveDateTime }))
     return { tests, testGroups: [{ categoryId: 'chem', tests }], reports: [] }
   }
-  const shown = withoutCalculatedEgfr(all, []).observations
+  const shown = preferHospitalEgfr(all, []).observations
   const ids = (observations: any[]) => observations.map(({ id }) => id)
 
   it('drops the calculation on a day the hospital reported its own, and keeps it on any other day', () => {
@@ -340,16 +340,25 @@ describe('CKD-EPI eGFR from the hospital and from 雲端病歷', () => {
   it('drops it from a panel too, wherever the hospital’s result sits', () => {
     const panel = { id: 'panel', _observations: [beforeCalculated, creatinine('crea', 1.5, '2026-10-01')] }
     const other = { id: 'other', _observations: [oldestCalculated] }
-    const result = withoutCalculatedEgfr([before, beforeCalculated], [panel, other])
+    const result = preferHospitalEgfr([before, beforeCalculated], [panel, other])
     expect(ids(result.observations)).toEqual(['hospital-old'])
     expect(ids(result.reports[0]._observations)).toEqual(['crea'])
     expect(result.reports[1]).toBe(other)
   })
 
-  it('keeps it beside the hospital’s MDRD eGFR(M), a cancelled result, or one without a value', () => {
+  it('keeps it beside the hospital’s MDRD eGFR(M)', () => {
     const mdrd = { ...before, code: { coding: [{ system: 'http://loinc.org', code: '77147-7' }], text: 'eGFR(M)' } }
-    for (const other of [mdrd, { ...before, status: 'cancelled' }, { ...before, valueQuantity: undefined }]) {
-      expect(ids(withoutCalculatedEgfr([other, beforeCalculated], []).observations)).toContain('calculated-old')
+    expect(ids(preferHospitalEgfr([mdrd, beforeCalculated], []).observations)).toEqual(['hospital-old', 'calculated-old'])
+  })
+
+  it.each([
+    ['no value', { valueQuantity: undefined }],
+    ['text only', { valueQuantity: undefined, valueString: '檢體不足' }],
+    ['cancelled', { status: 'cancelled' }],
+  ])('keeps it alone when the hospital’s result has no usable number: %s, in either order', (_, patch) => {
+    const empty = { ...before, ...patch }
+    for (const pair of [[empty, beforeCalculated], [beforeCalculated, empty]]) {
+      expect(ids(preferHospitalEgfr(pair, []).observations)).toEqual(['calculated-old'])
     }
   })
 

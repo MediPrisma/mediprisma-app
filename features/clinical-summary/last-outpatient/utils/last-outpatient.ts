@@ -253,28 +253,31 @@ function allObservations(observations: readonly any[], reports: readonly any[]):
 /**
  * The cumulative report's rule (buildLabPivots, preferInstitutionEgfr): an
  * eGFR 雲端病歷 calculated is not shown when a hospital reported that eGFR the
- * same day. A day only 雲端病歷 has keeps its value.
+ * same day. A hospital row without a number gives way to the calculation, and
+ * a day only 雲端病歷 has keeps its value.
  */
-export function withoutCalculatedEgfr(observations: readonly any[], reports: readonly any[]): { observations: any[]; reports: any[] } {
+export function preferHospitalEgfr(observations: readonly any[], reports: readonly any[]): { observations: any[]; reports: any[] } {
   const all = allObservations(observations, reports)
-  const calculated = all.filter(isNhiCalculated)
-  if (calculated.length === 0) return { observations: [...observations], reports: [...reports] }
+  if (!all.some(isNhiCalculated)) return { observations: [...observations], reports: [...reports] }
   const ckdEpiRows = vghtpeCkdEpiRows(all)
-  const key = (observation: any): string | undefined => {
+  const hospital = new Set<string>()
+  const calculated = new Set<string>()
+  const egfrs: Array<{ observation: any; key: string; numeric: boolean }> = []
+  for (const observation of all) {
     const day = observationDay(observation)
     const categoryId = categorizeObservation(observation)?.id
-    if (!day || !categoryId) return undefined
+    if (!day || !categoryId) continue
     const { mapKey, testKey } = getLabPivotTestIdentity(observation, categoryId, 'standardized', ckdEpiRows)
-    return /^EGFR(?:\(|$)/.test(testKey) ? `${day}|${mapKey}` : undefined
+    if (!/^EGFR(?:\(|$)/.test(testKey)) continue
+    const key = `${day}|${mapKey}`
+    const numeric = Number.isFinite(observation.valueQuantity?.value)
+      && observation.status !== 'entered-in-error' && observation.status !== 'cancelled'
+    egfrs.push({ observation, key, numeric })
+    if (numeric) (isNhiCalculated(observation) ? calculated : hospital).add(key)
   }
-  const reported = new Set<string>()
-  for (const observation of all) {
-    if (isNhiCalculated(observation) || !Number.isFinite(observation.valueQuantity?.value)
-      || observation.status === 'entered-in-error' || observation.status === 'cancelled') continue
-    const reportedKey = key(observation)
-    if (reportedKey) reported.add(reportedKey)
-  }
-  const dropped = new Set(calculated.filter((observation) => reported.has(key(observation) ?? '')))
+  const dropped = new Set(egfrs
+    .filter(({ observation, key, numeric }) => isNhiCalculated(observation) ? hospital.has(key) : !numeric && calculated.has(key) && !hospital.has(key))
+    .map(({ observation }) => observation))
   const ids = new Set([...dropped].map((observation) => observation.id).filter(Boolean))
   const shown = (observation: any) => !dropped.has(observation) && !(observation?.id && ids.has(observation.id))
   return {

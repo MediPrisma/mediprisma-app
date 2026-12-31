@@ -28,7 +28,7 @@ import {
   resultsKnownSince,
   resultsOrderedAt,
   withReportTimes,
-  withoutCalculatedEgfr,
+  preferHospitalEgfr,
   type PriorLabValue,
 } from "../utils/last-outpatient"
 
@@ -113,7 +113,7 @@ export function useLastOutpatient(selectedVisitId: string | null, physician: str
           ? { ...report, _observations: report._observations.filter((member: any) => !isVitalSignObservation(member)) }
           : report),
     )
-    return withoutCalculatedEgfr(timed.observations, timed.reports)
+    return preferHospitalEgfr(timed.observations, timed.reports)
   }, [everyObservation, everyReport])
 
   const isLoading = !resourceReady.encounters
