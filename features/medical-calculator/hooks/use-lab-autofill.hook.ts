@@ -21,7 +21,7 @@ import { ageBpSelects } from '../age-bp-autofill'
 import { timiSelects } from '../timi-autofill'
 import { NOT_ASSESSED, useClinicVitals, useClinicVitalsStore, type ClinicVitals, type MeasuredEntry } from '@/features/clinical-decision-support/stores/clinic-vitals.store'
 import { convertToBase } from '../units'
-import { specimenEvidence } from '@/src/shared/utils/specimen-evidence'
+import { dualSpecimenAnalyte, specimenEvidence } from '@/src/shared/utils/specimen-evidence'
 import { isPediatricEgfr } from '@/src/shared/utils/lab-pivot.utils'
 import type { DiagnosticReportEntity, MedicationEntity, ConditionEntity, EncounterEntity } from '@/src/core/entities/clinical-data.entity'
 import type { AutofillSource, VitalKind } from '../types'
@@ -106,9 +106,15 @@ function creatinineNamedAsUrine(holder: CodeHolder): boolean {
 }
 
 /** Whether a creatinine row not marked urine is stated to be serum: its code
- *  is 2160-0 (serum or plasma), or its specimen label says blood (「血清」). */
+ *  is 2160-0 (serum or plasma), or its specimen label says blood (「血清」).
+ *  Only under a plain creatinine name (Crea, 「肌酸酐、血」): any other wording
+ *  ("Creatinine 24 hours", a clearance) may be another specimen or test, and
+ *  keeps the rank it has without this. */
 function statedSerumCreatinine(holder: CodeHolder, specimenDisplay: string | undefined): boolean {
-  return (holder.code?.coding ?? []).some((c) => c?.code === '2160-0')
+  const codings = holder.code?.coding ?? []
+  const names = [holder.code?.text, ...codings.filter((c) => c?.code !== '2160-0').map((c) => c?.display)].filter(Boolean)
+  if (!names.every((text) => dualSpecimenAnalyte({ code: { text } }) === 'CREA')) return false
+  return codings.some((c) => c?.code === '2160-0')
     || specimenEvidence({ specimen: { display: specimenDisplay } }, null) === 'blood'
 }
 

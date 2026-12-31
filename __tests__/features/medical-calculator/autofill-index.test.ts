@@ -345,7 +345,14 @@ describe('buildAutofill — the newest serum creatinine wins whichever source ma
       }
     })
 
-  it.each(['肌酸酐、血', 'Serum Creatinine', 'Crea'])('still takes %s as serum', (text) => {
+  it.each(['肌酸酐 24 小時', 'Creatinine 24 hours', 'Creatinine, timed', 'Creatinine clearance', 'UCRE'])(
+    'does not raise %s over the row marked blood', (text) => {
+      const other = { ...labLoinc('2160-0', 85, 'mg/dL', today), code: { text, coding: [{ code: '2160-0' }] } }
+      const byDisplay = { ...other, code: { text: 'Creatinine', coding: [{ code: '2160-0' }, { code: 'X', display: text }] } }
+      for (const row of [other, byDisplay]) expect(filled(cloud, row)).toBe(1.54)
+    })
+
+  it.each(['肌酸酐、血', '肌酸酐', 'Serum Creatinine', 'Crea', 'CREA', 'Creatinine'])('still takes %s as serum', (text) => {
     const row = { ...labLoinc('2160-0', 1.05, 'mg/dL', today), code: { text, coding: [{ code: '2160-0' }] } }
     expect(filled(cloud, row)).toBe(1.05)
   })
