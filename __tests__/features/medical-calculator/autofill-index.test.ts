@@ -314,4 +314,38 @@ describe('buildAutofill — the newest serum creatinine wins whichever source ma
     const ascites = { ...named('Creatinine', 6.2, 'mg/dL', today), specimen: { display: 'Ascites' } }
     expect(buildAutofill([cloud, ascites], {}).resolve(crea)?.value).toBe(1.54)
   })
+
+  // Both orders: the result never depends on which row was indexed first.
+  const filled = (...rows: Parameters<typeof buildAutofill>[0]) => {
+    const values = [rows, [...rows].reverse()].map((list) => buildAutofill(list, {}).resolve(crea)?.value)
+    expect(values[0]).toBe(values[1])
+    return values[0]
+  }
+  const uncoded = (value: number, date: string, text: string, specimen?: string) => ({
+    ...named(text, value, 'mg/dL', date), ...(specimen ? { specimen: { display: specimen } } : {}),
+  })
+
+  it('takes a newer row labelled 血清 that has no LOINC', () => {
+    expect(filled(cloud, uncoded(1.05, today, 'Creatinine', '血清'))).toBe(1.05)
+    expect(filled(labLoinc('2160-0', 1.54, 'mg/dL', '2026-10-01'), uncoded(1.05, today, 'Creatinine', '血清'))).toBe(1.05)
+  })
+
+  it('compares unmarked rows by date when none is marked blood, coded or not', () => {
+    expect(filled(labLoinc('2160-0', 1.54, 'mg/dL', '2026-10-01'), uncoded(1.05, today, 'Creatinine'))).toBe(1.05)
+  })
+
+  it.each(['尿中肌酸酐', '肌酐、尿', '尿肌酸酐', 'Creatinine (U)', 'U-Creatinine', 'Creatinine, spot', 'Creatinine 24hr'])(
+    'never takes %s, even coded 2160-0 with no specimen', (text) => {
+      const urine = { ...labLoinc('2160-0', 85, 'mg/dL', today), code: { text, coding: [{ code: '2160-0' }] } }
+      const byDisplay = { ...urine, code: { text: 'Creatinine', coding: [{ code: '2160-0' }, { code: 'X', display: text }] } }
+      for (const row of [urine, byDisplay]) {
+        expect(filled(cloud, row)).toBe(1.54)
+        expect(filled(labLoinc('2160-0', 1.54, 'mg/dL', '2026-10-01'), row)).toBe(1.54)
+      }
+    })
+
+  it.each(['肌酸酐、血', 'Serum Creatinine', 'Crea'])('still takes %s as serum', (text) => {
+    const row = { ...labLoinc('2160-0', 1.05, 'mg/dL', today), code: { text, coding: [{ code: '2160-0' }] } }
+    expect(filled(cloud, row)).toBe(1.05)
+  })
 })

@@ -21,6 +21,7 @@ import { ageBpSelects } from '../age-bp-autofill'
 import { timiSelects } from '../timi-autofill'
 import { NOT_ASSESSED, useClinicVitals, useClinicVitalsStore, type ClinicVitals, type MeasuredEntry } from '@/features/clinical-decision-support/stores/clinic-vitals.store'
 import { convertToBase } from '../units'
+import { specimenEvidence } from '@/src/shared/utils/specimen-evidence'
 import { isPediatricEgfr } from '@/src/shared/utils/lab-pivot.utils'
 import type { DiagnosticReportEntity, MedicationEntity, ConditionEntity, EncounterEntity } from '@/src/core/entities/clinical-data.entity'
 import type { AutofillSource, VitalKind } from '../types'
@@ -97,12 +98,18 @@ function namedAsUrine(holder: CodeHolder): boolean {
   return names.some((n) => !!n && /urin|尿液/i.test(n))
 }
 
-/** 2160-0 is creatinine in serum or plasma: the code says blood where the
- *  specimen field is absent or not recognised. A row marked or named urine
- *  stays urine. */
-const SERUM_CREATININE_LOINC = '2160-0'
-function codedAsSerumCreatinine(holder: CodeHolder): boolean {
-  return !namedAsUrine(holder) && (holder.code?.coding ?? []).some((c) => c?.code === SERUM_CREATININE_LOINC)
+/** Creatinine's own names say urine in more ways (「尿中肌酸酐」, "Creatinine (U)",
+ *  "U-Crea", 24 h); read them as the reports do. */
+function creatinineNamedAsUrine(holder: CodeHolder): boolean {
+  const names = [holder.code?.text, ...(holder.code?.coding ?? []).map((c) => c?.display)]
+  return names.some((text) => !!text && specimenEvidence({ code: { text } }, null) === 'urine')
+}
+
+/** Whether a creatinine row not marked urine is stated to be serum: its code
+ *  is 2160-0 (serum or plasma), or its specimen label says blood (「血清」). */
+function statedSerumCreatinine(holder: CodeHolder, specimenDisplay: string | undefined): boolean {
+  return (holder.code?.coding ?? []).some((c) => c?.code === '2160-0')
+    || specimenEvidence({ specimen: { display: specimenDisplay } }, null) === 'blood'
 }
 
 /** Urine albumin concentration → mg/L (the numerator unit for ACR mg/g). */
@@ -181,6 +188,8 @@ export function buildAutofill(
   const byNonUrine: Record<string, AutofillValue> = {}
   // Keyed by `${specimen}|${canonicalKey}` (e.g. "blood|NA", "urine|CREA").
   const bySpecimen: Record<string, AutofillValue> = {}
+  // The latest creatinine stated to be serum, whether or not it is marked blood.
+  let serumCreatinine: AutofillValue | undefined
   // Vitals matched by display name (fallback when LOINC is absent).
   const byVital: Partial<Record<VitalKind, AutofillValue>> = {}
   // Components for deriving urine ACR when it isn't reported as a plain number.
@@ -199,10 +208,12 @@ export function buildAutofill(
     // keys, as the cumulative report does.
     const key = isPediatricEgfr(holder) ? 'EGFR(PED)' : getAnalyteCanonicalKey(holder)
     if (key) byCanonical[key] = keepLatest(byCanonical[key], entry)
-    const marked = normSpecimen(specimenDisplay) ?? (namedAsUrine(holder) ? 'urine' : undefined)
-    // Without this a hospital row that came with no specimen lost to any older
-    // row marked Blood (the NHI cloud's), and CrCl was computed from that one.
-    const spec = marked !== 'urine' && codedAsSerumCreatinine(holder) ? 'blood' : marked
+    const marked = normSpecimen(specimenDisplay)
+    const urineByName = key === 'CREA' ? marked !== 'blood' && creatinineNamedAsUrine(holder) : !marked && namedAsUrine(holder)
+    const spec = urineByName ? 'urine' : marked
+    if (key === 'CREA' && spec !== 'urine' && statedSerumCreatinine(holder, specimenDisplay)) {
+      serumCreatinine = keepLatest(serumCreatinine, entry)
+    }
     if (key && spec !== 'urine') byNonUrine[key] = keepLatest(byNonUrine[key], entry)
     if (key && spec) {
       const sk = `${spec}|${key}`
@@ -237,6 +248,13 @@ export function buildAutofill(
       if (codes.includes('2161-8') || (key === 'CREA' && spec === 'urine')) urineCrea.push(entry)
     }
   }
+
+  // A row marked blood outranks an unmarked one whatever their dates. The NHI
+  // cloud marks its creatinine Blood, so a newer hospital one that came with no
+  // specimen lost to it and CrCl was computed from the old value. With no
+  // marked row, every row that is not urine still competes by date.
+  const markedCreatinine = bySpecimen['blood|CREA']
+  if (markedCreatinine && serumCreatinine) bySpecimen['blood|CREA'] = keepLatest(markedCreatinine, serumCreatinine)
 
   // Derive urine ACR (mg/g) = urine albumin (mg/L) / urine creatinine (g/L) when
   // no ACR is reported as a plain number (Taiwan labs often report a semi-
