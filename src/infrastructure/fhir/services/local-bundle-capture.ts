@@ -30,6 +30,16 @@ export function forgetOwnDoctor(bundle: unknown): void {
   if (meta && Array.isArray(meta.tag)) meta.tag = meta.tag.filter((t: Tag) => t?.system !== OWN_DOCTOR_SYSTEM)
 }
 
+/** The 門診 AI 助理 frames this app beside a clinic and says whose clinic it is: that doctor is the one
+ *  viewing, whoever captured the record (its own code is dropped by forgetOwnDoctor first). An unreadable
+ *  code names nobody. Changes the Bundle in place, before it is stored. */
+export function setOwnDoctor(bundle: unknown, code: unknown): void {
+  const own = doctorCode(code)
+  const target = bundle as { meta?: { tag?: unknown } } | null
+  if (!own || !target) return
+  target.meta = { ...target.meta, tag: [...(Array.isArray(target.meta?.tag) ? target.meta.tag : []), { system: OWN_DOCTOR_SYSTEM, code: own }] }
+}
+
 let active: LocalBundleCapture | null = null
 let ownDoctorId: string | null = null
 const listeners = new Set<() => void>()

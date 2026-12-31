@@ -11,7 +11,7 @@
 "use client"
 
 import { refreshAfterImport } from '@/src/application/hooks/clinical-data/clinical-session-cache'
-import { forgetOwnDoctor } from '@/src/infrastructure/fhir/services/local-bundle-capture'
+import { forgetOwnDoctor, setOwnDoctor } from '@/src/infrastructure/fhir/services/local-bundle-capture'
 import { useCallback, useEffect, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { LocalBundleService } from '@/src/infrastructure/fhir/services/local-bundle.service'
@@ -61,6 +61,8 @@ export interface ImportBundleOptions {
   progressiveReason?: string
   /** 北榮懷爾抓抓 handed this Bundle over (not a file someone picked): its viewing doctor's code counts. */
   viewerHandoff?: boolean
+  /** The 門診 AI 助理 says whose clinic this record is open in: that doctor is the one viewing. */
+  clinicDoctorId?: string
   /** Opens a 健保快易通 encrypted zip (the holder's 身分證字號); decryption only, never kept. */
   zipPassword?: string
 }
@@ -220,6 +222,7 @@ export function useImportBundle(): UseImportBundleReturn {
         assertExpectedImport()
         const prepared = await prepareLocalImportFile(file, options?.zipPassword)
         if (!options?.viewerHandoff) forgetOwnDoctor(prepared.bundle)
+        if (options?.clinicDoctorId) setOwnDoctor(prepared.bundle, options.clinicDoctorId)
         assertExpectedImport()
         if (options?.expectedImportId) {
           const previous = await LocalBundleService.load()
