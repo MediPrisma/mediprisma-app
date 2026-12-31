@@ -1,4 +1,5 @@
 import { buildAutofill } from '@/features/medical-calculator/hooks/use-lab-autofill.hook'
+import { RENAL } from '@/features/medical-calculator/calculators/renal'
 
 // Synthetic observations mimicking the bridge's FHIR shapes.
 const bpPanel = (sys: number, dia: number, date: string) => ({
@@ -284,5 +285,89 @@ describe('buildAutofill — a serum input never takes a urine row', () => {
       {},
     )
     expect(af.resolve({ kind: 'labSpecimen', keys: ['ACR'], loinc: ['9318-7', '14959-1'], specimen: 'urine' })?.value).toBe(30)
+  })
+})
+
+describe('buildAutofill — the newest serum creatinine wins whichever source marked its specimen', () => {
+  const crea = { kind: 'lab' as const, keys: ['CREA'] }
+  // The NHI cloud marks its creatinine Blood; the hospital row may come without a usable specimen.
+  const cloud = labLoinc('2160-0', 1.54, 'mg/dL', '2026-10-01T00:00:00+08:00', 'Blood')
+  const today = '2026-12-31T09:10:00+08:00'
+
+  it.each([undefined, '血清', 'SERUM_RG'])('takes a newer hospital 2160-0 with specimen %s over an older cloud row', (specimen) => {
+    const hospital = labLoinc('2160-0', 1.05, 'mg/dL', today, specimen)
+    expect(buildAutofill([hospital, cloud], {}).resolve(crea)?.value).toBe(1.05)
+    expect(buildAutofill([cloud, hospital], {}).resolve(crea)?.value).toBe(1.05)
+  })
+
+  it('keeps the cloud row when it is the newer one', () => {
+    const hospital = labLoinc('2160-0', 1.05, 'mg/dL', '2026-09-01T09:10:00+08:00')
+    expect(buildAutofill([hospital, cloud], {}).resolve(crea)?.value).toBe(1.54)
+  })
+
+  it('never takes a newer row marked or named urine, even one coded 2160-0', () => {
+    const marked = labLoinc('2160-0', 85, 'mg/dL', today, 'URINE(SPOT)')
+    const namedUrine = { ...labLoinc('2160-0', 90, 'mg/dL', today), code: { text: 'Urine Creatinine', coding: [{ code: '2160-0' }] } }
+    expect(buildAutofill([cloud, marked, namedUrine], {}).resolve(crea)?.value).toBe(1.54)
+  })
+
+  it('does not take a newer creatinine of another fluid that has no 2160-0', () => {
+    const ascites = { ...named('Creatinine', 6.2, 'mg/dL', today), specimen: { display: 'Ascites' } }
+    expect(buildAutofill([cloud, ascites], {}).resolve(crea)?.value).toBe(1.54)
+  })
+
+  // Both orders: the result never depends on which row was indexed first.
+  const filled = (...rows: Parameters<typeof buildAutofill>[0]) => {
+    const values = [rows, [...rows].reverse()].map((list) => buildAutofill(list, {}).resolve(crea)?.value)
+    expect(values[0]).toBe(values[1])
+    return values[0]
+  }
+  const uncoded = (value: number, date: string, text: string, specimen?: string) => ({
+    ...named(text, value, 'mg/dL', date), ...(specimen ? { specimen: { display: specimen } } : {}),
+  })
+
+  it('takes a newer row labelled 血清 that has no LOINC', () => {
+    expect(filled(cloud, uncoded(1.05, today, 'Creatinine', '血清'))).toBe(1.05)
+    expect(filled(labLoinc('2160-0', 1.54, 'mg/dL', '2026-10-01'), uncoded(1.05, today, 'Creatinine', '血清'))).toBe(1.05)
+  })
+
+  it('compares unmarked rows by date when none is marked blood, coded or not', () => {
+    expect(filled(labLoinc('2160-0', 1.54, 'mg/dL', '2026-10-01'), uncoded(1.05, today, 'Creatinine'))).toBe(1.05)
+  })
+
+  it.each(['Urinary Creatinine', '尿中肌酸酐', '肌酐、尿', '尿肌酸酐', 'Creatinine (U)', 'U-Creatinine', 'Creatinine, spot', 'Creatinine 24hr'])(
+    'never takes %s, even coded 2160-0 with no specimen', (text) => {
+      const urine = { ...labLoinc('2160-0', 85, 'mg/dL', today), code: { text, coding: [{ code: '2160-0' }] } }
+      const byDisplay = { ...urine, code: { text: 'Creatinine', coding: [{ code: '2160-0' }, { code: 'X', display: text }] } }
+      for (const row of [urine, byDisplay]) {
+        expect(filled(cloud, row)).toBe(1.54)
+        expect(filled(labLoinc('2160-0', 1.54, 'mg/dL', '2026-10-01'), row)).toBe(1.54)
+      }
+    })
+
+  it.each(['肌酸酐 24 小時', 'Creatinine 24 hours', 'Creatinine, timed', 'Creatinine clearance', 'UCRE'])(
+    'does not raise %s over the row marked blood', (text) => {
+      const other = { ...labLoinc('2160-0', 85, 'mg/dL', today), code: { text, coding: [{ code: '2160-0' }] } }
+      const byDisplay = { ...other, code: { text: 'Creatinine', coding: [{ code: '2160-0' }, { code: 'X', display: text }] } }
+      for (const row of [other, byDisplay]) expect(filled(cloud, row)).toBe(1.54)
+    })
+
+  it.each(['肌酸酐、血', '肌酸酐', 'Serum Creatinine', 'Crea', 'CREA', 'Creatinine'])('still takes %s as serum', (text) => {
+    const row = { ...labLoinc('2160-0', 1.05, 'mg/dL', today), code: { text, coding: [{ code: '2160-0' }] } }
+    expect(filled(cloud, row)).toBe(1.05)
+  })
+
+  it('gives FENa and FEUrea no serum creatinine from a urine one miscoded 2160-0', () => {
+    const urine = { ...labLoinc('2160-0', 85, 'mg/dL', today), code: { text: 'Creatinine (U)', coding: [{ code: '2160-0' }] } }
+    const older = labLoinc('2160-0', 1.54, 'mg/dL', '2026-10-01')
+    for (const id of ['fena', 'feurea']) {
+      const creatinine = RENAL.find((calculator) => calculator.id === id)!.inputs
+        .flatMap((input) => (input.source?.kind === 'labSpecimen' && input.source.keys.includes('CREA') ? [input.source] : []))
+      const read = (rows: Parameters<typeof buildAutofill>[0]) =>
+        Object.fromEntries(creatinine.map((source) => [source.specimen, buildAutofill(rows, {}).resolve(source)?.value]))
+      expect(read([urine])).toEqual({ blood: undefined, urine: 85 })
+      expect(read([urine, older])).toEqual({ blood: 1.54, urine: 85 })
+      expect(read([older, urine])).toEqual({ blood: 1.54, urine: 85 })
+    }
   })
 })
