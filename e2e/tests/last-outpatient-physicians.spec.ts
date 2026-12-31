@@ -1,6 +1,7 @@
 import fs from 'node:fs/promises'
 import type { Page } from '@playwright/test'
 import { test, expect } from '../fixtures/test'
+import { EMBED_PARENT, serveEmbedParent } from '../fixtures/embed-parent'
 import { importBundle, SYNTHETIC_BUNDLE } from '../fixtures/import'
 
 // 上次門診 with two physicians' visits and the reports that followed them.
@@ -170,3 +171,46 @@ test('results an earlier visit ordered but done after an unplanned own visit are
   await card.getByRole('button', { name: '只看這次' }).click()
   await expect(row(card, 'LDL')).toHaveCount(0)
 })
+
+// The 門診 AI 助理 frames the app beside a clinic. Another doctor captured this record, so the code it
+// carries is theirs; the assistant says whose clinic it is. (Parent page: see embed-compact.spec.ts.)
+for (const named of [true, false]) {
+  test(`framed by the assistant, ${named ? 'the clinic’s doctor is the viewer, not whoever captured the record' : 'a record handed over without the clinic’s doctor names nobody'}`, async ({ page, baseURL }, testInfo) => {
+    test.setTimeout(120_000)
+    const file = await twoPhysicianBundle(testInfo.outputPath('bundle.json'), false, [
+      visit('v-own-interim', '2026-10-15', OWN, '心臟內科'),
+      lab('ldl-late', '13457-7', 'LDL-C', 88, 'mg/dL', '2026-11-02', 'v-own-last'),
+    ])
+    const bundle = JSON.parse(await fs.readFile(file, 'utf8'))
+    bundle.meta = { ...bundle.meta, tag: [...(bundle.meta?.tag ?? []), { ...OWN_DOCTOR_TAG, code: 'DOC5678B' }] }
+    const base = { source: 'mediprisma-ai-assistant', version: 1 }
+    const record = { ...base, type: 'mediprisma:embed-import', requestId: 'imp', bundle: JSON.stringify(bundle), ...(named ? { clinicDoctorId: OWN_CODE } : {}) }
+    const body = `<!doctype html><body style="margin:0"><iframe id="f" src="${baseURL}/" style="width:1400px;height:900px;border:0"></iframe><script>
+const f = document.getElementById('f'); const send = (m) => f.contentWindow.postMessage(m, ${JSON.stringify(baseURL)})
+addEventListener('message', (e) => {
+  if (e.source !== f.contentWindow) return
+  if (e.data?.type === 'mediprisma:embed-ready') send(${JSON.stringify(record).replace(/</g, '\\u003c')})
+  if (e.data?.type === 'mediprisma:embed-imported' && e.data.ok) send(${JSON.stringify({ ...base, type: 'mediprisma:embed-navigate', requestId: 'nav', view: 'last-outpatient', compact: true })})
+})
+</script></body>`
+    const server = await serveEmbedParent(body)
+    try {
+      await page.setViewportSize({ width: 1440, height: 1000 })
+      await page.addInitScript(() => localStorage.setItem('medical-note-locale', 'zh-TW'))
+      await page.goto(EMBED_PARENT)
+      const card = page.frameLocator('#f').getByTestId('last-outpatient')
+      await expect(card).toBeVisible({ timeout: 60_000 })
+      const shown = card.getByRole('group', { name: '院內門診' }).getByRole('button').and(page.frameLocator('#f').locator('[aria-pressed="true"]'))
+      await expect(shown).toContainText('2026/10/15')
+      if (named) {
+        await expect(shown).toContainText(`${OWN}（您）`)
+        await expect(row(card, 'LDL')).toContainText('88')
+      } else {
+        await expect(card.getByText('（您）')).toHaveCount(0)
+        await expect(row(card, 'LDL')).toHaveCount(0)
+      }
+    } finally {
+      server.close()
+    }
+  })
+}

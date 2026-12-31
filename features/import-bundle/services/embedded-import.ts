@@ -85,6 +85,11 @@ export interface EmbedImportMessage {
    * the 安全 tab: read by services/embedded-safety-items.ts; absent, or not readable, shows none.
    */
   safetyItems?: unknown
+  /**
+   * The staff code (「DOC1234A」) of the doctor whose clinic the page is showing, so 上次門診 knows which visits
+   * are the viewer's own. Absent, or not a staff code, names nobody.
+   */
+  clinicDoctorId?: unknown
 }
 
 export function isEmbedImportMessage(data: unknown): data is EmbedImportMessage {

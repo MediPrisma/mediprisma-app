@@ -1,6 +1,6 @@
 import fs from 'node:fs/promises'
-import http from 'node:http'
 import { test, expect } from '../fixtures/test'
+import { EMBED_PARENT as PARENT, serveEmbedParent } from '../fixtures/embed-parent'
 import { SYNTHETIC_BUNDLE } from '../fixtures/import'
 
 // The 門診助理 frames MediPrisma and, in 精簡 mode, already draws its own
@@ -11,8 +11,7 @@ import { SYNTHETIC_BUNDLE } from '../fixtures/import'
 // test serves the parent page there itself — from a real server: a page
 // answered by page.route does not count as local, and Chromium then refuses
 // to load the localhost frame inside it.
-const PARENT = 'http://localhost:5001/'
-// Both tests serve their parent on that one port, so they take turns.
+// These tests serve their parent on that one port, so they take turns.
 test.describe.configure({ mode: 'serial' })
 
 test('精簡 mode drops the whole header and the plain mode keeps it', async ({ page, baseURL }) => {
@@ -34,8 +33,7 @@ addEventListener('message', (e) => {
   }
 })
 </script></body></html>`
-  const server = http.createServer((_, res) => { res.setHeader('content-type', 'text/html; charset=utf-8'); res.end(body) })
-  await new Promise<void>((resolve) => server.listen(5001, resolve))
+  const server = await serveEmbedParent(body)
   try {
   await page.addInitScript(() => {
     for (const [k, v] of [['medical-note-locale', 'zh-TW'], ['medical-note-audience', 'medical'], ['medical-note-audience-selected', '1'], ['medical-note-onboarding-v1', '1'], ['medical-note-left-browser-tour-v1', '1']]) localStorage.setItem(k, v)
@@ -89,8 +87,7 @@ addEventListener('message', (e) => {
   }
 })
 </script></body></html>`
-  const server = http.createServer((_, res) => { res.setHeader('content-type', 'text/html; charset=utf-8'); res.end(body) })
-  await new Promise<void>((resolve) => server.listen(5001, resolve))
+  const server = await serveEmbedParent(body)
   try {
     // No seeded storage: a first visit, in this test's own fresh context.
     await page.goto(PARENT)
@@ -132,8 +129,7 @@ addEventListener('message', (e) => {
   }
 })
 </script></body></html>`
-  const server = http.createServer((_, res) => { res.setHeader('content-type', 'text/html; charset=utf-8'); res.end(body) })
-  await new Promise<void>((resolve) => server.listen(5001, resolve))
+  const server = await serveEmbedParent(body)
   try {
     await page.addInitScript(() => {
       for (const [k, v] of [['medical-note-locale', 'zh-TW'], ['medical-note-audience', 'medical'], ['medical-note-audience-selected', '1'], ['medical-note-onboarding-v1', '1'], ['medical-note-left-browser-tour-v1', '1']]) localStorage.setItem(k, v)

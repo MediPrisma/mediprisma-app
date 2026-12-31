@@ -11,7 +11,7 @@
 "use client"
 
 import { refreshAfterImport } from '@/src/application/hooks/clinical-data/clinical-session-cache'
-import { forgetOwnDoctor } from '@/src/infrastructure/fhir/services/local-bundle-capture'
+import { forgetOwnDoctor, setOwnDoctor, whileReplacingRecord } from '@/src/infrastructure/fhir/services/local-bundle-capture'
 import { useCallback, useEffect, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { LocalBundleService } from '@/src/infrastructure/fhir/services/local-bundle.service'
@@ -61,6 +61,8 @@ export interface ImportBundleOptions {
   progressiveReason?: string
   /** 北榮懷爾抓抓 handed this Bundle over (not a file someone picked): its viewing doctor's code counts. */
   viewerHandoff?: boolean
+  /** The 門診 AI 助理 says whose clinic this record is open in: that doctor is the one viewing. */
+  clinicDoctorId?: string
   /** Opens a 健保快易通 encrypted zip (the holder's 身分證字號); decryption only, never kept. */
   zipPassword?: string
 }
@@ -209,7 +211,7 @@ export function useImportBundle(): UseImportBundleReturn {
     setLoading(true)
     setError(null)
     try {
-      await serializeLocalBundleMutation(async () => {
+      await serializeLocalBundleMutation(() => whileReplacingRecord(async () => {
         const assertExpectedImport = () => {
           options?.signal?.throwIfAborted()
           if (options?.requireEmpty && LocalBundleService.hasData()) throw new ProgressiveImportError('IMPORT_STALE', '目前已載入其他資料，已停止自動匯入。')
@@ -220,6 +222,7 @@ export function useImportBundle(): UseImportBundleReturn {
         assertExpectedImport()
         const prepared = await prepareLocalImportFile(file, options?.zipPassword)
         if (!options?.viewerHandoff) forgetOwnDoctor(prepared.bundle)
+        if (options?.clinicDoctorId) setOwnDoctor(prepared.bundle, options.clinicDoctorId)
         assertExpectedImport()
         if (options?.expectedImportId) {
           const previous = await LocalBundleService.load()
@@ -235,7 +238,7 @@ export function useImportBundle(): UseImportBundleReturn {
           options?.signal, assertExpectedImport, options?.onCommitted,
           Boolean(options?.progressiveRunId && options.expectedImportId), prepared.digests)
         reportHospitalCapture(prepared.bundle, options?.progressiveStage, options?.progressiveReason)
-      })
+      }))
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Failed to parse bundle'
       // A zip password prompt is not an import error: the file picker asks for it.
@@ -250,7 +253,7 @@ export function useImportBundle(): UseImportBundleReturn {
     setLoading(true)
     setError(null)
     try {
-      await serializeLocalBundleMutation(async () => {
+      await serializeLocalBundleMutation(() => whileReplacingRecord(async () => {
         const base = process.env.NEXT_PUBLIC_BASE_PATH || ''
         // Default caching (revalidates against the server) — NOT force-cache,
         // so a re-published demo bundle is never served stale.
@@ -283,7 +286,7 @@ export function useImportBundle(): UseImportBundleReturn {
         } else {
           await persistBundle(JSON.parse(await originalFhir.text()), true, originalFhir)
         }
-      })
+      }))
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Failed to load demo data'
       setError(msg)
@@ -294,7 +297,7 @@ export function useImportBundle(): UseImportBundleReturn {
   }, [persistBundle])
 
   const clear = useCallback(async () => {
-    await serializeLocalBundleMutation(async () => {
+    await serializeLocalBundleMutation(() => whileReplacingRecord(async () => {
       const importId = LocalBundleService.getActiveImportId()
       await LocalBundleService.clear() // also removes the demo flag
       // Clearing the bundle must also drop cached AI results (safety scan,
@@ -310,7 +313,7 @@ export function useImportBundle(): UseImportBundleReturn {
       } finally {
         notifyBundleChangeSettled()
       }
-    })
+    }))
   }, [queryClient])
 
   const loadedPatientIds = useCallback(async () => {

@@ -152,7 +152,7 @@ export function useEmbeddedImport() {
       useAssistantSafetyStore.getState().clear()
       try {
         const file = cache.select(data.ticket, data.bundle, data.filename)
-        await importRef.current.importFile(file)
+        await importRef.current.importFile(file, typeof data.clinicDoctorId === 'string' ? { clinicDoctorId: data.clinicDoctorId } : undefined)
         const patientIds = await importRef.current.loadedPatientIds()
         const safety = importNumber === latestImport ? embeddedSafetyItems(data.safetyItems, data.bundle, patientIds) : undefined
         if (safety) useAssistantSafetyStore.getState().set(safety.patientId, safety.items)

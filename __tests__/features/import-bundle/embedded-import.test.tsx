@@ -107,6 +107,14 @@ describe('useEmbeddedImport', () => {
       expect.objectContaining({ type: 'mediprisma:embed-imported', requestId: 'r7', ok: true, patientIds: ['sim-v01'] }), ASSISTANT)
   })
 
+  it('imports the record as opened in the clinic of the doctor the assistant names, and as nobody’s without one', async () => {
+    renderHook(() => useEmbeddedImport())
+    await send({ ...message('r8'), clinicDoctorId: 'DOC1234A' }, ASSISTANT)
+    expect(importFile.mock.calls[0][1]).toEqual({ clinicDoctorId: 'DOC1234A' })
+    await send(message('r9'), ASSISTANT)
+    expect(importFile.mock.calls[1][1]).toBeUndefined()
+  })
+
   // Guard (#804, a must-fix class: one patient's reminders beside another's record): the AI reminders
   // are only ever read back for the patient whose record they came with.
   describe('AI reminders stay with their patient', () => {
