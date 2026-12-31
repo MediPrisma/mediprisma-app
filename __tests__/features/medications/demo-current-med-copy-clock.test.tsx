@@ -76,6 +76,8 @@ describe('demo current-medication copy clock', () => {
     expect(asOfDay).toBe('2026-12-02')
 
     render(<MedListCard />)
+    expect(within(document.body).getByRole('button', { name: /使用中 \(1\)/ })).toBeInTheDocument()
+    expect(within(document.body).getByText('BETAMETHASONE')).toBeInTheDocument()
     await act(async () => {
       fireEvent.click(screenCopyButton())
     })

@@ -29,6 +29,7 @@ import { useVaccineRows } from './hooks/useVaccineRows'
 import { useAllergies } from '../allergies/hooks/useAllergies'
 import { useActiveAllergies } from '../allergies/hooks/useActiveAllergies'
 import { useClinicalData } from '@/src/application/hooks/clinical-data/use-clinical-data-query.hook'
+import { useClinicalNowMs } from '@/src/application/hooks/use-clinical-now.hook'
 import { useResourceNavigationStore } from '@/src/application/stores/resource-navigation.store'
 import { useClinicalTabActivity } from '@/src/application/providers/clinical-tab-activity.provider'
 import { markUserTrigger, trackEvent, useTrackView } from '@/src/application/telemetry/usage-analytics'
@@ -78,7 +79,8 @@ export function MedListCard() {
     () => partitionMedicationRecords(medications),
     [medications],
   )
-  const rows = useMedicationRows(prescriptionMedications, audience, locale)
+  const clinicalNowMs = useClinicalNowMs()
+  const rows = useMedicationRows(prescriptionMedications, audience, locale, undefined, clinicalNowMs)
   // 複製現在用藥 — the 總覽 card's 複製｜編輯, here on the 使用中 header, pasting
   // the same text. Medical only, like the card. It copies the whole current
   // list whatever the search or 藥理類別 filter shows: it is the chart's
