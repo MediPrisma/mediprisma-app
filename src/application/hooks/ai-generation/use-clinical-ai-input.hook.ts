@@ -227,16 +227,17 @@ export function useClinicalAiInput(
     () => {
       // These values are rebuild triggers. Real patients still read the wall
       // clock so a same-day data refresh is not judged against morning.
+      // Document-only selection changes must keep the same clock so unchanged
+      // lab and imaging sections can reuse their cache.
       void dayNowMs
       void activeClinicalData
-      void activeProfile.selection
       void activeProfile.filters
       return {
         patient,
         nowMs: clinicalNowMs(demoDataActive, patient?.id),
       }
     },
-    [demoDataActive, patient, dayNowMs, activeClinicalData, activeProfile.selection, activeProfile.filters],
+    [demoDataActive, patient, dayNowMs, activeClinicalData, activeProfile.filters],
   )
   const scopeNowMs = clinicalScopeClock.nowMs
   const needsBaseScope = includeSources || fitState.tier === 'prioritized'

@@ -106,10 +106,9 @@ export function useClinicalContext(
       void dayNowMs
       void sourceClinicalData
       void filters
-      void selectedData
       return clinicalNowMs(demoDataActive, patient?.id)
     },
-    [demoDataActive, patient?.id, dayNowMs, sourceClinicalData, filters, selectedData],
+    [demoDataActive, patient?.id, dayNowMs, sourceClinicalData, filters],
   )
   const nowMs = options.nowMs ?? fallbackNowMs
 

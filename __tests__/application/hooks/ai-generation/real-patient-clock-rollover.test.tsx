@@ -7,7 +7,7 @@ import { ALL_DATA_FILTERS, ALL_DATA_SELECTION } from '@/src/shared/constants/dat
 const mockPatient = { id: 'real-patient-1', gender: 'male', birthDate: '1970-01-01' }
 const mockProfile = {
   selection: { ...ALL_DATA_SELECTION },
-  filters: { ...ALL_DATA_FILTERS, encounterTimeRange: '1w' as const },
+  filters: { ...ALL_DATA_FILTERS, encounterTimeRange: '1w' as '1w' | '6m' },
   documentMode: 'all' as const,
   documentIds: [],
 }
