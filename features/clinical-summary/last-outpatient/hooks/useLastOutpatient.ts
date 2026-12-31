@@ -17,6 +17,7 @@ import {
   buildResultDays,
   clinicianCode,
   displayClinicianName,
+  inpatientStays,
   isHospitalOutpatientEncounter,
   isOwnVisit,
   isVitalSignObservation,
@@ -27,6 +28,8 @@ import {
   recordDay,
   resultsKnownSince,
   resultsOrderedAt,
+  resultsWithoutVisit,
+  stayOn,
   withReportTimes,
   type PriorLabValue,
 } from "../utils/last-outpatient"
@@ -50,6 +53,10 @@ export type HospitalOutpatientVisit = {
 export type VisitScope = 'since-all' | 'since-own' | 'single'
 
 const EMPTY: never[] = []
+
+// Where results no visit ordered are grouped: not Encounter ids, so no visit ever takes them.
+const OUTSIDE = 'last-outpatient:outside'
+const STAY = 'last-outpatient:stay'
 
 function localDay(date: Date): string {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
@@ -85,7 +92,8 @@ function toHospitalVisit(visit: VisitRecord, byId: Map<string, any>): HospitalOu
  *  them all. The selected visit is always one the list shows; with none
  *  selected it is the clinician's own last visit, else the newest. An own
  *  visit gathers the listed visits from it on, and what earlier ones ordered
- *  that came back since, unless `scope` is 'single'. */
+ *  that came back since, unless `scope` is 'single'; everyone's list also
+ *  has the hospital's results no visit is known to have ordered. */
 export function useLastOutpatient(selectedVisitId: string | null, physician: string | null = null, scope: VisitScope = 'since-all') {
   const { locale } = useLanguage()
   const { audience } = useAudience()
@@ -167,6 +175,8 @@ export function useLastOutpatient(selectedVisitId: string | null, physician: str
     return { reports: reports.results, observations: standalone.results, sharedIds }
   }, [visit, diagnosticReports, observations])
 
+  const stays = useMemo(() => inpatientStays(encounters), [encounters])
+
   // Every visit's results, each copy placed under its visit, so the visit list
   // can say how many items each one ordered — counted the way the selected
   // visit's summary counts them.
@@ -178,8 +188,15 @@ export function useLastOutpatient(selectedVisitId: string | null, physician: str
       reports.push(...resultsOrderedAt(diagnosticReports, ids, candidate.id).results)
       standalone.push(...resultsOrderedAt(observations, ids, candidate.id).results)
     }
+    // And the hospital's results no visit is known to have ordered, those of a stay apart.
+    const without = resultsWithoutVisit(observations, diagnosticReports, new Set(visits.flatMap((candidate) => candidate.encounterIds)), stays)
+    for (const [place, found] of [[OUTSIDE, without.outside], [STAY, without.stay]] as const) {
+      const placed = (resource: any) => ({ ...resource, encounter: { reference: `Encounter/${place}` }, _encounterInferred: false })
+      reports.push(...found.reports.map(placed))
+      standalone.push(...found.observations.map(placed))
+    }
     return { reports, observations: standalone }
-  }, [visits, diagnosticReports, observations])
+  }, [visits, stays, diagnosticReports, observations])
 
   const details = useEncounterDetails(
     EMPTY, everyVisit.reports, everyVisit.observations, EMPTY, EMPTY, EMPTY,
@@ -226,6 +243,21 @@ export function useLastOutpatient(selectedVisitId: string | null, physician: str
   const rangeComparisons = useMemo(() => buildRangeComparisons(everyVisit.observations, everyVisit.reports), [everyVisit])
   const visitDetails = visit ? details.get(visit.id) as EncounterDetails | undefined : undefined
   const resultDays = useMemo(() => buildResultDays(observations, diagnosticReports), [observations, diagnosticReports])
+  // What HIS ties to no visit, known since this one. Everyone's list only: whose order it was is not known.
+  const { outside, stay } = useMemo(() => {
+    if (!visit || sinceVisits.length === 0 || scope !== 'since-all' || listedVisits.length < visits.length) return { outside: null, stay: null }
+    const since = (place: string) => {
+      const entry = details.get(place) as EncounterDetails | undefined
+      const results = entry && resultsKnownSince(entry, resultDays, recordDay(visit.date))
+      return results && results.tests.length + results.reports.length > 0 ? results : null
+    }
+    const inStay = since(STAY)
+    if (!inStay) return { outside: since(OUTSIDE), stay: null }
+    const results = mergeVisitDetails([inStay], sourceObservations)
+    const days = [...inStay.tests.map((test) => test.effectiveDateTime), ...inStay.reports.map((report) => report.row.effectiveDate)]
+    const during = new Set(days.map((day) => stayOn(stays, recordDay(day))))
+    return { outside: since(OUTSIDE), stay: { ...results, stays: stays.filter((candidate) => during.has(candidate)) } }
+  }, [visit, visits, sinceVisits, listedVisits, scope, details, resultDays, stays, sourceObservations])
   const { sinceDetails, earlierVisits } = useMemo(() => {
     const none = { sinceDetails: null, earlierVisits: EMPTY as HospitalOutpatientVisit[] }
     if (!visit || sinceVisits.length === 0) return none
@@ -239,8 +271,8 @@ export function useLastOutpatient(selectedVisitId: string | null, physician: str
         const results = entry && resultsKnownSince(entry, resultDays, recordDay(visit.date))
         return results && results.tests.length + results.reports.length > 0 ? [{ visit: candidate, results }] : []
       })
-    if (sinceVisits.length < 2 && earlier.length === 0) return none
-    const merged = mergeVisitDetails([...gathered, ...earlier.map(({ results }) => results)], sourceObservations)
+    if (sinceVisits.length < 2 && earlier.length === 0 && !outside) return none
+    const merged = mergeVisitDetails([...gathered, ...earlier.map(({ results }) => results), ...(outside ? [outside] : [])], sourceObservations)
     // The earlier visits a listed result came from. One a gathered visit also
     // ordered (a combined draw) is that visit's.
     const own = new Set(gathered.flatMap((entry) => [...entry.tests, ...entry.reports].map((result) => result.id)))
@@ -249,7 +281,7 @@ export function useLastOutpatient(selectedVisitId: string | null, physician: str
       .filter(({ results }) => [...results.tests, ...results.reports].some(({ id }) => listed.has(id) && !own.has(id)))
       .map((entry) => entry.visit)
     return { sinceDetails: merged, earlierVisits }
-  }, [visit, sinceVisits, listedVisits, scope, ownDoctorId, details, resultDays, sourceObservations])
+  }, [visit, sinceVisits, listedVisits, scope, ownDoctorId, details, resultDays, sourceObservations, outside])
   const sharedCount = visitDetails
     ? visitDetails.tests.filter((test) => ordered.sharedIds.has(test.id)).length
       + visitDetails.reports.filter((report) => report.row.diagnosticReportIds?.some((id) => ordered.sharedIds.has(id))).length
@@ -271,6 +303,10 @@ export function useLastOutpatient(selectedVisitId: string | null, physician: str
     /** Earlier visits whose results came back since and are listed too. */
     earlierVisits,
     details: sinceDetails ?? visitDetails,
+    /** Whether results tied to no visit are among `details`. */
+    hasOutside: !!outside,
+    /** Results done during a stay since this visit, shown apart. */
+    stay,
     sharedCount: sinceDetails ? 0 : sharedCount,
     priorValues: priorValues as Map<string, PriorLabValue>,
     rangeComparisons,

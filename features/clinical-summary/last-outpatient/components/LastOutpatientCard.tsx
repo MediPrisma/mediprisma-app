@@ -1,6 +1,6 @@
 "use client"
 
-import { Fragment, useEffect, useMemo, useRef, useState } from "react"
+import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import { ChevronDown, ChevronLeft, ChevronRight, Filter, X } from "lucide-react"
 import { isAbnormalInterpretationLabel } from "@voho0000/clinical-lab-normalization/interpretation"
 import { FeatureCard } from "@/src/shared/components"
@@ -588,6 +588,57 @@ function LabTable({
   )
 }
 
+type StayResults = NonNullable<ReturnType<typeof useLastOutpatient>['stay']>
+
+/** Results done while the patient was admitted: one line with the days, how many and how many abnormal, opened on
+ *  demand. The count of abnormal ones stays on the line, so a closed list never hides one without a trace. */
+function StaySection({ stay, strings, priorValues, children }: {
+  stay: StayResults
+  strings: { stayTitle: string; visitItemCount: string; abnormalCount: string }
+  priorValues: Map<string, PriorLabValue>
+  children: (day: string, priorDay: string) => ReactNode
+}) {
+  const [open, setOpen] = useState(false)
+  const abnormal = stay.tests.filter(hasAbnormal).length
+  const Chevron = open ? ChevronDown : ChevronRight
+  const days = stay.stays.map(({ start, end }) => (end === start ? shortDay(start) : `${shortDay(start)}–${end ? shortDay(end) : ''}`))
+  return (
+    <section className="space-y-3" data-testid="last-outpatient-stay">
+      <button
+        type="button"
+        aria-expanded={open}
+        onClick={() => setOpen(!open)}
+        className="flex min-h-9 w-full flex-wrap items-center gap-x-2 gap-y-0.5 rounded-md border border-border/80 bg-muted/40 px-2 py-1.5 text-left text-sm hover:bg-muted/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      >
+        <Chevron className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+        <span className="font-medium">{strings.stayTitle}</span>
+        <span className="text-xs tabular-nums text-muted-foreground">
+          {[...days, fill(strings.visitItemCount, { count: stay.tests.length + stay.reports.length })].join(' · ')}
+          {abnormal > 0 && (
+            <>
+              {' · '}
+              <span className="font-medium text-clinical-abnormal">{fill(strings.abnormalCount, { count: abnormal })}</span>
+            </>
+          )}
+        </span>
+      </button>
+      {open && (
+        <>
+          {stay.tests.length > 0 && children(
+            mostCommonDay(stay.tests.map(resultDay)),
+            mostCommonDay(stay.tests.map((test) => priorValues.get(test.id)?.date ?? '')),
+          )}
+          {stay.reports.map((report) => (
+            <div key={report.id} className="min-w-0 max-w-full overflow-hidden">
+              <ReportRow row={onTaipeiClock(report.row)} defaultOpen={[]} />
+            </div>
+          ))}
+        </>
+      )}
+    </section>
+  )
+}
+
 export function LastOutpatientCard() {
   const { t } = useLanguage()
   const strings = t.lastOutpatient
@@ -617,6 +668,8 @@ export function LastOutpatientCard() {
     sharedCount,
     sourceObservations,
     earlierVisits,
+    hasOutside,
+    stay,
   } = useLastOutpatient(selectedVisitId, physician, scope)
 
   const categoryLabel = (id: string | null): string =>
@@ -742,7 +795,7 @@ export function LastOutpatientCard() {
 
           {tests.length === 0 && reports.length === 0 ? (
             // With orders still awaiting a report, that section says why the visit is empty.
-            (reportsPending || awaiting.length === 0) && (
+            (reportsPending || (awaiting.length === 0 && !stay)) && (
               <p className="text-sm text-muted-foreground" role={reportsPending ? 'status' : undefined}>
                 {reportsPending ? strings.reportsPending : strings.empty}
               </p>
@@ -751,7 +804,7 @@ export function LastOutpatientCard() {
             <>
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <p className="text-sm text-muted-foreground">
-                  {fill(strings.summary, { count: tests.length + reports.length })}
+                  {fill(hasOutside ? strings.summaryAll : strings.summary, { count: tests.length + reports.length })}
                   {abnormalCount > 0 && (
                     <>
                       {' · '}
@@ -826,6 +879,26 @@ export function LastOutpatientCard() {
                 </section>
               )}
             </>
+          )}
+
+          {stay && (
+            // Closed again for another visit. Its own list, never mixed into the one above.
+            <StaySection key={`stay-${visit.id}`} stay={stay} strings={strings} priorValues={priorValues}>
+              {(stayDay, stayPriorDay) => (
+                <LabTable
+                  countStrings={{ items: strings.visitItemCount, abnormal: strings.abnormalCount }}
+                  groups={stay.testGroups}
+                  categoryLabel={categoryLabel}
+                  priorValues={priorValues}
+                  comparisons={rangeComparisons}
+                  comparisonStrings={t.reports.referenceComparison}
+                  columns={{ item: strings.labItem, current: strings.labCurrent, range: strings.labRange, previous: strings.previousLabel }}
+                  sourceObservations={sourceObservations}
+                  mainDay={stayDay}
+                  mainPriorDay={stayPriorDay}
+                />
+              )}
+            </StaySection>
           )}
 
           {awaiting.length > 0 && (
