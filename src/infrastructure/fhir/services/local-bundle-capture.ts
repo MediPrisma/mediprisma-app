@@ -42,6 +42,8 @@ export function setOwnDoctor(bundle: unknown, code: unknown): void {
 
 let active: LocalBundleCapture | null = null
 let ownDoctorId: string | null = null
+// While one record replaces another, the code the record still on screen came with; undefined otherwise.
+let replacedOwnDoctorId: string | null | undefined
 const listeners = new Set<() => void>()
 
 export function rememberLocalBundleCapture(bundle: unknown): void {
@@ -69,8 +71,27 @@ export function doctorCode(value: unknown): string | null {
 
 export function readLocalBundleCapture(): LocalBundleCapture | null { return active }
 
-/** The code of the doctor viewing this hand-off, when 北榮懷爾抓抓 sent one. */
-export function readLocalBundleOwnDoctor(): string | null { return ownDoctorId }
+/** The code of the doctor viewing this hand-off, when one was sent; none while it is being replaced by another. */
+export function readLocalBundleOwnDoctor(): string | null { return ownDoctorChanging() ? null : ownDoctorId }
+
+/** A record naming a different viewer is stored but the one on screen is still the last: ask nothing with either code. */
+export function ownDoctorChanging(): boolean {
+  return replacedOwnDoctorId !== undefined && replacedOwnDoctorId !== ownDoctorId
+}
+
+/** Runs a replacement of the active Bundle, `replace` ending once the screen's queries have the new record.
+ *  The code is known as soon as the Bundle is stored, before the patient on screen changes; until then it must
+ *  not be paired with the previous patient. The same code stays in force throughout. */
+export async function whileReplacingRecord<T>(replace: () => Promise<T>): Promise<T> {
+  replacedOwnDoctorId = ownDoctorId
+  try {
+    return await replace()
+  } finally {
+    const changed = ownDoctorChanging()
+    replacedOwnDoctorId = undefined
+    if (changed) for (const listener of listeners) listener()
+  }
+}
 
 export function subscribeLocalBundleCapture(listener: () => void): () => void {
   listeners.add(listener)

@@ -12,7 +12,7 @@ import { Check, ChevronRight } from 'lucide-react'
 import { useLanguage } from '@/src/application/providers/language.provider'
 import { useAuth } from '@/src/application/providers/auth.provider'
 import { usePatient } from '@/src/application/hooks/patient/use-patient-query.hook'
-import { useOwnDoctorId } from '@/src/application/hooks/use-hospital-capture-reasons.hook'
+import { useOwnDoctorChanging, useOwnDoctorId } from '@/src/application/hooks/use-hospital-capture-reasons.hook'
 import { FeatureCard } from '@/src/shared/components'
 import {
   listPromsResponses, promsAnswerRows, promsAnswerText, promsSameAnswer, promsChartNumber, promsPhysicianCode, readPromsQuestionnaire,
@@ -204,7 +204,9 @@ export function PromsCard() {
   // The HIS doctor code 北榮懷爾抓抓 handed over; a different code asks again.
   const physicianCode = promsPhysicianCode(useOwnDoctorId())
   const [state, setState] = useState<{ key: string; records: PromsRecord[]; forms: Map<string, PromsQuestionnaire | null> } | null>(null)
-  const key = uid && mrn ? `${uid}:${mrn}:${physicianCode ?? ''}` : null
+  // Between two records the patient here is still the last one: wait, so no chart number goes out with another record's doctor.
+  const changing = useOwnDoctorChanging()
+  const key = uid && mrn && !changing ? `${uid}:${mrn}:${physicianCode ?? ''}` : null
 
   useEffect(() => {
     if (!uid || !mrn || !key) return

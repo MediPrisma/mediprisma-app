@@ -8,6 +8,7 @@ let mockUser: any
 let mockAnonymous = false
 let mockSite = true
 let mockOwnDoctorId: string | null = null
+let mockDoctorChanging = false
 
 jest.mock('@/src/application/providers/auth.provider', () => ({
   useAuth: () => ({ user: mockUser, isAnonymous: mockAnonymous }),
@@ -17,6 +18,7 @@ jest.mock('@/src/application/hooks/patient/use-patient-query.hook', () => ({
 }))
 jest.mock('@/src/application/hooks/use-hospital-capture-reasons.hook', () => ({
   useOwnDoctorId: () => mockOwnDoctorId,
+  useOwnDoctorChanging: () => mockDoctorChanging,
 }))
 jest.mock('@/src/application/providers/language.provider', () => ({
   useLanguage: () => ({ locale: 'zh-TW', t: {} }),
@@ -67,6 +69,7 @@ beforeEach(() => {
   mockAnonymous = false
   mockSite = true
   mockOwnDoctorId = null
+  mockDoctorChanging = false
   listStatus = 200
   listBody = { records: [latest, notScored, older], nextBefore: null }
   requests.length = 0
@@ -130,6 +133,19 @@ afterEach(() => jest.restoreAllMocks())
     rerender(<PromsCard />)
     await waitFor(() => expect(requests.filter(request => request.path === '/proms/v1/responses/list')).toHaveLength(3))
     expect(requests.filter(request => request.path === '/proms/v1/responses/list')[2].body).toEqual({ site: 'vghtpe', mrn: MRN, page_size: 50 })
+  })
+
+  it('asks nothing while the record is being replaced by one with another doctor', async () => {
+    mockOwnDoctorId = null
+    mockDoctorChanging = true
+    const { rerender } = render(<PromsCard />)
+    await new Promise(resolve => setTimeout(resolve, 20))
+    expect(requests).toEqual([])
+    mockOwnDoctorId = 'DOC0000Y'
+    mockDoctorChanging = false
+    rerender(<PromsCard />)
+    expect(await screen.findByText('合成示範量表')).toBeTruthy()
+    expect(requests[0].body.physician_code).toBe('DOC0000Y')
   })
 
   it('shows "not scored" with its reason, never 0, when the latest one could not be scored', async () => {
