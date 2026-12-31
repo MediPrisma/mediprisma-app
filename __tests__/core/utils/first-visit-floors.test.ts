@@ -17,9 +17,8 @@ const report = (id: string, date: string, text: string) => ({
 })
 
 describe('first-visit floors in the AI scope', () => {
-  // The lab and report windows read the wall clock (isWithinTimeRange), not the nowMs argument.
-  // Pin the clock to the chart's own "today" so these fixtures stay inside their windows;
-  // otherwise the suite starts failing six months after the newest fixture date.
+  // Pin the clock to the chart's own "today" so these fixtures stay inside their windows
+  // even if a helper still reads the wall clock; the scope itself now honours nowMs.
   beforeAll(() => { jest.useFakeTimers().setSystemTime(new Date('2026-07-01T00:00:00Z')) })
   afterAll(() => { jest.useRealTimers() })
 

@@ -53,7 +53,7 @@ export function selectMedicationRecords(
 ): MedicationSelection {
   const chronic = filters?.medicationChronic ?? 'all'
   const timeRange = filters?.medicationTimeRange ?? 'all'
-  const inWindow = makeTimeRangeTest(timeRange, clinicalData)
+  const inWindow = makeTimeRangeTest(timeRange, clinicalData, nowMs)
 
   const selected = medications.filter((medication) => {
     if (chronic === 'chronic' && !isChronicMedicationRecord(medication)) return false
@@ -132,8 +132,9 @@ export function filterProcedureRecords(
   procedures: any[],
   filters: Partial<DataFilters> | undefined,
   clinicalData: { encounters?: any[] } | null | undefined,
+  nowMs?: number,
 ): any[] {
-  const inWindow = makeTimeRangeTest(filters?.procedureTimeRange ?? 'all', clinicalData)
+  const inWindow = makeTimeRangeTest(filters?.procedureTimeRange ?? 'all', clinicalData, nowMs)
   let filtered = procedures.filter((procedure) => inWindow(procedureDate(procedure)))
   if (filters?.procedureVersion !== 'latest') return filtered
 
@@ -167,9 +168,10 @@ export function filterEncounterRecords(
   encounters: any[],
   range: TimeRange,
   clinicalData: { encounters?: any[] } | null | undefined,
+  nowMs?: number,
 ): any[] {
-  const inWindow = makeTimeRangeTest(range, clinicalData)
-  const inMilestoneFloor = makeTimeRangeTest('all', clinicalData)
+  const inWindow = makeTimeRangeTest(range, clinicalData, nowMs)
+  const inMilestoneFloor = makeTimeRangeTest('all', clinicalData, nowMs)
   const newest = [...(clinicalData?.encounters ?? encounters)]
     .map((encounter) => String(encounter?.period?.start ?? ''))
     .filter(isParsableDay)

@@ -238,11 +238,12 @@ function applyLabWindow(
   conclusions: NarrativeReport[],
   range: string,
   allClinicalData: unknown,
+  nowMs?: number,
 ): WindowedLabs {
   if (range === 'all' || range === '') {
     return { points, conclusions, fallbackDays: 0 }
   }
-  const inWindow = makeTimeRangeTest(range, allClinicalData as { encounters?: [] } | null)
+  const inWindow = makeTimeRangeTest(range, allClinicalData as { encounters?: [] } | null, nowMs)
   const inRangePoints = points.filter((p) => inWindow(p.date))
   const inRangeConclusions = conclusions.filter((c) => inWindow(c.date))
   if (inRangePoints.length > 0 || inRangeConclusions.length > 0) {
@@ -341,7 +342,7 @@ export const labReportsCategory: DataCategory<LabData> = {
     return kept.length
   },
 
-  getContextSection: (data, filters, allClinicalData): ClinicalContextSection | null => {
+  getContextSection: (data, filters, allClinicalData, nowMs): ClinicalContextSection | null => {
     if (data.length === 0) return null
 
     const range = (filters?.labReportTimeRange as string) || 'all'
@@ -349,7 +350,7 @@ export const labReportsCategory: DataCategory<LabData> = {
     const maxTrendPoints = trendPointsFrom(filters)
     const { points, conclusions } = collectLabPoints(data, allClinicalData?.observations || [])
 
-    const windowed = applyLabWindow(points, conclusions, range, allClinicalData)
+    const windowed = applyLabWindow(points, conclusions, range, allClinicalData, nowMs)
     // Panel sub-selection: restrict analytes to the chosen panels. Narrative
     // conclusions (micro/path) are NOT panel-tagged, so they always pass — a
     // panel filter is an analyte-level refinement, not a way to hide reports.

@@ -43,6 +43,7 @@ import { prioritizeClinicalDataForTokenBudget } from '@/src/core/utils/prioritiz
 import type { ClinicalData } from '@/src/application/hooks/clinical-context/types'
 import { isDemoDataActive } from '@/src/application/hooks/ai-generation/ai-data-source'
 import { clinicalNowMs } from '@/src/shared/constants/demo-data.constants'
+import { useNow } from '@/src/shared/hooks/use-now.hook'
 
 const EMPTY_VARIANT_EXCLUSIONS = Object.freeze([])
 
@@ -217,17 +218,26 @@ export function useClinicalAiInput(
 
   // The demo chart is judged against its own as-of date, not the wall clock —
   // otherwise its medications age out of scope and the pre-generated citations
-  // stop resolving. For real data, snapshot "now" for the currently loaded
-  // patient instead of calling Date.now() on every render: a millisecond-level
-  // dependency invalidated every clinical-data memo whenever unrelated UI
-  // state (notably the display language) changed.
+  // stop resolving. Real patients re-read the wall clock when the chart,
+  // filters, or local day change. The shared day clock stays a same-day
+  // snapshot, so it is only the overnight rebuild trigger here.
   const demoDataActive = isDemoDataActive()
+  const dayNowMs = useNow()
   const clinicalScopeClock = useMemo(
-    () => ({
-      patient,
-      nowMs: clinicalNowMs(demoDataActive, patient?.id),
-    }),
-    [demoDataActive, patient],
+    () => {
+      // These values are rebuild triggers. Real patients still read the wall
+      // clock so a same-day data refresh is not judged against morning.
+      // Document-only selection changes must keep the same clock so unchanged
+      // lab and imaging sections can reuse their cache.
+      void dayNowMs
+      void activeClinicalData
+      void activeProfile.filters
+      return {
+        patient,
+        nowMs: clinicalNowMs(demoDataActive, patient?.id),
+      }
+    },
+    [demoDataActive, patient, dayNowMs, activeClinicalData, activeProfile.filters],
   )
   const scopeNowMs = clinicalScopeClock.nowMs
   const needsBaseScope = includeSources || fitState.tier === 'prioritized'

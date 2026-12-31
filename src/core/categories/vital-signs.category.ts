@@ -81,7 +81,7 @@ export const vitalSignsCategory: DataCategory<Observation> = {
     return filtered.length
   },
   
-  getContextSection: (data, filters): ClinicalContextSection[] => {
+  getContextSection: (data, filters, _allClinicalData, nowMs): ClinicalContextSection[] => {
     if (data.length === 0) {
       return []
     }
@@ -92,7 +92,7 @@ export const vitalSignsCategory: DataCategory<Observation> = {
     let filtered = uniqueData
     const timeRange = filters.vitalSignsTimeRange as string
     if (timeRange && timeRange !== 'all') {
-      filtered = filtered.filter(obs => isWithinTimeRange(obs.effectiveDateTime, timeRange))
+      filtered = filtered.filter(obs => isWithinTimeRange(obs.effectiveDateTime, timeRange, nowMs))
     }
     
     if (filtered.length === 0) {

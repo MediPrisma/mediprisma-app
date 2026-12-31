@@ -13,7 +13,8 @@ export function useProceduresContext(
   filters?: DataFilters,
   // Retained for API compatibility. The procedure section remains
   // authoritative even when visit-linked records are repeated chronologically.
-  _encountersShown: boolean = false
+  _encountersShown: boolean = false,
+  nowMs?: number,
 ): ClinicalContextSection | null {
   const { audience } = useAudience()
   const { locale } = useLanguage()
@@ -33,6 +34,7 @@ export function useProceduresContext(
       clinicalData.procedures,
       filters,
       clinicalData as { encounters?: any[] },
+      nowMs,
     )
 
     if (procedures.length === 0) {
@@ -59,5 +61,5 @@ export function useProceduresContext(
     items.unshift('Record-fidelity note: visit-linked procedures may also appear under their visit; do not count repeated records as separate procedures.', '')
 
     return { title: "Procedures", items }
-  }, [includeProcedures, clinicalData, filters, audience, locale])
+  }, [includeProcedures, clinicalData, filters, audience, locale, nowMs])
 }

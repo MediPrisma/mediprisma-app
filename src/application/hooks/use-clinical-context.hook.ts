@@ -29,6 +29,8 @@ import { usePatient } from "@/src/application/hooks/patient/use-patient-query.ho
 import { buildClinicalContextCoverageSection } from "@/src/core/utils/clinical-context-coverage.utils"
 import { useNow } from "@/src/shared/hooks/use-now.hook"
 import { filterAiExcludedClinicalDomains } from "@/src/core/utils/ai-clinical-domain-filter.utils"
+import { isDemoDataActive } from "@/src/application/hooks/ai-generation/ai-data-source"
+import { clinicalNowMs } from "@/src/shared/constants/demo-data.constants"
 
 import { useLanguage } from "@/src/application/providers/language.provider"
 import { useRegistryContextCache } from "./clinical-context/use-registry-context-cache"
@@ -82,7 +84,6 @@ export function useClinicalContext(
   const narrowed = 'narrowed' in profile && profile.narrowed === true
   const { patient } = usePatient()
   const dayNowMs = useNow()
-  const nowMs = options.nowMs ?? dayNowMs
   const { locale } = useLanguage()
 
   const queriedClinicalData = (useClinicalData() as ClinicalData | null) ?? null
@@ -95,6 +96,21 @@ export function useClinicalContext(
       : null,
     [sourceClinicalData, selectedData],
   )
+  const demoDataActive = isDemoDataActive()
+  // Callers that already scoped with a clock pass it through. Demo export and
+  // other AI context consumers that omit nowMs still judge windows against the
+  // demo as-of date. Real patients re-read the wall clock when the chart,
+  // filters, or local day change; useNow itself stays a same-day snapshot.
+  const fallbackNowMs = useMemo(
+    () => {
+      void dayNowMs
+      void sourceClinicalData
+      void filters
+      return clinicalNowMs(demoDataActive, patient?.id)
+    },
+    [demoDataActive, patient?.id, dayNowMs, sourceClinicalData, filters],
+  )
+  const nowMs = options.nowMs ?? fallbackNowMs
 
   // Hook-driven sections (richer formatting than registry can provide)
   const patientSection = usePatientContext(selectedData.patientInfo ?? false)
@@ -119,23 +135,26 @@ export function useClinicalContext(
     firstVisitSummary ? 'neutral' : 'default',
   )
   const allergiesSection = useAllergiesContext(selectedData.allergies ?? false, clinicalData)
-  const proceduresSection = useProceduresContext(selectedData.procedures ?? false, clinicalData, filters, selectedData.encounters ?? false)
+  const proceduresSection = useProceduresContext(selectedData.procedures ?? false, clinicalData, filters, selectedData.encounters ?? false, nowMs)
   const vitalSignsSections = useVitalSignsContext(
     selectedData.vitalSigns ?? false,
     clinicalData,
     filters,
     firstVisitSummary,
+    nowMs,
   )
   const immunizationsSection = useImmunizationsContext(
     selectedData.immunizations ?? false,
     clinicalData,
-    filters
+    filters,
+    nowMs,
   )
 
   const problemListSection = useProblemListContext(
     selectedData.problemList ?? false,
     clinicalData,
-    filters
+    filters,
+    nowMs,
   )
 
   // Registry-driven sections (extensible via dataCategoryRegistry)
@@ -153,23 +172,23 @@ export function useClinicalContext(
 
   const observationsSection = useMemo(() => {
     if (!selectedData.observations || !clinicalData) return null
-    return dataCategoryRegistry.getCategoryContext('observations', clinicalData, filters)
-  }, [selectedData.observations, clinicalData, filters])
+    return dataCategoryRegistry.getCategoryContext('observations', clinicalData, filters, nowMs)
+  }, [selectedData.observations, clinicalData, filters, nowMs])
 
   const advanceDirectivesSection = useMemo(() => {
     if (!selectedData.advanceDirectives || !clinicalData) return null
-    return dataCategoryRegistry.getCategoryContext('advanceDirectives', clinicalData, filters)
-  }, [selectedData.advanceDirectives, clinicalData, filters])
+    return dataCategoryRegistry.getCategoryContext('advanceDirectives', clinicalData, filters, nowMs)
+  }, [selectedData.advanceDirectives, clinicalData, filters, nowMs])
 
   const medicalDevicesSection = useMemo(() => {
     if (!selectedData.medicalDevices || !clinicalData) return null
-    return dataCategoryRegistry.getCategoryContext('medicalDevices', clinicalData, filters)
-  }, [selectedData.medicalDevices, clinicalData, filters])
+    return dataCategoryRegistry.getCategoryContext('medicalDevices', clinicalData, filters, nowMs)
+  }, [selectedData.medicalDevices, clinicalData, filters, nowMs])
 
   const carePlansSection = useMemo(() => {
     if (!selectedData.carePlans || !clinicalData) return null
-    return dataCategoryRegistry.getCategoryContext('carePlans', clinicalData, filters)
-  }, [selectedData.carePlans, clinicalData, filters])
+    return dataCategoryRegistry.getCategoryContext('carePlans', clinicalData, filters, nowMs)
+  }, [selectedData.carePlans, clinicalData, filters, nowMs])
 
   // Decode + HTML-strip every document ONCE per clinicalData load. This is the
   // expensive step (base64 + regex strip per discharge summary). Keeping it out

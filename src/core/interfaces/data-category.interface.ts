@@ -74,7 +74,8 @@ export interface DataCategory<TData = any> {
   getContextSection: (
     data: TData[],
     filters: Record<string, FilterValue>,
-    allClinicalData?: any
+    allClinicalData?: any,
+    nowMs?: number,
   ) => ClinicalContextSection | ClinicalContextSection[] | null
 }
 

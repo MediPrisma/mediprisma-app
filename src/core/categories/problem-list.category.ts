@@ -9,8 +9,9 @@ const withinProblemRange = (
   conditions: Condition[],
   range: string,
   clinicalData?: { encounters?: any[] } | null,
+  nowMs?: number,
 ): Condition[] => {
-  const inWindow = makeTimeRangeTest(range, clinicalData)
+  const inWindow = makeTimeRangeTest(range, clinicalData, nowMs)
   return conditions.filter((condition: any) =>
     inWindow(condition.recordedDate || condition.onsetDateTime),
   )
@@ -85,13 +86,13 @@ export const problemListCategory: DataCategory<Condition> = {
     return withinProblemRange(byStatus, (filters?.problemListTimeRange as string) ?? 'all', allClinicalData).length
   },
 
-  getContextSection: (data, filters, allClinicalData): ClinicalContextSection | null => {
+  getContextSection: (data, filters, allClinicalData, nowMs): ClinicalContextSection | null => {
     if (data.length === 0) return null
 
     const byStatus = (filters?.problemListStatus ?? 'active') === 'active'
       ? data.filter(isActiveCondition)
       : data
-    const filtered = withinProblemRange(byStatus, (filters?.problemListTimeRange as string) ?? 'all', allClinicalData)
+    const filtered = withinProblemRange(byStatus, (filters?.problemListTimeRange as string) ?? 'all', allClinicalData, nowMs)
 
     if (filtered.length === 0) return null
 

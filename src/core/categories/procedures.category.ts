@@ -66,14 +66,14 @@ export const proceduresCategory: DataCategory<Procedure> = {
     return filtered.length
   },
   
-  getContextSection: (data, filters): ClinicalContextSection | null => {
+  getContextSection: (data, filters, _allClinicalData, nowMs): ClinicalContextSection | null => {
     if (data.length === 0) return null
     
     let filtered = data
     
     const timeRange = filters.procedureTimeRange as string
     if (timeRange && timeRange !== 'all') {
-      filtered = filtered.filter(p => isWithinTimeRange(getPerformedDate(p), timeRange))
+      filtered = filtered.filter(p => isWithinTimeRange(getPerformedDate(p), timeRange, nowMs))
     }
     
     if (filtered.length === 0) {
