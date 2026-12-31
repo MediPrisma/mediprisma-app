@@ -11,7 +11,7 @@
 
 import { getAnalyteLabel, getAnalyteCanonicalKey } from "@voho0000/clinical-lab-normalization/canonical"
 import { categorizeObservation } from "@/src/shared/utils/lab-categories"
-import { getLabPivotTestIdentity } from "@/src/shared/utils/lab-pivot.utils"
+import { getLabPivotTestIdentity, isNhiCalculated } from "@/src/shared/utils/lab-pivot.utils"
 import { vghtpeCkdEpiRows } from "@/src/shared/utils/vghtpe-cloud-egfr"
 import { getInterpretationTag, getReferenceRangeComparison } from "@voho0000/clinical-lab-normalization/interpretation"
 import { isVghtpeSource } from "@/src/shared/utils/clinical-source-identity"
@@ -166,9 +166,21 @@ function quantityUnit(observation: any): string {
   return typeof unit === 'string' ? unit.trim() : ''
 }
 
+/** One unit however it is spelled: 「ml/min/1.73m²」 and 「mL/min/{1.73_m2}」. */
+const sameUnit = (a: string, b: string) => {
+  const plain = (unit: string) => unit.normalize('NFKC').toLowerCase().replace(/[{}_\s]/g, '')
+  return plain(a) === plain(b)
+}
+
 // Method-specific measured HbA1c fractions may share the percent history.
 // Calculated values, IFCC and mass concentrations keep their own codes.
 const MEASURED_A1C = new Set(['4548-4', '17856-6', '4549-2'])
+
+// CKD-EPI eGFR is one analyte whoever reports it, as in the cumulative report.
+// The hospital's 「eGFR(EPI)」 and 雲端病歷's own calculation carry different
+// LOINCs and units; as two rows, the calculation's older value stood as the
+// current one beside the hospital's newer result (LDR-20261231-78186855).
+const CKD_EPI_EGFR = 'EGFR(EPI)'
 
 function comparisonKeys(observations: any[]): Map<string, string> {
   const ckdEpiRows = vghtpeCkdEpiRows(observations)
@@ -180,6 +192,12 @@ function comparisonKeys(observations: any[]): Map<string, string> {
     if (!id || observation.status === 'entered-in-error' || observation.status === 'cancelled') continue
     const identity = analyteKey(observation, ckdEpiRows)
     if (!identity) continue
+    const categoryId = categorizeObservation(observation)?.id
+    if (categoryId === 'chem'
+      && getLabPivotTestIdentity(observation, categoryId, 'standardized', ckdEpiRows).testKey === CKD_EPI_EGFR) {
+      keys.set(id, CKD_EPI_EGFR)
+      continue
+    }
 
     const unit = quantityUnit(observation).normalize('NFKC')
     const codes = new Set<string>()
@@ -235,7 +253,8 @@ function allObservations(observations: readonly any[], reports: readonly any[]):
 /**
  * For each observation id, the same analyte's most recent result from an
  * EARLIER day, from any source. A same-day result is not "previous": it is a
- * repeat draw or the other source's copy of this one.
+ * repeat draw or the other source's copy of this one. Of an earlier day's
+ * results, one 雲端病歷 calculated counts only when no hospital reported one.
  */
 export function buildPriorLabValues(
   observations: readonly any[] | undefined,
@@ -271,12 +290,13 @@ export function buildPriorLabValues(
             prior.set(observation.id, {
               value: compactValue(earlier.observation),
               date: earlier.day,
-              ...(unit && unit.toLowerCase() !== quantityUnit(observation).toLowerCase() ? { unit } : {}),
+              ...(unit && !sameUnit(unit, quantityUnit(observation)) ? { unit } : {}),
             })
           }
         }
       }
-      earlier = { day, observation: sameDay[sameDay.length - 1] }
+      const reported = sameDay.filter((observation) => !isNhiCalculated(observation))
+      earlier = { day, observation: (reported.length > 0 ? reported : sameDay).at(-1) }
     }
   }
   return prior
@@ -427,7 +447,8 @@ type MergeableDetails<T extends MergeableTest, R extends { id: string; row: { di
 /**
  * Several visits' results as one list. An analyte ordered at more than one
  * visit shows once, as its most recent result (the earlier ones are its
- * "previous" value and its trend); a combined draw listed under two visits
+ * "previous" value and its trend), and on one day a hospital's own result
+ * before the one 雲端病歷 calculated from it; a combined draw listed under two visits
  * shows once. Results with no analyte identity are all kept. `details` are
  * newest visit first, and categories keep their first-seen order.
  */
@@ -437,11 +458,16 @@ export function mergeVisitDetails<T extends MergeableTest, R extends { id: strin
 ): MergeableDetails<T, R> {
   const keys = comparisonKeys([...sourceObservations.values()])
   const latest = new Map<string, T>()
+  const calculated = (test: T) => isNhiCalculated(sourceObservations.get(test.id))
+  const replaces = (test: T, kept: T) =>
+    recordDay(test.effectiveDateTime) === recordDay(kept.effectiveDateTime) && calculated(test) !== calculated(kept)
+      ? calculated(kept)
+      : isLater(test.effectiveDateTime, kept.effectiveDateTime)
   for (const entry of details) {
     for (const test of entry.tests) {
       const key = keys.get(test.id) ?? `id:${test.id}`
       const kept = latest.get(key)
-      if (!kept || isLater(test.effectiveDateTime, kept.effectiveDateTime)) latest.set(key, test)
+      if (!kept || replaces(test, kept)) latest.set(key, test)
     }
   }
   const keep = new Set([...latest.values()].map((test) => test.id))

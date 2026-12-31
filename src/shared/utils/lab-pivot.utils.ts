@@ -1009,6 +1009,9 @@ export function labPivotColumnLabel(row: LabRow): string {
   return row.unit ? `${row.displayName} (${row.unit})` : row.displayName
 }
 
+/** A value 雲端病歷 worked out itself (method 「健保署計算」), not a hospital's own. */
+export const isNhiCalculated = (obs: any): boolean => /健保署\s*計算/.test(obs?.method?.text ?? '')
+
 export function buildLabPivots(
   observations: any[],
   options: { nameMode?: AnalyteNameMode; preferInstitutionEgfr?: boolean; onCategorized?: (row: any) => void } = {},
@@ -1046,7 +1049,6 @@ export function buildLabPivots(
       return date && /^EGFR(?:\(|$)/.test(identity.testKey)
         ? `${date}|${identity.mapKey}` : undefined
     }
-    const isNhiCalculated = (obs: any) => /健保署\s*計算/.test(obs.method?.text ?? '')
     if (options.preferInstitutionEgfr) {
       for (const obs of obsList) {
         const key = egfrKey(obs)
