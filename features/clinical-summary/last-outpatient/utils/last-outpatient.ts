@@ -411,6 +411,60 @@ export function resultsKnownSince<T extends MergeableTest, R extends { id: strin
   }
 }
 
+/** An inpatient stay: its first and last Taiwan day; one still in progress has no last day yet. */
+export type InpatientStay = { start: string; end?: string }
+
+const INPATIENT_CLASSES = new Set(['IMP', 'ACUTE', 'NONAC'])
+
+/** The stays on the chart, earliest first. One neither ended nor in progress covers only its first day:
+ *  a missing discharge day must not turn everything after it into inpatient results. */
+export function inpatientStays(encounters: readonly any[] | undefined): InpatientStay[] {
+  return (encounters ?? []).flatMap((encounter: any) => {
+    const start = recordDay(encounter?.period?.start)
+    if (!start || !INPATIENT_CLASSES.has(encounter?.class?.code) || !LISTED_STATUSES.has(encounter?.status)) return []
+    const end = recordDay(encounter.period.end)
+    if (!end && encounter.status === 'in-progress') return [{ start }]
+    return [{ start, end: end > start ? end : start }]
+  }).sort((a, b) => a.start.localeCompare(b.start))
+}
+
+export function stayOn(stays: readonly InpatientStay[], day: string): InpatientStay | undefined {
+  return day ? stays.find((stay) => stay.start <= day && (!stay.end || day <= stay.end)) : undefined
+}
+
+/**
+ * The hospital's own results that no listed visit ordered, as far as HIS says: an order it could not match to a
+ * request, an emergency visit's, a stay's. `stay` are those done while the patient was admitted. A panel and its
+ * members go together, and a panel with one linked member is that visit's. The NHI cloud's copies are not included.
+ */
+export function resultsWithoutVisit(
+  observations: readonly any[],
+  reports: readonly any[],
+  visitIds: ReadonlySet<string>,
+  stays: readonly InpatientStay[],
+): Record<'outside' | 'stay', { observations: any[]; reports: any[] }> {
+  const found = { outside: { observations: [] as any[], reports: [] as any[] }, stay: { observations: [] as any[], reports: [] as any[] } }
+  const linked = (resource: any) => orderingVisitIds(resource).some((id) => visitIds.has(id))
+  const doneDay = (resource: any) => recordDay(resource?.effectiveDateTime ?? resource?.effectivePeriod?.start)
+  const placed = new Map<string, 'outside' | 'stay' | null>()
+  const byId = new Map(observations.map((observation) => [observation?.id, observation]))
+  for (const report of reports) {
+    const members: any[] = Array.isArray(report?._observations) ? report._observations : []
+    const isLinked = linked(report) || members.some((member) => linked(member) || linked(byId.get(member?.id)))
+    const day = doneDay(report) || members.map(doneDay).find(Boolean) || ''
+    const place = isLinked || !isVghtpeSource(report) ? null : stayOn(stays, day) ? 'stay' as const : 'outside' as const
+    for (const member of members) if (member?.id && placed.get(member.id) !== null) placed.set(member.id, place)
+    if (place) found[place].reports.push(report)
+  }
+  for (const observation of observations) {
+    const place = placed.has(observation?.id) ? placed.get(observation.id)
+      : linked(observation) || !isVghtpeSource(observation) ? null
+        : stayOn(stays, doneDay(observation)) ? 'stay' as const : 'outside' as const
+    if (place) found[place].observations.push(observation)
+  }
+  return found
+}
+
 /** By Taiwan day, then by the clock within it: two sources may write one moment in different zones. */
 function isLater(when: string | undefined, other: string | undefined): boolean {
   const order = recordDay(when).localeCompare(recordDay(other))

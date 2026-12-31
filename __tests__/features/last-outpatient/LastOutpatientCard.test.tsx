@@ -707,7 +707,9 @@ describe('LastOutpatientCard', () => {
       expect(rowWith('4.6')).toBeTruthy()
       // The combined draw is under both visits, and listed once.
       expect(screen.queryAllByRole('row').filter((row) => row.textContent?.includes('2.2'))).toHaveLength(1)
-      expect(screen.getByText(/開立 6 項/)).toBeInTheDocument()
+      // With them the same-day glucose no visit is known to have ordered.
+      expect(rowWith('108')).toBeTruthy()
+      expect(screen.getByText(/共 7 項/)).toBeInTheDocument()
       expect(screen.getByText(/合併 2 次門診/)).toBeInTheDocument()
       const list = screen.getByRole('group', { name: zhTW.lastOutpatient.visitPicker })
       expect(within(list).getByRole('button', { name: /2026\/10\/20/ })).toHaveAttribute('data-gathered', 'true')
@@ -908,6 +910,103 @@ describe('LastOutpatientCard', () => {
       mockClinicalData = data
       render(<LastOutpatientCard />)
       expect(within(screen.getByTestId('last-outpatient-awaiting')).getByText('HbA1c').closest('li')).toHaveTextContent('腎臟內科 · 10/20')
+    })
+
+    // Results HIS could not tie to a visit: no source link, or only import's same-day guess.
+    const unlinked = (id: string, text: string, loinc: string, value: number, day: string, extra: object = {}) => {
+      const { encounter: _encounter, ...result } = lab(id, loinc, text, value, 'mg/dL', day, 'none', extra)
+      return result
+    }
+    const stay = (start: string, end?: string, extra: object = {}) => ({
+      resourceType: 'Encounter', id: 'stay', status: 'finished', class: { code: 'IMP' }, period: { start, ...(end ? { end } : {}) }, ...extra,
+    })
+    const stayLine = () => within(screen.getByTestId('last-outpatient-stay')).getByRole('button', { name: new RegExp(zhTW.lastOutpatient.stayTitle) })
+
+    it('lists a hospital result tied to no visit when it was done since the own visit, in everyone’s list only', () => {
+      mockOwnDoctorId = 'DOC1234A'
+      const data = interimChart()
+      data.observations.push(
+        unlinked('na-new', 'Sodium', '2951-2', 137.1, '2026-11-02') as any,
+        unlinked('k-guess', 'Potassium', '2823-3', 4.21, '2026-10-15', { encounter: { reference: 'Encounter/h-interim' }, _encounterInferred: true }) as any,
+        unlinked('alb-old', 'Albumin', '1751-7', 3.93, '2026-07-20') as any,
+        { ...unlinked('tg-cloud', 'Triglyceride', '2571-8', 151.7, '2026-11-02'), meta: CLOUD_META } as any,
+      )
+      mockClinicalData = data
+      render(<LastOutpatientCard />)
+      expect(rowWith('137.1')).toHaveTextContent('11/02')
+      expect(rowWith('4.21')).toBeTruthy()
+      expect(rowWith('3.93')).toBeUndefined()
+      expect(rowWith('151.7')).toBeUndefined()
+      expect(screen.queryByTestId('last-outpatient-stay')).toBeNull()
+
+      for (const scope of [zhTW.lastOutpatient.scopeSinceOwn, zhTW.lastOutpatient.scopeSingle]) {
+        fireEvent.click(screen.getByRole('button', { name: scope }))
+        expect(rowWith('137.1')).toBeUndefined()
+      }
+    })
+
+    it('leaves results tied to no visit out of one physician’s list', async () => {
+      mockOwnDoctorId = 'DOC1234A'
+      const data = interimChart()
+      data.observations.push(unlinked('na-new', 'Sodium', '2951-2', 137.1, '2026-11-02') as any)
+      mockClinicalData = data
+      render(<LastOutpatientCard />)
+      openSelect(physicianFilter())
+      fireEvent.click(await screen.findByRole('option', { name: /陳怡君/ }))
+      expect(rowWith('137.1')).toBeUndefined()
+    })
+
+    it('keeps results of a stay on one closed line, with its days and how many are abnormal', () => {
+      mockOwnDoctorId = 'DOC1234A'
+      const data = interimChart()
+      data.encounters.push(stay('2026-10-28', '2026-11-03') as any)
+      data.observations.push(
+        unlinked('k-1', 'Potassium', '2823-3', 6.11, '2026-10-29', { interpretation: [{ coding: [{ code: 'H' }] }] }) as any,
+        unlinked('k-2', 'Potassium', '2823-3', 5.92, '2026-11-01', { interpretation: [{ coding: [{ code: 'H' }] }] }) as any,
+        unlinked('na-in', 'Sodium', '2951-2', 134.4, '2026-11-03') as any,
+        unlinked('na-out', 'Sodium', '2951-2', 139.8, '2026-11-05') as any,
+      )
+      mockClinicalData = data
+      render(<LastOutpatientCard />)
+      expect(rowWith('139.8')).toBeTruthy()
+      expect(stayLine()).toHaveAttribute('aria-expanded', 'false')
+      expect(stayLine()).toHaveTextContent('10/28–11/03 · 2 項 · 異常 1')
+      expect(screen.queryAllByRole('row').some((row) => row.textContent?.startsWith('Na') && row.textContent.includes('134.4') && !row.textContent.includes('139.8'))).toBe(false)
+
+      fireEvent.click(stayLine())
+      const section = within(screen.getByTestId('last-outpatient-stay'))
+      // A repeated item shows its latest; the earlier one is its previous value.
+      expect(section.getAllByRole('row').find((row) => row.textContent?.includes('5.92'))).toHaveTextContent('6.11')
+      expect(section.getAllByRole('row').some((row) => row.textContent?.includes('134.4'))).toBe(true)
+      fireEvent.click(stayLine())
+      expect(section.queryByRole('table')).toBeNull()
+    })
+
+    it('does not take everything after a stay with no discharge day for inpatient results', () => {
+      mockOwnDoctorId = 'DOC1234A'
+      const data = interimChart()
+      data.encounters.push(stay('2026-10-20') as any)
+      data.observations.push(unlinked('na-new', 'Sodium', '2951-2', 137.1, '2026-11-02') as any)
+      mockClinicalData = data
+      render(<LastOutpatientCard />)
+      expect(rowWith('137.1')).toBeTruthy()
+      expect(screen.queryByTestId('last-outpatient-stay')).toBeNull()
+    })
+
+    it('never lists a panel’s member twice, nor one whose panel a visit ordered', () => {
+      mockOwnDoctorId = 'DOC1234A'
+      const data = interimChart()
+      const free = unlinked('cl-free', 'Chloride', '2075-0', 101.3, '2026-11-02')
+      const linked = unlinked('ca-linked', 'Calcium', '17861-6', 9.17, '2026-11-02')
+      data.observations.push(free as any, linked as any)
+      data.diagnosticReports.push(
+        { resourceType: 'DiagnosticReport', id: 'p-free', meta: HOSPITAL_META, status: 'final', code: { text: 'Chem' }, effectiveDateTime: '2026-11-02T09:40:00+08:00', _observations: [free] } as any,
+        { resourceType: 'DiagnosticReport', id: 'p-linked', meta: HOSPITAL_META, status: 'final', code: { text: 'Chem' }, effectiveDateTime: '2026-11-02T09:40:00+08:00', encounter: { reference: 'Encounter/h-old' }, _observations: [linked] } as any,
+      )
+      mockClinicalData = data
+      render(<LastOutpatientCard />)
+      expect(screen.getAllByRole('row').filter((row) => row.textContent?.includes('101.3'))).toHaveLength(1)
+      expect(screen.getAllByRole('row').filter((row) => row.textContent?.includes('9.17'))).toHaveLength(1)
     })
   })
 })
