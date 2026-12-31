@@ -286,3 +286,32 @@ describe('buildAutofill — a serum input never takes a urine row', () => {
     expect(af.resolve({ kind: 'labSpecimen', keys: ['ACR'], loinc: ['9318-7', '14959-1'], specimen: 'urine' })?.value).toBe(30)
   })
 })
+
+describe('buildAutofill — the newest serum creatinine wins whichever source marked its specimen', () => {
+  const crea = { kind: 'lab' as const, keys: ['CREA'] }
+  // The NHI cloud marks its creatinine Blood; the hospital row may come without a usable specimen.
+  const cloud = labLoinc('2160-0', 1.54, 'mg/dL', '2026-10-01T00:00:00+08:00', 'Blood')
+  const today = '2026-12-31T09:10:00+08:00'
+
+  it.each([undefined, '血清', 'SERUM_RG'])('takes a newer hospital 2160-0 with specimen %s over an older cloud row', (specimen) => {
+    const hospital = labLoinc('2160-0', 1.05, 'mg/dL', today, specimen)
+    expect(buildAutofill([hospital, cloud], {}).resolve(crea)?.value).toBe(1.05)
+    expect(buildAutofill([cloud, hospital], {}).resolve(crea)?.value).toBe(1.05)
+  })
+
+  it('keeps the cloud row when it is the newer one', () => {
+    const hospital = labLoinc('2160-0', 1.05, 'mg/dL', '2026-09-01T09:10:00+08:00')
+    expect(buildAutofill([hospital, cloud], {}).resolve(crea)?.value).toBe(1.54)
+  })
+
+  it('never takes a newer row marked or named urine, even one coded 2160-0', () => {
+    const marked = labLoinc('2160-0', 85, 'mg/dL', today, 'URINE(SPOT)')
+    const namedUrine = { ...labLoinc('2160-0', 90, 'mg/dL', today), code: { text: 'Urine Creatinine', coding: [{ code: '2160-0' }] } }
+    expect(buildAutofill([cloud, marked, namedUrine], {}).resolve(crea)?.value).toBe(1.54)
+  })
+
+  it('does not take a newer creatinine of another fluid that has no 2160-0', () => {
+    const ascites = { ...named('Creatinine', 6.2, 'mg/dL', today), specimen: { display: 'Ascites' } }
+    expect(buildAutofill([cloud, ascites], {}).resolve(crea)?.value).toBe(1.54)
+  })
+})

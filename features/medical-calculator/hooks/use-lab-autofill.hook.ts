@@ -97,6 +97,14 @@ function namedAsUrine(holder: CodeHolder): boolean {
   return names.some((n) => !!n && /urin|尿液/i.test(n))
 }
 
+/** 2160-0 is creatinine in serum or plasma: the code says blood where the
+ *  specimen field is absent or not recognised. A row marked or named urine
+ *  stays urine. */
+const SERUM_CREATININE_LOINC = '2160-0'
+function codedAsSerumCreatinine(holder: CodeHolder): boolean {
+  return !namedAsUrine(holder) && (holder.code?.coding ?? []).some((c) => c?.code === SERUM_CREATININE_LOINC)
+}
+
 /** Urine albumin concentration → mg/L (the numerator unit for ACR mg/g). */
 function albuminToMgL(value: number, unit: string): number | undefined {
   switch (unit.toLowerCase().replace('µ', 'u')) {
@@ -191,7 +199,10 @@ export function buildAutofill(
     // keys, as the cumulative report does.
     const key = isPediatricEgfr(holder) ? 'EGFR(PED)' : getAnalyteCanonicalKey(holder)
     if (key) byCanonical[key] = keepLatest(byCanonical[key], entry)
-    const spec = normSpecimen(specimenDisplay) ?? (namedAsUrine(holder) ? 'urine' : undefined)
+    const marked = normSpecimen(specimenDisplay) ?? (namedAsUrine(holder) ? 'urine' : undefined)
+    // Without this a hospital row that came with no specimen lost to any older
+    // row marked Blood (the NHI cloud's), and CrCl was computed from that one.
+    const spec = marked !== 'urine' && codedAsSerumCreatinine(holder) ? 'blood' : marked
     if (key && spec !== 'urine') byNonUrine[key] = keepLatest(byNonUrine[key], entry)
     if (key && spec) {
       const sk = `${spec}|${key}`
