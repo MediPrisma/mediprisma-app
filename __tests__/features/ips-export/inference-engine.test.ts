@@ -706,4 +706,30 @@ describe('buildEvidenceDigest — excerpt identifier masking', () => {
     expect(excerpt?.text).toContain('LDL')
     expect(excerpt?.text).toContain('100')
   })
+
+  it.each(['<td></td>', '<td/>'])('keeps a blank note cell %s so the name column still pairs', (blankCell) => {
+    const pii = inferencePiiFromPatient({ name: [{ text: '測試病人甲' }] })
+    const data = makeData({
+      compositions: [
+        {
+          id: 'c-self-closing',
+          section: [{
+            text: {
+              div:
+                '<table><tr><th colspan="2">摘要</th></tr>' +
+                '<tr><th>Patient Name</th><th>備註</th></tr>' +
+                `<tr><td>Test Patient Jia</td>${blankCell}</tr></table>`,
+            },
+          }],
+        },
+      ],
+    })
+    const digest = buildEvidenceDigest(data, new Date(), 6000, pii)
+    const prompt = buildInferencePrompt(digest, pii)[1].content
+    const excerpt = digest.dischargeExcerpts.find((item) => item.docId === 'c-self-closing')
+
+    expect(prompt).not.toContain('Test Patient Jia')
+    expect(excerpt?.text).toContain('摘要')
+    expect(excerpt?.text).toContain('Patient Name: [已遮蔽]')
+  })
 })

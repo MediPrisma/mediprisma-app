@@ -120,7 +120,8 @@ export interface EvidenceDigest {
  * A header-only first row is zipped with later data rows by column index.
  */
 function cellInnerHtml(rowHtml: string): string[] {
-  return [...rowHtml.matchAll(/<t[hd]\b[^>]*>([\s\S]*?)<\/t[hd]>/gi)].map((match) => match[1])
+  return [...rowHtml.matchAll(/<t[hd]\b[^>]*\/>|<t[hd]\b[^>]*>([\s\S]*?)<\/t[hd]>/gi)]
+    .map((match) => match[1] ?? '')
 }
 
 function normalizeHeaderLabel(header: string): string {

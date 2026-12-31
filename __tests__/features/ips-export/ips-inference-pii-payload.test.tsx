@@ -86,6 +86,11 @@ const SYNTHETIC_COLSPAN_NAME_TABLE =
   '<tr><th>Time</th><th>Test</th><th>Result</th><th>Unit</th></tr>' +
   '<tr><td>AM</td><td>LDL</td><td>100</td><td>mg/dL</td></tr></table>'
 
+const SYNTHETIC_SELF_CLOSING_CELL_TABLE =
+  '<table><tr><th colspan="2">摘要</th></tr>' +
+  '<tr><th>Patient Name</th><th>備註</th></tr>' +
+  '<tr><td>Test Patient Jia</td><td/></tr></table>'
+
 const IDENTIFIERS = [
   '測試病人甲',
   'CHART-SYN-42',
@@ -114,6 +119,7 @@ const CLINICAL_KEPT = [
   '出院摘要',
   'LDL',
   'mg/dL',
+  '摘要',
   '病程：肺炎',
   'HbA1c 9.2%',
   '病程： 肺炎',
@@ -261,6 +267,11 @@ jest.mock('@/src/application/hooks/clinical-data/use-clinical-data-query.hook', 
           id: 'comp-synth-colspan-name',
           date: '2025-05-14',
           section: [{ title: 'Identity', text: { div: SYNTHETIC_COLSPAN_NAME_TABLE } }],
+        },
+        {
+          id: 'comp-synth-self-closing',
+          date: '2025-05-15',
+          section: [{ title: 'Identity', text: { div: SYNTHETIC_SELF_CLOSING_CELL_TABLE } }],
         },
       ],
       immunizations: [],
