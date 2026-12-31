@@ -3,6 +3,7 @@ import {
   buildInferencePrompt,
   runProblemInference,
   hasPrimaryEvidence,
+  inferencePiiFromPatient,
   type EvidenceDigest,
 } from '@/features/ips-export/utils/inference-engine'
 import type { ClinicalDataCollection } from '@/src/core/entities/clinical-data.entity'
@@ -129,6 +130,19 @@ describe('buildEvidenceDigest — discharge excerpts', () => {
     expect(digest.dischargeExcerpts[0].text).toContain('出院診斷：慢性腎臟病 第三期')
     expect(digest.dischargeExcerpts[0].kind).toBe('discharge-excerpt')
     expect(digest.dischargeExcerpts[0].truncated).toBe(false)
+  })
+
+  it('decodes &amp; last so an escaped entity is not double-unescaped', () => {
+    const data = makeData({
+      documentReferences: [
+        {
+          id: 'd-entity',
+          type: { coding: [{ code: '18842-5' }] },
+          content: [{ attachment: { data: b64('A&amp;lt;B and A&amp;B') } }],
+        },
+      ],
+    })
+    expect(buildEvidenceDigest(data).dischargeExcerpts[0].text).toBe('A&lt;B and A&B')
   })
 
   it('head/tail truncates an over-long narrative', () => {
@@ -338,5 +352,449 @@ describe('buildInferencePrompt', () => {
     // system prompt asks for names only, no codes
     expect(system.content.toLowerCase()).not.toContain('snomed ct concept')
     expect(system.content.toLowerCase()).toContain('text-only')
+  })
+})
+
+describe('buildEvidenceDigest — excerpt identifier masking', () => {
+  const SYNTHETIC_EXCERPT =
+    '姓名：測試病人甲 病歷號：CHART-SYN-42 身分證：A123456789 ' +
+    '出生日期：1962-04-15 電話：0912-000-111 ' +
+    '測試病人甲因慢性腎臟病第三期入院。出院診斷：慢性腎臟病 第三期。' +
+    '2025-11-20 採檢 HbA1c 9.2%'
+
+  const patient = {
+    id: 'synthetic-patient-1',
+    resourceType: 'Patient',
+    name: [{ text: '測試病人甲', family: '測試', given: ['病人甲'] }],
+    identifier: [{ value: 'CHART-SYN-42' }],
+    birthDate: '1962-04-15',
+    telecom: [{ value: '0912-000-111' }],
+  }
+
+  it('masks names, chart numbers, IDs, phones, and labeled birth dates in discharge excerpts', () => {
+    const data = makeData({
+      documentReferences: [
+        {
+          id: 'd1',
+          date: '2025-04-01',
+          type: { coding: [{ code: '18842-5' }] },
+          content: [{ attachment: { data: b64(SYNTHETIC_EXCERPT) } }],
+        },
+      ],
+    })
+    const digest = buildEvidenceDigest(data, new Date(), 6000, inferencePiiFromPatient(patient))
+    const text = digest.dischargeExcerpts[0].text
+    expect(text).not.toMatch(/測試病人甲|CHART-SYN-42|A123456789|1962-04-15|0912-000-111/)
+    expect(text).toContain('[已遮蔽]')
+    expect(text).toContain('出院診斷：慢性腎臟病 第三期')
+    expect(text).toContain('2025-11-20 採檢 HbA1c 9.2%')
+  })
+
+  it('masks composition narratives the same way', () => {
+    const data = makeData({
+      compositions: [
+        {
+          id: 'c1',
+          date: '2025-05-01',
+          section: [{ title: 'Diagnosis', text: { div: `<div>${SYNTHETIC_EXCERPT}</div>` } }],
+        },
+      ],
+    })
+    const digest = buildEvidenceDigest(data, new Date(), 6000, inferencePiiFromPatient(patient))
+    const text = digest.dischargeExcerpts[0].text
+    expect(text).not.toMatch(/測試病人甲|CHART-SYN-42|A123456789|0912-000-111/)
+    expect(text).toContain('慢性腎臟病 第三期')
+  })
+
+  it('keeps line boundaries so a Latin name before Sex is masked and addresses do not swallow later findings', () => {
+    const chineseOnlyPatient = {
+      id: 'synthetic-patient-zh',
+      name: [{ text: '測試病人甲' }],
+    }
+    const longCourse = `地址：合成路甲號<br/>病程：肺炎<br/>HbA1c 9.2%<br/>${'病程文字'.repeat(45)}`
+    const data = makeData({
+      documentReferences: [
+        {
+          id: 'd-latin',
+          type: { coding: [{ code: '18842-5' }] },
+          content: [{ attachment: { data: b64('Patient Name: Test Patient Jia\nSex: F\nAssessment: CKD') } }],
+        },
+      ],
+      compositions: [
+        {
+          id: 'c-short',
+          section: [{ text: { div: '地址：合成路甲號<br/>病程：肺炎<br/>HbA1c 9.2%' } }],
+        },
+        {
+          id: 'c-long',
+          section: [{ text: { div: longCourse } }],
+        },
+      ],
+    })
+    const pii = inferencePiiFromPatient(chineseOnlyPatient)
+    const digest = buildEvidenceDigest(data, new Date(), 6000, pii)
+    const prompt = buildInferencePrompt(digest, pii)[1].content
+
+    expect(prompt).not.toContain('Test Patient Jia')
+    expect(prompt).not.toContain('合成路甲號')
+    expect(prompt).toContain('Patient Name: [已遮蔽]')
+    expect(prompt).toContain('Sex: F')
+    expect(prompt).toContain('Assessment: CKD')
+    expect(prompt).toContain('病程：肺炎')
+    expect(prompt).toContain('HbA1c 9.2%')
+    expect(digest.dischargeExcerpts.filter((excerpt) => excerpt.kind === 'composition')).toHaveLength(2)
+    for (const excerpt of digest.dischargeExcerpts.filter((item) => item.kind === 'composition')) {
+      expect(excerpt.text).toContain('地址：[已遮蔽]')
+      expect(excerpt.text).toContain('病程：肺炎')
+      expect(excerpt.text).toContain('HbA1c 9.2%')
+    }
+  })
+
+  it('treats opening block tags as field boundaries when outer text is followed by a child block', () => {
+    const pii = inferencePiiFromPatient({ name: [{ text: '測試病人甲' }] })
+    const data = makeData({
+      compositions: [
+        {
+          id: 'c-nested-name',
+          section: [{ text: { div: '<div class="note">Patient Name: Test Patient Jia<div>Sex: F</div></div>' } }],
+        },
+        {
+          id: 'c-nested-address',
+          section: [{ text: { div: '<div>地址：合成路甲號<p>病程：肺炎</p></div>' } }],
+        },
+      ],
+    })
+    const digest = buildEvidenceDigest(data, new Date(), 6000, pii)
+    const prompt = buildInferencePrompt(digest, pii)[1].content
+    const nameExcerpt = digest.dischargeExcerpts.find((excerpt) => excerpt.docId === 'c-nested-name')
+    const addressExcerpt = digest.dischargeExcerpts.find((excerpt) => excerpt.docId === 'c-nested-address')
+
+    expect(prompt).not.toContain('Test Patient Jia')
+    expect(prompt).not.toContain('合成路甲號')
+    expect(nameExcerpt?.text).toBe('Patient Name: [已遮蔽]\nSex: F')
+    expect(addressExcerpt?.text).toBe('地址：[已遮蔽]\n病程：肺炎')
+  })
+
+  it('keeps table label/value pairs and masks identifiers in multi-column XHTML rows', () => {
+    const pii = inferencePiiFromPatient({ name: [{ text: '測試病人甲' }] })
+    const data = makeData({
+      compositions: [
+        {
+          id: 'c-table',
+          section: [{
+            text: {
+              div:
+                '<table><tr><th>Patient Name:</th><td>Test Patient Jia</td><th>Sex:</th><td>F</td></tr>' +
+                '<tr><th>地址：</th><td>合成路甲號</td><th>病程：</th><td>肺炎</td></tr></table>',
+            },
+          }],
+        },
+      ],
+    })
+    const digest = buildEvidenceDigest(data, new Date(), 6000, pii)
+    const prompt = buildInferencePrompt(digest, pii)[1].content
+    const excerpt = digest.dischargeExcerpts.find((item) => item.docId === 'c-table')
+
+    expect(prompt).not.toContain('Test Patient Jia')
+    expect(prompt).not.toContain('合成路甲號')
+    expect(excerpt?.text).toContain('Patient Name: [已遮蔽]')
+    expect(excerpt?.text).toContain('Sex: F')
+    expect(excerpt?.text).toContain('地址： [已遮蔽]')
+    expect(excerpt?.text).toContain('病程： 肺炎')
+  })
+
+  it('pairs a header-only table row with the following data row before masking', () => {
+    const pii = inferencePiiFromPatient({ name: [{ text: '測試病人甲' }] })
+    const data = makeData({
+      compositions: [
+        {
+          id: 'c-header-row',
+          section: [{
+            text: {
+              div:
+                '<table><thead><tr><th>Patient Name</th><th>Sex</th><th>Diagnosis</th></tr></thead>' +
+                '<tbody><tr><td>Test Patient Jia</td><td>F</td><td>CKD</td></tr></tbody></table>',
+            },
+          }],
+        },
+      ],
+    })
+    const digest = buildEvidenceDigest(data, new Date(), 6000, pii)
+    const prompt = buildInferencePrompt(digest, pii)[1].content
+    const excerpt = digest.dischargeExcerpts.find((item) => item.docId === 'c-header-row')
+
+    expect(prompt).not.toContain('Test Patient Jia')
+    expect(excerpt?.text).toContain('Patient Name: [已遮蔽]')
+    expect(excerpt?.text).toContain('Sex: F')
+    expect(excerpt?.text).toContain('Diagnosis: CKD')
+  })
+
+  it('does not double a header colon, and keeps colspan title tables intact', () => {
+    const pii = inferencePiiFromPatient({ name: [{ text: '測試病人甲' }] })
+    const data = makeData({
+      compositions: [
+        {
+          id: 'c-header-colon',
+          section: [{
+            text: {
+              div:
+                '<table><tr><th>Patient Name:</th><th>Sex:</th></tr>' +
+                '<tr><td>Test Patient Jia</td><td>F</td></tr></table>',
+            },
+          }],
+        },
+        {
+          id: 'c-colspan-title',
+          section: [{
+            text: {
+              div:
+                '<table><tr><th colspan="2">出院摘要</th></tr>' +
+                '<tr><th>出院診斷</th><td>肺炎</td></tr>' +
+                '<tr><th>病程</th><td>已退燒</td></tr></table>',
+            },
+          }],
+        },
+      ],
+    })
+    const digest = buildEvidenceDigest(data, new Date(), 6000, pii)
+    const prompt = buildInferencePrompt(digest, pii)[1].content
+    const colonExcerpt = digest.dischargeExcerpts.find((item) => item.docId === 'c-header-colon')
+    const colspanExcerpt = digest.dischargeExcerpts.find((item) => item.docId === 'c-colspan-title')
+
+    expect(prompt).not.toContain('Test Patient Jia')
+    expect(colonExcerpt?.text).toContain('Patient Name: [已遮蔽]')
+    expect(colonExcerpt?.text).not.toContain('Patient Name::')
+    expect(colonExcerpt?.text).toContain('Sex: F')
+    expect(colspanExcerpt?.text).toContain('出院診斷')
+    expect(colspanExcerpt?.text).toContain('肺炎')
+    expect(colspanExcerpt?.text).toContain('病程')
+    expect(colspanExcerpt?.text).toContain('已退燒')
+  })
+
+  it('still pairs matching data rows when a later colspan note row is present', () => {
+    const pii = inferencePiiFromPatient({ name: [{ text: '測試病人甲' }] })
+    const data = makeData({
+      compositions: [
+        {
+          id: 'c-header-note',
+          section: [{
+            text: {
+              div:
+                '<table><tr><th>Patient Name</th><th>Sex</th></tr>' +
+                '<tr><td>Test Patient Jia</td><td>F</td></tr>' +
+                '<tr><td colspan="2">病程穩定</td></tr></table>',
+            },
+          }],
+        },
+      ],
+    })
+    const digest = buildEvidenceDigest(data, new Date(), 6000, pii)
+    const prompt = buildInferencePrompt(digest, pii)[1].content
+    const excerpt = digest.dischargeExcerpts.find((item) => item.docId === 'c-header-note')
+
+    expect(prompt).not.toContain('Test Patient Jia')
+    expect(excerpt?.text).toContain('Patient Name: [已遮蔽]')
+    expect(excerpt?.text).toContain('Sex: F')
+    expect(excerpt?.text).toContain('病程穩定')
+  })
+
+  it('strips formatting tags from a header before normalizing its trailing colon', () => {
+    const pii = inferencePiiFromPatient({ name: [{ text: '測試病人甲' }] })
+    const data = makeData({
+      compositions: [
+        {
+          id: 'c-bold-header',
+          section: [{
+            text: {
+              div:
+                '<table><tr><th><b>Patient Name:</b></th><th><span>Sex</span></th></tr>' +
+                '<tr><td>Test Patient Jia</td><td>F</td></tr></table>',
+            },
+          }],
+        },
+      ],
+    })
+    const digest = buildEvidenceDigest(data, new Date(), 6000, pii)
+    const prompt = buildInferencePrompt(digest, pii)[1].content
+    const excerpt = digest.dischargeExcerpts.find((item) => item.docId === 'c-bold-header')
+
+    expect(prompt).not.toContain('Test Patient Jia')
+    expect(excerpt?.text).toContain('Patient Name: [已遮蔽]')
+    expect(excerpt?.text).not.toMatch(/Patient Name:\s*:/)
+    expect(excerpt?.text).toContain('Sex: F')
+  })
+
+  it('keeps a newline between adjacent header-row tables so a trailing name stays maskable', () => {
+    const pii = inferencePiiFromPatient({ name: [{ text: '測試病人甲' }] })
+    const data = makeData({
+      compositions: [
+        {
+          id: 'c-adjacent-tables',
+          section: [{
+            text: {
+              div:
+                '<div><table><tr><th>Sex</th><th>Patient Name</th></tr>' +
+                '<tr><td>F</td><td>Test Patient Jia</td></tr></table>' +
+                '<table><tr><th>HbA1c</th><th>LDL</th></tr>' +
+                '<tr><td>9.2%</td><td>100</td></tr></table></div>',
+            },
+          }],
+        },
+      ],
+    })
+    const digest = buildEvidenceDigest(data, new Date(), 6000, pii)
+    const prompt = buildInferencePrompt(digest, pii)[1].content
+    const excerpt = digest.dischargeExcerpts.find((item) => item.docId === 'c-adjacent-tables')
+
+    expect(prompt).not.toContain('Test Patient Jia')
+    expect(excerpt?.text).toContain('Patient Name: [已遮蔽]')
+    expect(excerpt?.text).toContain('HbA1c: 9.2%')
+    expect(excerpt?.text).toContain('LDL: 100')
+  })
+
+  it('keeps a colspan title and still pairs the following header and data rows', () => {
+    const pii = inferencePiiFromPatient({ name: [{ text: '測試病人甲' }] })
+    const data = makeData({
+      compositions: [
+        {
+          id: 'c-title-then-header',
+          section: [{
+            text: {
+              div:
+                '<table><tr><th colspan="2">出院摘要</th></tr>' +
+                '<tr><th>Patient Name</th><th>Sex</th></tr>' +
+                '<tr><td>Test Patient Jia</td><td>F</td></tr></table>',
+            },
+          }],
+        },
+      ],
+    })
+    const digest = buildEvidenceDigest(data, new Date(), 6000, pii)
+    const prompt = buildInferencePrompt(digest, pii)[1].content
+    const excerpt = digest.dischargeExcerpts.find((item) => item.docId === 'c-title-then-header')
+
+    expect(prompt).not.toContain('Test Patient Jia')
+    expect(excerpt?.text).toContain('出院摘要')
+    expect(excerpt?.text).toContain('Patient Name: [已遮蔽]')
+    expect(excerpt?.text).toContain('Sex: F')
+  })
+
+  it('does not flatten a multi-cell identity row that contains a colspan name cell', () => {
+    const pii = inferencePiiFromPatient({ name: [{ text: '測試病人甲' }] })
+    const data = makeData({
+      compositions: [
+        {
+          id: 'c-colspan-name',
+          section: [{
+            text: {
+              div:
+                '<table><tr><th>Patient Name:</th><td colspan="2">Test Patient Jia</td><td>Sex: F</td></tr>' +
+                '<tr><th>Time</th><th>Test</th><th>Result</th><th>Unit</th></tr>' +
+                '<tr><td>AM</td><td>LDL</td><td>100</td><td>mg/dL</td></tr></table>',
+            },
+          }],
+        },
+      ],
+    })
+    const digest = buildEvidenceDigest(data, new Date(), 6000, pii)
+    const prompt = buildInferencePrompt(digest, pii)[1].content
+    const excerpt = digest.dischargeExcerpts.find((item) => item.docId === 'c-colspan-name')
+
+    expect(prompt).not.toContain('Test Patient Jia')
+    expect(excerpt?.text).toContain('Patient Name: [已遮蔽]')
+    expect(excerpt?.text).toContain('Sex: F')
+    expect(excerpt?.text).toContain('LDL')
+    expect(excerpt?.text).toContain('100')
+  })
+
+  it.each(['<td></td>', '<td/>'])('keeps a blank note cell %s so the name column still pairs', (blankCell) => {
+    const pii = inferencePiiFromPatient({ name: [{ text: '測試病人甲' }] })
+    const data = makeData({
+      compositions: [
+        {
+          id: 'c-self-closing',
+          section: [{
+            text: {
+              div:
+                '<table><tr><th colspan="2">摘要</th></tr>' +
+                '<tr><th>Patient Name</th><th>備註</th></tr>' +
+                `<tr><td>Test Patient Jia</td>${blankCell}</tr></table>`,
+            },
+          }],
+        },
+      ],
+    })
+    const digest = buildEvidenceDigest(data, new Date(), 6000, pii)
+    const prompt = buildInferencePrompt(digest, pii)[1].content
+    const excerpt = digest.dischargeExcerpts.find((item) => item.docId === 'c-self-closing')
+
+    expect(prompt).not.toContain('Test Patient Jia')
+    expect(excerpt?.text).toContain('摘要')
+    expect(excerpt?.text).toContain('Patient Name: [已遮蔽]')
+  })
+
+  it('masks a loaded name that inline tags split across adjacent spans', () => {
+    const pii = inferencePiiFromPatient({ name: [{ text: '測試甲' }] })
+    const data = makeData({
+      compositions: [
+        {
+          id: 'c-split-name',
+          section: [{ text: { div: '<div>姓名：<span>測</span><span>試甲</span></div>' } }],
+        },
+      ],
+    })
+    const digest = buildEvidenceDigest(data, new Date(), 6000, pii)
+    const prompt = buildInferencePrompt(digest, pii)[1].content
+    const excerpt = digest.dischargeExcerpts.find((item) => item.docId === 'c-split-name')
+
+    expect(prompt).not.toContain('測試甲')
+    expect(prompt).not.toContain('測 試甲')
+    expect(excerpt?.text).toContain('姓名：[已遮蔽]')
+  })
+
+  it('keeps the next clinical column when a paired address cell is blank', () => {
+    const pii = inferencePiiFromPatient({ name: [{ text: '測試病人甲' }] })
+    const data = makeData({
+      compositions: [
+        {
+          id: 'c-blank-address',
+          section: [{
+            text: {
+              div: '<table><tr><th>地址</th><th>病程</th></tr><tr><td/><td>肺炎</td></tr></table>',
+            },
+          }],
+        },
+      ],
+    })
+    const digest = buildEvidenceDigest(data, new Date(), 6000, pii)
+    const prompt = buildInferencePrompt(digest, pii)[1].content
+    const excerpt = digest.dischargeExcerpts.find((item) => item.docId === 'c-blank-address')
+
+    expect(prompt).toContain('病程: 肺炎')
+    expect(excerpt?.text).toContain('病程: 肺炎')
+    expect(excerpt?.text).not.toContain('[已遮蔽]')
+  })
+
+  it('keeps table caption text when pairing header and data rows', () => {
+    const pii = inferencePiiFromPatient({ name: [{ text: '測試病人甲' }] })
+    const data = makeData({
+      compositions: [
+        {
+          id: 'c-caption',
+          section: [{
+            text: {
+              div:
+                '<table><caption>出院診斷：肺炎（疑似）</caption>' +
+                '<tr><th>病程</th></tr><tr><td>已退燒</td></tr></table>',
+            },
+          }],
+        },
+      ],
+    })
+    const digest = buildEvidenceDigest(data, new Date(), 6000, pii)
+    const excerpt = digest.dischargeExcerpts.find((item) => item.docId === 'c-caption')
+
+    expect(excerpt?.text).toContain('出院診斷：肺炎（疑似）')
+    expect(excerpt?.text).toContain('病程: 已退燒')
   })
 })
