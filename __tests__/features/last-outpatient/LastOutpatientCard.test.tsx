@@ -913,7 +913,7 @@ describe('LastOutpatientCard', () => {
     })
 
     // Results HIS could not tie to a visit: no source link, or only import's same-day guess.
-    const unlinked = (id: string, text: string, loinc: string, value: number, day: string, extra: object = {}) => {
+    const unlinked = (id: string, text: string, loinc: string, value: number, day: string, extra: Record<string, unknown> = {}) => {
       const { encounter: _encounter, ...result } = lab(id, loinc, text, value, 'mg/dL', day, 'none', extra)
       return result
     }
