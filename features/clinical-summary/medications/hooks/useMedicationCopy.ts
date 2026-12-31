@@ -6,6 +6,9 @@
 import { useCallback, useMemo } from 'react'
 import { useLanguage } from '@/src/application/providers/language.provider'
 import { useOutpatientPrefs } from '@/src/application/hooks/use-outpatient-prefs.hook'
+import { isDemoDataActive } from '@/src/application/hooks/ai-generation/ai-data-source'
+import { useClinicalNowMs } from '@/src/application/hooks/use-clinical-now.hook'
+import { taipeiDay } from '@/src/core/utils/calendar-day'
 import { useNow } from '@/src/shared/hooks/use-now.hook'
 import type { MedCopyFormat } from '@/src/application/stores/outpatient-prefs.store'
 import {
@@ -36,8 +39,12 @@ export function useMedicationCopy(items: readonly MedCopySourceItem[]): Medicati
   const { t } = useLanguage()
   const strings = t.medCopy
   const prefs = useOutpatientPrefs()
-  const nowMs = useNow()
-  const today = localDayKey(nowMs)
+  // Keep the hook order stable: useNow stays subscribed for real patients.
+  const wallNowMs = useNow()
+  const clinicalNowMs = useClinicalNowMs()
+  const demoActive = isDemoDataActive()
+  const nowMs = demoActive ? clinicalNowMs : wallNowMs
+  const today = demoActive ? taipeiDay(nowMs) : localDayKey(nowMs)
 
   const selection = useMemo(() => selectMedicationsForCopy(items), [items])
   const format = useMemo(() => resolveMedCopyFormat(prefs.medFormat), [prefs.medFormat])
