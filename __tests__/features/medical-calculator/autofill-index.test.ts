@@ -1,4 +1,5 @@
 import { buildAutofill } from '@/features/medical-calculator/hooks/use-lab-autofill.hook'
+import { RENAL } from '@/features/medical-calculator/calculators/renal'
 
 // Synthetic observations mimicking the bridge's FHIR shapes.
 const bpPanel = (sys: number, dia: number, date: string) => ({
@@ -334,7 +335,7 @@ describe('buildAutofill — the newest serum creatinine wins whichever source ma
     expect(filled(labLoinc('2160-0', 1.54, 'mg/dL', '2026-10-01'), uncoded(1.05, today, 'Creatinine'))).toBe(1.05)
   })
 
-  it.each(['尿中肌酸酐', '肌酐、尿', '尿肌酸酐', 'Creatinine (U)', 'U-Creatinine', 'Creatinine, spot', 'Creatinine 24hr'])(
+  it.each(['Urinary Creatinine', '尿中肌酸酐', '肌酐、尿', '尿肌酸酐', 'Creatinine (U)', 'U-Creatinine', 'Creatinine, spot', 'Creatinine 24hr'])(
     'never takes %s, even coded 2160-0 with no specimen', (text) => {
       const urine = { ...labLoinc('2160-0', 85, 'mg/dL', today), code: { text, coding: [{ code: '2160-0' }] } }
       const byDisplay = { ...urine, code: { text: 'Creatinine', coding: [{ code: '2160-0' }, { code: 'X', display: text }] } }
@@ -347,5 +348,19 @@ describe('buildAutofill — the newest serum creatinine wins whichever source ma
   it.each(['肌酸酐、血', 'Serum Creatinine', 'Crea'])('still takes %s as serum', (text) => {
     const row = { ...labLoinc('2160-0', 1.05, 'mg/dL', today), code: { text, coding: [{ code: '2160-0' }] } }
     expect(filled(cloud, row)).toBe(1.05)
+  })
+
+  it('gives FENa and FEUrea no serum creatinine from a urine one miscoded 2160-0', () => {
+    const urine = { ...labLoinc('2160-0', 85, 'mg/dL', today), code: { text: 'Creatinine (U)', coding: [{ code: '2160-0' }] } }
+    const older = labLoinc('2160-0', 1.54, 'mg/dL', '2026-10-01')
+    for (const id of ['fena', 'feurea']) {
+      const creatinine = RENAL.find((calculator) => calculator.id === id)!.inputs
+        .flatMap((input) => (input.source?.kind === 'labSpecimen' && input.source.keys.includes('CREA') ? [input.source] : []))
+      const read = (rows: Parameters<typeof buildAutofill>[0]) =>
+        Object.fromEntries(creatinine.map((source) => [source.specimen, buildAutofill(rows, {}).resolve(source)?.value]))
+      expect(read([urine])).toEqual({ blood: undefined, urine: 85 })
+      expect(read([urine, older])).toEqual({ blood: 1.54, urine: 85 })
+      expect(read([older, urine])).toEqual({ blood: 1.54, urine: 85 })
+    }
   })
 })

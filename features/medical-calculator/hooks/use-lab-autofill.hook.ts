@@ -102,7 +102,7 @@ function namedAsUrine(holder: CodeHolder): boolean {
  *  "U-Crea", 24 h); read them as the reports do. */
 function creatinineNamedAsUrine(holder: CodeHolder): boolean {
   const names = [holder.code?.text, ...(holder.code?.coding ?? []).map((c) => c?.display)]
-  return names.some((text) => !!text && specimenEvidence({ code: { text } }, null) === 'urine')
+  return namedAsUrine(holder) || names.some((text) => !!text && specimenEvidence({ code: { text } }, null) === 'urine')
 }
 
 /** Whether a creatinine row not marked urine is stated to be serum: its code
@@ -220,6 +220,8 @@ export function buildAutofill(
       bySpecimen[sk] = keepLatest(bySpecimen[sk], entry)
     }
     for (const c of holder.code?.coding ?? []) {
+      // A urine creatinine miscoded 2160-0 must not answer for the serum one.
+      if (c?.code === '2160-0' && spec === 'urine') continue
       if (c?.code) byLoinc[c.code] = keepLatest(byLoinc[c.code], entry)
     }
     // Vital display-name fallback (only accept when the unit fits the vital).
