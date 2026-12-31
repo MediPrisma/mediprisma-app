@@ -133,12 +133,22 @@ function normalizeHeaderLabel(header: string): string {
     .trim()
 }
 
+function cellPlainText(html: string): string {
+  return html
+    .replace(/<[^>]+>/g, '')
+    .replace(/&nbsp;/gi, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+}
+
 function pairHeaderRowTables(html: string): string {
   return html.replace(/<table\b[\s\S]*?<\/table>/gi, (table) => {
+    const captions = [...table.matchAll(/<caption\b[^>]*>([\s\S]*?)<\/caption>/gi)]
+      .map((match) => match[1])
     const rowMatches = [...table.matchAll(/<tr\b[^>]*>([\s\S]*?)<\/tr>/gi)]
     if (rowMatches.length < 2) return table
     let start = 0
-    const prefix: string[] = []
+    const prefix: string[] = [...captions]
     // Only a single colspan cell is a title. A multi-cell row that happens
     // to include colspan is an identity/value row and must keep its breaks.
     while (
@@ -163,6 +173,9 @@ function pairHeaderRowTables(html: string): string {
     for (const values of dataRows) {
       if (values.length === headers.length) {
         headers.forEach((header, index) => {
+          // An empty labeled cell such as `地址:` lets the address rule
+          // consume the next line, which can be a clinical finding.
+          if (!cellPlainText(values[index])) return
           lines.push(`${normalizeHeaderLabel(header)}: ${values[index]}`)
         })
       } else {
@@ -186,7 +199,9 @@ function stripHtml(html: string): string {
     .replace(/<\/?\s*th(?:\s[^>]*)?\s*\/?\s*>/gi, ' ')
     .replace(/<\s*td(?:\s[^>]*)?\s*\/?\s*>/gi, ' ')
     .replace(/<\/\s*td(?:\s[^>]*)?\s*>/gi, '\n')
-    .replace(/<[^>]+>/g, ' ')
+    // Inline tags must not insert spaces: `<span>測</span><span>試甲</span>`
+    // is the loaded name `測試甲`, and a space would hide it from scrubbing.
+    .replace(/<[^>]+>/g, '')
     .replace(/&nbsp;/gi, ' ')
     .replace(/&lt;/gi, '<')
     .replace(/&gt;/gi, '>')

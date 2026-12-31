@@ -732,4 +732,69 @@ describe('buildEvidenceDigest — excerpt identifier masking', () => {
     expect(excerpt?.text).toContain('摘要')
     expect(excerpt?.text).toContain('Patient Name: [已遮蔽]')
   })
+
+  it('masks a loaded name that inline tags split across adjacent spans', () => {
+    const pii = inferencePiiFromPatient({ name: [{ text: '測試甲' }] })
+    const data = makeData({
+      compositions: [
+        {
+          id: 'c-split-name',
+          section: [{ text: { div: '<div>姓名：<span>測</span><span>試甲</span></div>' } }],
+        },
+      ],
+    })
+    const digest = buildEvidenceDigest(data, new Date(), 6000, pii)
+    const prompt = buildInferencePrompt(digest, pii)[1].content
+    const excerpt = digest.dischargeExcerpts.find((item) => item.docId === 'c-split-name')
+
+    expect(prompt).not.toContain('測試甲')
+    expect(prompt).not.toContain('測 試甲')
+    expect(excerpt?.text).toContain('姓名：[已遮蔽]')
+  })
+
+  it('keeps the next clinical column when a paired address cell is blank', () => {
+    const pii = inferencePiiFromPatient({ name: [{ text: '測試病人甲' }] })
+    const data = makeData({
+      compositions: [
+        {
+          id: 'c-blank-address',
+          section: [{
+            text: {
+              div: '<table><tr><th>地址</th><th>病程</th></tr><tr><td/><td>肺炎</td></tr></table>',
+            },
+          }],
+        },
+      ],
+    })
+    const digest = buildEvidenceDigest(data, new Date(), 6000, pii)
+    const prompt = buildInferencePrompt(digest, pii)[1].content
+    const excerpt = digest.dischargeExcerpts.find((item) => item.docId === 'c-blank-address')
+
+    expect(prompt).toContain('病程: 肺炎')
+    expect(excerpt?.text).toContain('病程: 肺炎')
+    expect(excerpt?.text).not.toContain('[已遮蔽]')
+  })
+
+  it('keeps table caption text when pairing header and data rows', () => {
+    const pii = inferencePiiFromPatient({ name: [{ text: '測試病人甲' }] })
+    const data = makeData({
+      compositions: [
+        {
+          id: 'c-caption',
+          section: [{
+            text: {
+              div:
+                '<table><caption>出院診斷：肺炎（疑似）</caption>' +
+                '<tr><th>病程</th></tr><tr><td>已退燒</td></tr></table>',
+            },
+          }],
+        },
+      ],
+    })
+    const digest = buildEvidenceDigest(data, new Date(), 6000, pii)
+    const excerpt = digest.dischargeExcerpts.find((item) => item.docId === 'c-caption')
+
+    expect(excerpt?.text).toContain('出院診斷：肺炎（疑似）')
+    expect(excerpt?.text).toContain('病程: 已退燒')
+  })
 })

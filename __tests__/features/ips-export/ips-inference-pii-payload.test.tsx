@@ -91,6 +91,16 @@ const SYNTHETIC_SELF_CLOSING_CELL_TABLE =
   '<tr><th>Patient Name</th><th>備註</th></tr>' +
   '<tr><td>Test Patient Jia</td><td/></tr></table>'
 
+const SYNTHETIC_SPLIT_NAME =
+  '<div>姓名：<span>測試</span><span>病人甲</span></div>'
+
+const SYNTHETIC_BLANK_ADDRESS_TABLE =
+  '<table><tr><th>地址</th><th>病程</th></tr><tr><td/><td>肺炎</td></tr></table>'
+
+const SYNTHETIC_CAPTION_TABLE =
+  '<table><caption>出院診斷：肺炎（疑似）</caption>' +
+  '<tr><th>病程</th></tr><tr><td>已退燒</td></tr></table>'
+
 const IDENTIFIERS = [
   '測試病人甲',
   'CHART-SYN-42',
@@ -123,6 +133,9 @@ const CLINICAL_KEPT = [
   '病程：肺炎',
   'HbA1c 9.2%',
   '病程： 肺炎',
+  '病程: 肺炎',
+  '肺炎（疑似）',
+  '病程: 已退燒',
 ]
 
 function b64(s: string): string {
@@ -272,6 +285,21 @@ jest.mock('@/src/application/hooks/clinical-data/use-clinical-data-query.hook', 
           id: 'comp-synth-self-closing',
           date: '2025-05-15',
           section: [{ title: 'Identity', text: { div: SYNTHETIC_SELF_CLOSING_CELL_TABLE } }],
+        },
+        {
+          id: 'comp-synth-split-name',
+          date: '2025-05-16',
+          section: [{ title: 'Identity', text: { div: SYNTHETIC_SPLIT_NAME } }],
+        },
+        {
+          id: 'comp-synth-blank-address',
+          date: '2025-05-17',
+          section: [{ title: 'Course', text: { div: SYNTHETIC_BLANK_ADDRESS_TABLE } }],
+        },
+        {
+          id: 'comp-synth-caption',
+          date: '2025-05-18',
+          section: [{ title: 'Summary', text: { div: SYNTHETIC_CAPTION_TABLE } }],
         },
       ],
       immunizations: [],
