@@ -251,7 +251,7 @@ describe('Date Utilities', () => {
       const today = new Date()
       const tomorrow = new Date(today)
       tomorrow.setDate(today.getDate() + 1)
-      const birthYear = today.getFullYear() - 30
+      const birthYear = tomorrow.getFullYear() - 30
       const birthDate = `${birthYear}-${String(tomorrow.getMonth() + 1).padStart(2, '0')}-${String(tomorrow.getDate()).padStart(2, '0')}`
       const age = calculateAge(birthDate)
       expect(parseInt(age)).toBe(29)
