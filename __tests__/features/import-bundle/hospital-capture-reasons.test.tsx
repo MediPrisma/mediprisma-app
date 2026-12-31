@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import { ProgressiveImportStatus } from '@/features/import-bundle/components/ProgressiveImportStatus'
 import { notifyBundleChanged } from '@/src/shared/utils/reset-on-bundle-change'
-import { forgetOwnDoctor, readLocalBundleOwnDoctor, rememberLocalBundleCapture } from '@/src/infrastructure/fhir/services/local-bundle-capture'
+import { forgetOwnDoctor, readLocalBundleOwnDoctor, rememberLocalBundleCapture, setOwnDoctor } from '@/src/infrastructure/fhir/services/local-bundle-capture'
 
 let mockLocale = 'zh-TW'
 jest.mock('@/src/application/providers/language.provider', () => ({ useLanguage: () => ({ locale: mockLocale }) }))
@@ -200,4 +200,16 @@ test('a Bundle not handed over by 北榮懷爾抓抓 loses any doctor code it ca
   act(() => rememberLocalBundleCapture(picked))
   expect(readLocalBundleOwnDoctor()).toBeNull()
   expect(() => forgetOwnDoctor({ resourceType: 'Bundle' })).not.toThrow()
+})
+
+test('the clinic’s doctor the assistant names replaces the capturing doctor’s code', () => {
+  const OWN = 'https://github.com/voho0000/EHR-FHIR-BRIDGE/CodeSystem/own-doctor-id'
+  const captured = bundle([{ system: OWN, code: 'DOC5678B' }])
+  forgetOwnDoctor(captured)
+  setOwnDoctor(captured, 'doc1234a')
+  act(() => rememberLocalBundleCapture(captured))
+  expect(readLocalBundleOwnDoctor()).toBe('DOC1234A')
+  const unreadable = { resourceType: 'Bundle' }
+  setOwnDoctor(unreadable, '陳怡君')
+  expect(unreadable).toEqual({ resourceType: 'Bundle' })
 })
