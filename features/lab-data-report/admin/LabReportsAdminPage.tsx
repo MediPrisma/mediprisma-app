@@ -282,8 +282,9 @@ function ReportListItem({
   )
 }
 
+// Open from the start: folded, the owner read a report as having no screenshot.
 function Screenshot({ report, strings }: { report: StoredLabDataReport; strings: Strings }) {
-  const [open, setOpen] = useState(false)
+  const [open, setOpen] = useState(true)
   const [src, setSrc] = useState<string>()
   const [failed, setFailed] = useState(false)
   useEffect(() => {
@@ -301,7 +302,8 @@ function Screenshot({ report, strings }: { report: StoredLabDataReport; strings:
     }
   }, [open, report.id, report.screenshot])
   return (
-    <details className="rounded-md border p-2 text-sm" onToggle={(event) => {
+    <details open={open} className="rounded-md border p-2 text-sm" onToggle={(event) => {
+      if (event.currentTarget.open === open) return
       setSrc(undefined)
       setFailed(false)
       setOpen(event.currentTarget.open)
@@ -447,7 +449,7 @@ function ReportDetail({
         </div>
       </div>
 
-      {report.screenshot && <Screenshot report={report} strings={strings} />}
+      {report.screenshot && <Screenshot key={report.id} report={report} strings={strings} />}
       <dl className="grid grid-cols-1 gap-x-6 gap-y-1 text-xs sm:grid-cols-2 xl:grid-cols-3">
         {facts.map(([label, value]) => (
           <div key={label} className="flex gap-2">

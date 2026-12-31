@@ -38,6 +38,17 @@ it.each(['臺北榮總;門診', '臺北榮總', '台北榮總;住院', '臺北�
   },
 )
 
+// LDR-20261231-78186855: 雲端病歷's detail rows carry the report time and the
+// module tag; only its history rows carry medcloud-source-system.
+it('splits them on real detail rows, which have no medcloud-source-system', () => {
+  const detail = (row: any) => ({
+    ...row,
+    extension: row.extension.filter((extension: any) => !extension.url.endsWith('medcloud-source-system')),
+    meta: { tag: [{ system: 'https://cloud-wildcatch.invalid/fhir/CodeSystem/source-module', code: 'imue0060' }] },
+  })
+  expect(cells([detail(mdrd(70)), detail(egfr('eGFR', 80))])).toEqual({ m: '70', epi: '80' })
+})
+
 it.each<[string, any[], { m?: string; epi?: string }]>([
   ['no eGFR(M) on the report', [egfr('eGFR', 80)], { m: '80' }],
   ['eGFR(M) on another day', [mdrd(70, { date: '2026-03-01' }), egfr('eGFR', 80)], { m: '80' }],

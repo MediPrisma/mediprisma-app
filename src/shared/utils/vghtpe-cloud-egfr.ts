@@ -1,6 +1,6 @@
 import { nhiOrderCode } from '@/src/shared/utils/nhi-order-code'
 import { FHIR_SYSTEMS } from '@/src/shared/constants/fhir-systems.constants'
-import { getNhiMedicloudOriginalInstitution } from '@/src/shared/utils/observation-provenance.utils'
+import { isNhiAuthorityDisplay } from '@/src/shared/utils/observation-provenance.utils'
 
 const REPORT_INSTANCE_TIME_URL =
   'https://cloud-wildcatch.invalid/fhir/StructureDefinition/medcloud-source-report-instance-time'
@@ -18,12 +18,17 @@ function creatinineReportKey(observation: any): string | null {
   const day = typeof observation?.effectiveDateTime === 'string'
     ? observation.effectiveDateTime.slice(0, 10) : ''
   if (!day || nhiOrderCode(observation) !== '09015C') return null
-  const institution = getNhiMedicloudOriginalInstitution(observation)?.normalize('NFKC').replace(/\s+/g, '')
-  if (!institution || !VGHTPE_NAME.test(institution)) return null
   const reportTime = observation.extension
     ?.find((extension: any) => extension?.url === REPORT_INSTANCE_TIME_URL)?.valueString
+  // Only 雲端病歷 writes this time, so it is also what marks the row as its:
+  // the medcloud-source-system extension sits on its history rows alone, never
+  // on these detail rows (lab report LDR-20261231-78186855).
   // Without a report time, two reports of one day cannot be told apart.
   if (typeof reportTime !== 'string' || Number.isNaN(Date.parse(reportTime))) return null
+  const institution = observation.performer
+    ?.map((performer: any) => (typeof performer?.display === 'string' ? performer.display : '').normalize('NFKC').replace(/\s+/g, ''))
+    .find((display: string) => display && !isNhiAuthorityDisplay(display))
+  if (!institution || !VGHTPE_NAME.test(institution)) return null
   return `${day}|${reportTime}`
 }
 

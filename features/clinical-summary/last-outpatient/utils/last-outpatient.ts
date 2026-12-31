@@ -11,7 +11,7 @@
 
 import { getAnalyteLabel, getAnalyteCanonicalKey } from "@voho0000/clinical-lab-normalization/canonical"
 import { categorizeObservation } from "@/src/shared/utils/lab-categories"
-import { getLabPivotTestIdentity } from "@/src/shared/utils/lab-pivot.utils"
+import { getLabPivotTestIdentity, isNhiCalculated } from "@/src/shared/utils/lab-pivot.utils"
 import { vghtpeCkdEpiRows } from "@/src/shared/utils/vghtpe-cloud-egfr"
 import { getInterpretationTag, getReferenceRangeComparison } from "@voho0000/clinical-lab-normalization/interpretation"
 import { isVghtpeSource } from "@/src/shared/utils/clinical-source-identity"
@@ -166,9 +166,21 @@ function quantityUnit(observation: any): string {
   return typeof unit === 'string' ? unit.trim() : ''
 }
 
+/** One unit however it is spelled: 「ml/min/1.73m²」 and 「mL/min/{1.73_m2}」. */
+const sameUnit = (a: string, b: string) => {
+  const plain = (unit: string) => unit.normalize('NFKC').toLowerCase().replace(/[{}_\s]/g, '')
+  return plain(a) === plain(b)
+}
+
 // Method-specific measured HbA1c fractions may share the percent history.
 // Calculated values, IFCC and mass concentrations keep their own codes.
 const MEASURED_A1C = new Set(['4548-4', '17856-6', '4549-2'])
+
+// CKD-EPI eGFR is one analyte whoever reports it, as in the cumulative report.
+// The hospital's 「eGFR(EPI)」 and 雲端病歷's own calculation carry different
+// LOINCs and units; as two rows, the calculation's older value stood as the
+// current one beside the hospital's newer result (LDR-20261231-78186855).
+const CKD_EPI_EGFR = 'EGFR(EPI)'
 
 function comparisonKeys(observations: any[]): Map<string, string> {
   const ckdEpiRows = vghtpeCkdEpiRows(observations)
@@ -180,6 +192,12 @@ function comparisonKeys(observations: any[]): Map<string, string> {
     if (!id || observation.status === 'entered-in-error' || observation.status === 'cancelled') continue
     const identity = analyteKey(observation, ckdEpiRows)
     if (!identity) continue
+    const categoryId = categorizeObservation(observation)?.id
+    if (categoryId === 'chem'
+      && getLabPivotTestIdentity(observation, categoryId, 'standardized', ckdEpiRows).testKey === CKD_EPI_EGFR) {
+      keys.set(id, CKD_EPI_EGFR)
+      continue
+    }
 
     const unit = quantityUnit(observation).normalize('NFKC')
     const codes = new Set<string>()
@@ -233,6 +251,44 @@ function allObservations(observations: readonly any[], reports: readonly any[]):
 }
 
 /**
+ * The cumulative report's rule (buildLabPivots, preferInstitutionEgfr): an
+ * eGFR 雲端病歷 calculated is not shown when a hospital reported that eGFR the
+ * same day. A hospital row without a number gives way to the calculation, and
+ * a day only 雲端病歷 has keeps its value.
+ */
+export function preferHospitalEgfr(observations: readonly any[], reports: readonly any[]): { observations: any[]; reports: any[] } {
+  const all = allObservations(observations, reports)
+  if (!all.some(isNhiCalculated)) return { observations: [...observations], reports: [...reports] }
+  const ckdEpiRows = vghtpeCkdEpiRows(all)
+  const hospital = new Set<string>()
+  const calculated = new Set<string>()
+  const egfrs: Array<{ observation: any; key: string; numeric: boolean }> = []
+  for (const observation of all) {
+    const day = observationDay(observation)
+    const categoryId = categorizeObservation(observation)?.id
+    if (!day || !categoryId) continue
+    const { mapKey, testKey } = getLabPivotTestIdentity(observation, categoryId, 'standardized', ckdEpiRows)
+    if (!/^EGFR(?:\(|$)/.test(testKey)) continue
+    const key = `${day}|${mapKey}`
+    const numeric = Number.isFinite(observation.valueQuantity?.value)
+      && observation.status !== 'entered-in-error' && observation.status !== 'cancelled'
+    egfrs.push({ observation, key, numeric })
+    if (numeric) (isNhiCalculated(observation) ? calculated : hospital).add(key)
+  }
+  const dropped = new Set(egfrs
+    .filter(({ observation, key, numeric }) => isNhiCalculated(observation) ? hospital.has(key) : !numeric && calculated.has(key) && !hospital.has(key))
+    .map(({ observation }) => observation))
+  const ids = new Set([...dropped].map((observation) => observation.id).filter(Boolean))
+  const shown = (observation: any) => !dropped.has(observation) && !(observation?.id && ids.has(observation.id))
+  return {
+    observations: observations.filter(shown),
+    reports: reports.map((report) => Array.isArray(report?._observations) && !report._observations.every(shown)
+      ? { ...report, _observations: report._observations.filter(shown) }
+      : report),
+  }
+}
+
+/**
  * For each observation id, the same analyte's most recent result from an
  * EARLIER day, from any source. A same-day result is not "previous": it is a
  * repeat draw or the other source's copy of this one.
@@ -271,7 +327,7 @@ export function buildPriorLabValues(
             prior.set(observation.id, {
               value: compactValue(earlier.observation),
               date: earlier.day,
-              ...(unit && unit.toLowerCase() !== quantityUnit(observation).toLowerCase() ? { unit } : {}),
+              ...(unit && !sameUnit(unit, quantityUnit(observation)) ? { unit } : {}),
             })
           }
         }

@@ -11,6 +11,7 @@ import {
   orderingVisitIds,
   displayClinicianName,
   resultsOrderedAt,
+  preferHospitalEgfr,
 } from '@/features/clinical-summary/last-outpatient/utils/last-outpatient'
 
 const HOSPITAL_META = {
@@ -306,6 +307,78 @@ describe('mergeVisitDetails', () => {
     ])
     expect(merged.tests.map((item) => item.id)).toEqual(['cr-new', 'shared', 'free-1', 'free-2'])
     expect(merged.reports.map((item) => item.id)).toEqual(['r1', 'r2'])
+  })
+})
+
+// LDR-20261231-78186855, synthetic values: the hospital prints 「eGFR(EPI)」 and
+// 雲端病歷 adds its own CKD-EPI calculation, which today's draw does not have yet.
+describe('CKD-EPI eGFR from the hospital and from 雲端病歷', () => {
+  const egfr = (id: string, value: number, date: string, calculated: boolean) => ({
+    ...creatinine(id, value, date),
+    ...(calculated ? { method: { text: '健保署計算' } } : {}),
+    code: calculated
+      ? { coding: [{ system: 'http://loinc.org', code: '62238-1' }], text: '腎絲球過濾率(新) ;(eGFR-CKD-EPI)' }
+      : { coding: [{ system: 'http://loinc.org', code: '98979-8' }], text: 'eGFR(EPI)' },
+    valueQuantity: { value, unit: calculated ? 'ml/min/1.73m²' : 'mL/min/{1.73_m2}' },
+  })
+  const today = egfr('hospital-new', 50, '2026-12-20T09:00:00+08:00', false)
+  const before = egfr('hospital-old', 32, '2026-10-01T08:48:00+08:00', false)
+  const beforeCalculated = egfr('calculated-old', 31, '2026-10-01T09:30:00+08:00', true)
+  const oldestCalculated = egfr('calculated-oldest', 42, '2026-07-02', true)
+  const all = [today, before, beforeCalculated, oldestCalculated]
+  const visit = (...observations: any[]) => {
+    const tests = observations.map(({ id, effectiveDateTime }) => ({ id, effectiveDateTime }))
+    return { tests, testGroups: [{ categoryId: 'chem', tests }], reports: [] }
+  }
+  const shown = preferHospitalEgfr(all, []).observations
+  const ids = (observations: any[]) => observations.map(({ id }) => id)
+
+  it('drops the calculation on a day the hospital reported its own, and keeps it on any other day', () => {
+    expect(ids(shown)).toEqual(['hospital-new', 'hospital-old', 'calculated-oldest'])
+  })
+
+  it('drops it from a panel too, wherever the hospital’s result sits', () => {
+    const panel = { id: 'panel', _observations: [beforeCalculated, creatinine('crea', 1.5, '2026-10-01')] }
+    const other = { id: 'other', _observations: [oldestCalculated] }
+    const result = preferHospitalEgfr([before, beforeCalculated], [panel, other])
+    expect(ids(result.observations)).toEqual(['hospital-old'])
+    expect(ids(result.reports[0]._observations)).toEqual(['crea'])
+    expect(result.reports[1]).toBe(other)
+  })
+
+  it('keeps it beside the hospital’s MDRD eGFR(M)', () => {
+    const mdrd = { ...before, code: { coding: [{ system: 'http://loinc.org', code: '77147-7' }], text: 'eGFR(M)' } }
+    expect(ids(preferHospitalEgfr([mdrd, beforeCalculated], []).observations)).toEqual(['hospital-old', 'calculated-old'])
+  })
+
+  it.each([
+    ['no value', { valueQuantity: undefined }],
+    ['text only', { valueQuantity: undefined, valueString: '檢體不足' }],
+    ['cancelled', { status: 'cancelled' }],
+  ])('keeps it alone when the hospital’s result has no usable number: %s, in either order', (_, patch) => {
+    const empty = { ...before, ...patch }
+    for (const pair of [[empty, beforeCalculated], [beforeCalculated, empty]]) {
+      expect(ids(preferHospitalEgfr(pair, []).observations)).toEqual(['calculated-old'])
+    }
+  })
+
+  it('is one row, the newest result; the calculation never stands as a second, older one', () => {
+    const merged = mergeVisitDetails(
+      shown.map((observation) => visit(observation)),
+      new Map(shown.map((observation) => [observation.id, observation])),
+    )
+    expect(ids(merged.tests)).toEqual(['hospital-new'])
+  })
+
+  it('compares with the last day’s hospital result, or its calculation when that is all there is', () => {
+    const prior = buildPriorLabValues(shown, [])
+    expect(prior.get('hospital-new')).toEqual({ value: '32', date: '2026-10-01' })
+    expect(prior.get('hospital-old')).toEqual({ value: '42', date: '2026-07-02' })
+  })
+
+  it('keeps the MDRD eGFR(M) apart', () => {
+    const mdrd = { ...egfr('mdrd', 49, '2026-12-20T09:00:00+08:00', false), code: { coding: [{ system: 'http://loinc.org', code: '77147-7' }], text: 'eGFR(M)' } }
+    expect(buildPriorLabValues([mdrd, before, beforeCalculated], []).has('mdrd')).toBe(false)
   })
 })
 

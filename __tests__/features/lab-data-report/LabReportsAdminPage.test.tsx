@@ -96,7 +96,7 @@ describe('LabReportsAdminPage', () => {
     await waitFor(() => expect(screen.queryByRole('button', { name: /LDR-20260927-AAAAAAAA/ })).not.toBeInTheDocument())
   })
 
-  it('fetches an attachment only when expanded and releases it on collapse', async () => {
+  it('shows an attachment as soon as its report opens and releases it on collapse', async () => {
     mockUser = admin
     const meta = { contentType: 'image/jpeg' as const, bytes: 10, parts: 1 }
     jest.mocked(service.listLabDataReports).mockResolvedValueOnce([{ ...report, screenshot: meta }])
@@ -108,8 +108,6 @@ describe('LabReportsAdminPage', () => {
       render(<LabReportsAdminPage />)
       fireEvent.click(await screen.findByRole('button', { name: /LDR-20260927-AAAAAAAA/ }))
       const summary = await screen.findByText('回報截圖')
-      expect(service.getReportScreenshot).not.toHaveBeenCalled()
-      fireEvent.click(summary)
       expect(await screen.findByRole('alert')).toHaveTextContent('無法載入截圖')
       expect(service.getReportScreenshot).toHaveBeenCalledWith(report.id, meta)
       fireEvent.click(summary)
