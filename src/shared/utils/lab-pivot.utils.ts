@@ -498,6 +498,11 @@ const URINE_SPELLINGS: Readonly<Record<string, string>> = {
   'EPITHELIAL CELL': 'EPITH',
   CAST: 'CASTS',
   'KETONE BODY': 'KETONE',
+  // clinical-lab-normalization 1.7 keys these two apart from the blood tests
+  // everywhere. This panel holds urine only, so its columns, strip and unit
+  // rules and saved pins (`urine:CREA`) keep the short key.
+  'U-CREA': 'CREA',
+  'U-GLUCOSE': 'GLUCOSE',
   'LEUCOCYTE ESTER': 'LE',
   'LEUKOCYTE ESTERASE': 'LE',
   PRO: 'PROT',

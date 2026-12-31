@@ -97,6 +97,26 @@ function namedAsUrine(holder: CodeHolder): boolean {
   return names.some((n) => !!n && /urin|尿液/i.test(n))
 }
 
+/** clinical-lab-normalization 1.7 gives a urine row its own key. Calculators
+ *  ask for the analyte and the specimen separately (`urine|CREA`), so read the
+ *  key back as those two. Older versions key urine as the blood analyte. */
+const URINE_ANALYTE: Readonly<Record<string, string>> = {
+  'U-CREA': 'CREA', 'U-NA': 'NA', 'U-K': 'K', 'U-CL': 'CL', UUN: 'BUN',
+}
+
+/** 1.7 also moves glucose rows known by name only ("GLU-AC", "Finger sugar")
+ *  to the fasting and finger-stick keys. The calculators try GLUCOSE first, so
+ *  a newer "GLU-AC" would lose to an older random glucose: keep those rows
+ *  under GLUCOSE, where they compete by date. "FBS" and "Glucose-FS" had
+ *  their own keys before 1.7 and keep them. The package reads the name in
+ *  front of a bracket, so "Glucose-FS (Finger sugar)" is a "Glucose-FS". */
+function calculatorKey(key: string | null, viaLoinc: boolean, testName: string | undefined): string | null {
+  if (viaLoinc || !testName) return key
+  const name = testName.replace(/[(（[【].*$/, '')
+  const moved = (key === 'GLUCOSE-AC' && /glu/i.test(name)) || (key === 'GLUCOSE-FS' && /sugar/i.test(name))
+  return moved ? 'GLUCOSE' : key
+}
+
 /** Urine albumin concentration → mg/L (the numerator unit for ACR mg/g). */
 function albuminToMgL(value: number, unit: string): number | undefined {
   switch (unit.toLowerCase().replace('µ', 'u')) {
@@ -189,12 +209,13 @@ export function buildAutofill(
     const entry: AutofillValue = { value, unit: holder.valueQuantity?.unit ?? '', date, viaLoinc, testName, loinc, obsId: meta.obsId, facility: meta.facility }
     // The package keys pediatric eGFR as EGFR(M); keep it out of the adult
     // keys, as the cumulative report does.
-    const key = isPediatricEgfr(holder) ? 'EGFR(PED)' : getAnalyteCanonicalKey(holder)
+    const key = isPediatricEgfr(holder) ? 'EGFR(PED)' : calculatorKey(getAnalyteCanonicalKey(holder), viaLoinc, testName)
     if (key) byCanonical[key] = keepLatest(byCanonical[key], entry)
-    const spec = normSpecimen(specimenDisplay) ?? (namedAsUrine(holder) ? 'urine' : undefined)
+    const urineAnalyte = key ? URINE_ANALYTE[key] : undefined
+    const spec = urineAnalyte ? 'urine' : normSpecimen(specimenDisplay) ?? (namedAsUrine(holder) ? 'urine' : undefined)
     if (key && spec !== 'urine') byNonUrine[key] = keepLatest(byNonUrine[key], entry)
     if (key && spec) {
-      const sk = `${spec}|${key}`
+      const sk = `${spec}|${urineAnalyte ?? key}`
       bySpecimen[sk] = keepLatest(bySpecimen[sk], entry)
     }
     for (const c of holder.code?.coding ?? []) {
@@ -223,7 +244,7 @@ export function buildAutofill(
       if (codes.includes('14957-5') || key === 'MALB') microAlb.push(entry)
       // Urine creatinine only — never serum (2161-8 is urine-specific; canonical
       // CREA is only accepted when the specimen is explicitly urine).
-      if (codes.includes('2161-8') || (key === 'CREA' && spec === 'urine')) urineCrea.push(entry)
+      if (codes.includes('2161-8') || key === 'U-CREA' || (key === 'CREA' && spec === 'urine')) urineCrea.push(entry)
     }
   }
 

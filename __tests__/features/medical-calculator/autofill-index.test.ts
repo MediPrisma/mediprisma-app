@@ -1,4 +1,5 @@
 import { buildAutofill } from '@/features/medical-calculator/hooks/use-lab-autofill.hook'
+import { GI } from '@/features/medical-calculator/calculators/gi'
 
 // Synthetic observations mimicking the bridge's FHIR shapes.
 const bpPanel = (sys: number, dia: number, date: string) => ({
@@ -284,5 +285,33 @@ describe('buildAutofill — a serum input never takes a urine row', () => {
       {},
     )
     expect(af.resolve({ kind: 'labSpecimen', keys: ['ACR'], loinc: ['9318-7', '14959-1'], specimen: 'urine' })?.value).toBe(30)
+  })
+})
+
+// clinical-lab-normalization 1.7 keys urine rows apart (U-CREA) and names like
+// GLU-AC as fasting glucose. The calculators keep reading what they read before.
+describe('buildAutofill — rows recognised by name only', () => {
+  it('fills the urine creatinine from a row named as urine, never the serum one', () => {
+    const af = buildAutofill([
+      named('Urine Creatinine', 100, 'mg/dL', '2026-01-02'),
+      named('Creatinine', 1.1, 'mg/dL', '2026-01-01'),
+    ], {})
+    expect(af.resolve({ kind: 'labSpecimen', keys: ['CREA'], specimen: 'urine' })?.value).toBe(100)
+    expect(af.resolve({ kind: 'lab', keys: ['CREA'] })?.value).toBe(1.1)
+  })
+
+  it.each(['GLU-AC', 'Glucose AC', 'Fasting Glucose', 'Finger sugar'])('%s competes with random glucose by date', (name) => {
+    const glucose = { kind: 'lab' as const, keys: ['GLUCOSE', 'GLUCOSE-AC'] }
+    const random = labLoinc('2345-7', 210, 'mg/dL', '2026-01-01')
+    expect(buildAutofill([random, named(name, 96, 'mg/dL', '2026-01-02')], {}).resolve(glucose)?.value).toBe(96)
+    expect(buildAutofill([random, named(name, 96, 'mg/dL', '2025-12-31')], {}).resolve(glucose)?.value).toBe(210)
+  })
+  it.each(['Glucose-FS', 'Glucose-FS (Finger sugar)', 'FBS', 'FBS (Fasting glucose)'])('%s, with its own key, never replaces the admission glucose (Ranson)', (name) => {
+    const ranson = GI.find((calculator) => calculator.id === 'ranson')!
+    const source = ranson.inputs.find((input) => input.key === 'glucose')!.source!
+    const af = buildAutofill([named('Glucose', 210, 'mg/dL', '2026-01-01'), named(name, 96, 'mg/dL', '2026-01-02')], {})
+    const glucose = af.resolve(source)?.value
+    expect(glucose).toBe(210)
+    expect(ranson.compute({ age: '60', wbc: '17', glucose: String(glucose), ast: '50', ldh: '200' })?.value).toBe('3 / 11')
   })
 })

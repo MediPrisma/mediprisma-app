@@ -333,3 +333,10 @@ it('respects a code-only CBC reference bound when scaling blood counts', () => {
   expect(series.points[0]?.value).toBe(6.2)
   expect(series.points[0]?.referenceRange?.high).toBe(10)
 })
+
+it('keeps the urine creatinine and glucose columns, grouped and pinnable, for rows without a LOINC', () => {
+  const pivot = buildLabPivots([urine('Urine Creatinine', 80, 'mg/dL', []), urine('Urine Glucose', 5, 'mg/dL', [])]).urine
+  expect(row(pivot, 'CREA')?.subgroupId).toBe('ratio')
+  expect(row(pivot, 'GLUCOSE')?.subgroupId).toBe('chemical')
+  expect(resolvePinnedLab({ urine: pivot }, 'urine:CREA')).toMatchObject({ latest: { value: '80' } })
+})
