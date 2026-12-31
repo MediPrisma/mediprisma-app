@@ -2044,6 +2044,7 @@ export const en = {
     physicianFilterAll: 'All physicians',
     physicianFilterClear: 'Clear physician filter',
     summary: '{count} ordered',
+    summaryAll: '{count} in total',
     sharedCount: '{count} drawn with another visit',
     abnormalCount: '{count} abnormal',
     filterLabel: 'Lab filter',
@@ -2070,6 +2071,7 @@ export const en = {
     scopeSinceOwn: 'Since this visit · mine',
     scopeSingle: 'This visit only',
     scopeGathered: '{count} visits combined; a repeated item shows its latest result',
+    stayTitle: 'Results during hospital stays',
   },
   visitHistory: {
     badges: {

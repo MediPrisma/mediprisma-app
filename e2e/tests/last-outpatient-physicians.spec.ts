@@ -172,6 +172,38 @@ test('results an earlier visit ordered but done after an unplanned own visit are
   await expect(row(card, 'LDL')).toHaveCount(0)
 })
 
+// The hospital's results it could not tie to a visit: outside a stay they are in the list, a stay's are one line.
+const untied = (id: string, loinc: string, text: string, value: number, unit: string, date: string, flag?: 'H' | 'L') => {
+  const { encounter: _encounter, ...result } = lab(id, loinc, text, value, unit, date, 'none')
+  return { ...result, ...(flag ? { interpretation: [{ coding: [{ system: 'http://terminology.hl7.org/CodeSystem/v3-ObservationInterpretation', code: flag }] }] } : {}) }
+}
+const UNTIED_RESULTS = [
+  { resourceType: 'Encounter', id: 'v-stay', meta: HOSPITAL_META, status: 'finished', subject: PATIENT,
+    class: { system: 'http://terminology.hl7.org/CodeSystem/v3-ActCode', code: 'IMP' },
+    period: { start: '2026-10-20T14:00:00+08:00', end: '2026-10-26T11:00:00+08:00' }, serviceProvider: { display: '臺北榮總' } },
+  untied('a1c-out', '4548-4', 'HbA1c', 7.4, '%', '2026-10-30', 'H'),
+  untied('k-out', '2823-3', 'Potassium', 4.4, 'mmol/L', '2026-10-30'),
+  untied('k-in', '2823-3', 'Potassium', 5.8, 'mmol/L', '2026-10-21', 'H'),
+  untied('na-in', '2951-2', 'Sodium', 131, 'mmol/L', '2026-10-21', 'L'),
+  untied('hb-in', '718-7', 'Hemoglobin', 11.2, 'g/dL', '2026-10-24', 'L'),
+  untied('wbc-in', '6690-2', 'WBC', 7.1, '10^3/uL', '2026-10-24'),
+]
+
+test('results tied to no visit are listed since the own visit, those of a stay on one line that opens', async ({ page }, testInfo) => {
+  test.setTimeout(120_000)
+  const card = await openLastOutpatient(page, await twoPhysicianBundle(testInfo.outputPath('bundle.json'), true, UNTIED_RESULTS), true)
+  await expect(row(card, 'HbA1c')).toContainText('7.4')
+  const line = card.getByRole('button', { name: /住院期間的檢查驗/ })
+  await expect(line).toContainText('10/20–10/26 · 4 項 · 異常 3')
+  await expect(card.getByRole('table')).toHaveCount(1)
+  await line.click()
+  await expect(card.getByRole('table')).toHaveCount(2)
+  await expect(card.getByTestId('last-outpatient-stay').getByRole('row').filter({ hasText: '5.8' })).toHaveCount(1)
+  await card.getByRole('button', { name: '這次之後・自己' }).click()
+  await expect(line).toHaveCount(0)
+  await expect(row(card, 'HbA1c')).toHaveCount(0)
+})
+
 // The 門診 AI 助理 frames the app beside a clinic. Another doctor captured this record, so the code it
 // carries is theirs; the assistant says whose clinic it is. (Parent page: see embed-compact.spec.ts.)
 for (const named of [true, false]) {

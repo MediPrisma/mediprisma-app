@@ -2053,6 +2053,7 @@ export const zhTW = {
     physicianFilterAll: '全部醫師',
     physicianFilterClear: '清除醫師篩選',
     summary: '開立 {count} 項',
+    summaryAll: '共 {count} 項',
     sharedCount: '{count} 項與其他門診合併採檢',
     abnormalCount: '異常 {count}',
     filterLabel: '檢驗篩選',
@@ -2079,6 +2080,7 @@ export const zhTW = {
     scopeSinceOwn: '這次之後・自己',
     scopeSingle: '只看這次',
     scopeGathered: '合併 {count} 次門診，重複的項目只列最新一筆',
+    stayTitle: '住院期間的檢查驗',
   },
   visitHistory: {
     badges: {
