@@ -32,12 +32,11 @@ type AdapterModule = typeof import('@/src/infrastructure/telemetry/usage-analyti
 type LooseTrack = (name: string, params: Record<string, unknown>) => void
 type LooseProps = (props: Record<string, unknown>) => void
 
-/** setUserProperties calls that came from a CALLER — the adapter sets
- *  `browser_id` on its own during loadSdk, which is not what these assert. */
-function callerPropCalls(): Array<Record<string, unknown>> {
-  return mockSetUserProperties.mock.calls
-    .map(([, props]) => props as Record<string, unknown>)
-    .filter((props) => !('browser_id' in props))
+const fixedPage = {
+  page_location: 'https://mediprisma.tw/app/',
+  page_referrer: 'https://mediprisma.tw/',
+  page_title: 'MediPrisma',
+  ignore_referrer: true,
 }
 
 let idleCallbacks: Array<() => void> = []
@@ -131,7 +130,7 @@ describe('usage-analytics adapter', () => {
       expect(mockLogEvent).not.toHaveBeenCalled()
     })
 
-    it('accepts the launch event with its workstation code', async () => {
+    it('retains the launch event without its workstation code', async () => {
       const mod = await loadAdapter()
       mod.trackEvent('app_launch', {
         launch_source: 'medcloud2',
@@ -140,9 +139,9 @@ describe('usage-analytics adapter', () => {
       })
       await runIdleAndSettle()
       expect(mockLogEvent).toHaveBeenCalledWith(expect.anything(), 'app_launch', {
+        ...fixedPage,
         launch_source: 'medcloud2',
         site: 'vghtpe',
-        workstation: 'OPD-3F-01',
       })
     })
 
@@ -156,19 +155,15 @@ describe('usage-analytics adapter', () => {
       })
       await runIdleAndSettle()
       expect(mockLogEvent).toHaveBeenCalledWith(expect.anything(), 'chat_send', {
+        ...fixedPage,
         source: 'chip',
         has_image: true,
-        model_id: 'gemini-2.5-flash',
         agent_mode: false,
       })
     })
   })
 
-  // The count parameters are the only ones sent as EXACT numbers, so the
-  // integer/non-negative rule is the entire guarantee that what arrives in GA4
-  // is a countable quantity and not some other measurement that happened to be
-  // a number. They ride on `ai_result` and nowhere else — chart volume is
-  // recorded only when the chart is actually given to a model.
+  // Counts are validated locally and removed before GA4.
   describe('count parameters', () => {
     const counts = {
       resource_count: 1284,
@@ -185,17 +180,18 @@ describe('usage-analytics adapter', () => {
       duration_bucket: '5to15',
     } as const
 
-    it('accepts a full set of exact counts alongside the outcome', async () => {
+    const safeBase = { ...fixedPage, surface: base.surface, outcome: base.outcome, duration_bucket: base.duration_bucket }
+
+    it('strips a full set of exact counts alongside the outcome', async () => {
       const mod = await loadAdapter()
       mod.trackEvent('ai_result', { ...base, ...counts })
       await runIdleAndSettle()
       expect(mockLogEvent).toHaveBeenCalledWith(expect.anything(), 'ai_result', {
-        ...base,
-        ...counts,
+        ...safeBase,
       })
     })
 
-    it('accepts zero — an empty chart is a real, reportable measurement', async () => {
+    it('strips zero counts too', async () => {
       const mod = await loadAdapter()
       const zeros = {
         resource_count: 0,
@@ -208,8 +204,7 @@ describe('usage-analytics adapter', () => {
       mod.trackEvent('ai_result', { ...base, ...zeros })
       await runIdleAndSettle()
       expect(mockLogEvent).toHaveBeenCalledWith(expect.anything(), 'ai_result', {
-        ...base,
-        ...zeros,
+        ...safeBase,
       })
     })
 
@@ -218,7 +213,7 @@ describe('usage-analytics adapter', () => {
       mod.trackEvent('ai_result', base)
       await runIdleAndSettle()
       // Absent, not zero: "nothing loaded" must not look like "loaded, empty".
-      expect(mockLogEvent).toHaveBeenCalledWith(expect.anything(), 'ai_result', base)
+      expect(mockLogEvent).toHaveBeenCalledWith(expect.anything(), 'ai_result', safeBase)
     })
 
     it('drops the event on a negative count', async () => {
@@ -259,7 +254,7 @@ describe('usage-analytics adapter', () => {
       expect(mockLogEvent).not.toHaveBeenCalled()
     })
 
-    it('carries the loaded totals and the fed counts on one event', async () => {
+    it('removes loaded and fed counts from the same event', async () => {
       const mod = await loadAdapter()
       const fed = {
         fed_resource_count: 190,
@@ -272,13 +267,11 @@ describe('usage-analytics adapter', () => {
       mod.trackEvent('ai_result', { ...base, ...counts, ...fed })
       await runIdleAndSettle()
       expect(mockLogEvent).toHaveBeenCalledWith(expect.anything(), 'ai_result', {
-        ...base,
-        ...counts,
-        ...fed,
+        ...safeBase,
       })
     })
 
-    it('accepts a partial fed set', async () => {
+    it('strips a partial fed set', async () => {
       const mod = await loadAdapter()
       mod.trackEvent('ai_result', {
         ...base,
@@ -288,10 +281,8 @@ describe('usage-analytics adapter', () => {
       })
       await runIdleAndSettle()
       expect(mockLogEvent).toHaveBeenCalledWith(expect.anything(), 'ai_result', {
-        ...base,
+        ...safeBase,
         surface: 'report_interp',
-        fed_resource_count: 1,
-        fed_report_count: 1,
       })
     })
 
@@ -305,7 +296,7 @@ describe('usage-analytics adapter', () => {
       expect(mockLogEvent).not.toHaveBeenCalled()
     })
 
-    it('carries context_tokens on ai_result when the surface has an estimate', async () => {
+    it('omits context_tokens on ai_result when the surface has an estimate', async () => {
       const mod = await loadAdapter()
       mod.trackEvent('ai_result', {
         surface: 'summary',
@@ -316,11 +307,10 @@ describe('usage-analytics adapter', () => {
       })
       await runIdleAndSettle()
       expect(mockLogEvent).toHaveBeenCalledWith(expect.anything(), 'ai_result', {
+        ...fixedPage,
         surface: 'summary',
         outcome: 'ok',
-        model_id: 'gemini-2.5-flash',
         duration_bucket: '5to15',
-        context_tokens: 18_432,
       })
     })
 
@@ -337,9 +327,9 @@ describe('usage-analytics adapter', () => {
       // An optional parameter left unset is an ABSENT parameter, not a
       // malformed one — the event must still be reported, without the key.
       expect(mockLogEvent).toHaveBeenCalledWith(expect.anything(), 'ai_result', {
+        ...fixedPage,
         surface: 'chat',
         outcome: 'ok',
-        model_id: 'gemini-2.5-flash',
         duration_bucket: 'lt5',
       })
     })
@@ -389,6 +379,9 @@ describe('usage-analytics adapter', () => {
       await runIdleAndSettle()
       expect(mockInitializeAnalytics).toHaveBeenCalledWith(expect.anything(), {
         config: {
+          ...fixedPage,
+          cookie_expires: 86400,
+          cookie_update: false,
           send_page_view: false,
           allow_google_signals: false,
           allow_ad_personalization_signals: false,
@@ -414,6 +407,7 @@ describe('usage-analytics adapter', () => {
         'handoff_copy',
       ])
       expect(mockLogEvent.mock.calls[0][2]).toEqual({
+        ...fixedPage,
         area: 'left',
         id: 'patient',
         trigger: 'auto',
@@ -438,8 +432,9 @@ describe('usage-analytics adapter', () => {
       await runIdleAndSettle()
       expect(mockLogEvent).toHaveBeenCalledTimes(50)
       expect(mockLogEvent.mock.calls[49][2]).toEqual({
+        ...fixedPage,
         area: 'meds',
-        id: 'id-49',
+        id: 'other',
         trigger: 'auto',
       })
     })
@@ -463,73 +458,41 @@ describe('usage-analytics adapter', () => {
     })
   })
 
-  describe('browser_id', () => {
-    const HEX32 = /^[0-9a-f]{32}$/
-
-    it('attaches a per-browser id BEFORE the first event flushes', async () => {
-      const mod = await loadAdapter()
-      mod.trackEvent('handoff_copy', { mode: 'all' })
+  it('keeps hospital GA4 active without forwarding launch, browser or chart details', async () => {
+    const mod = await loadAdapter()
+    const previousTitle = document.title
+    try {
+      history.replaceState(null, '', '/app/?site=vghtpe&code=CANARY#CANARY')
+      document.title = 'CANARY'
+      localStorage.setItem(mod.BROWSER_ID_STORAGE_KEY, 'a'.repeat(32))
+      localStorage.setItem('mediprisma.collector.browser-id.v1', 'internal')
+      mod.setUserProps({ site: 'vghtpe', workstation: 'CANARY' })
+      mod.trackEvent('app_launch', { site: 'vghtpe', launch_source: 'smart', workstation: 'CANARY' })
       await runIdleAndSettle()
-
-      expect(mockSetUserProperties).toHaveBeenCalledTimes(1)
-      const [, props] = mockSetUserProperties.mock.calls[0]!
-      expect((props as { browser_id: string }).browser_id).toMatch(HEX32)
-      // Ordering is the whole point: an event that flushed first would be
-      // recorded without the id.
-      expect(mockSetUserProperties.mock.invocationCallOrder[0])
-        .toBeLessThan(mockLogEvent.mock.invocationCallOrder[0])
-      expect(localStorage.getItem(mod.BROWSER_ID_STORAGE_KEY))
-        .toBe((props as { browser_id: string }).browser_id)
-    })
-
-    it('reuses the id a previous load stored', async () => {
-      const existing = 'a'.repeat(32)
-      localStorage.setItem('mediprisma.analytics.browser_id', existing)
-
-      const mod = await loadAdapter()
-      mod.trackEvent('handoff_copy', { mode: 'all' })
-      await runIdleAndSettle()
-
-      expect(mockSetUserProperties).toHaveBeenCalledWith(expect.anything(), {
-        browser_id: existing,
+      history.replaceState(null, '', '/app/CANARY')
+      mod.trackEvent('ai_result', {
+        surface: 'chat', model_id: 'CANARY', outcome: 'ok', duration_bucket: 'lt5',
+        obs_count: 12345, fed_doc_count: 12345, context_tokens: 12345,
       })
-      expect(localStorage.getItem(mod.BROWSER_ID_STORAGE_KEY)).toBe(existing)
-    })
+      expect(mockSetUserProperties.mock.calls.map(call => call[1])).toEqual([{ site: 'vghtpe' }])
+      expect(mockLogEvent.mock.calls.map(call => call.slice(1))).toEqual([
+        ['app_launch', { ...fixedPage, site: 'vghtpe', launch_source: 'smart' }],
+        ['ai_result', { ...fixedPage, surface: 'chat', outcome: 'ok', duration_bucket: 'lt5' }],
+      ])
+      expect(localStorage.getItem(mod.BROWSER_ID_STORAGE_KEY)).toBeNull()
+      expect(localStorage.getItem('mediprisma.collector.browser-id.v1')).toBe('internal')
+    } finally {
+      history.replaceState(null, '', '/')
+      document.title = previousTitle
+    }
+  })
 
-    it('replaces a stored value that is not a 32-hex id', async () => {
-      localStorage.setItem('mediprisma.analytics.browser_id', 'abc')
-
-      const mod = await loadAdapter()
-      mod.trackEvent('handoff_copy', { mode: 'all' })
-      await runIdleAndSettle()
-
-      const stored = localStorage.getItem(mod.BROWSER_ID_STORAGE_KEY)
-      expect(stored).toMatch(HEX32)
-      expect(stored).not.toBe('abc')
-      expect(mockSetUserProperties).toHaveBeenCalledWith(expect.anything(), {
-        browser_id: stored,
-      })
-    })
-
-    it('keeps reporting when storage refuses the write', async () => {
-      const setItemSpy = jest.spyOn(Storage.prototype, 'setItem')
-        .mockImplementation(() => {
-          throw new Error('QuotaExceededError')
-        })
-      try {
-        const mod = await loadAdapter()
-        // A per-load id would be noise, not a machine count.
-        expect(mod.getOrCreateBrowserId()).toBeNull()
-
-        mod.trackEvent('handoff_copy', { mode: 'all' })
-        await runIdleAndSettle()
-
-        expect(mockSetUserProperties).not.toHaveBeenCalled()
-        expect(mockLogEvent).toHaveBeenCalledTimes(1)
-      } finally {
-        setItemSpy.mockRestore()
-      }
-    })
+  it('rejects attempts to inject page context or persistent identifiers', async () => {
+    const mod = await loadAdapter()
+    ;(mod.trackEvent as unknown as LooseTrack)('handoff_copy', { mode: 'labs', page_location: 'CANARY' })
+    ;(mod.setUserProps as unknown as LooseProps)({ browser_id: 'CANARY' })
+    await runIdleAndSettle()
+    expect(mockInitializeAnalytics).not.toHaveBeenCalled()
   })
 
   describe('setUserProps', () => {
@@ -543,27 +506,25 @@ describe('usage-analytics adapter', () => {
       })
     })
 
-    it('accepts the workstation code as a free string', async () => {
+    it('does not load the SDK for a workstation alone', async () => {
       const mod = await loadAdapter()
       mod.setUserProps({ workstation: 'OPD-3F-01' })
       await runIdleAndSettle()
-      expect(mockSetUserProperties).toHaveBeenCalledWith(expect.anything(), {
-        workstation: 'OPD-3F-01',
-      })
+      expect(mockInitializeAnalytics).not.toHaveBeenCalled()
     })
 
     it('drops the call when a key is not allowlisted', async () => {
       const mod = await loadAdapter()
       ;(mod.setUserProps as unknown as LooseProps)({ audience: 'medical', uid: 'abc123' })
       await runIdleAndSettle()
-      expect(callerPropCalls()).toEqual([])
+      expect(mockSetUserProperties.mock.calls).toEqual([])
     })
 
     it('drops the call when a value is over-long', async () => {
       const mod = await loadAdapter()
       ;(mod.setUserProps as unknown as LooseProps)({ app_version: 'v'.repeat(65) })
       await runIdleAndSettle()
-      expect(callerPropCalls()).toEqual([])
+      expect(mockSetUserProperties.mock.calls).toEqual([])
     })
   })
 
