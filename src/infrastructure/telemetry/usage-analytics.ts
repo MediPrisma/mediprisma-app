@@ -5,18 +5,10 @@
 // different sink later (e.g. a Firestore counter if a hospital blocks GA)
 // touches this file alone.
 //
-// Zero PHI by construction. The allowlist below is a hard boundary, not a
-// convention: event names, parameter keys, enum parameter values, and value
-// types are all checked at runtime, and anything unrecognised drops the whole
-// call. Even if a future caller accidentally passes prompt text, a copied
-// report, or a patient identifier, it cannot reach the network — the key is
-// not on the list, and free-text values are capped at 64 characters.
-//
-// Never sends: Firebase uid (`setUserId` is never called), the page URL
-// (`send_page_view` is off because SMART launch URLs carry `iss` and OAuth
-// `code`), Google Signals, or ad-personalization signals.
-//
-// See docs/USAGE-ANALYTICS-PLAN-2026-09-03.md and docs/SECURITY.md.
+// Validate caller input, then project to a smaller GA4-only schema before
+// queueing. Collector has a separate path. Disable Enhanced Measurement in
+// the stream too: SDK-generated events do not pass through this adapter.
+// See docs/SECURITY.md.
 'use client'
 
 import type { Analytics } from 'firebase/analytics'
@@ -101,23 +93,7 @@ export type DurationBucket = 'lt5' | '5to15' | '15to45' | 'gt45'
 /** Which AI surface a citation was followed from. */
 export type SourceNavOrigin = 'summary' | 'safety' | 'chat' | 'unknown'
 
-/**
- * How big the loaded chart is, in resources. Rides on `ai_result` and nowhere
- * else: the volume of a patient's record is only recorded when it is actually
- * handed to a model (owner decision, 2026-09-04), so merely opening a chart
- * measures nothing.
- *
- * It is the missing half of every reliability question — a summary timeout
- * means one thing on a 200-resource chart and something else entirely on a
- * 20,000-resource one.
- *
- * EXACT counts, not buckets (same decision): these numbers grow every time the
- * patient is seen, so they are a moving quantity rather than a stable property
- * of anyone, and the shape of the real distribution is the whole point.
- *
- * Totals ONLY. Which resources, whose, from when, and what they say are all
- * outside this event — a count cannot be inverted back into a chart.
- */
+// Shared measurement input. Exact counts stay out of GA4.
 export interface PatientResourceCounts {
   /** Every clinical resource the chart holds (vitals excluded — they are the
    *  vital-signs subset of `obs_count`, not extra resources). */
@@ -131,22 +107,7 @@ export interface PatientResourceCounts {
   report_count: number
 }
 
-/**
- * How much of that chart actually reached the model, after Data Selection and
- * every context-fitting tier. Sent beside the loaded totals on the SAME
- * `ai_result`, and the pairing is the whole point: `resource_count` says how
- * big the patient was, `fed_*` says how much survived context engineering, and
- * only the two together answer "did we trim enough, and do failures cluster at
- * a particular fed size".
- *
- * Same rules as the loaded totals: exact non-negative integers, each one
- * independently optional, totals only, never an identifier.
- *
- * Counted over exactly the same collection set as `PatientResourceCounts`, so
- * the two are directly comparable: `resource_count - fed_resource_count` is
- * the number of resources Data Selection and context fitting dropped, and the
- * same subtraction works field by field.
- */
+// Counts after context fitting, also excluded from GA4.
 export interface FedResourceCounts {
   fed_resource_count: number
   fed_obs_count: number
@@ -230,7 +191,6 @@ export type UserPropName =
   | 'locale'
   | 'key_mode'
   | 'workstation'
-  | 'browser_id'
 
 export type UserProps = Partial<Record<UserPropName, string>>
 
@@ -267,16 +227,7 @@ const EVENT_PARAM_KEYS: Record<UsageEventName, readonly string[]> = {
   summary_copy: ['block'],
 }
 
-/**
- * Parameters that must be a non-negative integer. These are the only numeric
- * parameters we send, and they are sent EXACT rather than bucketed, so the
- * type check is the whole guarantee: a float, a negative, a NaN/Infinity, or
- * anything non-numeric means the caller measured something other than a count,
- * and the event is dropped rather than sent as a number nobody can interpret.
- *
- * Register every new count here as well as in EVENT_PARAM_KEYS — an unlisted
- * numeric key would fall through to the generic "any finite number" branch.
- */
+// Validate these inputs even though the GA4 projection discards them.
 const COUNT_PARAM_KEYS: readonly string[] = [
   'resource_count',
   'obs_count',
@@ -317,6 +268,8 @@ const ENUM_PARAM_VALUES: Record<string, readonly string[]> = {
   from: ['summary', 'safety', 'chat', 'unknown'],
   block: ['hero', 'custom_module'],
   // Preference user properties (validateValue is shared by both paths).
+  auth_kind: ['anon', 'google'],
+  audience: ['medical', 'patient'],
   auto_summary: ['on', 'off'],
   locale: ['zh-TW', 'en'],
   key_mode: ['own', 'proxy'],
@@ -335,9 +288,6 @@ const USER_PROP_KEYS: readonly string[] = [
   // hospital's own vocabulary. The 64-character cap still applies, and the
   // launch parser has already validated the shape.
   'workstation',
-  // Listed so an explicit re-set is not rejected, but no caller should need
-  // it: the adapter sets this one itself (see getOrCreateBrowserId).
-  'browser_id',
 ]
 
 const MAX_STRING_LENGTH = 64
@@ -346,80 +296,35 @@ const MAX_QUEUE_LENGTH = 50
 type ParamValue = string | number | boolean
 
 // ============================================================================
-// Per-browser id
-// ============================================================================
-//
-// WHAT IT IS: 32 random hex characters, generated once and kept in
-// localStorage, sent as the `browser_id` user property so every event from
-// this browser profile carries the same value. It answers "how many distinct
-// machines / clinic browsers are actually using this", which no other property
-// can — `workstation` only exists on launcher-supplied URLs, and a GA session
-// cannot be joined across days.
-//
-// WHAT IT IS NOT: not derived from anything. Not the Firebase uid (never
-// sent), not an account, not a person, not a patient, not a fingerprint of the
-// device. It is a random number whose only meaning is "the same browser as
-// last time".
-//
-// WHY THE ADAPTER SETS IT, not a caller: it must be attached to the analytics
-// instance BEFORE the first queued event flushes, or early events land without
-// it. It is therefore written straight after initializeAnalytics and ahead of
-// flush(), bypassing the queue entirely — ordering is the whole point.
-//
-// WHY localStorage rather than GA's own client_id: inside the hospital the app
-// runs in an iframe under the HIS origin, where GA's cookie is third-party and
-// can be dropped or reset on every load. Under Chrome's storage partitioning,
-// localStorage is keyed by top-site + origin, which is stable for a given
-// clinic workstation.
-//
-// KNOWN LIMITS, deliberately accepted: clearing site data (or a private
-// window, or a locked-down profile that blocks storage) produces a new id and
-// inflates the machine count; a shared roaming Windows profile makes several
-// physical machines look like one. Read it as an order of magnitude, not a
-// census.
+// Fixed nonempty overrides prevent fallback to document.title, URL and referrer.
+// Apply at both initialization and event scope, including after SPA navigation.
+const PAGE_CONTEXT = {
+  page_location: 'https://mediprisma.tw/app/',
+  page_title: 'MediPrisma',
+  page_referrer: 'https://mediprisma.tw/',
+  ignore_referrer: true,
+}
 
 export const BROWSER_ID_STORAGE_KEY = 'mediprisma.analytics.browser_id'
 
-const BROWSER_ID_PATTERN = /^[0-9a-f]{32}$/
+// Only closed vocabularies cross this boundary. Custom model ids, workstation,
+// chart counts, tokens, tour step text and arbitrary new fields stay local.
+const VIEW_IDS = new Set([
+  'overview', 'last-outpatient', 'patient', 'visits', 'reports', 'meds', 'documents',
+  'medical-summary', 'medical-chat', 'ips-export', 'medical-calculator', 'settings',
+  'clinical-decision-support', 'personalized-education', 'medication-safety',
+  'all', 'labs', 'lab', 'imaging', 'cumulative', 'list', 'timeline', 'remaining',
+  'standard', 'custom',
+])
 
-function generateBrowserId(): string | null {
-  const webCrypto = typeof globalThis !== 'undefined' ? globalThis.crypto : undefined
-  if (webCrypto && typeof webCrypto.getRandomValues === 'function') {
-    const bytes = new Uint8Array(16)
-    webCrypto.getRandomValues(bytes)
-    return Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('')
+function gaFields(input: Record<string, ParamValue>): Record<string, ParamValue> {
+  const result: Record<string, ParamValue> = {}
+  for (const [key, value] of Object.entries(input)) {
+    if (Object.hasOwn(ENUM_PARAM_VALUES, key)) result[key] = value
+    if ((key === 'has_image' || key === 'agent_mode') && typeof value === 'boolean') result[key] = value
+    if (key === 'id' && typeof value === 'string') result.id = VIEW_IDS.has(value) ? value : 'other'
   }
-  if (webCrypto && typeof webCrypto.randomUUID === 'function') {
-    return webCrypto.randomUUID().replace(/-/g, '')
-  }
-  // No CSPRNG: report without an id rather than inventing a weak one.
-  return null
-}
-
-/**
- * Exported for tests only — production callers must not set `browser_id`
- * themselves. Returns null whenever storage or randomness is unavailable
- * (private mode, blocked site data); reporting then simply carries no id.
- */
-export function getOrCreateBrowserId(): string | null {
-  if (typeof window === 'undefined') return null
-  try {
-    const stored = window.localStorage.getItem(BROWSER_ID_STORAGE_KEY)
-    if (stored && BROWSER_ID_PATTERN.test(stored)) return stored
-  } catch {
-    // Storage unreadable — fall through and try to mint one; the write below
-    // will fail the same way and we end up returning null.
-  }
-  const generated = generateBrowserId()
-  if (!generated) return null
-  try {
-    window.localStorage.setItem(BROWSER_ID_STORAGE_KEY, generated)
-  } catch {
-    // Cannot persist, so the id would differ on every load — that is noise,
-    // not a signal. Report nothing rather than a per-load pseudo-machine.
-    return null
-  }
-  return generated
+  return result
 }
 
 // ============================================================================
@@ -482,7 +387,7 @@ function validateEvent(
   params: Record<string, unknown>,
 ): Record<string, ParamValue> | undefined {
   const allowedKeys = EVENT_PARAM_KEYS[name as UsageEventName]
-  if (!allowedKeys) {
+  if (!Object.hasOwn(EVENT_PARAM_KEYS, name)) {
     warn(`dropped unknown event "${name}"`)
     return undefined
   }
@@ -573,7 +478,9 @@ async function loadSdk(): Promise<void> {
     }
     analytics = mod.initializeAnalytics(app, {
       config: {
-        // URL carries SMART `iss` / OAuth `code` — never auto-report it.
+        ...PAGE_CONTEXT,
+        cookie_expires: 86400,
+        cookie_update: false,
         send_page_view: false,
         allow_google_signals: false,
         allow_ad_personalization_signals: false,
@@ -581,15 +488,11 @@ async function loadSdk(): Promise<void> {
     })
     logEventImpl = mod.logEvent
     setUserPropertiesImpl = mod.setUserProperties
-    // Straight onto the instance, ahead of flush(): every queued event must
-    // already carry it. Deliberately not routed through setUserProps/the queue.
-    const browserId = getOrCreateBrowserId()
-    if (browserId) {
-      try {
-        mod.setUserProperties(analytics, { browser_id: browserId })
-      } catch {
-        // An id is a nice-to-have; never let it stop the flush.
-      }
+    // Retire only the old GA identifier. Never touch Collector storage.
+    try {
+      window.localStorage.removeItem(BROWSER_ID_STORAGE_KEY)
+    } catch {
+      // Storage may be blocked.
     }
     flush()
   } catch {
@@ -603,7 +506,7 @@ async function loadSdk(): Promise<void> {
 function dispatch(item: QueuedItem): void {
   if (!analytics) return
   try {
-    if (item.kind === 'event') logEventImpl?.(analytics, item.name, item.params)
+    if (item.kind === 'event') logEventImpl?.(analytics, item.name, { ...item.params, ...PAGE_CONTEXT })
     else setUserPropertiesImpl?.(analytics, item.props)
   } catch {
     // Reporting must never throw into a clinical code path.
@@ -640,14 +543,15 @@ export function trackEvent<K extends UsageEventName>(
   if (!isEnabled()) return
   const validated = validateEvent(name, params as Record<string, unknown>)
   if (!validated) return
-  enqueue({ kind: 'event', name, params: validated })
+  enqueue({ kind: 'event', name, params: gaFields(validated) })
 }
 
 export function setUserProps(props: UserProps): void {
   if (!isEnabled()) return
   const validated = validateUserProps(props as Record<string, unknown>)
   if (!validated) return
-  enqueue({ kind: 'props', props: validated })
+  const safe = gaFields(validated)
+  if (Object.keys(safe).length) enqueue({ kind: 'props', props: safe })
 }
 
 // ============================================================================
